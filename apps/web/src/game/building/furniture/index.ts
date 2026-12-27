@@ -6,9 +6,11 @@ import { box } from "../shapes";
 import { randomFrom, spaceAt, zonesOf } from "../spaces";
 import { fittings } from "./fittings";
 import { hall } from "./hall";
+import { leisure } from "./leisure";
 import { outdoors } from "./outdoors";
 import { rooms } from "./rooms";
 import { seating } from "./seating";
+import { stage } from "./stage";
 import { storage } from "./storage";
 import { tables } from "./tables";
 
@@ -33,7 +35,7 @@ interface Glow {
   zone: "screens" | "exits" | "street";
 }
 
-const MODELS: Models = { ...seating, ...hall, ...fittings, ...outdoors, ...tables, ...storage, ...rooms };
+const MODELS: Models = { ...seating, ...hall, ...fittings, ...outdoors, ...tables, ...storage, ...rooms, ...leisure, ...stage };
 
 /** Things whose `y` is the ceiling that they hang from. */
 const FROM_CEILING = new Set<FixtureKind>(["projector", "ceilingAc", "vent", "roundSpeaker", "exitSign", "spotRow", "timberSlats"]);
