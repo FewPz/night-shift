@@ -57,7 +57,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
         this.searches.begin(client.sessionId, boxId, performance.now()),
       [ClientMessage.SearchPress]: (client: Client, press: unknown) =>
         this.searches.press(client.sessionId, press, performance.now()),
-      [ClientMessage.StopSearch]: (client: Client) => this.searches.stop(client.sessionId),
+      [ClientMessage.StopSearch]: (client: Client) => this.searches.quit(client.sessionId),
     };
 
     private readonly seats = new Map<string, Seat>();

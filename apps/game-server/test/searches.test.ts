@@ -1,139 +1,248 @@
-import { MARK_HALF, ROUND_MS, SEARCH_HITS, type SearchCheck } from "@night-shift/shared";
-import { IT_BUILDING, placeAtBox } from "@night-shift/shared/map";
+import { MARK_HALF, OPENING_MS, type SearchCheck, WAIT_MS } from "@night-shift/shared";
+import { IT_BUILDING, placeAtBox, type SearchSpot } from "@night-shift/shared/map";
 import { MatchState, PlayerState } from "@night-shift/shared/net";
 import { beforeEach, describe, expect, test } from "vitest";
 import { Searches } from "../src/rooms/searches";
 
-const [box, other] = IT_BUILDING.data.boxes as [(typeof IT_BUILDING.data.boxes)[number], (typeof IT_BUILDING.data.boxes)[number]];
+const boxOf = (kind: SearchSpot["kind"]) => IT_BUILDING.data.boxes.find((box) => box.kind === kind)!;
+const [red, blue] = [boxOf("general"), boxOf("equipment")];
 
 let state: MatchState;
 let searches: Searches;
 let checks: SearchCheck[];
 let slams: string[];
+let now: number;
 /** When the last check was sent. */
 let sent: number;
 
-function addPlayer(id: string, change: Partial<PlayerState> = {}): PlayerState {
+function addPlayer(id: string, spot: SearchSpot, change: Partial<PlayerState> = {}): PlayerState {
   const player = new PlayerState();
-  Object.assign(player, placeAtBox(box), change);
+  Object.assign(player, placeAtBox(spot), change);
   state.players.set(id, player);
   return state.players.get(id)!;
 }
 
-/** Milliseconds from the start of the last check to the middle of one of its marks. */
-function middleOf(i: number): number {
-  const { round, wait, marks } = checks.at(-1)!;
-  const at = round + (i >> 1);
-  return wait + ROUND_MS.slice(round, at).reduce((sum, ms) => sum + ms, 0) + marks[i]! * ROUND_MS[at]!;
+/** Lets time go by, tick by tick, until something is true or the time is over. */
+function pass(ms: number, until: () => boolean = () => false): void {
+  const end = now + ms;
+  while (now < end && !until()) {
+    now += 33;
+    searches.update(now);
+  }
+}
+
+/** Milliseconds from the start of the last check to the middle of the mark for E or for Q. */
+const middleOf = (i: number) => WAIT_MS + checks.at(-1)!.marks[i]! * checks.at(-1)!.ring;
+
+/** Works on the box until it jams for the next time. */
+function untilJammed(): void {
+  const before = checks.length;
+  pass(20_000, () => checks.length > before);
+  expect(checks).toHaveLength(before + 1);
 }
 
 /** Presses the key for a mark exactly in time. The message arrives after `delay`. */
-const hit = (i: number, delay = 60) =>
-  searches.press("a", { key: i % 2 === 0 ? "E" : "Q", at: middleOf(i) }, sent + middleOf(i) + delay);
+function hit(i: number, delay = 60): void {
+  now = sent + middleOf(i) + delay;
+  searches.press("a", { key: i === 0 ? "E" : "Q", at: middleOf(i) }, now);
+}
+
+function passCheck(): void {
+  untilJammed();
+  hit(0);
+  hit(1);
+}
 
 beforeEach(() => {
   state = new MatchState();
   [checks, slams] = [[], []];
-  searches = new Searches(state, { check: (_, check) => checks.push(check), slam: (id) => slams.push(id) }, () => 0.5);
-  sent = 1000;
+  now = sent = 1000;
+  const voice = {
+    check: (_: string, check: SearchCheck) => {
+      checks.push(check);
+      sent = now;
+    },
+    slam: (id: string) => slams.push(id),
+  };
+  searches = new Searches(state, voice);
 });
 
-describe("searching a box", () => {
-  test("opens it after E and Q were hit in all three rounds, and then lets the player stand up", () => {
-    const player = addPlayer("a");
-    searches.begin("a", box.id, sent);
-    expect(player.searching).toBe(box.id);
-    for (let i = 0; i < SEARCH_HITS; i++) {
-      expect(state.openBoxes.has(box.id)).toBe(false);
-      expect(player.searchHits).toBe(i);
-      hit(i);
-    }
-    expect(state.openBoxes.has(box.id)).toBe(true);
-    const opened = sent + middleOf(SEARCH_HITS - 1);
-    searches.update(opened + 300);
-    expect(player.searching).toBe(box.id);
-    searches.update(opened + 1500);
+describe("a red box", () => {
+  test("opens after a while, without any check, and then lets the player stand up", () => {
+    const player = addPlayer("a", red);
+    searches.begin("a", red.id, now);
+    expect(player.searching).toBe(red.id);
+    pass(OPENING_MS.general / 2);
+    expect(state.boxes.get(red.id)).toBeGreaterThan(45);
+    expect(state.boxes.get(red.id)).toBeLessThan(55);
+    pass(OPENING_MS.general / 2 + 40);
+    expect(state.boxes.get(red.id)).toBe(100);
+    expect(checks).toEqual([]);
+    // They look into it for a moment.
+    expect(player.searching).toBe(red.id);
+    pass(1200);
     expect(player.searching).toBe("");
-    // Nobody can search it again.
-    searches.begin("a", box.id, opened + 2000);
+    // Nobody can open it again.
+    searches.begin("a", red.id, now);
     expect(player.searching).toBe("");
   });
 
-  test("starts a round again after a miss, and everybody hears it", () => {
-    const player = addPlayer("a");
-    searches.begin("a", box.id, sent);
-    for (const i of [0, 1, 2]) hit(i);
-    expect(player.searchHits).toBe(3);
-    sent += middleOf(3) + 60;
-    searches.press("a", { key: "E", at: middleOf(3) }, sent);
-    expect(slams).toEqual([box.id]);
-    expect(checks.at(-1)).toMatchObject({ round: 1, marks: { length: 4 } });
-    expect(player.searchHits).toBe(2);
-    for (const i of [0, 1, 2, 3]) hit(i);
-    expect(state.openBoxes.has(box.id)).toBe(true);
+  test("keeps what was done when somebody goes away, also for others", () => {
+    const [player, other] = [addPlayer("a", red), addPlayer("b", red)];
+    searches.begin("a", red.id, now);
+    pass(3000);
+    searches.quit("a");
+    expect([player.searching, slams]).toEqual(["", []]);
+    const share = state.boxes.get(red.id)!;
+    pass(5000);
+    expect(state.boxes.get(red.id)).toBe(share);
+    searches.begin("b", red.id, now);
+    pass(2100);
+    expect(state.boxes.get(red.id)).toBe(100);
+    expect(other.searching).toBe(red.id);
+  });
+});
+
+describe("a blue box", () => {
+  test("jams three times, for E and then Q, and opens after that", () => {
+    const player = addPlayer("a", blue);
+    searches.begin("a", blue.id, now);
+    const start = now;
+    for (let i = 0; i < 3; i++) {
+      passCheck();
+      expect(checks.at(-1)!.index).toBe(i);
+      expect(state.boxes.get(blue.id)).toBeLessThan(100);
+    }
+    pass(20_000, () => state.boxes.get(blue.id) === 100);
+    // The checks run while the work goes on, so they cost no time.
+    expect(now - start).toBeLessThan(OPENING_MS.equipment + 100);
+    expect([checks.length, slams]).toEqual([3, []]);
+    pass(1200);
+    expect(player.searching).toBe("");
+  });
+
+  test("makes whoever misses get up at once, and everybody hears it", () => {
+    const player = addPlayer("a", blue);
+    searches.begin("a", blue.id, now);
+    passCheck();
+    untilJammed();
+    now = sent + middleOf(0);
+    searches.press("a", { key: "Q", at: middleOf(0) }, now);
+    expect([player.searching, slams]).toEqual(["", [blue.id]]);
+    // Nothing goes on without them.
+    const share = state.boxes.get(blue.id)!;
+    expect(share).toBeGreaterThan(5);
+    pass(9000);
+    expect([state.boxes.get(blue.id), checks.length]).toEqual([share, 2]);
+    // The check that they missed has to be passed when they come back, and the one before it does not.
+    searches.begin("a", blue.id, now);
+    expect(player.searching).toBe(blue.id);
+    passCheck();
+    expect(checks.at(-1)!.index).toBe(1);
+    passCheck();
+    expect(checks.at(-1)!.index).toBe(2);
+    pass(20_000, () => state.boxes.get(blue.id) === 100);
+    expect([state.boxes.get(blue.id), slams.length]).toEqual([100, 1]);
+  });
+
+  test("still jams when somebody missed the last check just before the end", () => {
+    addPlayer("a", blue);
+    searches.begin("a", blue.id, now);
+    passCheck();
+    passCheck();
+    for (let i = 0; i < 8; i++) {
+      untilJammed();
+      pass(5000);
+      searches.begin("a", blue.id, now);
+    }
+    expect(slams).toHaveLength(8);
+    expect(state.boxes.get(blue.id)).toBeLessThan(100);
+    passCheck();
+    pass(20_000, () => state.boxes.get(blue.id) === 100);
+    expect(state.boxes.get(blue.id)).toBe(100);
   });
 
   test("counts a mark that nobody pressed as a miss, but waits for slow connections", () => {
-    addPlayer("a");
-    searches.begin("a", box.id, sent);
-    const end = sent + middleOf(0) + MARK_HALF * ROUND_MS[0];
+    const player = addPlayer("a", blue);
+    searches.begin("a", blue.id, now);
+    untilJammed();
+    const end = sent + middleOf(0) + MARK_HALF * checks[0]!.ring;
     searches.update(end + 300);
-    expect(slams).toEqual([]);
+    expect([player.searching, slams]).toEqual([blue.id, []]);
     searches.update(end + 400);
-    expect(slams).toEqual([box.id]);
-    expect(checks).toHaveLength(2);
+    expect([player.searching, slams]).toEqual(["", [blue.id]]);
+  });
+
+  test("nobody gets out of a check by going away", () => {
+    const player = addPlayer("a", blue);
+    searches.begin("a", blue.id, now);
+    searches.quit("a");
+    expect([player.searching, slams]).toEqual(["", []]);
+    searches.begin("a", blue.id, now);
+    untilJammed();
+    searches.quit("a");
+    expect([player.searching, slams]).toEqual(["", [blue.id]]);
+    // Losing the connection is no fault of theirs.
+    searches.begin("a", blue.id, now);
+    untilJammed();
+    searches.stop("a");
+    expect([player.searching, slams.length]).toEqual(["", 1]);
   });
 
   test("does not believe any time that the player claims", () => {
-    addPlayer("a");
-    searches.begin("a", box.id, sent);
-    // The light is not there yet.
-    searches.press("a", { key: "E", at: middleOf(0) }, sent + middleOf(0) - 500);
-    expect(slams).toHaveLength(1);
-    searches.stop("a");
-    searches.begin("a", box.id, sent);
-    // It was there a long time ago.
-    searches.press("a", { key: "E", at: middleOf(0) }, sent + middleOf(0) + 700);
-    expect(slams).toHaveLength(2);
-    expect(state.players.get("a")!.searchHits).toBe(0);
-  });
-
-  test("only works for a survivor in front of a closed box that nobody else searches", () => {
-    const { x, y, z } = placeAtBox(box);
-    const turn = (box.turn * Math.PI) / 180;
-    const refused = {
-      ghost: { role: "ghost" as const },
-      far: { x: x + Math.sin(turn) * 2, z: z + Math.cos(turn) * 2 },
-      behind: { x: 2 * box.at[0] - x, z: 2 * box.at[2] - z },
-      storey: { y: y + 4.8 },
-    };
-    for (const [id, change] of Object.entries(refused)) {
-      const player = addPlayer(id, change);
-      searches.begin(id, box.id, sent);
-      expect([id, player.searching]).toEqual([id, ""]);
+    addPlayer("a", blue);
+    // The light is not there yet, or was there a long time ago.
+    for (const wrong of [-500, 700]) {
+      searches.begin("a", blue.id, now);
+      untilJammed();
+      const before = slams.length;
+      now = sent + middleOf(0) + wrong;
+      searches.press("a", { key: "E", at: middleOf(0) }, now);
+      expect(slams).toHaveLength(before + 1);
     }
-    const [first, second] = [addPlayer("first"), addPlayer("second")];
-    searches.begin("first", box.id, sent);
-    searches.begin("second", box.id, sent);
-    searches.begin("first", other.id, sent);
-    expect([first.searching, second.searching]).toEqual([box.id, ""]);
-    searches.stop("first");
-    searches.begin("second", box.id, sent);
-    expect(second.searching).toBe(box.id);
   });
+});
 
-  test("ignores nonsense", () => {
-    const player = addPlayer("a");
-    for (const id of [undefined, null, 7, {}, "", "nowhere", "__proto__"]) searches.begin("a", id, sent);
-    expect(player.searching).toBe("");
-    searches.press("a", { key: "E", at: 0 }, sent);
-    searches.begin("a", box.id, sent);
-    const now = sent + middleOf(0);
-    for (const press of [undefined, null, 3, "E", {}, { key: "W", at: 9 }, { key: "E" }, { key: "E", at: Number.NaN }, { key: "E", at: "9" }]) {
-      searches.press("a", press, now);
-    }
-    expect([player.searching, player.searchHits, slams]).toEqual([box.id, 0, []]);
-    searches.begin("stranger", box.id, sent);
-    searches.stop("stranger");
-  });
+test("only a survivor in front of a closed box that nobody else searches can begin", () => {
+  const { x, y, z } = placeAtBox(red);
+  const turn = (red.turn * Math.PI) / 180;
+  const refused = {
+    ghost: { role: "ghost" as const },
+    far: { x: x + Math.sin(turn) * 2, z: z + Math.cos(turn) * 2 },
+    behind: { x: 2 * red.at[0] - x, z: 2 * red.at[2] - z },
+    storey: { y: y + 4.8 },
+  };
+  for (const [id, change] of Object.entries(refused)) {
+    const player = addPlayer(id, red, change);
+    searches.begin(id, red.id, now);
+    expect([id, player.searching]).toEqual([id, ""]);
+  }
+  const [first, second] = [addPlayer("first", red), addPlayer("second", red)];
+  searches.begin("first", red.id, now);
+  searches.begin("second", red.id, now);
+  searches.begin("first", blue.id, now);
+  expect([first.searching, second.searching]).toEqual([red.id, ""]);
+  searches.stop("first");
+  searches.begin("second", red.id, now);
+  expect(second.searching).toBe(red.id);
+});
+
+test("nonsense is ignored", () => {
+  const player = addPlayer("a", blue);
+  for (const id of [undefined, null, 7, {}, "", "nowhere", "__proto__"]) searches.begin("a", id, now);
+  expect(player.searching).toBe("");
+  searches.press("a", { key: "E", at: 0 }, now);
+  searches.quit("a");
+  searches.begin("a", blue.id, now);
+  // No check runs yet.
+  searches.press("a", { key: "E", at: 0 }, now);
+  untilJammed();
+  now = sent + middleOf(0);
+  for (const press of [undefined, null, 3, "E", {}, { key: "W", at: 9 }, { key: "E" }, { key: "E", at: Number.NaN }, { key: "E", at: "9" }]) {
+    searches.press("a", press, now);
+  }
+  expect([player.searching, slams]).toEqual([blue.id, []]);
+  searches.begin("stranger", blue.id, now);
+  searches.quit("stranger");
+  searches.stop("stranger");
 });

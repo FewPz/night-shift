@@ -3,7 +3,7 @@ import type { RoomLayout, Vec3 } from "./layout";
 
 export const PLAYER_RADIUS = 0.35;
 export const PLAYER_HEIGHT = 1.75;
-export const WALK_SPEED = 2.6;
+export const WALK_SPEED = 2.3;
 export const RUN_SPEED = 4.6;
 
 /** Move axes travel as int8, so a full-speed axis is this value on the wire. */

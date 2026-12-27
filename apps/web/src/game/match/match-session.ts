@@ -59,6 +59,8 @@ export class MatchSession {
   private readonly predict: Predict<MatchState>;
   private self: { player: PlayerState; reconciler: Reconciler } | null = null;
   private snapshot: MatchSnapshot = { status: "online", roster: [], openBoxes: new Set() };
+  /** Which way the body of the player is turned, as their own screen shows it at once. The others see it later. */
+  private facing = 0;
   private readonly subscribers = new Set<() => void>();
   private readonly detachCallbacks: () => void;
   private disposed = false;
@@ -90,13 +92,16 @@ export class MatchSession {
     return this.room.sessionId;
   }
 
-  /** Advances the match by one rendered frame. */
-  update(now: number, controls: Controls): void {
+  /** Advances the match by one rendered frame, which took `delta` seconds. */
+  update(now: number, delta: number, controls: Controls): void {
     if (this.disposed) return;
     this.followSelf();
+    const player = this.self?.player;
+    controls.update({ x: player ? this.predict.value(player, "vx") : 0, z: player ? this.predict.value(player, "vz") : 0 }, delta);
+    this.facing = controls.facing.yaw;
     const steps = this.predict.tick(now);
     for (let i = 0; i < steps; i++) {
-      controls.write(this.input.data, this.input.stepSeconds ?? 0);
+      controls.write(this.input.data);
       // The reconciler watches the handle and predicts each input as it is sent.
       this.input.send();
     }
@@ -109,7 +114,7 @@ export class MatchSession {
     pose.x = this.predict.value(player, "x");
     pose.y = this.predict.value(player, "y");
     pose.z = this.predict.value(player, "z");
-    pose.yaw = this.predict.value(player, "yaw");
+    pose.yaw = id === this.selfId ? this.facing : this.predict.value(player, "yaw");
     return true;
   }
 
@@ -117,13 +122,17 @@ export class MatchSession {
     this.room.send(ClientMessage.SetRole, role);
   }
 
-  /** The box that somebody kneels at, or nothing, and how many marks they have hit. */
-  searchOf(id: string): { readonly box: string; readonly hits: number } {
-    const player = this.room.state.players.get(id);
-    return { box: player?.searching ?? "", hits: player?.searchHits ?? 0 };
+  /** The id of the box that somebody kneels at, or nothing. */
+  boxOf(id: string): string {
+    return this.room.state.players.get(id)?.searching ?? "";
   }
 
-  /** Asks to search a box. The answer is a check. */
+  /** How far a box is open, from 0 to 1. */
+  openedShare(boxId: string): number {
+    return (this.room.state.boxes.get(boxId) ?? 0) / 100;
+  }
+
+  /** Asks to search a box. */
   search(boxId: string): void {
     this.room.send(ClientMessage.Search, boxId);
   }
@@ -197,13 +206,18 @@ export class MatchSession {
       perPlayer.delete(id);
       refresh();
     });
-    const refreshBoxes = () => this.publish({ openBoxes: new Set(this.room.state.openBoxes.values()) });
-    const detachOpened = callbacks.onAdd("openBoxes", refreshBoxes);
+    const note = (id: string, percent: number) => {
+      const { openBoxes } = this.snapshot;
+      if (percent === 100 && !openBoxes.has(id)) this.publish({ openBoxes: new Set([...openBoxes, id]) });
+    };
+    const detachBoxes = [
+      callbacks.onAdd("boxes", (percent, id) => note(id, percent)),
+      callbacks.onChange("boxes", note),
+    ];
     return () => {
       detachAdd();
       detachRemove();
-      detachOpened();
-      for (const detach of [...perPlayer.values()].flat()) detach();
+      for (const detach of [...detachBoxes, ...[...perPlayer.values()].flat()]) detach();
     };
   }
 

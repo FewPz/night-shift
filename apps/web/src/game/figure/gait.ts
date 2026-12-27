@@ -122,5 +122,3 @@ export class Gait {
     bones.tie.rotation.z = this.tieSide.update(turn * 0.05 + aside * 0.1, delta);
   }
 }
-
-export type { Motion } from "./motion";

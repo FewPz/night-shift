@@ -34,6 +34,6 @@ export interface SearchPress {
 export const ServerMessage = {
   /** A `SearchCheck`, for the player who searches. */
   SearchCheck: "search-check",
-  /** The id of a box whose lid has slipped out of somebody's hands. */
+  /** The id of a box whose lid has slipped out of somebody's hands. Everybody hears it, and the ghost knows where it was. */
   BoxSlammed: "box-slammed",
 } as const;

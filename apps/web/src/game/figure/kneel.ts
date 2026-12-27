@@ -28,8 +28,8 @@ export class Kneel {
   private down = 0;
   /** What they knelt at last. The hands leave it slowly. */
   private box: SearchBox | undefined;
-  private hits = 0;
-  /** A jerk that goes through the body with every hit. */
+  private pulls = 0;
+  /** A jerk that goes through the body with every pull at the lid. */
   private readonly jerk = new Sway(260, 17, -0.6, 1);
   /** Looks over the left shoulder, or the right one. */
   private readonly glance = new Sway(120, 17, -1.2, 1.2);
@@ -55,7 +55,7 @@ export class Kneel {
 
   /** `box` is what they kneel at, if they do. `group` is where they are. */
   update(box: SearchBox | undefined, group: Group, seconds: number, delta: number): void {
-    if (box && box !== this.box) [this.box, this.hits] = [box, box.hits];
+    if (box && box !== this.box) [this.box, this.pulls] = [box, box.pulls];
     this.down = MathUtils.clamp(this.down + (box ? delta / DOWN : -delta / UP), 0, 1);
     if (this.down === 0 || !this.box) return;
     const { bones, box: held } = this;
@@ -73,10 +73,10 @@ export class Kneel {
 
   private bend(box: SearchBox, seconds: number, delta: number): void {
     const { bones } = this;
-    if (box.hits > this.hits) this.jerk.value = 1;
+    if (box.pulls > this.pulls) this.jerk.value = 1;
+    this.pulls = box.pulls;
     // The lid has slipped: who heard that?
-    if (box.hits < this.hits || box.isSlammed) this.looksBack = 1.1;
-    this.hits = box.hits;
+    if (box.isSlammed) this.looksBack = 1.1;
     this.looksBack -= delta;
     // Now and then they look anyway.
     const uneasy = Math.sin(seconds * 0.9) + Math.sin(seconds * 1.37 + 2) > 1.55;

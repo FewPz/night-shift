@@ -1,0 +1,75 @@
+import { SURVIVOR_COUNT } from "@night-shift/shared";
+import { type Ref, useImperativeHandle, useRef } from "react";
+import { write } from "./SearchPrompt";
+
+/** Where a noise came from, as the screen shows it. */
+export interface AlarmState {
+  /** On the screen, in pixels. */
+  x: number;
+  y: number;
+  /** The way to it from there in degrees, clockwise from the top, if it is not on the screen. */
+  way: number | undefined;
+  /** The room, and how many metres away it is. */
+  room: string;
+  far: number;
+}
+
+/** There is one alarm for every survivor, counted from 0 on. */
+export interface AlarmsHandle {
+  show(number: number, alarm: AlarmState): void;
+  hide(number: number): void;
+  /** Tells it in words. */
+  tell(room: string): void;
+}
+
+/** What the ghost gets to see when the lid of a box slips out of somebody's hands: that it did, and where. */
+export function BoxAlarms({ ref }: { ref: Ref<AlarmsHandle> }) {
+  const root = useRef<HTMLDivElement>(null);
+  const news = useRef<HTMLParagraphElement>(null);
+
+  useImperativeHandle(ref, () => ({
+    show(number, { x, y, way, room, far }) {
+      const element = root.current?.children[number] as HTMLElement | undefined;
+      if (!element) return;
+      write(element, "data-shown", "");
+      write(element, "data-aside", String(way !== undefined));
+      element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      if (way !== undefined) element.querySelector<SVGElement>(".alarm-arrow")!.style.rotate = `${way.toFixed(1)}deg`;
+      const text = `${room} ${far} ม.`;
+      const label = element.querySelector(".alarm-place")!;
+      if (label.textContent !== text) label.textContent = text;
+    },
+    hide(number) {
+      root.current?.children[number]?.removeAttribute("data-shown");
+    },
+    tell(room) {
+      const element = news.current;
+      if (!element) return;
+      element.textContent = `มีคนเปิดกล่องพลาด${room && ` ที่${room}`}`;
+      // Begins the animation again.
+      element.classList.remove("alarm-news-shown");
+      void element.offsetWidth;
+      element.classList.add("alarm-news-shown");
+    },
+  }), []);
+
+  return (
+    <>
+      <div ref={root}>
+        {Array.from({ length: SURVIVOR_COUNT }, (_, i) => (
+          <div key={i} className="alarm">
+            <svg viewBox="-50 -50 100 100" aria-hidden>
+              <circle r="30" className="alarm-wave" />
+              <circle r="30" className="alarm-wave" />
+              <circle r="27" className="alarm-ground" />
+              <path className="alarm-box" fillRule="evenodd" d="M-14 0H14V11A3 3 0 0 1 11 14H-11A3 3 0 0 1 -14 11ZM-3 3V7H3V3ZM-15.4 -3.4 11 -13.6 12.6 -9.4 -13.8 0.8Z" />
+              <path className="alarm-arrow" d="M0 -48 9 -34H-9Z" />
+            </svg>
+            <p className="alarm-place" />
+          </div>
+        ))}
+      </div>
+      <p ref={news} role="status" className="alarm-news" />
+    </>
+  );
+}

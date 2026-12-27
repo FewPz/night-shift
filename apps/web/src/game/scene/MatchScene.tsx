@@ -1,13 +1,13 @@
-import { RUN_SPEED } from "@night-shift/shared/movement";
 import { useFrame, useThree } from "@react-three/fiber";
 import { type RefObject, Suspense, use, useEffect, useRef, useState } from "react";
 import { type Group, MathUtils, type Object3D, type SpotLight, Vector3, type WebGLRenderer } from "three";
+import type { AlarmsHandle } from "../boxes/BoxAlarms";
 import { loadBoxes } from "../boxes/load-boxes";
 import type { SearchBox } from "../boxes/search-box";
 import { type BuildingView, loadBuilding } from "../building/building-view";
 import { HAZE } from "../building/grade";
 import { type Actor, type Cast, loadCast } from "../figure/cast";
-import type { Motion } from "../figure/gait";
+import { measureMotion, newMotion } from "../figure/motion";
 import type { NightShift } from "../figure/night-shift";
 import { Controls } from "../match/controls";
 import type { MatchSession, Pose, RosterEntry } from "../match/match-session";
@@ -15,6 +15,7 @@ import { OwnSearch } from "../match/own-search";
 import { useSharpness } from "../sharpness";
 import { Torch } from "../Torch";
 import { NameTag } from "./NameTag";
+import { Alarms } from "./Alarms";
 import { Searching, type SearchPage } from "./Searching";
 
 const { lerp } = MathUtils;
@@ -23,6 +24,8 @@ const { lerp } = MathUtils;
 const CAMERA = { back: [2.9, 2.3], up: [1.55, 1.2], aside: [0.5, 0.75] } as const;
 /** How fast it goes from one to the other, in shares a second. */
 const CAMERA_KNEELS = 4;
+/** From where it looks at somebody who kneels: so far around their side, and so far down. */
+const CAMERA_LOOKS_ON = { aside: 0.72, down: -0.34 };
 /** Keeps the near plane out of the walls. */
 const CAMERA_MARGIN = 0.25;
 /** How fast the camera goes back to its place after a wall was in the way, in shares a second. */
@@ -32,8 +35,8 @@ const TOO_CLOSE = 0.75;
 
 /** The torch in the hand of a survivor, and what comes out of the screen of the ghost. */
 const HELD = { survivor: { color: "#fff3df", height: 1.35 }, ghost: { color: "#a8caff", height: 1.62 } } as const;
-/** The torch of somebody who kneels. */
-const HELD_LOW = 0.95;
+/** The torch of somebody who kneels: beside their head, where the camera is, and pointed at the box. */
+const HELD_LOW = { aside: 0.42, height: 1.15, ahead: 0.1, box: 0.72, down: 0.8 };
 
 /** Pictures that are drawn before the first one is shown, because the graphics card still gets ready during these. */
 const UNSEEN = 3;
@@ -66,10 +69,15 @@ function loadInside(renderer: WebGLRenderer): Promise<Inside> {
   return inside;
 }
 
+/** What the scene shows on the page around the canvas. */
+export interface MatchPage extends SearchPage {
+  alarms: RefObject<AlarmsHandle | null>;
+}
+
 interface MatchSceneProps {
   session: MatchSession;
   roster: readonly RosterEntry[];
-  page: SearchPage;
+  page: MatchPage;
   /** The building can be seen now. */
   onReady: () => void;
 }
@@ -118,6 +126,7 @@ function Scene({ session, roster, page, onReady }: MatchSceneProps) {
         canSearch={role === "survivor"}
         page={page}
       />
+      {role === "ghost" && <Alarms session={session} boxes={boxes} eyes={sight.eyes} alarms={page.alarms} />}
       <primitive object={ghost.group as Object3D} />
       {roster.map((player) => {
         const number = numbers.get(player.id)!;
@@ -128,7 +137,7 @@ function Scene({ session, roster, page, onReady }: MatchSceneProps) {
           <Survivor
             key={player.id}
             cast={cast}
-            searched={() => boxes.get(player.isSelf ? (own.kneels ? own.box : "") : session.searchOf(player.id).box)}
+            searched={() => boxes.get(player.isSelf ? (own.kneels ? own.box : "") : session.boxOf(player.id))}
             {...body}
           />
         );
@@ -180,8 +189,10 @@ function MatchLoop({ session, controls, role, own, sight, building: { air } }: M
   const [scratch] = useState(() => ({
     pose: { x: 0, y: 0, z: 0, yaw: 0 } satisfies Pose,
     direction: new Vector3(),
+    low: new Vector3(),
     back: 0,
     kneels: 0,
+    knelt: false,
   }));
 
   useEffect(() => {
@@ -203,11 +214,19 @@ function MatchLoop({ session, controls, role, own, sight, building: { air } }: M
   useFrame((_, delta) => {
     const active = controls.current;
     if (!active) return;
-    session.update(performance.now(), active);
+    session.update(performance.now(), Math.min(delta, 0.1), active);
 
-    const { pose, direction } = scratch;
+    const { pose, direction, low } = scratch;
     const { eyes } = sight;
     if (!session.readPose(session.selfId, pose)) return;
+    if (own.kneels && !scratch.knelt) {
+      // To the side on which there is more room, so that hands and box can be seen.
+      const room = (yaw: number) => session.world.raycast(eyes, direction.set(Math.sin(yaw), 0, Math.cos(yaw)), CAMERA.back[1]);
+      const { aside, down } = CAMERA_LOOKS_ON;
+      const box = active.guide?.facing ?? active.facing.yaw;
+      active.lookTo(box + (room(box + aside) >= room(box - aside) ? aside : -aside), down);
+    }
+    scratch.knelt = own.kneels;
     camera.rotation.set(active.pitch, active.yaw, 0, "YXZ");
     scratch.kneels += (Number(own.kneels) - scratch.kneels) * (1 - Math.exp(-CAMERA_KNEELS * delta));
     const { kneels } = scratch;
@@ -226,7 +245,15 @@ function MatchLoop({ session, controls, role, own, sight, building: { air } }: M
     if (!lamp) return;
     // Held in front of the body, so that it does not light the player's own back.
     camera.getWorldDirection(direction);
-    lamp.position.set(pose.x + direction.x * 0.5, pose.y + lerp(HELD[role].height, HELD_LOW, kneels), pose.z + direction.z * 0.5);
+    lamp.position.set(pose.x + direction.x * 0.5, pose.y + HELD[role].height, pose.z + direction.z * 0.5);
+    if (kneels > 0.001) {
+      const { aside, height, ahead, box, down } = HELD_LOW;
+      const [sin, cos] = [Math.sin(pose.yaw), Math.cos(pose.yaw)];
+      const side = Math.sin(active.yaw - pose.yaw) < 0 ? -aside : aside;
+      lamp.position.lerp(low.set(pose.x + cos * side - sin * ahead, pose.y + height, pose.z - sin * side - cos * ahead), kneels);
+      low.set(pose.x - sin * box - lamp.position.x, -down, pose.z - cos * box - lamp.position.z);
+      direction.lerp(low.normalize(), kneels).normalize();
+    }
     lamp.target.position.copy(lamp.position).addScaledVector(direction, 5);
     lamp.target.updateMatrixWorld();
   }, -1);
@@ -289,7 +316,7 @@ function Ghost({ ghost, ...body }: BodyProps & { ghost: NightShift }) {
 function useActor(actor: Actor, { session, player, sight }: BodyProps) {
   const [now] = useState(() => ({
     pose: { x: 0, y: 0, z: 0, yaw: 0 } satisfies Pose,
-    motion: { speed: 0, forward: 0, side: 0, turn: 0 } satisfies Motion,
+    motion: newMotion(),
     placed: false,
   }));
   useFrame(({ clock }, delta) => {
@@ -304,27 +331,6 @@ function useActor(actor: Actor, { session, player, sight }: BodyProps) {
     actor.update(motion, clock.elapsedTime, Math.min(delta, 0.1));
     if (player.isSelf) actor.shown = !sight.tooClose;
   });
-}
-
-/** Works out how somebody moved since the last frame, smoothed against network jitter. */
-function measureMotion(motion: Motion, pose: Pose, from: Vector3, fromYaw: number, delta: number) {
-  const blend = 1 - Math.exp(-14 * delta);
-  let x = (pose.x - from.x) / delta;
-  let z = (pose.z - from.z) / delta;
-  // A correction or a respawn can look like an absurd speed for one frame.
-  const excess = Math.hypot(x, z) / (RUN_SPEED * 1.2);
-  if (excess > 1) {
-    x /= excess;
-    z /= excess;
-  }
-  const sin = Math.sin(pose.yaw);
-  const cos = Math.cos(pose.yaw);
-  const turned = pose.yaw - fromYaw;
-  const turn = (turned - Math.PI * 2 * Math.round(turned / (Math.PI * 2))) / delta;
-  motion.forward += (-x * sin - z * cos - motion.forward) * blend;
-  motion.side += (x * cos - z * sin - motion.side) * blend;
-  motion.turn += (Math.max(-12, Math.min(12, turn)) - motion.turn) * blend;
-  motion.speed = Math.hypot(motion.forward, motion.side);
 }
 
 /** Floats over everybody but the player. */

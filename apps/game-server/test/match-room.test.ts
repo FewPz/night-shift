@@ -1,4 +1,5 @@
 import { SERVER_TICK_RATE } from "@night-shift/shared";
+import { IT_BUILDING, placeAtBox } from "@night-shift/shared/map";
 import { RUN_SPEED, WALK_SPEED } from "@night-shift/shared/movement";
 import { ClientMessage, MatchState, MoveInput } from "@night-shift/shared/net";
 import { Client } from "@colyseus/sdk";
@@ -104,6 +105,53 @@ describe("roles", () => {
     await wait(150);
     expect(roles()).toEqual(["survivor", "ghost"]);
   });
+});
+
+describe("searching a box", () => {
+  test("holds the player in front of it, is seen by everyone, and ends when they want to go", async () => {
+    const roomId = await openRoom(url);
+    const [room, watcher] = [await join(url, roomId), await join(url, roomId)];
+    await Promise.all([synced(room, 2), synced(watcher, 2)]);
+    const box = IT_BUILDING.data.boxes.find(({ id }) => id === "lobby")!;
+    room.send(ClientMessage.Search, box.id);
+    await wait(150);
+    // Too far away.
+    expect(self(room).searching).toBe("");
+
+    const goal = placeAtBox(box);
+    const input = room.input({ type: MoveInput });
+    for (let i = 0; i < 200; i++) {
+      const [x, z] = [goal.x - self(room).x, goal.z - self(room).z];
+      const left = Math.hypot(x, z);
+      if (left < 0.2) break;
+      const speed = (127 * Math.min(1, left)) / left;
+      Object.assign(input.data, { moveX: x * speed, moveZ: z * speed });
+      input.send();
+      await wait(1000 / SERVER_TICK_RATE);
+    }
+    room.send(ClientMessage.Search, box.id);
+    const seen = () => watcher.state.players.get(room.sessionId)!;
+    await expect.poll(() => seen().searching).toBe(box.id);
+    await expect.poll(() => watcher.state.boxes.get(box.id)).toBeGreaterThan(5);
+    const { x, z } = seen();
+    Object.assign(input.data, { moveX: 127, moveZ: 0 });
+    for (let i = 0; i < 15; i++) {
+      input.send();
+      await wait(1000 / SERVER_TICK_RATE);
+    }
+    expect(Math.hypot(seen().x - x, seen().z - z)).toBeLessThan(0.05);
+
+    room.send(ClientMessage.StopSearch);
+    await expect.poll(() => seen().searching).toBe("");
+    const share = watcher.state.boxes.get(box.id)!;
+    await wait(300);
+    expect(watcher.state.boxes.get(box.id)).toBe(share);
+    for (let i = 0; i < 15; i++) {
+      input.send();
+      await wait(1000 / SERVER_TICK_RATE);
+    }
+    await expect.poll(() => seen().x).toBeGreaterThan(x + 0.5);
+  }, 20_000);
 });
 
 describe("reconnecting", () => {

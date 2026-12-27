@@ -2,7 +2,7 @@ import type { Look } from "@night-shift/shared";
 import type { Group, WebGLRenderer } from "three";
 import { loadBuilding } from "../building/building-view";
 import type { BuildingUniforms } from "../building/uniforms";
-import type { Motion } from "./gait";
+import type { Motion } from "./motion";
 import { LightAround } from "./light-around";
 import { type Figure, loadFigure } from "./load";
 import { NightShift } from "./night-shift";

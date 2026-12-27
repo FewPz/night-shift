@@ -49,7 +49,7 @@ export function Boxes({ open, prompt, eyes, isFree = () => true, onPress }: Boxe
     if (!free || !box || box.open) return prompt.current?.hide();
     const { x, y, z } = box.group.position;
     const { x: right, y: above } = icon.set(x, y + ICON_HEIGHT[box.kind], z).project(camera);
-    prompt.current?.show(box.kind, ((1 + right) / 2) * size.width, ((1 - above) / 2) * size.height);
+    prompt.current?.show(box.kind, box.worked, ((1 + right) / 2) * size.width, ((1 - above) / 2) * size.height);
   });
 
   return [...boxes].map(([id, { group }]) => <primitive key={id} object={group as Object3D} />);

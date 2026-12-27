@@ -46,6 +46,18 @@ test("five players join through a link and see each other move", async ({ browse
   await expect(async () => expect(distance(await returning.see(id), place)).toBeLessThan(0.05)).toPass({ timeout: 5000 });
 });
 
+test("opening the room in a second tab moves the player there", async ({ browser }) => {
+  const player = await Player.open(browser, "สองแท็บ");
+  const link = await player.createRoom();
+  const id = await player.id();
+
+  const secondTab = await player.page.context().newPage();
+  await secondTab.goto(link);
+  await secondTab.waitForFunction((expected) => window.__matchSession?.selfId === expected, id);
+  await expect(player.page.getByRole("button", { name: "เล่นในแท็บนี้แทน" })).toBeVisible();
+  await expect(secondTab.getByText("ผู้เล่น 1/5")).toBeVisible();
+});
+
 test("moving feels immediate and smooth at 100 ms ping", async ({ browser }) => {
   const walker = await Player.open(browser, "ไกล", { latency: 100 });
   await walker.createRoom();

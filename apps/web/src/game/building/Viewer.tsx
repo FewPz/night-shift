@@ -1,7 +1,7 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, use, useEffect, useRef, useState } from "react";
 import { type Camera, CatmullRomCurve3, CustomToneMapping, type Object3D, type SpotLight, Vector3, type WebGLRenderer } from "three";
-import { type Motion } from "../figure/gait";
+import type { Motion } from "../figure/motion";
 import { LightAround } from "../figure/light-around";
 import { loadFigure } from "../figure/load";
 import { Person } from "../figure/person";

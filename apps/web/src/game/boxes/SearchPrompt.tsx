@@ -3,8 +3,8 @@ import { type Ref, useId, useImperativeHandle, useRef } from "react";
 import { PlugsIcon, TrunkIcon } from "./icons";
 
 export interface PromptHandle {
-  /** Shows the icon of a kind of box above a place on the screen, in pixels. */
-  show(kind: BoxKind, x: number, y: number): void;
+  /** Shows the icon of a kind of box above a place on the screen, in pixels, and which share of the work is done already. */
+  show(kind: BoxKind, worked: number, x: number, y: number): void;
   hide(): void;
 }
 
@@ -26,13 +26,17 @@ export function write(element: Element, name: string, value: string): void {
  */
 export function SearchPrompt({ ref }: { ref: Ref<PromptHandle> }) {
   const root = useRef<HTMLDivElement>(null);
+  const goesOn = useRef<SVGTextElement>(null);
   const id = useId();
 
   useImperativeHandle(ref, () => ({
-    show(kind, x, y) {
+    show(kind, worked, x, y) {
       const element = root.current;
       if (!element) return;
-      write(element, "data-kind", kind);
+      write(element, "data-kind", worked > 0 ? "begun" : kind);
+      const text = `ค้นต่อ ${Math.round(worked * 100)}%`;
+      if (goesOn.current && goesOn.current.textContent !== text) goesOn.current.textContent = text;
+      write(element, "data-box", kind);
       write(element, "data-shown", "");
       // It never leaves the screen, also when the box below somebody's nose does.
       element.style.transform = `translate(clamp(0px, ${x.toFixed(1)}px - 50%, 100vw - 100%), clamp(0px, ${y.toFixed(1)}px - 100%, 99vh - 100%))`;
@@ -73,15 +77,16 @@ export function SearchPrompt({ ref }: { ref: Ref<PromptHandle> }) {
             <path d="M39 64A61 61 0 1 1 122 121V138H78V121A61 61 0 0 1 39 64Z" filter={`url(#${id}soot)`} />
             <g filter={`url(#${id}roller)`}>
               <path className="hidden group-data-[kind=general]:block" d="M38 147H162V181H38Z" />
+              <path className="hidden group-data-[kind=begun]:block" d="M24 147H176V181H24Z" />
               <path className="hidden group-data-[kind=equipment]:block" d="M-6 147H206V181H-6Z" />
             </g>
           </g>
           <g fill={PAINT} filter={`url(#${id}worn)`}>
             <path d={RING} fill="none" stroke={PAINT} strokeWidth="2.2" opacity="0.6" mask={`url(#${id}bridges)`} />
-            <g className="hidden group-data-[kind=general]:block">
+            <g className="hidden group-data-[box=general]:block">
               <TrunkIcon />
             </g>
-            <g className="hidden group-data-[kind=equipment]:block">
+            <g className="hidden group-data-[box=equipment]:block">
               <PlugsIcon />
             </g>
             <path fillRule="evenodd" d="M90 101H110A5 5 0 0 1 115 106V125.5H85V106A5 5 0 0 1 90 101ZM94 106.5V121.5H106.5V118.2H97.8V115.6H105V112.5H97.8V109.8H106.2V106.5ZM85 127.6H115V128.6A5 5 0 0 1 110 133.6H90A5 5 0 0 1 85 128.6Z" />
@@ -89,6 +94,7 @@ export function SearchPrompt({ ref }: { ref: Ref<PromptHandle> }) {
           <g fill={PAINT} filter={`url(#${id}worn)`} textAnchor="middle" fontSize="27" className="font-bold">
             <text x="100" y="173" className="hidden group-data-[kind=general]:block">ค้นกล่อง</text>
             <text x="100" y="173" className="hidden group-data-[kind=equipment]:block">ค้นกล่องอุปกรณ์</text>
+            <text ref={goesOn} x="100" y="173" className="hidden group-data-[kind=begun]:block" />
           </g>
         </svg>
       </div>

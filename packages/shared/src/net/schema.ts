@@ -19,8 +19,6 @@ export const PlayerState = schema(
     yaw: t.float32().default(0),
     /** The id of the box that they kneel at. Nobody walks as long as they do that. */
     searching: t.string().default(""),
-    /** How many marks of the search they have hit. */
-    searchHits: t.uint8().default(0),
   },
   "PlayerState",
 );
@@ -29,8 +27,8 @@ export type PlayerState = SchemaType<typeof PlayerState>;
 export const MatchState = schema(
   {
     players: t.map(PlayerState),
-    /** The ids of all boxes that were opened. */
-    openBoxes: t.set("string"),
+    /** How far every box is open that somebody has worked on, in percent. At 100 its lid is up. */
+    boxes: t.map("uint8"),
   },
   "MatchState",
 );

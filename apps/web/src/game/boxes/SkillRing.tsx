@@ -1,13 +1,14 @@
-import { MARK_HALF, ROUND_MS, SEARCH_KEYS, type SearchKey } from "@night-shift/shared";
+import { MARK_HALF, RINGS_MS, SEARCH_KEYS, type SearchKey } from "@night-shift/shared";
 import { type Ref, useId, useImperativeHandle, useRef } from "react";
 import { write } from "./SearchPrompt";
 
 /** What the ring shows. */
 export interface RingState {
-  round: number;
+  /** Which check of the box it is, from 0 on. */
+  index: number;
   /** How far the light has gone around the ring, from 0 to 1. */
   turn: number;
-  /** The middle of both marks of this round, as shares of the ring, and how many of them were hit. */
+  /** The middle of both marks, as shares of the ring, and how many of them were hit. */
   marks: readonly [number, number];
   hits: number;
   missed: boolean;
@@ -25,18 +26,18 @@ const point = (turn: number, radius: number) =>
 /** A mark, in the middle at the top of the ring. It is turned to its place. */
 const MARK = `M${point(-MARK_HALF, RADIUS)}A${RADIUS} ${RADIUS} 0 0 1 ${point(MARK_HALF, RADIUS)}`;
 
-/** The check while a box is searched: a light runs around a ring, and E and Q have to be pressed when it is on their marks. */
+/** The check when a lid jams: a light runs around a ring, and E and Q have to be pressed when it is on their marks. */
 export function SkillRing({ ref }: { ref: Ref<RingHandle> }) {
   const root = useRef<HTMLDivElement>(null);
   const light = useRef<SVGGElement>(null);
   const id = useId();
 
   useImperativeHandle(ref, () => ({
-    show({ round, turn, marks, hits, missed }) {
+    show({ index, turn, marks, hits, missed }) {
       const element = root.current;
       if (!element) return;
       write(element, "data-shown", "");
-      write(element, "data-round", String(round));
+      write(element, "data-index", String(index));
       write(element, "data-hits", String(hits));
       write(element, "data-missed", String(missed));
       write(light.current!, "transform", `rotate(${(turn * 360).toFixed(2)})`);
@@ -87,16 +88,14 @@ export function SkillRing({ ref }: { ref: Ref<RingHandle> }) {
             <Key letter={key} size={31} />
           </g>
         ))}
-        <g className="ring-rounds">
-          {ROUND_MS.map((_, i) => (
-            <rect key={i} data-round={i} x={i * 17 - 23} y="47" width="12" height="5" />
+        <g className="ring-checks">
+          {RINGS_MS.equipment.map((_, i) => (
+            <rect key={i} data-index={i} x={i * 17 - 23} y="47" width="12" height="5" />
           ))}
         </g>
       </svg>
-      <p>กดตอนแสงวิ่งผ่านช่อง</p>
-      <p>
-        <kbd>Tab</kbd> เลิกค้น
-      </p>
+      <p className="ring-help">กดตอนแสงวิ่งผ่านช่อง</p>
+      <p className="ring-missed">พลาด! เสียงดังไปถึงผีแล้ว</p>
     </div>
   );
 }

@@ -7,6 +7,8 @@ import { CustomToneMapping } from "three";
 import { NameDialog } from "../components/FormDialog";
 import { MatchMenu } from "../components/MatchMenu";
 import { Phrases } from "../components/Phrases";
+import { type AlarmsHandle, BoxAlarms } from "../game/boxes/BoxAlarms";
+import { type BarHandle, OpeningBar } from "../game/boxes/OpeningBar";
 import { type PromptHandle, SearchPrompt } from "../game/boxes/SearchPrompt";
 import { type RingHandle, SkillRing } from "../game/boxes/SkillRing";
 import { connectToMatch } from "../game/match/connect";
@@ -90,7 +92,8 @@ function MatchView({ session }: { session: MatchSession }) {
   const [ready, setReady] = useState(false);
   const show = useCallback(() => setReady(true), []);
   const [prompt, ring] = [useRef<PromptHandle>(null), useRef<RingHandle>(null)];
-  const [page] = useState({ prompt, ring });
+  const [bar, alarms] = [useRef<BarHandle>(null), useRef<AlarmsHandle>(null)];
+  const [page] = useState({ prompt, ring, bar, alarms });
   const surface = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -114,6 +117,8 @@ function MatchView({ session }: { session: MatchSession }) {
       </Canvas>
       <SearchPrompt ref={prompt} />
       <SkillRing ref={ring} />
+      <OpeningBar ref={bar} />
+      <BoxAlarms ref={alarms} />
       <CurrentRoom session={session} />
       {ready ? (
         <MatchMenu

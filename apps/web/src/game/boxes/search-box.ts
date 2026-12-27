@@ -39,9 +39,11 @@ const MANNERS: Record<BoxKind, Manner> = {
     wide: 1.75, lifts: 0.22, knocks: 0.82, throws: 0.004, rocks: 0.012,
   },
 };
-/** So many hits of a search loosen what holds the lid. Each one after that lets it be lifted a little further. */
-const LOOSENED = 2;
-const GIVES = 0.045;
+/** After this share of the work nothing holds the lid any more. From then on every pull lifts it a little further. */
+const LOOSENED = 0.18;
+const GIVES = 0.26;
+/** How often somebody has to pull at it until it opens. */
+const PULLS: Record<BoxKind, number> = { general: 8, equipment: 20 };
 /** Where a hand holds the front edge of the lid, as the lid sees it, and where it lies when the lid is up, as the box sees it. */
 const GRIPS: Record<BoxKind, { lid: Vector3; rim: Vector3 }> = {
   general: { lid: new Vector3(0.2, 0.02, -0.475), rim: new Vector3(0.24, 0.32, -0.2) },
@@ -76,8 +78,9 @@ export class SearchBox {
   readonly group: Group;
   /** Whether it should stand open. A movement that has begun is finished first. */
   open = false;
-  /** How many marks somebody has hit who searches it right now. */
-  hits = 0;
+  /** How far it is open, from 0 to 1, and whether somebody works on it right now. */
+  worked = 0;
+  held = false;
   private readonly puppet: Puppet;
   /** How far everything that holds the lid is loose, and how far the lid is lifted. */
   private readonly loose: readonly Sway[];
@@ -111,6 +114,11 @@ export class SearchBox {
   /** The lid falls shut again, with a bang. */
   slam(): void {
     this.slammed = 0;
+  }
+
+  /** How often somebody has pulled at its lid until now. */
+  get pulls(): number {
+    return Math.floor(this.worked * PULLS[this.kind]);
   }
 
   get isSlammed(): boolean {
@@ -147,14 +155,16 @@ export class SearchBox {
   private loosen(delta: number): void {
     const { bones } = this.puppet;
     const { fastenings, rocks } = MANNERS[this.kind];
+    const pulled = this.pulls / PULLS[this.kind];
     fastenings.forEach(({ bone, turn }, i) => {
-      const loose = this.loose[i]!.update(this.hits > LOOSENED - fastenings.length + i ? 1 : 0, delta);
+      const loose = this.loose[i]!.update(this.worked > (LOOSENED * (i + 1)) / fastenings.length ? 1 : 0, delta);
       const fastening = bones[bone];
       if (fastening) fastening.rotation.x = turn * loose;
     });
     this.slammed = Math.min(this.slammed + delta, STILL);
     const t = this.slammed - 0.05;
-    bones["lid"]!.rotation.x = this.ajar.update(Math.max(0, this.hits - LOOSENED) * GIVES, delta) + hops(t, 0.05, 0.13);
+    const lifted = this.held ? (GIVES * Math.max(0, pulled - LOOSENED)) / (1 - LOOSENED) : 0;
+    bones["lid"]!.rotation.x = this.ajar.update(lifted, delta) + hops(t, 0.05, 0.13);
     bones["base"]!.rotation.x = -rocks * 1.6 * tremble(t, 30);
   }
 
