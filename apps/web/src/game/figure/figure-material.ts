@@ -1,0 +1,247 @@
+import { Color, DoubleSide, type IUniform, MeshStandardMaterial, Vector3 } from "three";
+import { type LayerName, LAYERS, layerIndex } from "../building/finishes";
+import { PROBES } from "../building/light-map";
+import { type BuildingUniforms, MIRROR_GLSL } from "../building/uniforms";
+import { MATERIALS, type MaterialName } from "./format";
+import { SIDES } from "./light-around";
+import type { Figure } from "./load";
+
+/** The close-up structure of a material: a layer of the building's textures, laid on in its own size. */
+interface Weave {
+  layer: LayerName;
+  /** Laid on so many times smaller than on furniture. */
+  finer: number;
+  /** How much of its colours and of its relief is seen. */
+  color: number;
+  relief: number;
+  /** How much of the dirt that is not the same on both sides. */
+  dirt: number;
+}
+/** The texture whose clouds are taken for dirt. */
+const DIRT: LayerName = "concrete";
+const WEAVES: Record<MaterialName, Weave> = {
+  shirt: { layer: "poplin", finer: 1.6, color: 0.55, relief: 0.75, dirt: 0.75 },
+  trousers: { layer: "twill", finer: 2, color: 0.8, relief: 0.8, dirt: 0.9 },
+  tie: { layer: "twill", finer: 3, color: 0.3, relief: 0.25, dirt: 0.4 },
+  leather: { layer: "leather", finer: 3, color: 0.35, relief: 0.55, dirt: 0.8 },
+  // The grain of leather is what it is because it was skin once.
+  skin: { layer: "leather", finer: 9, color: 0.12, relief: 0.22, dirt: 0.35 },
+  eye: { layer: "plastic", finer: 1, color: 0, relief: 0, dirt: 0 },
+  metal: { layer: "steel", finer: 3, color: 0.4, relief: 0.3, dirt: 0 },
+  hair: { layer: "plastic", finer: 1, color: 0, relief: 0, dirt: 0 },
+};
+
+/** What is different for every person: the light around them, and the room that they reflect. */
+export interface PersonUniforms {
+  around: IUniform<Color[]>;
+  feet: IUniform<number>;
+  view: IUniform<number>;
+  viewLight: IUniform<Vector3>;
+}
+export const personUniforms = (): PersonUniforms => ({
+  around: { value: Array.from({ length: SIDES }, () => new Color(0, 0, 0)) },
+  feet: { value: 0 },
+  view: { value: 0 },
+  viewLight: { value: new Vector3() },
+});
+
+const VERTEX_PARS = /* glsl */ `
+attribute vec2 aSpot;
+attribute vec2 aPlace;
+attribute float aMaterial;
+varying vec2 vSpot;
+varying vec2 vPlace;
+varying vec3 vAt;
+varying vec3 vFacing;
+flat varying int vMaterial;
+`;
+const VERTEX_MAIN = /* glsl */ `
+vSpot = aSpot;
+vPlace = aPlace;
+vMaterial = int(aMaterial + 0.5);
+vAt = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vFacing = mat3(modelMatrix) * objectNormal;
+`;
+
+const FRAGMENT_PARS = /* glsl */ `
+uniform sampler2D figureColor;
+uniform sampler2D figureSlope;
+uniform float figureRelief;
+uniform highp sampler2DArray colorStack;
+uniform highp sampler2DArray slopeStack;
+uniform vec4 weaves[KINDS];
+uniform vec4 weaveLooks[KINDS];
+uniform float dirts[KINDS];
+uniform vec4 dirtLayer;
+uniform vec3 around[SIDES];
+uniform float feet;
+uniform int view;
+uniform vec3 viewLight;
+varying vec2 vSpot;
+varying vec2 vPlace;
+varying vec3 vAt;
+varying vec3 vFacing;
+flat varying int vMaterial;
+// Where the strands of hair run, and how light goes through skin, for the light of torches.
+vec3 strandWay = vec3(0.0);
+float strandShift = 0.0;
+vec3 softness = vec3(0.0);
+${MIRROR_GLSL}
+
+/** Light on a surface that faces some way, from the six sides. */
+vec3 lightFrom(vec3 facing) {
+  vec3 share = facing * facing;
+  ivec3 side = ivec3(facing.x >= 0.0 ? 0 : 1, facing.y >= 0.0 ? 2 : 3, facing.z >= 0.0 ? 4 : 5);
+  float high = clamp((vAt.y - feet - ${PROBES.heights[0].toFixed(2)}) / ${(PROBES.heights[1] - PROBES.heights[0]).toFixed(2)}, 0.0, 1.0);
+  vec3 low = around[side.x] * share.x + around[side.y] * share.y + around[side.z] * share.z;
+  vec3 top = around[side.x + 6] * share.x + around[side.y + 6] * share.y + around[side.z + 6] * share.z;
+  return mix(low, top, high);
+}
+
+/** Hair is made of tiny pillars, which shine in a ring around the head. */
+vec3 strandShine(vec3 light, vec3 viewer, vec3 color) {
+  vec3 middle = normalize(light + viewer);
+  float across = dot(strandWay, middle) + strandShift;
+  float first = pow(max(0.0, 1.0 - (across - 0.06) * (across - 0.06)), 90.0);
+  float second = pow(max(0.0, 1.0 - (across + 0.1) * (across + 0.1)), 22.0);
+  return vec3(first * 0.022) + color * second * 0.7;
+}
+`;
+
+const SAMPLE = /* glsl */ `
+int kind = vMaterial;
+vec4 painted = texture2D(figureColor, vSpot);
+vec4 leaning = texture2D(figureSlope, vSpot);
+vec2 tilt = (leaning.ra * 2.0 - 1.0) * figureRelief;
+vec3 surface = painted.rgb;
+float rough = painted.a;
+#ifdef STRANDS
+  diffuseColor.a = rough;
+  rough = 0.42;
+  // No two strands shine at the same place.
+  strandShift = clamp(painted.g * 90.0 - 0.5, -0.5, 0.7) * 0.24;
+#else
+  vec4 weave = weaves[kind];
+  vec4 weaveLook = weaveLooks[kind];
+  if (weaveLook.x + weave.w > 0.0) {
+    vec3 thread = vec3(vPlace * weave.xy, weave.z);
+    surface *= mix(vec3(1.0), texture(colorStack, thread).rgb / weaveLook.yzw, weaveLook.x);
+    tilt += (texture(slopeStack, thread).ra * 2.0 - 1.0) * weave.w;
+  }
+  if (dirts[kind] > 0.0) {
+    float cloud = dot(texture(colorStack, vec3(vPlace * dirtLayer.xy, dirtLayer.z)).rgb, vec3(0.3333)) * dirtLayer.w;
+    surface *= mix(1.0, clamp(cloud, 0.3, 1.12), dirts[kind]);
+  }
+  if (kind == SKIN) softness = vec3(0.42, 0.14, 0.05);
+#endif
+diffuseColor.rgb = surface;
+`;
+
+const NORMAL = /* glsl */ `
+vec3 flatNormal = normalize(vFacing) * faceDirection;
+vec3 stepX = dFdx(vAt);
+vec3 stepY = dFdy(vAt);
+vec2 spotX = dFdx(vSpot);
+vec2 spotY = dFdy(vSpot);
+vec3 acrossY = cross(stepY, flatNormal);
+vec3 acrossX = cross(flatNormal, stepX);
+// Pictures of figures are twice as wide as they are high.
+vec3 right = (acrossY * spotX.x + acrossX * spotY.x) * 2.0;
+vec3 below = acrossY * spotX.y + acrossX * spotY.y;
+float longest = max(dot(right, right), dot(below, below));
+float shorten = longest > 0.0 ? inversesqrt(longest) * faceDirection : 0.0;
+vec3 bumpedNormal = normalize(flatNormal + (right * tilt.x + below * tilt.y) * shorten);
+normal = normalize((viewMatrix * vec4(bumpedNormal, 0.0)).xyz);
+#ifdef STRANDS
+  strandWay = normalize(normalize(below * faceDirection + 1e-6) + bumpedNormal * (tilt.x * 0.25));
+  strandWay = normalize((viewMatrix * vec4(strandWay, 0.0)).xyz);
+#endif
+`;
+
+const LIGHT = /* glsl */ `
+vec3 baked = lightFrom(bumpedNormal);
+#ifndef STRANDS
+  if (kind == SKIN) {
+    // Red light wanders further below the skin, and comes out again around the bumps.
+    vec3 even = lightFrom(flatNormal);
+    baked = mix(baked, even, vec3(0.75, 0.4, 0.25));
+  }
+#endif
+irradiance += baked;
+vec3 seen = reflect(normalize(vAt - cameraPosition), bumpedNormal);
+float open = clamp(dot(baked, vec3(0.6)) / 0.35 + 0.15, 0.0, 1.0);
+#ifdef STRANDS
+  // Between hairs most of it gets lost.
+  open *= 0.4;
+#endif
+radiance += mirrored(view, vAt, seen, clamp(material.roughness * 1.1 - 0.05, 0.0, 1.0)) * viewLight * open;
+// Most of the light comes from one side, which shines on hair, eyes and leather.
+vec3 sides = vec3(
+  dot(around[6] - around[7], vec3(0.33)), dot(around[8] - around[9], vec3(0.33)), dot(around[10] - around[11], vec3(0.33))
+);
+vec3 towards = normalize((viewMatrix * vec4(sides + vec3(0.0, 1e-4, 0.0), 0.0)).xyz);
+vec3 arriving = lightFrom(normalize(sides + vec3(0.0, 1e-4, 0.0)));
+#ifdef STRANDS
+  reflectedLight.directSpecular += arriving * strandShine(towards, geometryViewDir, material.diffuseColor) * (0.35 + 0.65 * saturate(dot(geometryNormal, towards)));
+#else
+  reflectedLight.directSpecular += arriving * saturate(dot(geometryNormal, towards)) * BRDF_GGX(towards, geometryViewDir, geometryNormal, material) * 0.6;
+#endif
+`;
+
+/** Light of torches, on skin that lets some of it through and on hair. */
+const DIRECT = /* glsl */ `
+void RE_Direct_Figure(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+  float facing = dot(geometryNormal, directLight.direction);
+  #ifdef STRANDS
+    vec3 arriving = directLight.color * saturate((facing + 0.35) / 1.35);
+    reflectedLight.directSpecular += arriving * strandShine(directLight.direction, geometryViewDir, material.diffuseColor);
+    reflectedLight.directDiffuse += arriving * BRDF_Lambert(material.diffuseColor);
+  #else
+    reflectedLight.directSpecular += saturate(facing) * directLight.color * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, material);
+    reflectedLight.directDiffuse += saturate((facing + softness) / (1.0 + softness)) * directLight.color * BRDF_Lambert(material.diffuseColor);
+  #endif
+}
+#undef RE_Direct
+#define RE_Direct RE_Direct_Figure
+`;
+
+/** Two materials for one person: for the body, and for the hair. */
+export function figureMaterials(figure: Figure, building: BuildingUniforms, person: PersonUniforms): { body: MeshStandardMaterial; hair: MeshStandardMaterial } {
+  const uniforms = {
+    colorStack: building.colorStack, slopeStack: building.slopeStack, views: building.views, viewPlaces: building.viewPlaces, ...person,
+    figureColor: { value: figure.color }, figureSlope: { value: figure.slope }, figureRelief: { value: figure.relief },
+    weaves: { value: MATERIALS.map((name) => {
+      const { layer, finer, relief } = WEAVES[name];
+      const { metres, relief: steep } = layerOf(layer);
+      return [finer / metres[0]!, finer / metres[1]!, layerIndex.get(layer) ?? 0, relief * steep];
+    }).flat() },
+    dirts: { value: MATERIALS.map((name) => WEAVES[name].dirt) },
+    dirtLayer: { value: [1 / layerOf(DIRT).metres[0]!, 1 / layerOf(DIRT).metres[1]!, layerIndex.get(DIRT) ?? 0, 3 / layerOf(DIRT).mean.reduce((sum, value) => sum + value, 0)] },
+    weaveLooks: { value: MATERIALS.map((name) => [WEAVES[name].color, ...layerOf(WEAVES[name].layer).mean]).flat() },
+  };
+  const make = (strands: boolean) => {
+    const material = new MeshStandardMaterial({ roughness: 1, metalness: 1, dithering: true, side: DoubleSide, ...(strands && { alphaTest: 0.42, alphaToCoverage: true }) });
+    material.defines = { ...material.defines, KINDS: MATERIALS.length, SIDES, SKIN: MATERIALS.indexOf("skin"), METAL: MATERIALS.indexOf("metal"), ...(strands && { STRANDS: "" }) };
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, uniforms);
+      shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>\n${VERTEX_PARS}`).replace("#include <project_vertex>", `#include <project_vertex>\n${VERTEX_MAIN}`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", `#include <common>\n${FRAGMENT_PARS}`)
+        .replace("#include <lights_physical_pars_fragment>", `#include <lights_physical_pars_fragment>\n${DIRECT}`)
+        .replace("#include <map_fragment>", SAMPLE)
+        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(rough, 0.05, 1.0);")
+        .replace("#include <metalnessmap_fragment>", "float metalnessFactor = kind == METAL ? 1.0 : 0.0;")
+        .replace("#include <normal_fragment_maps>", NORMAL)
+        .replace("#include <lights_fragment_maps>", LIGHT);
+    };
+    material.customProgramCacheKey = () => `figure ${strands}`;
+    return material;
+  };
+  return { body: make(false), hair: make(true) };
+}
+
+function layerOf(name: LayerName) {
+  const layer = LAYERS[layerIndex.get(name) ?? 0];
+  if (!layer) throw new Error(`no layer ${name}`);
+  return layer;
+}

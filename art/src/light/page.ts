@@ -91,6 +91,13 @@ async function main(): Promise<void> {
     const best = ranked.slice(0, 3).map(([value, zone]) => (value > 0 ? zone : rooms[owner]!));
     chosen[owner] = (best[0]! | (best[1]! << 8) | (best[2]! << 16) | (rooms[owner]! << 24)) >>> 0;
   }
+  // Both heights of a place for people share one record, and so they share its zones.
+  const sorted = new Map<number, number>();
+  probes.forEach(({ record }, i) => {
+    const before = sorted.get(record);
+    if (before === undefined) sorted.set(record, chosen[thingEnd + i]!);
+    else chosen[thingEnd + i] = before;
+  });
   gpu.device.queue.writeBuffer(owners, 0, chosen);
   say(`lamps sorted out, ${((100 * lost) / (kept + lost)).toFixed(1)} % of the light comes from further zones`);
 

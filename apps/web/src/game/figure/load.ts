@@ -1,0 +1,103 @@
+import { BufferAttribute, BufferGeometry, ClampToEdgeWrapping, NoColorSpace, type Texture, type WebGLRenderer } from "three";
+import type { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
+import { type Bone, type FigureInfo, VERTEX_BYTES } from "./format";
+
+const files = import.meta.glob<string>("../../assets/figures/*", { query: "?url", import: "default", eager: true });
+const urlOf = (name: string) => {
+  const url = files[`../../assets/figures/${name}`];
+  if (!url) throw new Error(`missing figure ${name}`);
+  return url;
+};
+
+export interface Figure {
+  bones: Bone[];
+  /** The body, and the hair, which needs a material that can be seen through at its ends. */
+  body: BufferGeometry;
+  hair: BufferGeometry;
+  color: Texture;
+  slope: Texture;
+  relief: number;
+}
+
+export async function loadFigure(name: string, loader: KTX2Loader, renderer: WebGLRenderer): Promise<Figure> {
+  const [file, color, slope] = await Promise.all([
+    fetch(urlOf(`${name}.bin`)).then((response) => response.arrayBuffer()), loader.loadAsync(urlOf(`${name}.color.ktx2`)), loader.loadAsync(urlOf(`${name}.slope.ktx2`)),
+  ]);
+  slope.colorSpace = NoColorSpace;
+  for (const texture of [color, slope]) {
+    texture.wrapS = texture.wrapT = ClampToEdgeWrapping;
+    texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    texture.needsUpdate = true;
+  }
+  const headLength = new DataView(file).getUint32(0, true);
+  const info = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, headLength))) as FigureInfo;
+  const count = info.parts.reduce((sum, { vertices }) => sum + vertices[1], 0);
+  const vertices = new DataView(file, 4 + headLength, count * VERTEX_BYTES);
+  const corners = new Uint16Array(file, 4 + headLength + count * VERTEX_BYTES);
+  return { bones: info.bones, body: geometryOf(info, vertices, corners, false), hair: geometryOf(info, vertices, corners, true), color, slope, relief: info.relief };
+}
+
+/** How far the threads of the left side are from those of the right, so that their dirt differs. */
+const OTHER_CLOTH = [0.43, 0.29] as const;
+
+/** Everything that is hair, or everything that is not, with the mirror images added. */
+function geometryOf({ bones, parts, reach, cloth }: FigureInfo, vertices: DataView, corners: Uint16Array, isHair: boolean): BufferGeometry {
+  const wanted = parts.filter(({ material }) => (material === "hair") === isHair).flatMap((part) => (part.mirrored ? [{ part, side: 1 }, { part, side: -1 }] : [{ part, side: 1 }]));
+  const count = wanted.reduce((sum, { part }) => sum + part.vertices[1], 0);
+  const total = wanted.reduce((sum, { part }) => sum + part.corners[1], 0);
+  const position = new Float32Array(count * 3);
+  const normal = new Int8Array(count * 4);
+  const spot = new Uint16Array(count * 2);
+  const place = new Float32Array(count * 2);
+  const material = new Uint8Array(count);
+  const bone = new Uint8Array(count * 4);
+  const share = new Uint8Array(count * 4);
+  const index = count > 65535 ? new Uint32Array(total) : new Uint16Array(total);
+  // The bones of the other side.
+  const other = bones.map(({ name }) => {
+    const twin = bones.findIndex((candidate) => candidate.name !== name && candidate.name === name.replace(/[LR]$/, (side) => (side === "L" ? "R" : "L")));
+    return twin < 0 ? bones.findIndex((candidate) => candidate.name === name) : twin;
+  });
+
+  let [first, at] = [0, 0];
+  for (const { part, side } of wanted) {
+    for (let i = 0; i < part.vertices[1]; i++) {
+      const from = (part.vertices[0] + i) * VERTEX_BYTES;
+      const to = first + i;
+      for (let k = 0; k < 3; k++) {
+        const flip = k === 0 ? side : 1;
+        position[to * 3 + k] = (vertices.getInt16(from + k * 2, true) / 32767) * reach * flip;
+        normal[to * 4 + k] = vertices.getInt8(from + 8 + k) * flip;
+      }
+      material[to] = vertices.getInt16(from + 6, true);
+      for (let k = 0; k < 2; k++) {
+        spot[to * 2 + k] = vertices.getUint16(from + 12 + k * 2, true);
+        place[to * 2 + k] = (vertices.getInt16(from + 16 + k * 2, true) / 32767) * cloth + (side < 0 ? OTHER_CLOTH[k]! : 0);
+      }
+      for (let k = 0; k < 4; k++) {
+        const number = vertices.getUint8(from + 20 + k);
+        bone[to * 4 + k] = side < 0 ? other[number]! : number;
+        share[to * 4 + k] = vertices.getUint8(from + 24 + k);
+      }
+    }
+    for (let i = 0; i < part.corners[1]; i++) {
+      // Mirrored triangles go the other way around.
+      const from = side < 0 ? i - (i % 3) + (2 - (i % 3)) : i;
+      index[at++] = corners[part.corners[0] + from]! + first;
+    }
+    first += part.vertices[1];
+  }
+
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new BufferAttribute(position, 3));
+  geometry.setAttribute("normal", new BufferAttribute(normal, 4, true));
+  geometry.setAttribute("aSpot", new BufferAttribute(spot, 2, true));
+  geometry.setAttribute("aPlace", new BufferAttribute(place, 2));
+  geometry.setAttribute("aMaterial", new BufferAttribute(material, 1));
+  geometry.setAttribute("skinIndex", new BufferAttribute(bone, 4));
+  geometry.setAttribute("skinWeight", new BufferAttribute(share, 4, true));
+  geometry.setIndex(new BufferAttribute(index, 1));
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+

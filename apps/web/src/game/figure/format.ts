@@ -1,0 +1,42 @@
+// How a figure is stored. The tool in `art` writes these files and the game reads them.
+import type { Vec3 } from "../building/mesh";
+
+/** Size of the two pictures that every figure has: colour with roughness, and slopes. */
+export const ATLAS = [2048, 1024] as const;
+
+/** What a part is made of. The shader knows what to do with each of them. */
+export const MATERIALS = ["shirt", "trousers", "tie", "leather", "skin", "eye", "metal", "hair"] as const;
+export type MaterialName = (typeof MATERIALS)[number];
+
+export interface Bone {
+  name: string;
+  /** Number of the bone that it hangs on, or -1. */
+  parent: number;
+  at: Vec3;
+}
+
+/** Vertices and triangles that follow each other. */
+export interface Part {
+  material: MaterialName;
+  /** The game adds its mirror image for the other side of the body. */
+  mirrored: boolean;
+  vertices: readonly [first: number, count: number];
+  corners: readonly [first: number, count: number];
+}
+
+export interface FigureInfo {
+  bones: Bone[];
+  parts: Part[];
+  /** Positions are stored as whole numbers. This is the largest one, in metres. */
+  reach: number;
+  /** The same for the places on the cloth. */
+  cloth: number;
+  /** Turns the numbers in the slope picture back into slopes. */
+  relief: number;
+}
+
+/**
+ * Bytes of a vertex: position and material (4 x 16 bits), normal (4 x 8), place on the pictures
+ * (2 x 16), place on the cloth (2 x 16), bones (4 x 8) and their shares (4 x 8).
+ */
+export const VERTEX_BYTES = 28;
