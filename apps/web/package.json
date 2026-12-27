@@ -1,0 +1,31 @@
+{
+  "name": "@night-shift/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@elysia/eden": "1.4.10",
+    "@night-shift/shared": "workspace:*",
+    "@tanstack/react-router": "1.172.1",
+    "@tanstack/react-start": "1.170.3",
+    "elysia": "catalog:",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@night-shift/api": "workspace:*",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "catalog:",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "catalog:",
+    "vite": "8.4.6"
+  }
+}

@@ -1,0 +1,6 @@
+@import "tailwindcss" source("../");
+
+body {
+  @apply bg-neutral-950 text-neutral-100 antialiased;
+  font-family: "Leelawadee UI", "Noto Sans Thai", Thonburi, system-ui, sans-serif;
+}
