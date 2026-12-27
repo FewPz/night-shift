@@ -1,15 +1,492 @@
 @import "tailwindcss" source("../");
 
-body {
-  @apply bg-[#05090d] text-neutral-100 antialiased;
-  font-family: "Leelawadee UI", "Noto Sans Thai", Thonburi, system-ui, sans-serif;
+/* Sarabun and Mali by Cadson Demak, SIL Open Font License 1.1. The signs and notices in the building use them too. */
+@font-face {
+  font-family: Sarabun;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../assets/ui/Sarabun-Regular.woff2") format("woff2");
+  unicode-range: U+20-7E, U+A0, U+AB, U+B7, U+BB, U+D7, U+E00-E7F, U+200B-200D, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+25CC;
+}
+@font-face {
+  font-family: Sarabun;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../assets/ui/Sarabun-Bold.woff2") format("woff2");
+  unicode-range: U+20-7E, U+A0, U+AB, U+B7, U+BB, U+D7, U+E00-E7F, U+200B-200D, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+25CC;
+}
+@font-face {
+  font-family: Mali;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../assets/ui/Mali-Regular.woff2") format("woff2");
+  unicode-range: U+20-7E, U+A0, U+AB, U+B7, U+BB, U+D7, U+E00-E7F, U+200B-200D, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+25CC;
 }
 
-button:not(:disabled) {
-  cursor: pointer;
+@theme {
+  --font-sans: Sarabun, "Leelawadee UI", "Noto Sans Thai", Thonburi, system-ui, sans-serif;
+  /* What people write by hand. */
+  --font-pen: Mali, "Leelawadee UI", "Noto Sans Thai", Thonburi, system-ui, sans-serif;
+  --color-night: #07090a;
+  --color-sign: #1d4c97;
+  --color-letters: #163c7a;
+  --color-plate: #eceeee;
+  --color-paper: #ece6d3;
+  --color-print: #1a1a1a;
+  --color-pen: #1d3a96;
+  --color-red-pen: #a8231f;
+  --color-marker: #f2cf63;
 }
 
-:focus-visible {
-  outline: 2px solid var(--color-sky-400);
-  outline-offset: 4px;
+/* The light of the scene: `--near` where it is closest, `--far` in the corner that it hardly reaches. */
+@property --near {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #e9e4cd;
+}
+@property --far {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #a9aa9b;
+}
+
+@layer base {
+  body {
+    @apply bg-night font-sans text-neutral-100 antialiased;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-marker);
+    outline-offset: 3px;
+  }
+}
+
+@layer components {
+  /* Everything in the menu is measured in em, so that it grows with the screen. */
+  .menu {
+    --edge: 0.85em;
+    font-size: clamp(0.875rem, 0.5rem + 0.55vw, 1.5rem);
+    transition:
+      --near 1.6s,
+      --far 1.6s;
+
+    @variant sm {
+      --edge: 2.6em;
+    }
+  }
+  .menu[data-role="ghost"] {
+    --near: #b5d3e3;
+    --far: #8199a7;
+  }
+
+  /* Painted in a hurry. Whoever did it was pulled away during the last stroke. */
+  .title {
+    position: absolute;
+    top: 1.2em;
+    left: calc(var(--edge) - 0.4em);
+    width: clamp(11.6rem, min(26vw, 48vh), 41rem);
+    aspect-ratio: 780 / 592;
+    background:
+      url("../assets/ui/wear.webp") 20% 60% / 48em,
+      linear-gradient(100deg, var(--far), var(--near) 80%);
+    background-blend-mode: multiply;
+    mask: url("../assets/ui/title.svg") 0 0 / contain no-repeat;
+  }
+
+  /*
+   * Things of the building and of the people in it stand in the light of the scene. The light
+   * gathers on what somebody points at, and what cannot be used yet stands in the dark.
+   */
+  .lit {
+    position: relative;
+    isolation: isolate;
+  }
+  .lit::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    background: linear-gradient(100deg, var(--far), var(--near));
+    background-color: var(--dark, #fff);
+    background-blend-mode: multiply;
+    mix-blend-mode: multiply;
+    opacity: var(--shade, 1);
+    transition: opacity 0.2s;
+  }
+  button:disabled {
+    --dark: #8c8c8c;
+  }
+  button:not(:disabled):focus-visible {
+    --shade: 0.15;
+    z-index: 1;
+  }
+  @media (hover: hover) {
+    button:not(:disabled):hover {
+      --shade: 0.15;
+    }
+  }
+
+  /* The directory beside the lifts: signs like those at the doors, in a frame of dull aluminium. */
+  .directory {
+    position: absolute;
+    bottom: calc(var(--edge) + 5.6em);
+    left: var(--edge);
+    width: min(25.5em, 100vw - 2 * var(--edge));
+
+    @variant sm {
+      bottom: var(--edge);
+    }
+  }
+  .frame {
+    display: grid;
+    grid-auto-rows: minmax(3.2em, auto);
+    gap: 0.28em;
+    padding: 0.42em;
+    background: linear-gradient(#525755, #3a3e3d 0.5em, #2c302f calc(100% - 0.5em), #191c1b);
+    box-shadow:
+      0 0 0 1px #0a0c0c,
+      inset 0 1px #ffffff38,
+      0 0.9em 1.6em -0.5em #000d;
+  }
+
+  .sign {
+    display: flex;
+    align-items: stretch;
+    background: var(--color-plate);
+    box-shadow:
+      0 -1px #000a,
+      0 1px #ffffff24;
+    color: var(--color-letters);
+    font-weight: 700;
+    line-height: 1.5;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .sign:active:not(:disabled) {
+    --shade: 0.6;
+  }
+  /* Dirt lies on the letters as well. */
+  .sign::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: url("../assets/ui/wear.webp") 0 0 / 40em;
+    mix-blend-mode: multiply;
+    opacity: 0.75;
+  }
+  .sign:nth-child(2)::before {
+    background-position: 14em 9em;
+  }
+  .sign:nth-child(3)::before {
+    background-position: 27em 3em;
+  }
+  .sign-field {
+    display: grid;
+    place-items: center;
+    width: 5.2em;
+    flex: none;
+    background: var(--color-sign);
+    color: var(--color-plate);
+  }
+  .sign-picture {
+    width: 2.1em;
+  }
+  .sign-name {
+    align-self: center;
+    padding: 0.38em 0.6em 0.38em 0.6em;
+    font-size: 1.4em;
+  }
+  .sign-large .sign-picture {
+    width: 3.3em;
+  }
+  .sign-large .sign-name {
+    padding: 0.42em 0.3em 0.42em 0.35em;
+    font-size: 2.4em;
+  }
+  /* The ghost cannot change its clothes, so that sign is missing. The glue is still there. */
+  .empty-slot {
+    background:
+      linear-gradient(94deg, #0000 5%, #4d4a3c66 5.4% 11%, #0000 11.6% 87%, #4d4a3c55 87.4% 93%, #0000 93.5%),
+      #171a1a;
+    box-shadow: inset 0 0.35em 0.6em -0.2em #000;
+  }
+
+  .slide-caption {
+    align-self: center;
+    padding: 0 0.75em;
+    font-size: 1.1em;
+  }
+  .slide {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    flex: 1;
+    margin: 0.42em 0.42em 0.42em 0;
+    overflow: hidden;
+    box-shadow: 0 0 0 1px #0a0c0c99;
+  }
+  .slide-word {
+    display: grid;
+    place-items: center;
+    background: var(--color-sign);
+    color: var(--color-plate);
+    font-size: 1.1em;
+  }
+  /* A little of the colour behind it can be seen beside the cover. */
+  .slide-cover {
+    position: absolute;
+    inset: 0 0.4em 0 50%;
+    display: grid;
+    place-items: center;
+    background:
+      repeating-linear-gradient(#ffffff14 0 1px, #0000 1px 3px),
+      linear-gradient(#c3c7c5, #a4a9a7 30%, #949a98 70%, #7d8381);
+    box-shadow:
+      inset 0 1px #ffffff80,
+      inset 0 -1px #0006,
+      0 0 0.5em #000d;
+    color: #23282a;
+    font-size: 1em;
+    text-shadow: 0 1px #ffffff66;
+    transition: transform 0.32s cubic-bezier(0.55, 0, 0.25, 1);
+  }
+  .slide[data-shown="1"] .slide-cover {
+    transform: translateX(-100%);
+  }
+
+  .role-switch {
+    position: absolute;
+    bottom: var(--edge);
+    left: 50%;
+    width: min(25.5em, 100vw - 2 * var(--edge));
+    translate: -50% 0;
+  }
+  .role-sign .slide-word {
+    padding-block: 0.36em;
+    background: #075a30;
+    font-size: 1.45em;
+  }
+  .role-sign .slide-word:nth-child(2) {
+    background: #951814;
+  }
+  .role-sign .slide-cover {
+    font-size: 1.1em;
+  }
+
+  .paper {
+    background: url("../assets/ui/paper.webp") 0 0 / 30em, var(--color-paper);
+    background-blend-mode: multiply;
+    color: var(--color-print);
+  }
+  .torn {
+    mask:
+      linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 0.55em) no-repeat,
+      url("../assets/ui/torn.svg") 0 100% / auto 0.6em repeat-x;
+  }
+
+  /* A remark that somebody has left on the directory. */
+  .note {
+    position: absolute;
+    bottom: calc(100% - 0.6em);
+    left: 1.1em;
+    z-index: 2;
+    width: 20em;
+    color: var(--color-red-pen);
+    font-family: var(--font-pen);
+    line-height: 1.6;
+    transform: rotate(-1.6deg);
+    filter: drop-shadow(0 0.35em 0.4em #000b);
+  }
+  .note p {
+    padding: 0.7em 1em 1.2em;
+    color: inherit;
+    font-size: 1.1em;
+    text-wrap: balance;
+  }
+
+  .slip {
+    position: absolute;
+    top: 0;
+    right: var(--edge);
+    width: 9.6em;
+    text-align: left;
+    transform: rotate(0.7deg);
+
+    @variant sm {
+      width: 13em;
+    }
+  }
+  .slip-sheet {
+    display: block;
+    margin-top: -0.5em;
+    padding: 1.3em 0.9em 1.2em;
+  }
+  .slip-head {
+    display: block;
+    border-bottom: 1px solid #1a1a1acc;
+    font-weight: 700;
+  }
+  .slip-row {
+    display: grid;
+    align-items: end;
+    border-bottom: 1px solid #1a1a1acc;
+    color: var(--color-pen);
+    font-family: var(--font-pen);
+  }
+  .slip-name {
+    position: relative;
+    justify-self: start;
+    font-size: clamp(1.05em, calc(17.5em / var(--letters, 12)), 1.75em);
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+  }
+  .slip-player {
+    min-height: 3em;
+  }
+  .slip-action {
+    display: block;
+    min-height: 1.5em;
+    padding-top: 0.4em;
+  }
+  .pen-strokes {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    fill: none;
+    stroke: var(--color-pen);
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    clip-path: inset(0 110% 0 -10%);
+  }
+  .pen-strokes path {
+    vector-effect: non-scaling-stroke;
+  }
+  .menu[data-role="survivor"] .slip-arun .pen-strokes,
+  .menu[data-role="ghost"] .slip-player .pen-strokes {
+    clip-path: inset(0 -10%);
+    transition: clip-path 0.5s 0.7s ease-in-out;
+  }
+
+  .form {
+    width: min(27rem, 100vw - 1.5rem);
+    margin: auto;
+    padding: 1.7rem 1.7rem 1.4rem 3rem;
+    overflow: visible;
+    font-size: 1.05rem;
+    transform: rotate(-0.5deg);
+    box-shadow: 0 1.5rem 4rem #000;
+  }
+  .form::backdrop {
+    background: rgb(3 5 6 / 0.72);
+  }
+  .form-title {
+    padding-bottom: 0.35rem;
+    border-bottom: 2px solid;
+    font-weight: 700;
+    font-size: 1.6rem;
+  }
+  .form-label {
+    display: block;
+    margin-top: 1rem;
+  }
+  .form-line {
+    display: block;
+    width: 100%;
+    height: 3.4rem;
+    border-bottom: 2px dotted;
+    color: var(--color-pen);
+    font-family: var(--font-pen);
+    font-size: 1.6rem;
+    line-height: 2;
+    outline: none;
+  }
+  .form-boxes {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--boxes), 1fr);
+    margin-top: 0.5rem;
+    overflow: hidden;
+    border: 2px solid;
+    container-type: inline-size;
+  }
+  .form-box {
+    display: grid;
+    place-items: center;
+    height: 3.4rem;
+    border-left: 1px solid var(--color-print);
+    color: var(--color-pen);
+    font-family: var(--font-pen);
+    font-size: 1.8rem;
+  }
+  .form-box:first-child {
+    border-left: 0;
+  }
+  /* Lies over the boxes. Its letters cannot be seen, but the cursor stands in the box where the next one goes. */
+  .form-code {
+    --cell: calc(100cqw / var(--boxes));
+    position: absolute;
+    inset: 0;
+    width: calc(100% + var(--cell));
+    padding-left: calc((var(--cell) - 1ch) / 2);
+    color: transparent;
+    caret-color: var(--color-pen);
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 1.6rem;
+    letter-spacing: calc(var(--cell) - 1ch);
+    outline: none;
+  }
+  /* On paper people use a marker. */
+  .form-line:focus,
+  .form-boxes:focus-within .form-box[data-next] {
+    background: linear-gradient(#0000 14%, #f3dc5a99 14% 90%, #0000 90%);
+  }
+  .form-error {
+    margin-top: 0.7rem;
+    color: var(--color-red-pen);
+    font-family: var(--font-pen);
+  }
+  .form-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 1.5rem;
+  }
+  .form-cancel {
+    min-height: 2.75rem;
+    padding-inline: 0.4rem;
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+  }
+  .stamp {
+    margin-left: auto;
+    color: var(--color-letters);
+    font-weight: 700;
+    font-size: 1.4rem;
+    transform: rotate(-2deg);
+  }
+  .stamp-ink {
+    display: block;
+    padding: 0.3rem 1.3rem;
+    border: 6px double;
+    border-radius: 0.3rem;
+    mask: url("../assets/ui/wear.webp") 60% 30% / 24rem luminance;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
 }

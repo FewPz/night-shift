@@ -1,103 +1,115 @@
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type ChangeEvent, type CSSProperties, type FormEvent, useId, useState } from "react";
 import { errorText } from "../lib/error-text";
+import { Phrases } from "./Phrases";
 
 interface FormDialogProps {
   title: string;
   label: string;
   submitText: string;
   initialValue?: string;
-  maxLength?: number;
-  className?: string;
+  /** Asks for a code of this many letters, with a box for each. */
+  boxes?: number;
   /** Throw to keep the dialog open and show the error. */
   onSubmit: (value: string) => Promise<void>;
   /** Omit when the player cannot continue without answering. */
   onCancel?: () => void;
 }
 
-/** A modal that asks for one line of text. */
+/** Closing it before it leaves the page gives the focus back to the button that opened it. */
+function showDialog(dialog: HTMLDialogElement) {
+  dialog.showModal();
+  return () => dialog.close();
+}
+
+/** A form on paper that asks for one line of text, filled in with a pen. */
 export function FormDialog({
   title,
   label,
   submitText,
   initialValue = "",
-  maxLength,
-  className = "",
+  boxes,
   onSubmit,
   onCancel,
 }: FormDialogProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [value, setValue] = useState(initialValue);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const id = useId();
 
-  useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
-  }, []);
+  function write({ target }: ChangeEvent<HTMLInputElement>) {
+    // A copied code may come with spaces or dashes, which have no box.
+    setValue(boxes ? target.value.replace(/[\s-]/g, "").toUpperCase().slice(0, boxes) : target.value);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const value = String(new FormData(event.currentTarget).get("value") ?? "").trim();
     setBusy(true);
     setError(undefined);
     try {
-      await onSubmit(value);
+      await onSubmit(value.trim());
     } catch (cause) {
       setError(errorText(cause));
       setBusy(false);
     }
   }
 
+  const input = (
+    <input
+      value={value}
+      onChange={write}
+      required
+      autoFocus
+      autoComplete="off"
+      autoCapitalize={boxes ? "characters" : undefined}
+      spellCheck={false}
+      aria-invalid={error !== undefined}
+      aria-describedby={error ? `${id}-error` : undefined}
+      className={boxes ? "form-code" : "form-line"}
+    />
+  );
+
   return (
     <dialog
-      ref={dialog}
+      ref={showDialog}
       aria-labelledby={`${id}-title`}
       onCancel={(event) => {
         event.preventDefault();
         onCancel?.();
       }}
-      className="m-auto w-[min(24rem,calc(100vw-2rem))] border border-sky-300/20 bg-[#070b10] p-6 text-neutral-100 backdrop:bg-black/70"
+      className="form paper"
     >
-      <form onSubmit={submit} className="flex flex-col gap-4">
-        <h2 id={`${id}-title`} className="text-2xl font-semibold">
+      <form onSubmit={submit}>
+        <h2 id={`${id}-title`} className="form-title">
           {title}
         </h2>
-        <label className="flex flex-col gap-2 text-sm text-neutral-400">
-          {label}
-          <input
-            name="value"
-            required
-            autoFocus
-            autoComplete="off"
-            defaultValue={initialValue}
-            maxLength={maxLength}
-            aria-invalid={error !== undefined}
-            aria-describedby={error ? `${id}-error` : undefined}
-            className={`border-b-2 border-neutral-600 bg-transparent py-2 text-xl text-neutral-50 outline-none focus:border-sky-400 ${className}`}
-          />
+        <label className="form-label">
+          <Phrases text={label} />
+          {boxes ? (
+            <span className="form-boxes" style={{ "--boxes": boxes } as CSSProperties}>
+              {Array.from({ length: boxes }, (_, i) => (
+                <span key={i} aria-hidden data-next={i === value.length || undefined} className="form-box">
+                  {value[i]}
+                </span>
+              ))}
+              {input}
+            </span>
+          ) : (
+            input
+          )}
         </label>
         {error && (
-          <p id={`${id}-error`} role="alert" className="text-sm text-red-400">
-            {error}
+          <p id={`${id}-error`} role="alert" className="form-error">
+            <Phrases text={error} />
           </p>
         )}
-        <div className="mt-2 flex justify-end gap-3">
+        <div className="form-actions">
           {onCancel && (
-            <button
-              type="button"
-              onClick={onCancel}
-              className="px-4 py-2 text-neutral-400 hover:text-neutral-100"
-            >
+            <button type="button" onClick={onCancel} className="form-cancel">
               ยกเลิก
             </button>
           )}
-          <button
-            type="submit"
-            disabled={busy}
-            className="bg-sky-500 px-5 py-2 font-semibold text-black hover:bg-sky-400 disabled:opacity-50"
-          >
-            {submitText}
+          <button type="submit" disabled={busy} className="stamp">
+            <span className="stamp-ink">{submitText}</span>
           </button>
         </div>
       </form>
@@ -107,6 +119,6 @@ export function FormDialog({
 
 export function NameDialog(props: Pick<FormDialogProps, "initialValue" | "onSubmit" | "onCancel">) {
   return (
-    <FormDialog title="ตั้งชื่อผู้เล่น" label="ชื่อที่เพื่อนจะเห็น (ไม่เกิน 16 ตัวอักษร)" submitText="ตกลง" {...props} />
+    <FormDialog title="ตั้งชื่อผู้เล่น" label={"ชื่อที่เพื่อนจะเห็น (ไม่เกิน\u00a016\u00a0ตัวอักษร)"} submitText="ตกลง" {...props} />
   );
 }
