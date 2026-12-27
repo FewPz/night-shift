@@ -22,6 +22,12 @@ const PICTURES = {
       />
     </>
   ),
+  leave: (
+    <>
+      <path d="M22 5H8v38h14" fill="none" stroke="currentColor" strokeWidth="4" />
+      <path d="M17 20h14v-9l14 13-14 13v-9H17z" />
+    </>
+  ),
   uniform: (
     <path
       fillRule="evenodd"
@@ -32,7 +38,7 @@ const PICTURES = {
 
 type Picture = keyof typeof PICTURES;
 
-function SignField({ picture }: { picture: Picture }) {
+export function SignField({ picture }: { picture: Picture }) {
   return (
     <span className="sign-field">
       <svg viewBox="0 0 48 48" aria-hidden className="sign-picture" fill="currentColor">
@@ -66,13 +72,14 @@ interface SlideSignProps {
   /** Engraved in the cover: what sliding it does. */
   action: string;
   className?: string;
+  disabled?: boolean;
   onSlide: () => void;
 }
 
 /** A sign with a cover that hides one of its two words, like "free" and "occupied" on the door of a meeting room. */
-export function SlideSign({ picture, caption, words, shown, action, className = "", onSlide }: SlideSignProps) {
+export function SlideSign({ picture, caption, words, shown, action, className = "", disabled, onSlide }: SlideSignProps) {
   return (
-    <button type="button" onClick={onSlide} className={`lit sign ${className}`}>
+    <button type="button" disabled={disabled} onClick={onSlide} className={`lit sign ${className}`}>
       {picture && <SignField picture={picture} />}
       <span className="slide-caption">{caption}</span>
       <span className="slide" data-shown={shown}>

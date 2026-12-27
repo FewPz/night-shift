@@ -3,8 +3,8 @@ import { type Ref, useId, useImperativeHandle, useRef } from "react";
 import { PlugsIcon, TrunkIcon } from "./icons";
 
 export interface PromptHandle {
-  /** Shows the icon of a kind of box above a place on the screen, in pixels. `done` fills the ring, from 0 to 1. */
-  show(kind: BoxKind, x: number, y: number, done: number): void;
+  /** Shows the icon of a kind of box above a place on the screen, in pixels. */
+  show(kind: BoxKind, x: number, y: number): void;
   hide(): void;
 }
 
@@ -15,27 +15,30 @@ const PAINT = "#ece6d2";
 const RING = "M84.9 113.8A53 53 0 1 1 115.1 113.8";
 const BRIDGES = "M100 63L46 71M100 63V6M100 63L154 71";
 
+/** An attribute that is written makes the browser spray all of it again, even if it says the same as before. */
+export function write(element: Element, name: string, value: string): void {
+  if (element.getAttribute(name) !== value) element.setAttribute(name, value);
+}
+
 /**
  * What floats above a box that can be searched, sprayed like the stencils on the walls of the
  * building. It is moved without React, because it moves in every frame.
  */
 export function SearchPrompt({ ref }: { ref: Ref<PromptHandle> }) {
   const root = useRef<HTMLDivElement>(null);
-  const ring = useRef<SVGPathElement>(null);
   const id = useId();
 
   useImperativeHandle(ref, () => ({
-    show(kind, x, y, done) {
+    show(kind, x, y) {
       const element = root.current;
       if (!element) return;
-      element.dataset["kind"] = kind;
-      element.dataset["shown"] = "";
+      write(element, "data-kind", kind);
+      write(element, "data-shown", "");
       // It never leaves the screen, also when the box below somebody's nose does.
       element.style.transform = `translate(clamp(0px, ${x.toFixed(1)}px - 50%, 100vw - 100%), clamp(0px, ${y.toFixed(1)}px - 100%, 99vh - 100%))`;
-      ring.current?.setAttribute("stroke-dashoffset", (1 - Math.min(1, done)).toFixed(4));
     },
     hide() {
-      delete root.current?.dataset["shown"];
+      root.current?.removeAttribute("data-shown");
     },
   }), []);
 
@@ -66,7 +69,7 @@ export function SearchPrompt({ ref }: { ref: Ref<PromptHandle> }) {
               <path d={BRIDGES} stroke="#000" strokeWidth="4.5" />
             </mask>
           </defs>
-          <g fill="#060807" opacity="0.7">
+          <g fill="#060807" opacity="0.8">
             <path d="M39 64A61 61 0 1 1 122 121V138H78V121A61 61 0 0 1 39 64Z" filter={`url(#${id}soot)`} />
             <g filter={`url(#${id}roller)`}>
               <path className="hidden group-data-[kind=general]:block" d="M38 147H162V181H38Z" />
@@ -87,9 +90,6 @@ export function SearchPrompt({ ref }: { ref: Ref<PromptHandle> }) {
             <text x="100" y="173" className="hidden group-data-[kind=general]:block">ค้นกล่อง</text>
             <text x="100" y="173" className="hidden group-data-[kind=equipment]:block">ค้นกล่องอุปกรณ์</text>
           </g>
-        </svg>
-        <svg viewBox={VIEW} className="absolute inset-0 h-full will-change-transform" aria-hidden>
-          <path ref={ring} d={RING} pathLength="1" strokeDasharray="1" strokeDashoffset="1" fill="none" stroke="#f2cf63" strokeWidth="6.5" mask={`url(#${id}bridges)`} />
         </svg>
       </div>
     </div>

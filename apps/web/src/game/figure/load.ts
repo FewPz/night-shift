@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, ClampToEdgeWrapping, NoColorSpace, type Texture, type WebGLRenderer } from "three";
-import type { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
+import { loadTexture } from "../building/textures";
 import { type Bone, type FigureInfo, VERTEX_BYTES } from "./format";
 
 const files = import.meta.glob<string>("../../assets/figures/*", { query: "?url", import: "default", eager: true });
@@ -19,9 +19,21 @@ export interface Figure {
   relief: number;
 }
 
-export async function loadFigure(name: string, loader: KTX2Loader, renderer: WebGLRenderer): Promise<Figure> {
+const figures = new Map<string, Promise<Figure>>();
+
+/** Loads a model once. Every canvas can use it. */
+export function loadFigure(name: string, renderer: WebGLRenderer): Promise<Figure> {
+  let figure = figures.get(name);
+  if (!figure) {
+    figure = load(name, renderer);
+    figures.set(name, figure);
+  }
+  return figure;
+}
+
+async function load(name: string, renderer: WebGLRenderer): Promise<Figure> {
   const [file, color, slope] = await Promise.all([
-    fetch(urlOf(`${name}.bin`)).then((response) => response.arrayBuffer()), loader.loadAsync(urlOf(`${name}.color.ktx2`)), loader.loadAsync(urlOf(`${name}.slope.ktx2`)),
+    fetch(urlOf(`${name}.bin`)).then((response) => response.arrayBuffer()), loadTexture(urlOf(`${name}.color.ktx2`), renderer), loadTexture(urlOf(`${name}.slope.ktx2`), renderer),
   ]);
   slope.colorSpace = NoColorSpace;
   for (const texture of [color, slope]) {

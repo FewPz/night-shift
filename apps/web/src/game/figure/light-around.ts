@@ -6,6 +6,8 @@ import type { BuildingUniforms } from "../building/uniforms";
 /** Light from six sides, near the floor and at the height of the chest. */
 export const SIDES = PROBE_SIDES.length * PROBES.heights.length;
 
+let records: Promise<DataView> | undefined;
+
 /** What the lamps of the building do for whoever walks around in it. */
 export class LightAround {
   private constructor(
@@ -14,7 +16,8 @@ export class LightAround {
   ) {}
 
   static async load(uniforms: BuildingUniforms): Promise<LightAround> {
-    return new LightAround(new DataView(await (await fetch(probesUrl)).arrayBuffer()), uniforms);
+    records ??= fetch(probesUrl).then(async (response) => new DataView(await response.arrayBuffer()));
+    return new LightAround(await records, uniforms);
   }
 
   /**

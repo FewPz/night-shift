@@ -1,5 +1,5 @@
 import { MathUtils, Quaternion, Vector3 } from "three";
-import type { Motion } from "./gait";
+import type { Motion } from "./motion";
 import type { Place } from "./limb";
 
 const { clamp, euclideanModulo, lerp, smoothstep } = MathUtils;
@@ -57,13 +57,13 @@ const STEPS: Record<Side, Step> = {
 const SHUFFLE = 1.5;
 /** Slower than this it only shuffles. */
 const SLOW = 0.3;
-/** Heel and toes as seen from the ankle: how high, and how far back. */
+/** What the bare foot rolls over, as seen from the ankle: its round heel and the tips of its toes. How high they are, and how far back. */
 const ANKLE = 0.09;
-const HEEL = [-ANKLE, 0.045] as const;
-const TOES = [0.004 - ANKLE, -0.155] as const;
+const HEEL = [-ANKLE, 0] as const;
+const TOES = [0.004 - ANKLE, -0.207] as const;
 
-/** Slow at both ends. */
-const ease = (t: number) => t * t * (3 - 2 * t);
+/** From 0 to 1, slow at the end, and also at the start unless it is thrown off with some speed. */
+const ease = (t: number, thrown = 0) => t * t * (3 - 2 * t) + thrown * t * (1 - t) ** 2;
 
 class Foot {
   /** On the floor, below the ankle. */
@@ -93,7 +93,9 @@ class Foot {
     const [walk, run] = STEPS[side].high;
     // What is dragged comes in two tugs.
     const tugged = way < 0.5 ? 0.42 * ease(way * 2) : 0.42 + 0.58 * ease(way * 2 - 1);
-    const done = side === "L" ? ease(way) : lerp(tugged, ease(way), fast);
+    // At a run it has to come along at once, or it would be left behind.
+    const thrown = ease(way, 0.6 * fast);
+    const done = side === "L" ? thrown : lerp(tugged, thrown, fast);
     this.at.lerpVectors(this.from, to, done);
     this.heading = lerp(this.turned, heading, done);
     this.height = lerp(walk, run, fast) * Math.sin(Math.PI * way ** 0.8);
@@ -184,6 +186,11 @@ export class Footing {
   /** Where the ankle of a foot is, as the figure sees it, and how the foot is turned. */
   read(side: Side, out: Place): void {
     this.feet[side].read(this.ground, out);
+  }
+
+  /** How far a foot is on its way to its next place, or 1 while it stands. */
+  wayOf(side: Side): number {
+    return this.feet[side].way;
   }
 
   /** Where a foot belongs on the floor. At a walk they come closer together. */

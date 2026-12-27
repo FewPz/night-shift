@@ -1,7 +1,7 @@
 import { type Bone, CatmullRomCurve3, MathUtils, Quaternion, Vector3 } from "three";
 import { Sway } from "../scene/sway";
 import { Footing, type Side } from "./footing";
-import type { Motion } from "./gait";
+import type { Motion } from "./motion";
 import { Hem } from "./hem";
 import { Limb, newPlace, type Place, placeOf } from "./limb";
 import { type Nature, Strand } from "./strand";
@@ -32,14 +32,14 @@ const LEG = 0.886;
 type Point = readonly [x: number, y: number, z: number];
 /** Hair, cables and what else hangs on it. What they lie on is given by a point of its surface and the way out of it. */
 const HANGING: readonly (Omit<Nature, "tail" | "on"> & { bones: readonly string[]; tail: Point; on?: { bone: string; at: Point; out: Point; to: number } })[] = [
-  { bones: ["hairBack1", "hairBack2"], tail: [0, -0.17, 0.09], stiff: 90, calm: 4, air: 0.8, on: { bone: "chest", at: [0, 1.36, 0.17], out: [0, 0.35, 0.94], to: 0 } },
-  { bones: ["hairRight1", "hairRight2"], tail: [0.02, -0.2, -0.01], stiff: 50, calm: 4, air: 0.8, on: { bone: "chest", at: [0, 1.3, -0.12], out: [0, 0, -1], to: 2 } },
-  { bones: ["hairLeft1", "hairLeft2"], tail: [-0.02, -0.2, -0.01], stiff: 50, calm: 4, air: 0.8, on: { bone: "chest", at: [0, 1.3, -0.12], out: [0, 0, -1], to: 2 } },
-  { bones: ["hairFront1", "hairFront2"], tail: [0, -0.1, -0.02], stiff: 60, calm: 5, air: 0.8, on: { bone: "head", at: [0, 1.558, -0.302], out: [0, -0.16, -0.987], to: 2 } },
+  { bones: ["hairBack1", "hairBack2"], tail: [-0.02, -0.14, 0.03], stiff: 90, calm: 4, air: 0.8, on: { bone: "chest", at: [0, 1.36, 0.17], out: [0, 0.35, 0.94], to: 0 } },
+  { bones: ["hairRight1", "hairRight2"], tail: [-0.02, -0.21, 0.04], stiff: 50, calm: 4, air: 0.8, on: { bone: "chest", at: [0, 1.3, -0.12], out: [0, 0, -1], to: 2 } },
+  { bones: ["hairLeft1", "hairLeft2"], tail: [0.03, -0.28, 0.04], stiff: 50, calm: 4, air: 0.8, on: { bone: "chest", at: [0, 1.3, -0.12], out: [0, 0, -1], to: 2 } },
+  { bones: ["hairFront1", "hairFront2"], tail: [0, -0.28, 0], stiff: 60, calm: 5, air: 0.8, on: { bone: "head", at: [0, 1.558, -0.302], out: [0, -0.16, -0.987], to: 2 } },
   { bones: ["card"], tail: [0, -0.09, 0], stiff: 0, calm: 1.2, air: 0.2, on: { bone: "chest", at: [0.02, 1.27, -0.112], out: [0, 0, -1], to: 1 } },
-  { bones: ["plug"], tail: [0, -0.12, 0], stiff: 0, calm: 0.8, air: 0.2 },
-  ...(["trailRight", "trailLeft"] as const).map((name) => ({
-    bones: [1, 2, 3, 4, 5].map((n) => name + n), tail: [-0.05, 0, 0.3] as const, stiff: 2, calm: 0, air: 0.3, thick: 0.012, on: { bone: "hemBack", at: [0, 0.6, 0.23] as const, out: [0, 0.1, 0.995] as const, to: 2 },
+  { bones: ["plug"], tail: [0.02, -0.16, 0.01], stiff: 0, calm: 0.8, air: 0.2 },
+  ...([["trailRight", [0.01, 0, 0.34]], ["trailLeft", [-0.15, 0, 0.32]]] as const).map(([name, tail]) => ({
+    bones: [1, 2, 3, 4, 5].map((n) => name + n), tail, stiff: 2, calm: 0, air: 0.3, thick: 0.012, on: { bone: "hemBack", at: [0, 0.6, 0.23] as const, out: [0, 0.1, 0.995] as const, to: 2 },
   })),
 ];
 
@@ -86,6 +86,8 @@ export class Prowl {
   private readonly nod = new Sway(90, 7, -0.6, 0.6);
   private readonly glance = [new Sway(300, 21, -0.7, 0.7), new Sway(300, 21, -1.1, 1.1), new Sway(300, 21, -0.6, 0.6)] as const;
   private readonly dangle = { L: new Sway(38, 3.2, -0.8, 0.8), R: new Sway(30, 3, -0.7, 0.7) };
+  /** How far the left arm reaches out for whom it hunts. It takes its time to fall down again. */
+  private readonly grab = new Sway(60, 9, -0.08, 1.1);
   private readonly place = newPlace();
   private readonly pole = new Vector3();
   private readonly goal = new Vector3();
@@ -99,7 +101,7 @@ export class Prowl {
     this.hips.copy(bone("hips").position);
     this.legs = { L: new Limb(bone("legL"), bone("kneeL"), bone("footL")), R: new Limb(bone("legR"), bone("kneeR"), bone("footR")) };
     this.arms = { L: new Limb(bone("armL"), bone("elbowL"), bone("handL")), R: new Limb(bone("armR"), bone("elbowR"), bone("handR")) };
-    this.hems = [new Hem(bone("hemFront"), -1, 0.24), new Hem(bone("hemBack"), 1, 0.17)];
+    this.hems = [new Hem(bone("hemFront"), -1, 0.14), new Hem(bone("hemBack"), 1, 0.1)];
     this.strands = HANGING.map(({ bones: [first, ...more], tail, on, ...nature }) => new Strand([bone(first!), ...more.map(bone)], {
       ...nature, tail: new Vector3(...tail), ...(on && { on: { bone: bone(on.bone), at: new Vector3(...on.at), out: new Vector3(...on.out), to: on.to } }),
     }));
@@ -160,7 +162,9 @@ export class Prowl {
       this.hips.z + still * 0.01 * circle - 0.02 * walking - 0.03 * fast + 0.012 * wave(0.05, 2) + 0.03 * raised - 0.16 * fallen,
     );
     const lean = -0.13 - 0.03 * walking - 0.4 * fast * clamp(forward / 4, 0, 1) - 0.05 * Math.min(Math.abs(pulls), 3);
-    const pitch = this.pitch.update(lean - 0.075 * wave(0.13) - 0.04 * wave(0.1, 2) + still * 0.02 * circle, delta) + 0.24 * raised - 0.72 * fallen;
+    // At a run the head has to stay on whom it hunts.
+    const steady = lerp(1, 0.5, fast);
+    const pitch = this.pitch.update(lean - (0.075 * wave(0.13) + 0.04 * wave(0.1, 2)) * steady + still * 0.02 * circle, delta) + 0.24 * raised - 0.72 * fallen;
     const bank = clamp(turn * this.pace * 0.022, -0.22, 0.22);
     const roll = this.roll.update(0.085 * wave(0.24) - 0.03 - 0.03 * still + bank + still * 0.03 * drift, delta) + 0.12 * raised - 0.14 * fallen;
     const yaw = -0.17 * wave(0) - 0.04 * wave(0.5, 2);
@@ -178,7 +182,7 @@ export class Prowl {
     up.update(lerp(lerp(lerp(looks, -0.55, sinks), -0.1, walking), 0.12, hunting), delta);
     aside.update(lerp((slot === 0 ? -0.12 : (chance(slot * 3 + 1) - 0.5) * 1.5) * (1 - 0.5 * sinks) * still, 0, hunting) + turn * 0.08, delta);
     tilt.update(lerp(slot === 0 ? 0.2 : (chance(slot * 3 + 2) - 0.5) * 0.6, 0.16, walking), delta);
-    const nod = this.nod.update(-0.1 * wave(0.2) - 0.07 * wave(0.17, 2), delta);
+    const nod = this.nod.update((-0.1 * wave(0.2) - 0.07 * wave(0.17, 2)) * steady, delta);
     const level = -pitch * lerp(0.35, 1, hunting);
     const back = -twist * 0.85;
     bones["neck"]!.rotation.set(level * 0.5 + up.value * 0.5 + nod * 0.5, back * 0.5 + aside.value * 0.4 - jerk * 0.05, tilt.value * 0.4 - roll * 0.4);
@@ -198,7 +202,7 @@ export class Prowl {
     const drift = Math.sin(seconds * 0.83 + 4) * 0.02 * still;
     const closes = grasp(seconds) * lerp(1, 0.4, walking);
 
-    const reach = clamp(fast + raised * 0.75, 0, 1) * (1 - 0.7 * fallen);
+    const reach = Math.min(this.grab.update(fast, delta) + raised * 0.75, 1.1) * (1 - 0.7 * fallen);
     bones["armL"]!.rotation.set(lerp(left - pitch * 0.8 + drift - 0.1 * walking, 1.42 - pitch * 0.9 + 0.08 * wave(0.4), reach), lerp(0, -0.2, reach), -roll * 0.8 - 0.05 + turn * 0.01 + jerk * 0.06);
     arms.L.bend(lerp(0.1 + left * 0.6, 0.24 - 0.12 * wave(0.4), reach) + jerk * 0.08);
     bones["handL"]!.rotation.set(lerp(-0.12 + left * 0.5, 0.5, reach), lerp(0, -0.5, reach), 0.1 * closes);
@@ -267,7 +271,9 @@ export class Prowl {
       const { x, y, z } = place.at;
       const joint = goal.copy(bones[`leg${side}`]!.position).applyQuaternion(hips.quaternion);
       const far = Math.min(Math.hypot(x - joint.x - hips.position.x, z - joint.z - hips.position.z), LEG - 0.1);
-      hips.position.y = Math.min(hips.position.y, y + Math.sqrt(LEG * LEG - far * far) - joint.y);
+      // A leg in the air holds nobody back, as long as it is there when it lands.
+      const loose = 0.35 * (1 - footing.wayOf(side));
+      hips.position.y = Math.min(hips.position.y, y + Math.sqrt(LEG * LEG - far * far) - joint.y + loose);
     }
     for (const side of SIDES) {
       const [leg, knee, foot] = [bones[`leg${side}`]!, bones[`knee${side}`]!, bones[`foot${side}`]!];

@@ -1,6 +1,6 @@
 import { type Group, Sphere, SpotLight, Vector3 } from "three";
 import type { BuildingUniforms } from "../building/uniforms";
-import type { Motion } from "./gait";
+import type { Motion } from "./motion";
 import type { LightAround } from "./light-around";
 import type { Figure } from "./load";
 import { chance, Prowl } from "./prowl";
@@ -41,7 +41,7 @@ export class NightShift {
    * Comes from the screen. It has to stay in the scene for good, because three.js builds every shader again for
    * another number of lamps.
    */
-  readonly light = new SpotLight("#a8caff", LIGHT, 6, 1.41, 0.5, FALL_OFF);
+  readonly light = new SpotLight("#a8caff", LIGHT, 6, 1.5, 1, FALL_OFF);
   private readonly puppet: Puppet;
   private readonly prowl: Prowl;
   private readonly calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -52,7 +52,7 @@ export class NightShift {
     private readonly building: BuildingUniforms,
     light: LightAround,
     /** Which of the people in the building this is, for the shadow on the floor. */
-    private readonly number: number,
+    public number: number,
   ) {
     this.puppet = new Puppet(figure, building, light, REACH);
     this.group = this.puppet.group;
@@ -62,7 +62,12 @@ export class NightShift {
     this.puppet.bones["head"]!.add(this.light, this.light.target);
   }
 
+  set shown(value: boolean) {
+    this.puppet.shown = value;
+  }
+
   update(motion: Motion, seconds: number, delta: number): void {
+    this.shown = true;
     this.prowl.update(motion, seconds, delta);
     this.puppet.shine();
     const level = this.calm.matches ? 1 : flicker(seconds);
@@ -70,6 +75,13 @@ export class NightShift {
     this.light.intensity = LIGHT * level;
     const { x, y, z } = this.group.position;
     this.building.people.value[this.number]!.set(x, y, z, 0.8);
+  }
+
+  /** Nobody sees it until it is updated again. */
+  leave(): void {
+    this.shown = false;
+    this.light.intensity = 0;
+    this.building.people.value[this.number]!.w = 0;
   }
 
   /** Swings the weapon once. */

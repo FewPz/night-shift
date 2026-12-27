@@ -6,7 +6,7 @@ import { API_URL } from "../src/lib/env";
 import "../src/styles/app.css";
 
 // The launch page without any server behind it. This page answers for the api itself, with a made-up player.
-const player = { id: "preview", name: "พีรณัฐ" };
+const player = { id: "preview", name: "มะลิ" };
 const realFetch = window.fetch;
 
 async function answer(...[input, init]: Parameters<typeof fetch>): Promise<Response> {

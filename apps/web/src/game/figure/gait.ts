@@ -1,14 +1,7 @@
 import { RUN_SPEED } from "@night-shift/shared/movement";
 import { type Bone, MathUtils } from "three";
 import { Sway } from "../scene/sway";
-
-/** How somebody moves, in metres and radians a second. */
-export interface Motion {
-  speed: number;
-  forward: number;
-  side: number;
-  turn: number;
-}
+import type { Motion } from "./motion";
 
 const { lerp, smoothstep } = MathUtils;
 const RAD = Math.PI / 180;
@@ -129,3 +122,5 @@ export class Gait {
     bones.tie.rotation.z = this.tieSide.update(turn * 0.05 + aside * 0.1, delta);
   }
 }
+
+export type { Motion } from "./motion";

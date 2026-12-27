@@ -1,48 +1,51 @@
-import type { Look, Role } from "@night-shift/shared";
+import type { Look } from "@night-shift/shared";
 import type { Group, WebGLRenderer } from "three";
 import { loadBuilding } from "../building/building-view";
-import { textureLoader } from "../building/textures";
+import type { BuildingUniforms } from "../building/uniforms";
 import type { Motion } from "./gait";
 import { LightAround } from "./light-around";
 import { type Figure, loadFigure } from "./load";
+import { NightShift } from "./night-shift";
 import { Person } from "./person";
 
 /** Somebody in the building, whoever it is. Move the `group` to move them, and update them in every frame. */
 export interface Actor {
   readonly group: Group;
   update(motion: Motion, seconds: number, delta: number): void;
+  /** Whether they can be seen, until the next update. */
+  shown: boolean;
+  /** To be called when they are taken out of the scene, or their shadow stays behind. */
+  leave(): void;
 }
 
-/** What everybody in one canvas shares. */
-interface Shared {
-  light: Promise<LightAround>;
-  figures: Map<string, Promise<Figure>>;
-}
-const shared = new WeakMap<WebGLRenderer, Shared>();
+/** Everybody who can be in the building. `number` says which of the people there they are, from 0 on. */
+export class Cast {
+  constructor(
+    private readonly uniforms: BuildingUniforms,
+    private readonly light: LightAround,
+    private readonly figures: Record<"student" | "nightShift", Figure>,
+  ) {}
 
-function sharedBy(renderer: WebGLRenderer): Shared {
-  let found = shared.get(renderer);
-  if (!found) {
-    found = { light: loadBuilding(renderer).then(({ uniforms }) => LightAround.load(uniforms)), figures: new Map() };
-    shared.set(renderer, found);
+  /** Until the second student is made, both looks are the same one. */
+  survivor(_look: Look, number: number): Person {
+    return new Person(this.figures.student, this.uniforms, this.light, number);
   }
-  return found;
-}
 
-function figureOf(name: string, renderer: WebGLRenderer): Promise<Figure> {
-  const { figures } = sharedBy(renderer);
-  let figure = figures.get(name);
-  if (!figure) {
-    const loader = textureLoader(renderer);
-    figure = loadFigure(name, loader, renderer).finally(() => loader.dispose());
-    figures.set(name, figure);
+  ghost(number: number): NightShift {
+    return new NightShift(this.figures.nightShift, this.uniforms, this.light, number);
   }
-  return figure;
 }
 
-/** Brings somebody into the building. `number` says which of the people there they are, from 0 on. */
-export async function loadActor(_role: Role, _look: Look, renderer: WebGLRenderer, number: number): Promise<Actor> {
-  // Until the others are made, everybody is the same student.
-  const [{ uniforms }, light, figure] = await Promise.all([loadBuilding(renderer), sharedBy(renderer).light, figureOf("student", renderer)]);
-  return new Person(figure, uniforms, light, number);
+const casts = new WeakMap<WebGLRenderer, Promise<Cast>>();
+
+/** Loads everybody once for every canvas. */
+export function loadCast(renderer: WebGLRenderer): Promise<Cast> {
+  let cast = casts.get(renderer);
+  if (!cast) {
+    cast = Promise.all([loadBuilding(renderer), loadFigure("student", renderer), loadFigure("night-shift", renderer)]).then(
+      async ([{ uniforms }, student, nightShift]) => new Cast(uniforms, await LightAround.load(uniforms), { student, nightShift }),
+    );
+    casts.set(renderer, cast);
+  }
+  return cast;
 }

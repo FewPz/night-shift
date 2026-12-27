@@ -6,17 +6,24 @@ import { LightAround } from "../figure/light-around";
 import { loadFigure } from "../figure/load";
 import { Person } from "../figure/person";
 import { catchMouse, MouseLook } from "../mouse-look";
+import { useSharpness } from "../sharpness";
 import { Torch } from "../Torch";
 import { loadBuilding } from "./building-view";
 import { HAZE } from "./grade";
-import { textureLoader } from "./textures";
+import { BOX_PLACE, Boxes } from "./ViewerBoxes";
+import { Ghost, GHOST_PLACE } from "./ViewerGhost";
 
 // Only for looking at the building while it is being made. Removed before it is finished.
 
 type Point = readonly [x: number, y: number, z: number];
 
-/** Places to jump to with the number keys: where to stand and what to look at. */
-const PLACES: readonly { name: string; at: Point; look: Point }[] = [
+export interface ViewerPlace {
+  name: string;
+  at: Point;
+  look: Point;
+}
+/** Places to jump to with the number keys from 1 to 9 and 0: where to stand and what to look at. */
+const PLACES: readonly ViewerPlace[] = [
   { name: "หน้าลิฟต์ ชั้น 2", at: [13.9, 6.6, 31.9], look: [14.6, 5.2, 24] },
   { name: "โถง จากประตูหน้า", at: [20.6, 1.6, 14.6], look: [14.9, 2.3, 20.5] },
   { name: "รอยลาก", at: [22.4, 1.6, 19.2], look: [16.6, 1.6, 21.6] },
@@ -25,9 +32,18 @@ const PLACES: readonly { name: string; at: Point; look: Point }[] = [
   { name: "โถงกระจก", at: [21, 1.6, 28.5], look: [22, 2.2, 14] },
   { name: "นักศึกษา ยืน", at: [14.75, 6.35, 30.75], look: [15.05, 5.85, 28.6] },
   { name: "นักศึกษา เดินและวิ่ง", at: [24.6, 1.6, 17.2], look: [20.3, 0.9, 22] },
+  GHOST_PLACE,
+  BOX_PLACE,
 ];
 
 export function Viewer() {
+  // Hidden at first, so that nothing is in the way of a screenshot.
+  const [help, setHelp] = useState(false);
+  useEffect(() => {
+    const toggle = (event: KeyboardEvent) => event.code === "KeyH" && setHelp((shown) => !shown);
+    window.addEventListener("keydown", toggle);
+    return () => window.removeEventListener("keydown", toggle);
+  }, []);
   return (
     <main className="relative h-dvh w-dvw bg-black">
       <Canvas shadows="percentage" dpr={1} camera={{ fov: 60, near: 0.08, far: 140 }} gl={{ preserveDrawingBuffer: true, toneMapping: CustomToneMapping }}>
@@ -36,16 +52,25 @@ export function Viewer() {
         <Suspense fallback={null}>
           <Scene />
           <Students />
+          <Ghost />
+          <Boxes />
           <HandTorch />
+          {/* Scripts that take pictures want all of the pixels. */}
+          {!navigator.webdriver && <Sharpness />}
         </Suspense>
       </Canvas>
-      <div id="help" className="pointer-events-none absolute bottom-4 left-4 rounded bg-black/60 px-4 py-3 text-sm leading-6 text-white/85">
+      <div hidden={!help} className="pointer-events-none absolute bottom-4 left-4 rounded bg-black/60 px-4 py-3 text-sm leading-6 text-white/85">
         <p>คลิกที่ภาพแล้วใช้เมาส์หันมอง · WASD เดิน · Shift เร็วขึ้น · Space ขึ้น · C ลง · F ไฟฉาย · Esc ปล่อยเมาส์</p>
-        <p>เมาส์ไวหรือช้าไป กด - ช้าลง หรือ = ไวขึ้น</p>
-        <p>{PLACES.map(({ name }, i) => `${i + 1} ${name}`).join(" · ")}</p>
+        <p>เมาส์ไวหรือช้าไป กด - ช้าลง หรือ = ไวขึ้น · H ซ่อนข้อความนี้</p>
+        <p>{PLACES.map(({ name }, i) => `${(i + 1) % 10} ${name}`).join(" · ")}</p>
       </div>
     </main>
   );
+}
+
+function Sharpness() {
+  useSharpness();
+  return null;
 }
 
 function place(camera: Camera, at: Point, look: Point): void {
@@ -73,7 +98,7 @@ function useFlight(): void {
       camera.rotation.set(Math.max(-1.5, Math.min(1.5, camera.rotation.x - down)), camera.rotation.y - right, 0);
     };
     const press = (event: KeyboardEvent) => {
-      const spot = PLACES[Number(event.code.replace("Digit", "")) - 1];
+      const spot = PLACES[(Number(event.code.replace("Digit", "")) + 9) % 10];
       if (spot) place(camera, spot.at, spot.look);
       if (event.code === "Space") event.preventDefault();
       mouse.adjust(event.code);
@@ -110,7 +135,14 @@ function useFlight(): void {
 
 /** Held beside the camera, so that its shadows can be seen, and a little slower than the eyes. */
 function HandTorch() {
+  const { gl } = useThree();
+  const { air } = use(loadBuilding(gl));
   const light = useRef<SpotLight>(null);
+  useEffect(() => {
+    const lamp = light.current!;
+    air.carried.add(lamp);
+    return () => void air.carried.delete(lamp);
+  }, [air]);
   const [aim] = useState(() => ({ now: new Vector3(), wanted: new Vector3(), hand: new Vector3() }));
   useFrame(({ camera }, delta) => {
     const lamp = light.current;
@@ -151,9 +183,7 @@ function loadStudents(renderer: WebGLRenderer): Promise<Person[]> {
   let found = students.get(renderer);
   if (!found) {
     found = (async () => {
-      const loader = textureLoader(renderer);
-      const [view, figure] = await Promise.all([loadBuilding(renderer), loadFigure("student", loader, renderer)]);
-      loader.dispose();
+      const [view, figure] = await Promise.all([loadBuilding(renderer), loadFigure("student", renderer)]);
       const light = await LightAround.load(view.uniforms);
       return [0, 1].map((number) => new Person(figure, view.uniforms, light, number));
     })();

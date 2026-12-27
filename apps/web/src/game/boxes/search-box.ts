@@ -1,9 +1,10 @@
 import type { BoxKind } from "@night-shift/shared/map";
-import { type Bone, type Group, Sphere, Vector3 } from "three";
+import { type Bone, type Group, MathUtils, Sphere, Vector3 } from "three";
 import type { BuildingUniforms } from "../building/uniforms";
 import type { LightAround } from "../figure/light-around";
 import type { Figure } from "../figure/load";
 import { Puppet } from "../figure/puppet";
+import { Sway } from "../scene/sway";
 import { floorShadow } from "./floor-shadow";
 import { addLampGlow } from "./lamp-glow";
 
@@ -38,6 +39,14 @@ const MANNERS: Record<BoxKind, Manner> = {
     wide: 1.75, lifts: 0.22, knocks: 0.82, throws: 0.004, rocks: 0.012,
   },
 };
+/** So many hits of a search loosen what holds the lid. Each one after that lets it be lifted a little further. */
+const LOOSENED = 2;
+const GIVES = 0.045;
+/** Where a hand holds the front edge of the lid, as the lid sees it, and where it lies when the lid is up, as the box sees it. */
+const GRIPS: Record<BoxKind, { lid: Vector3; rim: Vector3 }> = {
+  general: { lid: new Vector3(0.2, 0.02, -0.475), rim: new Vector3(0.24, 0.32, -0.2) },
+  equipment: { lid: new Vector3(0.12, -0.01, -0.36), rim: new Vector3(0.14, 0.47, -0.17) },
+};
 /** Seconds that a closing lid falls. */
 const FALL = 0.52;
 /** Seconds after which nothing moves any more, whether it was opened or closed. */
@@ -67,7 +76,14 @@ export class SearchBox {
   readonly group: Group;
   /** Whether it should stand open. A movement that has begun is finished first. */
   open = false;
+  /** How many marks somebody has hit who searches it right now. */
+  hits = 0;
   private readonly puppet: Puppet;
+  /** How far everything that holds the lid is loose, and how far the lid is lifted. */
+  private readonly loose: readonly Sway[];
+  private readonly ajar = new Sway(420, 24, 0, 0.4);
+  /** Seconds since the lid slipped out of somebody's hands. */
+  private slammed = STILL;
   /** What lies in it, and where. */
   private readonly things: { bone: Bone; at: Vector3 }[];
   /** The movement that it is in or came from, and for how many seconds. */
@@ -77,6 +93,7 @@ export class SearchBox {
   constructor(readonly kind: BoxKind, figure: Figure, building: BuildingUniforms, light: LightAround) {
     this.puppet = new Puppet(figure, building, light, REACH);
     this.puppet.glow = LAMPS;
+    this.loose = MANNERS[kind].fastenings.map(() => new Sway(900, 26, -0.1, 1.2));
     this.group = this.puppet.group;
     this.group.add(floorShadow(kind));
     addLampGlow(figure, this.puppet.bones);
@@ -91,6 +108,27 @@ export class SearchBox {
     for (const { bone } of this.things) bone.scale.setScalar(names.includes(bone.name) ? 1 : 0);
   }
 
+  /** The lid falls shut again, with a bang. */
+  slam(): void {
+    this.slammed = 0;
+  }
+
+  get isSlammed(): boolean {
+    return this.slammed < 0.1;
+  }
+
+  /** Where the hand of somebody who kneels in front of it belongs. */
+  grip(hand: "L" | "R", out: Vector3): Vector3 {
+    const { lid, base } = this.puppet.bones;
+    const { lid: edge, rim } = GRIPS[this.kind];
+    // They look at each other, so its left is on their right.
+    const side = hand === "R" ? -1 : 1;
+    lid!.updateWorldMatrix(true, false);
+    lid!.localToWorld(out.set(edge.x * side, edge.y, edge.z));
+    const up = MathUtils.smoothstep(lid!.rotation.x, 0.2, 0.9);
+    return up > 0 ? out.lerp(base!.localToWorld(inside.set(rim.x * side, rim.y, rim.z)), up) : out;
+  }
+
   update(seconds: number, delta: number): void {
     if (this.time === STILL && this.open !== this.opens) {
       this.opens = this.open;
@@ -99,21 +137,36 @@ export class SearchBox {
     if (this.time < STILL) {
       this.time = Math.min(this.time + delta, STILL);
       this.move(this.time);
-    }
+    } else if (!this.opens) this.loosen(delta);
     if (!this.group.visible) return;
     this.blink(seconds);
     this.shine();
+  }
+
+  /** What is seen of a search before the box opens. */
+  private loosen(delta: number): void {
+    const { bones } = this.puppet;
+    const { fastenings, rocks } = MANNERS[this.kind];
+    fastenings.forEach(({ bone, turn }, i) => {
+      const loose = this.loose[i]!.update(this.hits > LOOSENED - fastenings.length + i ? 1 : 0, delta);
+      const fastening = bones[bone];
+      if (fastening) fastening.rotation.x = turn * loose;
+    });
+    this.slammed = Math.min(this.slammed + delta, STILL);
+    const t = this.slammed - 0.05;
+    bones["lid"]!.rotation.x = this.ajar.update(Math.max(0, this.hits - LOOSENED) * GIVES, delta) + hops(t, 0.05, 0.13);
+    bones["base"]!.rotation.x = -rocks * 1.6 * tremble(t, 30);
   }
 
   private move(t: number): void {
     const { bones } = this.puppet;
     const { fastenings, wide, lifts, knocks, throws, rocks } = MANNERS[this.kind];
     const knock = this.opens ? knocks : FALL;
-    bones["lid"]!.rotation.x = this.opens ? wide * lift(between(lifts, knocks, t)) - hops(t - knocks, 0.075, 0.2) : wide * (1 - between(0, FALL, t) ** 2.4) + hops(t - FALL, 0.05, 0.14);
-    for (const { bone, turn, opens, shuts } of fastenings) {
+    bones["lid"]!.rotation.x = this.opens ? Math.max(this.ajar.value, wide * lift(between(lifts, knocks, t)) - hops(t - knocks, 0.075, 0.2)) : wide * (1 - between(0, FALL, t) ** 2.4) + hops(t - FALL, 0.05, 0.14);
+    fastenings.forEach(({ bone, turn, opens, shuts }, i) => {
       const fastening = bones[bone];
-      if (fastening) fastening.rotation.x = turn * (this.opens ? spring(t - opens) : 1 - spring(t - shuts));
-    }
+      if (fastening) fastening.rotation.x = turn * (this.opens ? Math.max(this.loose[i]!.value, spring(t - opens)) : 1 - spring(t - shuts));
+    });
     // Backwards when the lid is thrown open, and forwards when it falls shut.
     bones["base"]!.rotation.x = (this.opens ? rocks : -rocks) * tremble(t - knock, 30);
     this.things.forEach(({ bone, at }, i) => {
@@ -144,6 +197,8 @@ export class SearchBox {
     position.z = z;
   }
 }
+
+const inside = new Vector3();
 
 /** The lid is heavy at first, stands by itself in the middle, and falls the rest of the way. */
 function lift(x: number): number {

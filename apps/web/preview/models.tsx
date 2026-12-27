@@ -17,7 +17,7 @@ import { add, cross, MeshWriter, type Model, scale, unit, type Vec3 } from "../s
 import { hexToLinear } from "../src/game/building/finishes";
 import { randomFrom, zoneColors } from "../src/game/building/spaces";
 import { surfaceMaterial } from "../src/game/building/surface-material";
-import { cutViews, loadStacks, textureLoader } from "../src/game/building/textures";
+import { cutViews, loadStacks, loadTexture } from "../src/game/building/textures";
 import { buildingUniforms } from "../src/game/building/uniforms";
 
 // Shows furniture on its own, without the light of the building. Only for making it.
@@ -199,8 +199,7 @@ function report() {
 }
 
 async function start(): Promise<void> {
-  const loader = textureLoader(renderer);
-  const [stacks, picture] = await Promise.all([loadStacks(loader, renderer), loader.loadAsync(viewsUrl)]);
+  const [stacks, picture] = await Promise.all([loadStacks(renderer), loadTexture(viewsUrl, renderer)]);
   uniforms.colorStack.value = stacks.color;
   uniforms.slopeStack.value = stacks.slope;
   uniforms.views.value = cutViews(picture, cells.length);

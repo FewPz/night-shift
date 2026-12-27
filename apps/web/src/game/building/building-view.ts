@@ -2,6 +2,7 @@ import { type CompiledMap, IT_BUILDING } from "@night-shift/shared/map";
 import {
   BufferAttribute,
   BufferGeometry,
+  type CompressedArrayTexture,
   DataTexture,
   FloatType,
   Group,
@@ -12,6 +13,7 @@ import {
   MeshBasicMaterial,
   NearestFilter,
   RGBAFormat,
+  type Texture,
   Vector3,
   type WebGLRenderer,
 } from "three";
@@ -28,7 +30,7 @@ import type { DrawData, GlassData, Prepared } from "./prepare";
 import { skyMesh } from "./sky";
 import { flickering, spaceAt } from "./spaces";
 import { surfaceMaterial } from "./surface-material";
-import { cutViews, loadStacks, textureLoader } from "./textures";
+import { cutViews, loadStacks, loadTexture } from "./textures";
 import { type BuildingUniforms, buildingUniforms } from "./uniforms";
 
 const VIEWS = viewList as unknown as Cell[];
@@ -137,6 +139,20 @@ export function loadBuilding(renderer: WebGLRenderer): Promise<BuildingView> {
 }
 
 async function load(renderer: WebGLRenderer): Promise<BuildingView> {
+  const { prepared, textures } = await (parts ??= loadParts(renderer));
+  const view = new BuildingView(IT_BUILDING, prepared);
+  for (const [name, texture] of Object.entries(textures)) view.uniforms[name as keyof typeof textures].value = texture;
+  return view;
+}
+
+/** What is the same for every canvas. The launch page loads it, and the match then has it at once. */
+interface Parts {
+  prepared: Prepared;
+  textures: Record<"colorStack" | "slopeStack" | "views", CompressedArrayTexture> & Record<"lightMap" | "lightFrom", Texture> & { viewPlaces: DataTexture };
+}
+let parts: Promise<Parts> | undefined;
+
+async function loadParts(renderer: WebGLRenderer): Promise<Parts> {
   const worker = new Worker(new URL("./geometry.worker.ts", import.meta.url), { type: "module" });
   const geometry = new Promise<Prepared>((resolve, reject) => {
     worker.onmessage = ({ data }) => resolve(data);
@@ -144,24 +160,19 @@ async function load(renderer: WebGLRenderer): Promise<BuildingView> {
   }).finally(() => worker.terminate());
   worker.postMessage(lightUrl);
 
-  const loader = textureLoader(renderer);
-  const [prepared, stacks, sheet, ...light] = await Promise.all([
-    geometry, loadStacks(loader, renderer), loader.loadAsync(viewsUrl), loader.loadAsync(amountsUrl), loader.loadAsync(wayUrl),
+  const [prepared, stacks, sheet, lightMap, lightFrom] = await Promise.all([
+    geometry, loadStacks(renderer), loadTexture(viewsUrl, renderer), loadTexture(amountsUrl, renderer), loadTexture(wayUrl, renderer),
   ]);
-  loader.dispose();
-  for (const texture of light) {
+  for (const texture of [lightMap, lightFrom]) {
     texture.minFilter = texture.magFilter = LinearFilter;
     texture.needsUpdate = true;
   }
-  const view = new BuildingView(IT_BUILDING, prepared);
-  const { uniforms } = view;
-  uniforms.colorStack.value = stacks.color;
-  uniforms.slopeStack.value = stacks.slope;
-  uniforms.lightMap.value = light[0]!;
-  uniforms.lightFrom.value = light[1]!;
-  uniforms.views.value = cutViews(sheet, VIEWS.length);
-  uniforms.viewPlaces.value = viewPlaces();
-  return view;
+  return {
+    prepared,
+    textures: {
+      colorStack: stacks.color, slopeStack: stacks.slope, views: cutViews(sheet, VIEWS.length), viewPlaces: viewPlaces(), lightMap, lightFrom,
+    },
+  };
 }
 
 /** Eye, lowest and highest corner of every view, in a texture because uniforms are few. */

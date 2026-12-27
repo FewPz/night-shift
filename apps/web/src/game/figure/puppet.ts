@@ -13,6 +13,7 @@ export class Puppet {
   readonly group = new Group();
   readonly bones: Readonly<Record<string, Bone>>;
   private readonly uniforms = figureUniforms();
+  private readonly meshes: SkinnedMesh[] = [];
 
   constructor(
     figure: Figure,
@@ -37,6 +38,7 @@ export class Puppet {
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.boundingSphere = reach.clone();
       mesh.bind(skeleton);
+      this.meshes.push(mesh);
       this.group.add(mesh);
     }
   }
@@ -44,6 +46,11 @@ export class Puppet {
   /** How bright its screens and little lamps are, where 1 is as bright as they are painted. */
   set glow(value: number) {
     this.uniforms.glow.value = value;
+  }
+
+  /** Whether it can be seen. Lamps on its bones stay in the scene all the same. */
+  set shown(value: boolean) {
+    for (const mesh of this.meshes) mesh.visible = value;
   }
 
   /** Takes the light of the lamps and the reflections from where it stands now. */

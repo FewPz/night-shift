@@ -22,12 +22,29 @@ const urlOf = (name: string) => {
   return url;
 };
 
-export function textureLoader(renderer: WebGLRenderer): KTX2Loader {
+let decoder: KTX2Loader | undefined;
+let waiting = 0;
+
+/** Loads a texture. What is loaded at the same time shares a decoder, which goes when nobody waits for anything. */
+export async function loadTexture(url: string, renderer: WebGLRenderer): Promise<CompressedTexture> {
+  decoder ??= newDecoder(renderer);
+  waiting++;
+  try {
+    return await decoder.loadAsync(url);
+  } finally {
+    if (--waiting === 0) {
+      decoder.dispose();
+      decoder = undefined;
+    }
+  }
+}
+
+function newDecoder(renderer: WebGLRenderer): KTX2Loader {
   const manager = new LoadingManager();
   // The loader looks for its decoder in a folder, but Vite gives every file a name of its own.
-  const decoder: Record<string, string> = { "basis/basis_transcoder.js": basisUrl, "basis/basis_transcoder.wasm": basisWasmUrl };
-  manager.setURLModifier((url) => decoder[url] ?? url);
-  return new KTX2Loader(manager).setTranscoderPath("basis/").setWorkerLimit(3).detectSupport(renderer);
+  const parts: Record<string, string> = { "basis/basis_transcoder.js": basisUrl, "basis/basis_transcoder.wasm": basisWasmUrl };
+  manager.setURLModifier((url) => parts[url] ?? url);
+  return new KTX2Loader(manager).setTranscoderPath("basis/").setWorkerLimit(4).detectSupport(renderer);
 }
 
 export interface Stacks {
@@ -36,16 +53,10 @@ export interface Stacks {
 }
 
 /** Loads all materials of the building into two stacks: colour with roughness, and relief. */
-export async function loadStacks(loader: KTX2Loader, renderer: WebGLRenderer, onProgress?: (done: number) => void): Promise<Stacks> {
-  let done = 0;
-  const load = async (name: string) => {
-    const texture = await loader.loadAsync(urlOf(name));
-    onProgress?.(++done / (LAYERS.length * 2));
-    return texture;
-  };
+export async function loadStacks(renderer: WebGLRenderer): Promise<Stacks> {
   const [color, slope] = await Promise.all(
     ["color", "slope"].map(async (kind) => {
-      const stack = join(await Promise.all(LAYERS.map(({ name }) => load(`${name}.${kind}`))));
+      const stack = join(await Promise.all(LAYERS.map(({ name }) => loadTexture(urlOf(`${name}.${kind}`), renderer))));
       stack.colorSpace = kind === "color" ? SRGBColorSpace : NoColorSpace;
       stack.wrapS = stack.wrapT = RepeatWrapping;
       stack.minFilter = LinearMipmapLinearFilter;

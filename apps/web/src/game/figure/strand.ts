@@ -5,10 +5,10 @@ import { newPlace, placeOf } from "./limb";
 /** Longest step that is taken at once, in seconds. */
 const STEP = 1 / 90;
 const GRAVITY = 9.8;
-/** How often the links pull each other into place in every step. */
-const PULLS = 4;
+/** How often the links pull each other into place in every step, for every joint. */
+const PULLS = 2;
 /** How fast the floor stops what slides over it, in metres a second for every second. */
-const RUB = 3;
+const RUB = 12;
 
 export interface Nature {
   /** From the last bone to the free end, in the pose in which it was made. */
@@ -37,13 +37,18 @@ interface Joint {
   readonly carried: Vector3;
   /** To the joint above it. */
   readonly long: number;
+  /** The heading of the link above it, if that was made to lie on the floor or to come down to it. */
+  readonly lay: number | undefined;
+  /** How low it can get. Where such a link begins it cannot get lower than it was made, because the cable sags below the link. */
+  readonly low: number;
   /** Whether the surface pushed it in this step. */
   lies: boolean;
 }
 
+const UP = new Vector3(0, 1, 0);
 const base = newPlace();
 const [line, way] = [new Vector3(), new Vector3()];
-const [above, bend] = [new Quaternion(), new Quaternion()];
+const [above, level, bend] = [new Quaternion(), new Quaternion(), new Quaternion()];
 
 /** Something heavy that hangs from a bone in one or more links, such as wet hair, a cable or a card. */
 export class Strand {
@@ -62,9 +67,12 @@ export class Strand {
   ) {
     const made = bones.map((bone) => placeOf(bone, base).at.clone());
     made.push(made.at(-1)!.clone().add(nature.tail));
+    const links = made.map((at, i) => at.clone().sub(made[i - 1] ?? at));
+    const lays = links.map(({ x, y, z }) => (nature.thick && Math.hypot(x, z) > 1.3 * Math.abs(y) ? Math.atan2(x, z) : undefined));
+    const lowest = (i: number) => ((lays[i] ?? lays[i + 1]) === undefined ? (nature.thick ?? Number.NEGATIVE_INFINITY) : made[i]!.y);
     this.joints = made.map((at, i) => ({
       made: at, at: new Vector3(), last: new Vector3(), speed: new Vector3(), stiff: new Vector3(), before: new Vector3(), carried: new Vector3(),
-      long: i === 0 ? 0 : at.distanceTo(made[i - 1]!), lies: false,
+      long: links[i]!.length(), lay: lays[i], low: lowest(i), lies: false,
     }));
     if (nature.on) this.rests.subVectors(nature.on.at, placeOf(nature.on.bone, base).at);
   }
@@ -91,7 +99,7 @@ export class Strand {
       placeOf(on.bone, base);
       bedBefore.copy(bed);
       ground.toFloor(bed.copy(this.rests).applyQuaternion(base.turn).add(base.at));
-      this.out.copy(on.out).applyQuaternion(base.turn).applyAxisAngle(way.set(0, 1, 0), ground.heading);
+      this.out.copy(on.out).applyQuaternion(base.turn).applyAxisAngle(UP, ground.heading);
     }
     if (this.hangs) return;
     for (const { at, stiff, before, carried } of joints) {
@@ -103,7 +111,7 @@ export class Strand {
   }
 
   private swing(share: number, time: number): void {
-    const { joints, bed, bedBefore, out, nature: { stiff, calm, air, thick, on } } = this;
+    const { joints, bed, bedBefore, out, nature: { stiff, calm, air, on } } = this;
     for (const [i, joint] of joints.entries()) {
       const { at, speed } = joint;
       joint.last.copy(at);
@@ -118,7 +126,7 @@ export class Strand {
       speed.lerp(way.copy(joint.carried).multiplyScalar(calm / (calm + air)), 1 - Math.exp(-(calm + air) * time));
       at.addScaledVector(speed, time);
     }
-    for (let pull = 0; pull < PULLS; pull++) {
+    for (let pull = 0; pull < PULLS * joints.length; pull++) {
       for (let i = 1; i < joints.length; i++) {
         const [{ at: from }, joint] = [joints[i - 1]!, joints[i]!];
         const { at, long } = joint;
@@ -131,15 +139,15 @@ export class Strand {
           if (sunk > 0) at.addScaledVector(out, sunk);
           joint.lies ||= sunk > 0;
         }
-        if (thick) at.y = Math.max(at.y, thick);
+        at.y = Math.max(at.y, joint.low);
       }
     }
     // Bones cannot be stretched, so in the end every link is as long as it was made.
     for (let i = 1; i < joints.length; i++) {
-      const [{ at: from }, { at, last, speed, carried, long, lies }] = [joints[i - 1]!, joints[i]!];
+      const [{ at: from }, { at, last, speed, carried, long, low, lies }] = [joints[i - 1]!, joints[i]!];
       line.subVectors(at, from).setLength(long);
-      if (thick && from.y + line.y < thick) {
-        line.y = thick - from.y;
+      if (from.y + line.y < low) {
+        line.y = low - from.y;
         const flat = Math.sqrt(Math.max(0, long * long - line.y * line.y)) / Math.max(Math.hypot(line.x, line.z), 1e-6);
         line.set(line.x * flat, line.y, line.z * flat);
       }
@@ -147,7 +155,7 @@ export class Strand {
       speed.subVectors(at, last).divideScalar(time);
       // What it lies on carries it, but does not throw it off.
       if (lies) speed.addScaledVector(out, -Math.max(0, way.subVectors(speed, carried).dot(out)));
-      if (thick && at.y < thick * 1.5) {
+      if (at.y < low + 0.006) {
         const slides = Math.max(0, 1 - (RUB * time) / Math.max(Math.hypot(speed.x, speed.z), 1e-6));
         speed.set(speed.x * slides, Math.min(speed.y, 0), speed.z * slides);
       }
@@ -161,9 +169,11 @@ export class Strand {
     above.copy(base.turn);
     bones.forEach((bone, i) => {
       const [from, to] = [joints[i]!, joints[i + 1]!];
-      way.subVectors(to.at, from.at).normalize().applyAxisAngle(line.set(0, 1, 0), -ground.heading);
-      line.subVectors(to.made, from.made).normalize().applyQuaternion(above);
-      bend.setFromUnitVectors(line, way).multiply(above);
+      way.subVectors(to.at, from.at).normalize().applyAxisAngle(UP, -ground.heading);
+      // What lies on the floor turns there, but does not roll over, because the cable has loops beside the bone.
+      const start = to.lay === undefined ? above : level.setFromAxisAngle(UP, Math.atan2(way.x, way.z) - to.lay);
+      line.subVectors(to.made, from.made).normalize().applyQuaternion(start);
+      bend.setFromUnitVectors(line, way).multiply(start);
       bone.quaternion.copy(above.invert()).multiply(bend);
       above.copy(bend);
     });
