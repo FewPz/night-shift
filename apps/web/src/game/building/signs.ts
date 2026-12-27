@@ -1,5 +1,5 @@
 import layout from "../../assets/textures/signs.json";
-import type { Finish, LayerName } from "./finishes";
+import { type Finish, type LayerName, layerIndex } from "./finishes";
 import type { MeshWriter, Vec2 } from "./mesh";
 import { box } from "./shapes";
 
@@ -26,16 +26,18 @@ interface SignOptions {
 }
 
 const finishes = new Map<string, Finish>();
+/** Signs that nobody has drawn yet are blank, so that the building keeps its shape and its light. */
+const BLANK: Spot = { page: -1, x: 0, y: 0, w: 1, h: 1 };
 
-/** Shows a drawing from the sign sheets, facing the front. Says whether there is one. */
-export function sign(mesh: MeshWriter, name: string, [w, h]: Vec2, options: SignOptions = {}): boolean {
-  const spot = SPOTS[name];
-  if (!spot) return false;
+/** Shows a drawing from the sign sheets, facing the front. */
+export function sign(mesh: MeshWriter, name: string, [w, h]: Vec2, options: SignOptions = {}): void {
+  const drawn = SPOTS[name];
+  const spot = drawn && layerIndex.has(PAGES[drawn.page]!) ? drawn : BLANK;
   const { x = 0, y = 0, out = 0.004, thick = 0, edge, look, part = [0, 1] } = options;
   const key = `${spot.page} ${JSON.stringify(look ?? {})}`;
   let finish = finishes.get(key);
   if (!finish) {
-    finish = { layer: PAGES[spot.page]!, color: "#ffffff", rough: 1, wear: 0.4, ...look };
+    finish = { layer: PAGES[spot.page] ?? "plastic", color: spot === BLANK ? "#c9c8c2" : "#ffffff", rough: 1, wear: 0.4, ...look };
     finishes.set(key, finish);
   }
   if (thick > 0 && edge) {
@@ -48,5 +50,4 @@ export function sign(mesh: MeshWriter, name: string, [w, h]: Vec2, options: Sign
     uv: [spot.x + (part[0] + cx * (part[1] - part[0])) * spot.w, spot.y + cy * spot.h],
   });
   mesh.shape(finish, [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)], [0, 1, 2, 0, 2, 3]);
-  return true;
 }

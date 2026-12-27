@@ -10,7 +10,6 @@ const WHITE_LAMINATE: Finish = { layer: "plastic", color: "#dcdcd7", rough: 0.6 
 const LEAF: Finish = { layer: "leather", color: "#3c5a2c", rough: 1.1 };
 const CANE: Finish = { layer: "bark", color: "#7b6a52" };
 const HEADER_BROWN: Finish = { layer: "blackGranite", color: "#5b2c22" };
-const BLUE_GLOW: Finish = { layer: "plastic", color: "#2f6ddc", glow: 1.4, always: true };
 const AMBER_GLOW: Finish = { layer: "plastic", color: "#ffb347", glow: 3, always: true };
 
 const BOOKS = ["#7a2f2a", "#25496b", "#3d5b3f", "#b89b5e", "#d8d4c8", "#33343a", "#6a4d7c", "#a85a2a", "#1f6f78", "#c3bdb0"].map(
@@ -73,9 +72,7 @@ function liftPortal(leaf: Finish) {
       box(mesh, AMBER_GLOW, [-0.014, y - 0.014, 0.112], [0.014, y + 0.014, 0.117], { soft: 0.003 });
     }
     box(mesh, PARTS.blackPlastic, [-0.36, 1.62, 0.1], [0.36, 2.06, 0.135], { soft: 0.008 });
-    if (!sign(mesh, "lift-screen", [0.68, 0.4], { y: 1.84, out: 0.1355, look: { glow: 1.6, always: true, wear: 0.2 } })) {
-      box(mesh, BLUE_GLOW, [-0.34, 1.64, 0.135], [0.34, 2.04, 0.1365]);
-    }
+    sign(mesh, "lift-screen", [0.68, 0.4], { y: 1.84, out: 0.1355, look: { glow: 1.6, always: true, wear: 0.2 } });
     sign(mesh, "lift-notice", [0.21, 0.297], { x: 0, y: 1.47 + 0.01, out: 0.1008 });
   };
 }
@@ -180,8 +177,7 @@ export const hall: Models = {
       for (const x of [-0.005, 0.005]) box(mesh, PARTS.skirting, [x - 0.001, 0.08, 0.215], [x + 0.001, 0.79, 0.2212]);
       box(mesh, PARTS.blackSteel, [-0.09, 0.82, -0.1], [0.09, 1.3, -0.04], { soft: 0.004 });
       box(mesh, PARTS.blackPlastic, [-0.85, 0.96, -0.04], [0.85, 1.94, 0.03], { soft: 0.01, step: 0.6 });
-      const lit = sign(mesh, "board-screen", [1.64, 0.92], { y: 1.45, out: 0.0305, look: { glow: 1.1, always: true, wear: 0.3 } });
-      if (!lit) box(mesh, PARTS.darkGlass, [-0.82, 0.99, 0.03], [0.82, 1.91, 0.032], { step: 0.6 });
+      sign(mesh, "board-screen", [1.64, 0.92], { y: 1.45, out: 0.0305, look: { glow: 1.1, always: true, wear: 0.3 } });
       box(mesh, PARTS.greySteel, [0.4, 0.42, 0.22], [0.43, 0.48, 0.228], { soft: 0.003 });
     },
   },
