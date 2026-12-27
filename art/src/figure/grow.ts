@@ -6,7 +6,7 @@ import { pack, unpack } from "../light/pack";
 import { CACHE } from "../sources";
 import type { Fallen } from "./clothes";
 import type { Tube } from "./cloth";
-import type { Shaped } from "./solids";
+import type { Shaped } from "./solid";
 
 const FOLDER = join(CACHE, "figures");
 const RECIPES = {

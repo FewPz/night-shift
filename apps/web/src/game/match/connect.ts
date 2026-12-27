@@ -1,6 +1,7 @@
 import { Client, type Room } from "@colyseus/sdk";
 import { type JoinOptions, MatchState } from "@night-shift/shared/net";
 import { requestJoinToken } from "../../lib/api";
+import { GAME_SERVER_URL } from "../../lib/env";
 import { loadReconnectionToken, saveReconnectionToken } from "../../lib/storage";
 
 export type MatchConnection = Room<unknown, MatchState>;
@@ -10,7 +11,7 @@ export async function connectToMatch(
   code: string,
   options: JoinOptions,
 ): Promise<MatchConnection> {
-  const client = new Client(import.meta.env.VITE_GAME_SERVER_URL);
+  const client = new Client(GAME_SERVER_URL);
   const room = (await reclaimSeat(client, code)) ?? (await joinFresh(client, code, options));
 
   // Covers the 30 seconds the server holds a seat, including drops right after joining.

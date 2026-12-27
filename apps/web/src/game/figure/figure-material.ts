@@ -29,20 +29,31 @@ const WEAVES: Record<MaterialName, Weave> = {
   eye: { layer: "plastic", finer: 1, color: 0, relief: 0, dirt: 0 },
   metal: { layer: "steel", finer: 3, color: 0.4, relief: 0.3, dirt: 0 },
   hair: { layer: "plastic", finer: 1, color: 0, relief: 0, dirt: 0 },
+  gown: { layer: "linen", finer: 1.4, color: 0.6, relief: 0.8, dirt: 0.9 },
+  cable: { layer: "plastic", finer: 4, color: 0.3, relief: 0.35, dirt: 0.6 },
+  steel: { layer: "steel", finer: 2, color: 0.5, relief: 0.5, dirt: 0.5 },
+  coat: { layer: "paintedMetal", finer: 1.5, color: 0.5, relief: 0.7, dirt: 0.8 },
+  plastic: { layer: "plastic", finer: 2, color: 0.4, relief: 0.6, dirt: 0.7 },
+  foam: { layer: "rubber", finer: 2, color: 0.4, relief: 0.9, dirt: 0.4 },
+  paper: { layer: "poplin", finer: 3, color: 0.25, relief: 0.2, dirt: 0.6 },
+  glow: { layer: "plastic", finer: 1, color: 0, relief: 0, dirt: 0 },
 };
 
-/** What is different for every person: the light around them, and the room that they reflect. */
-export interface PersonUniforms {
+/** What is different for every figure: the light around it, and the room that it reflects. */
+export interface FigureUniforms {
   around: IUniform<Color[]>;
   feet: IUniform<number>;
   view: IUniform<number>;
   viewLight: IUniform<Vector3>;
+  /** How bright its screens and little lamps are. */
+  glow: IUniform<number>;
 }
-export const personUniforms = (): PersonUniforms => ({
+export const figureUniforms = (): FigureUniforms => ({
   around: { value: Array.from({ length: SIDES }, () => new Color(0, 0, 0)) },
   feet: { value: 0 },
   view: { value: 0 },
   viewLight: { value: new Vector3() },
+  glow: { value: 0 },
 });
 
 const VERTEX_PARS = /* glsl */ `
@@ -77,6 +88,7 @@ uniform vec3 around[SIDES];
 uniform float feet;
 uniform int view;
 uniform vec3 viewLight;
+uniform float glow;
 varying vec2 vSpot;
 varying vec2 vPlace;
 varying vec3 vAt;
@@ -96,6 +108,13 @@ vec3 lightFrom(vec3 facing) {
   vec3 low = around[side.x] * share.x + around[side.y] * share.y + around[side.z] * share.z;
   vec3 top = around[side.x + 6] * share.x + around[side.y + 6] * share.y + around[side.z + 6] * share.z;
   return mix(low, top, high);
+}
+
+/** Scratches and worn edges show the metal, which is grey and bright. Paint, rust and blood are not. */
+float bare(vec3 color, float darkest) {
+  float most = max(color.r, max(color.g, color.b));
+  float least = min(color.r, min(color.g, color.b));
+  return smoothstep(0.6, 0.85, least / max(most, 0.001)) * smoothstep(darkest, darkest * 1.6, most);
 }
 
 /** Hair is made of tiny pillars, which shine in a ring around the head. */
@@ -133,6 +152,8 @@ float rough = painted.a;
     surface *= mix(1.0, clamp(cloud, 0.3, 1.12), dirts[kind]);
   }
   if (kind == SKIN) softness = vec3(0.42, 0.14, 0.05);
+  // Dark glass is all that is left of a screen that is switched off.
+  if (kind == GLOW) surface *= 0.04;
 #endif
 diffuseColor.rgb = surface;
 `;
@@ -205,10 +226,13 @@ void RE_Direct_Figure(const in IncidentLight directLight, const in vec3 geometry
 #define RE_Direct RE_Direct_Figure
 `;
 
-/** Two materials for one person: for the body, and for the hair. */
-export function figureMaterials(figure: Figure, building: BuildingUniforms, person: PersonUniforms): { body: MeshStandardMaterial; hair: MeshStandardMaterial } {
+/** Kinds that the shader treats in a way of their own. */
+const KIND_NUMBERS = Object.fromEntries((["skin", "metal", "steel", "coat", "glow"] as const).map((name) => [name.toUpperCase(), MATERIALS.indexOf(name)]));
+
+/** Two materials for one figure: for the body, and for the hair. */
+export function figureMaterials(figure: Figure, building: BuildingUniforms, own: FigureUniforms): { body: MeshStandardMaterial; hair: MeshStandardMaterial } {
   const uniforms = {
-    colorStack: building.colorStack, slopeStack: building.slopeStack, views: building.views, viewPlaces: building.viewPlaces, ...person,
+    colorStack: building.colorStack, slopeStack: building.slopeStack, views: building.views, viewPlaces: building.viewPlaces, ...own,
     figureColor: { value: figure.color }, figureSlope: { value: figure.slope }, figureRelief: { value: figure.relief },
     weaves: { value: MATERIALS.map((name) => {
       const { layer, finer, relief } = WEAVES[name];
@@ -221,7 +245,7 @@ export function figureMaterials(figure: Figure, building: BuildingUniforms, pers
   };
   const make = (strands: boolean) => {
     const material = new MeshStandardMaterial({ roughness: 1, metalness: 1, dithering: true, side: DoubleSide, ...(strands && { alphaTest: 0.42, alphaToCoverage: true }) });
-    material.defines = { ...material.defines, KINDS: MATERIALS.length, SIDES, SKIN: MATERIALS.indexOf("skin"), METAL: MATERIALS.indexOf("metal"), ...(strands && { STRANDS: "" }) };
+    material.defines = { ...material.defines, KINDS: MATERIALS.length, SIDES, ...KIND_NUMBERS, ...(strands && { STRANDS: "" }) };
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms);
       shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>\n${VERTEX_PARS}`).replace("#include <project_vertex>", `#include <project_vertex>\n${VERTEX_MAIN}`);
@@ -230,7 +254,8 @@ export function figureMaterials(figure: Figure, building: BuildingUniforms, pers
         .replace("#include <lights_physical_pars_fragment>", `#include <lights_physical_pars_fragment>\n${DIRECT}`)
         .replace("#include <map_fragment>", SAMPLE)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(rough, 0.05, 1.0);")
-        .replace("#include <metalnessmap_fragment>", "float metalnessFactor = kind == METAL ? 1.0 : 0.0;")
+        .replace("#include <metalnessmap_fragment>", "float metalnessFactor = kind == METAL ? 1.0 : kind == STEEL ? bare(painted.rgb, 0.05) : kind == COAT ? bare(painted.rgb, 0.3) : 0.0;")
+        .replace("#include <emissivemap_fragment>", "if (kind == GLOW) totalEmissiveRadiance += painted.rgb * glow;")
         .replace("#include <normal_fragment_maps>", NORMAL)
         .replace("#include <lights_fragment_maps>", LIGHT);
     };

@@ -8,6 +8,30 @@ export interface Solid {
   position: Float32Array;
   index: Uint32Array;
 }
+/** With the exact way out at every corner. */
+export interface Shaped extends Solid {
+  normal: Float32Array;
+}
+
+/** A shape in a box of space, what to look at it with, and how many triangles are left in the end. */
+export interface Recipe {
+  shape: Distance;
+  low: Vec3;
+  high: Vec3;
+  /** Metres between two looks. */
+  cell: number;
+  triangles: number;
+  /** Makes some places more important than others. */
+  keep?: (x: number, y: number, z: number) => number;
+}
+
+/** Cuts a shape out of space. */
+export function cutOut({ shape, low, high, cell, triangles, keep }: Recipe, quick: boolean): Shaped {
+  const { position, index } = simplify(skin(shape, low, high, quick ? cell * 1.3 : cell), triangles, keep);
+  const normal = new Float32Array(position.length);
+  for (let i = 0; i < position.length; i += 3) normal.set(outwards(shape, position[i]!, position[i + 1]!, position[i + 2]!), i);
+  return { position, normal, index };
+}
 
 /** Joins two shapes with a soft fillet of about `k`. */
 export function blend(a: number, b: number, k: number): number {
@@ -30,6 +54,13 @@ export function egg(x: number, y: number, z: number, c: Vec3, r: Vec3): number {
   const k0 = root(px, py, pz);
   const k1 = root(px / r[0], py / r[1], pz / r[2]);
   return k1 < 1e-9 ? -Math.min(r[0], r[1], r[2]) : (k0 * (k0 - 1)) / k1;
+}
+/** A block: its middle, half of its size, and how round its edges are. */
+export function brick(x: number, y: number, z: number, c: Vec3, half: Vec3, round: number): number {
+  const px = Math.abs(x - c[0]) - half[0] + round;
+  const py = Math.abs(y - c[1]) - half[1] + round;
+  const pz = Math.abs(z - c[2]) - half[2] + round;
+  return root(Math.max(px, 0), Math.max(py, 0), Math.max(pz, 0)) + Math.min(0, Math.max(px, py, pz)) - round;
 }
 /** A line with a thickness that changes from one end to the other. */
 export function limb(x: number, y: number, z: number, a: Vec3, b: Vec3, ra: number, rb: number): number {

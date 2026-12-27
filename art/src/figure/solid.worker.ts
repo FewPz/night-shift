@@ -1,19 +1,10 @@
 // Shapes the parts of a student that are not cloth, one part per worker.
 import { head, hand, shoe } from "./anatomy";
-import { type Distance, outwards, simplify, skin } from "./solid";
-import type { Vec3 } from "../../../apps/web/src/game/building/mesh";
+import { cutOut, type Recipe } from "./solid";
 
 declare const self: Worker;
 
 export type Part = "head" | "hand" | "shoe";
-interface Recipe {
-  shape: Distance;
-  low: Vec3;
-  high: Vec3;
-  cell: number;
-  triangles: number;
-  keep?: (x: number, y: number, z: number) => number;
-}
 const RECIPES: Record<Part, Recipe> = {
   head: {
     shape: head, low: [-0.105, 1.39, -0.12], high: [0.105, 1.722, 0.115], cell: 0.0018, triangles: 4600,
@@ -25,9 +16,5 @@ const RECIPES: Record<Part, Recipe> = {
 };
 
 self.onmessage = ({ data: { name, quick } }: MessageEvent<{ name: Part; quick: boolean }>) => {
-  const { shape, low, high, cell, triangles, keep } = RECIPES[name];
-  const { position, index } = simplify(skin(shape, low, high, quick ? cell * 1.3 : cell), triangles, keep);
-  const normal = new Float32Array(position.length);
-  for (let i = 0; i < position.length; i += 3) normal.set(outwards(shape, position[i]!, position[i + 1]!, position[i + 2]!), i);
-  postMessage({ position, normal, index });
+  postMessage(cutOut(RECIPES[name], quick));
 };

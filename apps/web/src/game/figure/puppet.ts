@@ -1,0 +1,68 @@
+import { Bone, Group, Skeleton, SkinnedMesh, type Sphere, type Vector3 } from "three";
+import viewList from "../../assets/light/views.json";
+import type { Cell } from "../building/light-map";
+import type { BuildingUniforms } from "../building/uniforms";
+import { figureMaterials, figureUniforms } from "./figure-material";
+import type { LightAround } from "./light-around";
+import type { Figure } from "./load";
+
+const VIEWS = viewList as unknown as Cell[];
+
+/** A figure on its bones, in the light of the place where it stands. Move the `group` to move it. */
+export class Puppet {
+  readonly group = new Group();
+  readonly bones: Readonly<Record<string, Bone>>;
+  private readonly uniforms = figureUniforms();
+
+  constructor(
+    figure: Figure,
+    private readonly building: BuildingUniforms,
+    private readonly light: LightAround,
+    /** Everything that it can reach when it moves, measured from where it stands. */
+    reach: Sphere,
+  ) {
+    const bones = figure.bones.map(({ name }) => Object.assign(new Bone(), { name }));
+    figure.bones.forEach(({ parent, at }, i) => {
+      const from = figure.bones[parent]?.at ?? [0, 0, 0];
+      bones[i]!.position.set(at[0] - from[0], at[1] - from[1], at[2] - from[2]);
+      (bones[parent] ?? this.group).add(bones[i]!);
+    });
+    this.bones = Object.fromEntries(bones.map((bone) => [bone.name, bone]));
+    this.group.updateMatrixWorld(true);
+    const skeleton = new Skeleton(bones);
+    const materials = figureMaterials(figure, building, this.uniforms);
+    for (const [geometry, material] of [[figure.body, materials.body], [figure.hair, materials.hair]] as const) {
+      if (geometry.index!.count === 0) continue;
+      const mesh = new SkinnedMesh(geometry, material);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.boundingSphere = reach.clone();
+      mesh.bind(skeleton);
+      this.group.add(mesh);
+    }
+  }
+
+  /** How bright its screens and little lamps are, where 1 is as bright as they are painted. */
+  set glow(value: number) {
+    this.uniforms.glow.value = value;
+  }
+
+  /** Takes the light of the lamps and the reflections from where it stands now. */
+  shine(): void {
+    const { position } = this.group;
+    const { around, feet, view, viewLight } = this.uniforms;
+    const room = this.light.read(position, around.value);
+    feet.value = position.y;
+    view.value = viewAt(room, position);
+    viewLight.value.copy(this.building.zoneLight.value[VIEWS[view.value]!.room]!);
+  }
+}
+
+/** The picture that shows best what somebody at this place reflects. */
+function viewAt(room: number, { x, y, z }: Vector3): number {
+  let [best, least] = [0, Number.POSITIVE_INFINITY];
+  VIEWS.forEach((view, i) => {
+    const far = Math.hypot(view.eye[0] - x, (view.eye[1] - y - 1.2) * 3, view.eye[2] - z) + (view.room === room ? 0 : 30);
+    if (far < least) [best, least] = [i, far];
+  });
+  return best;
+}

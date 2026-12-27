@@ -6,18 +6,13 @@ import { JOINTS } from "./body";
 import { type Follow, neck, only } from "./bones";
 import { grid, newPatch, onSheet, type Patch, type Region } from "./patch";
 import { REGIONS } from "./regions";
+import type { Shaped } from "./solid";
 import { step } from "../noise";
-
-export interface Shaped {
-  position: Float32Array;
-  normal: Float32Array;
-  index: Uint32Array;
-}
 
 /** How far the picture of something round goes past its seam, so that no triangle is cut. */
 const OVERLAP = 0.06;
 
-interface Lay {
+export interface Lay {
   name: string;
   material: MaterialName;
   mirrored: boolean;
@@ -25,22 +20,24 @@ interface Lay {
   follow: Follow;
   /** Size of the region in metres. */
   metres: readonly [number, number];
-  /** Which picture a triangle belongs to, by the way it faces on average. */
-  chart?: (facing: Vec3) => number;
+  /** Which picture a triangle belongs to, by the way it faces on average and where its middle is. */
+  chart?: (facing: Vec3, middle: Vec3) => number;
   /** Place on the region. When it goes `around`, the first number is a turn. */
   spot: (at: Vec3, facing: Vec3, chart: number) => readonly [u: number, v: number];
   around: boolean;
 }
 
-function layFlat({ position, normal, index }: Shaped, lay: Lay): Patch {
+/** Gives every corner of a shape its place on the pictures. */
+export function layFlat({ position, normal, index }: Shaped, lay: Lay): Patch {
   const patch = newPatch(lay.name, lay.material, lay.mirrored);
   const read = (list: Float32Array, i: number): Vec3 => [list[i * 3]!, list[i * 3 + 1]!, list[i * 3 + 2]!];
   const known = new Map<string, number>();
   for (let i = 0; i < index.length; i += 3) {
     const corners = [index[i]!, index[i + 1]!, index[i + 2]!];
     const facings = corners.map((corner) => read(normal, corner));
-    const chart = lay.chart?.(facings.reduce((sum, facing) => add(sum, facing), [0, 0, 0] as Vec3)) ?? 0;
-    const spots = corners.map((corner, k) => lay.spot(read(position, corner), facings[k]!, chart));
+    const places = corners.map((corner) => read(position, corner));
+    const chart = lay.chart?.(facings.reduce((sum, facing) => add(sum, facing)), places.reduce((sum, place) => add(sum, place, 1 / 3), [0, 0, 0] as Vec3)) ?? 0;
+    const spots = places.map((place, k) => lay.spot(place, facings[k]!, chart));
     const wraps = lay.around && Math.max(...spots.map(([u]) => u)) - Math.min(...spots.map(([u]) => u)) > 0.5;
     corners.forEach((corner, k) => {
       const [turn, v] = spots[k]!;

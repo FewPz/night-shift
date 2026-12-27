@@ -5,7 +5,13 @@ import type { Vec3 } from "../building/mesh";
 export const ATLAS = [2048, 1024] as const;
 
 /** What a part is made of. The shader knows what to do with each of them. */
-export const MATERIALS = ["shirt", "trousers", "tie", "leather", "skin", "eye", "metal", "hair"] as const;
+export const MATERIALS = [
+  "shirt", "trousers", "tie", "leather", "skin", "eye", "metal", "hair",
+  // `steel` and `coat`, which is paint on steel, only shine like metal where they are painted in a bright grey.
+  "gown", "cable", "steel", "coat", "plastic", "foam", "paper",
+  // Shines by itself.
+  "glow",
+] as const;
 export type MaterialName = (typeof MATERIALS)[number];
 
 export interface Bone {

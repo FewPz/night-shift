@@ -2,8 +2,8 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
-import { sourcePath } from "../sources";
 import { SIZE } from "../surface";
+import { ARGS, embedded, fontFaces, loosenHands } from "./browser";
 import { ITEMS } from "./items";
 import { FILTERS, type Item, STYLE } from "./kit";
 import { BLEED, type Drawn, FOLDER, LAYOUT, OVERSIZE, pageFile, PAGES } from "./layout";
@@ -31,41 +31,14 @@ function arrange(): { scale: number; pages: Drawn[][] } {
   throw new Error("the signs do not fit on their pages");
 }
 
-/** Runs in the browser. Letters of a font are all the same, but those of a hand never are. */
-function loosenHands(): void {
-  let state = 7;
-  const about = (amount: number) => {
-    state = (state * 16807) % 2147483647;
-    return (state / 2147483647 - 0.5) * amount;
-  };
-  const letters = new Intl.Segmenter("th", { granularity: "grapheme" });
-  for (const hand of document.querySelectorAll(".pen")) {
-    const texts: Text[] = [];
-    for (const walker = document.createTreeWalker(hand, NodeFilter.SHOW_TEXT); walker.nextNode(); ) texts.push(walker.currentNode as Text);
-    for (const text of texts) {
-      const parts = Array.from(letters.segment(text.data), ({ segment }) => {
-        if (!segment.trim()) return segment;
-        const letter = document.createElement("span");
-        letter.textContent = segment;
-        letter.style.cssText = `display:inline-block;transform:translateY(${about(0.09)}em) rotate(${about(9)}deg) scale(${1 + about(0.14)})`;
-        return letter;
-      });
-      text.replaceWith(...parts);
-    }
-  }
-}
-
 export async function drawSigns(): Promise<void> {
   const names = new Set(ITEMS.map(({ name }) => name));
   if (names.size !== ITEMS.length) throw new Error("two signs have the same name");
   const { scale, pages } = arrange();
   const items = new Map(ITEMS.map((item) => [item.name, item]));
-  const data = async (file: string, type: string) => `data:${type};base64,${Buffer.from(await Bun.file(sourcePath(file)).arrayBuffer()).toString("base64")}`;
-  const font = async (family: string, weight: number, file: string) =>
-    `@font-face{font-family:${family};font-weight:${weight};src:url(${await data(`fonts/${file}.ttf`, "font/ttf")})}`;
   const head = [
-    await font("Sarabun", 400, "Sarabun-Regular"), await font("Sarabun", 700, "Sarabun-Bold"), await font("Mali", 400, "Mali-Regular"),
-    `:root{--paper:url(${await data("Paper003/Color.jpg", "image/jpeg")});--cloth:url(${await data("rough_linen/color.jpg", "image/jpeg")})}`, STYLE,
+    await fontFaces(),
+    `:root{--paper:url(${await embedded("Paper003/Color.jpg", "image/jpeg")});--cloth:url(${await embedded("rough_linen/color.jpg", "image/jpeg")})}`, STYLE,
   ].join("\n");
   const html = pages.map((drawn) => {
     const body = drawn.map(({ name, x, y, w, h }, i) => {
@@ -77,9 +50,7 @@ export async function drawSigns(): Promise<void> {
   });
 
   await mkdir(FOLDER, { recursive: true });
-  // Without the last setting, letters below six pixels are not made any smaller.
-  const args = ["--disable-lcd-text", "--force-color-profile=srgb", "--blink-settings=minimumLogicalFontSize=1"];
-  const browser = await chromium.launch({ channel: "msedge", args });
+  const browser = await chromium.launch({ channel: "msedge", args: ARGS });
   try {
     await Promise.all(html.map(async (content, i) => {
       const page = await browser.newPage({ viewport: { width: SIZE, height: SIZE }, deviceScaleFactor: OVERSIZE });

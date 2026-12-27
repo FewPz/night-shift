@@ -1,7 +1,8 @@
 import { treaty } from "@elysia/eden";
 import type { App } from "@night-shift/api";
+import { API_URL } from "./env";
 
-const api = treaty<App>(import.meta.env.VITE_API_URL, { fetch: { credentials: "include" } });
+const api = treaty<App>(API_URL, { fetch: { credentials: "include" } });
 
 export interface Player {
   id: string;

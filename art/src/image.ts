@@ -12,7 +12,7 @@ export async function readPicture(path: string, size: number): Promise<Picture> 
   return decodePng(await new Bun.Image(path).resize(size, size).png({ compressionLevel: 0 }).bytes());
 }
 
-function decodePng(png: Uint8Array): Picture {
+export function decodePng(png: Uint8Array): Picture {
   const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
   const width = view.getUint32(16);
   const height = view.getUint32(20);

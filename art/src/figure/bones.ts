@@ -12,16 +12,19 @@ const HANGING: [name: string, parent: string, at: Vec3][] = [
   ["legL", "hips", mirror(JOINTS.hip)], ["kneeL", "legL", mirror(JOINTS.knee)], ["footL", "kneeL", mirror(JOINTS.ankle)],
   ["tie", "chest", [0.003, 1.408, -0.09]],
 ];
-const numbers = new Map(HANGING.map(([name], i) => [name, i]));
-export const BONES: Bone[] = HANGING.map(([name, parent, at]) => ({ name, parent: numbers.get(parent) ?? -1, at }));
+/** Puts a list of bones in order: every bone comes after the one that it hangs on. */
+export function skeleton(hanging: readonly (readonly [name: string, parent: string, at: Vec3])[]): Bone[] {
+  const numbers = new Map(hanging.map(([name], i) => [name, i]));
+  return hanging.map(([name, parent, at]) => ({ name, parent: numbers.get(parent) ?? -1, at }));
+}
+export const BONES: Bone[] = skeleton(HANGING);
 export type BoneName = "hips" | "spine" | "chest" | "neck" | "head" | "armR" | "elbowR" | "handR" | "legR" | "kneeR" | "footR" | "armL" | "legL" | "tie";
-export const boneNumber = (name: BoneName): number => numbers.get(name)!;
 
 /** Up to four bones and how much a place follows each of them. */
-export type Hold = readonly (readonly [bone: BoneName, share: number])[];
+export type Hold = readonly (readonly [bone: string, share: number])[];
 export type Follow = (at: Vec3) => Hold;
 
-export const only = (bone: BoneName): Follow => () => [[bone, 1]];
+export const only = (bone: string): Follow => () => [[bone, 1]];
 
 /** How much the shoulder of the shirt goes along when the arm is raised. */
 const shoulderShare = ([x, y]: Vec3) => 0.5 * step(0.125, 0.2, x) * step(1.27, 1.37, y);

@@ -1,10 +1,10 @@
 // Colours the student: cloth that was worn for days, skin, hair and leather. Everything is
 // painted by where it is on the body, so that dirt sits where people really get dirty.
 import { subtract, type Vec3 } from "../../../apps/web/src/game/building/mesh";
-import { hexToLinear } from "../image";
 import { clamp, noise, rough, step } from "../noise";
 import { CUFF_EDGE, downHand, EYE, FACE, HAND, head, hand, inShoe, lids, mouth, nails, shoe } from "./anatomy";
 import { JOINTS } from "./body";
+import { base, color, creased, drops, layer, line, over, peak, seam, tideMark, times, truth, wipe } from "./brushes";
 import { SEWN_ON, SLEEVE_SEAM, TUCK } from "./clothes";
 import type { Tube } from "./cloth";
 import type { Grown } from "./grow";
@@ -12,10 +12,6 @@ import { hairline } from "./hair";
 import type { Patch } from "./patch";
 import { REGIONS } from "./regions";
 import { type Dab, type Painter, type Piece, Sheet } from "./sheet";
-import { type Distance, outwards } from "./solid";
-
-type Color = readonly [number, number, number];
-const color = (hex: string): Color => hexToLinear(hex);
 
 const COTTON = color("#dcdedc");
 const GRIME = color("#7d7361");
@@ -33,75 +29,6 @@ const HAIR = color("#1b1513");
 const BLOOD = color("#64100d");
 /** Dirt on skin, which is warmer than on cloth. */
 const SOIL = color("#4c3a2b");
-
-/** Mixes a colour into what is there. */
-function over(dab: Dab, [r, g, b]: Color, amount: number): void {
-  const t = clamp(amount);
-  dab.color[0] += (r - dab.color[0]) * t;
-  dab.color[1] += (g - dab.color[1]) * t;
-  dab.color[2] += (b - dab.color[2]) * t;
-}
-function times(dab: Dab, r: number, g = r, b = r): void {
-  dab.color[0] *= r;
-  dab.color[1] *= g;
-  dab.color[2] *= b;
-}
-const base = (dab: Dab, [r, g, b]: Color) => {
-  dab.color = [r, g, b];
-};
-/** 1 on a line and 0 further away than its half width, with soft edges. */
-const line = (distance: number, half: number) => 1 - step(half * 0.4, half, Math.abs(distance));
-/** Something that lies on top: high on the positive side of an edge. */
-const layer = (distance: number, thick: number) => thick * step(-0.0008, 0.0008, distance);
-const peak = (value: number, middle: number, wide: number) => Math.exp(-(((value - middle) / wide) ** 2));
-
-/** A seam with its stitches: `across` is the distance to it and `along` runs along it, in metres. */
-function seam(dab: Dab, across: number, along: number, thread: Color): void {
-  const near = line(across, 0.0011);
-  if (near <= 0) return;
-  const stitch = step(0.25, 0.4, Math.abs(((along / 0.0032) % 1) - 0.5) * 2 < 0.62 ? 1 : 0);
-  over(dab, thread, near * stitch * 0.35);
-  times(dab, 1 - near * (1 - stitch) * 0.22);
-  dab.height -= near * 0.00035;
-}
-
-/** Small creases that stay in cloth that was sat and slept in. */
-function creased(dab: Dab, x: number, y: number, seed: number, strength: number): void {
-  const bent = rough(x * 9, y * 9, seed + 5, 2) * 1.4;
-  const ridge = (scale: number, s: number) => 1 - Math.abs(noise(x * scale + bent * 2, y * scale * 0.7 + bent, s) - 0.5) * 2;
-  dab.height += (ridge(22, seed) ** 5 * 0.0011 + ridge(51, seed + 1) ** 4 * 0.0005) * strength;
-}
-
-/** Old water: a pale brown patch whose edge is darker than its middle. */
-function tideMark(x: number, y: number, seed: number, amount: number): number {
-  const level = rough(x * 5, y * 5, seed, 4);
-  const edge = 1 - amount;
-  return 0.35 * step(edge, edge + 0.05, level) + 0.65 * line(level - edge - 0.012, 0.02);
-}
-
-/** Round drops of all sizes, at most one in a cell and only in some of the cells. */
-function drops(x: number, y: number, cell: number, seed: number, share: number): number {
-  let on = 0;
-  const [cx, cy] = [Math.floor(x / cell), Math.floor(y / cell)];
-  for (let j = cy - 1; j <= cy + 1; j++) {
-    for (let i = cx - 1; i <= cx + 1; i++) {
-      if (noise(i, j, seed) > share) continue;
-      const r = cell * (0.07 + 0.22 * noise(i, j, seed + 1) ** 2);
-      const [dx, dy] = [x - (i + 0.25 + 0.5 * noise(i, j, seed + 2)) * cell, y - (j + 0.25 + 0.5 * noise(i, j, seed + 3)) * cell];
-      // The larger ones ran down a little.
-      const far = Math.hypot(dx, dy > 0 ? dy : dy / (1 + 45 * r)) * (0.88 + 0.24 * noise(x * 900, y * 900, seed));
-      on = Math.max(on, 1 - step(r * 0.86, r, far));
-    }
-  }
-  return on;
-}
-/** Something wet that was wiped across: strands of it, thinner towards the end. */
-function wipe(along: number, across: number, long: number, wide: number, seed: number): number {
-  if (along < 0 || along > long || Math.abs(across) > wide) return 0;
-  const t = along / long;
-  const strands = noise(across * 520, along * 9, seed) * 0.6 + noise(across * 1300, along * 22, seed + 1) * 0.4;
-  return step(0.2 + 0.42 * t, 0.42 + 0.42 * t, strands) * step(1, 0.72, Math.abs(across) / wide) * step(0, 0.08, t) * (1 - 0.45 * t);
-}
 
 function cotton(dab: Dab, x: number, y: number, seed: number, fold: number): void {
   base(dab, COTTON);
@@ -199,17 +126,6 @@ function shirtGrid(patch: Patch): Patch {
 }
 /** Without the row that is turned in at the hem. */
 const legGrid = (patch: Patch): Patch => ({ ...patch, facing: patch.facing.slice(0, patch.facing.length - 29) });
-
-/** Exact direction and how open a place is, straight from the shape. */
-const truth = (shape: Distance) => (at: Vec3) => {
-  const facing = outwards(shape, ...at);
-  let open = 1;
-  for (const [far, weight] of [[0.0035, 0.55], [0.009, 0.4], [0.02, 0.3], [0.042, 0.22]] as const) {
-    const left = shape(at[0] + facing[0] * far, at[1] + facing[1] * far, at[2] + facing[2] * far);
-    open -= weight * clamp(1 - left / far);
-  }
-  return { facing, open: clamp(open, 0.12) };
-};
 
 const shirtPainter: Painter = ({ at: [x, y, z], u, v, fold }, dab) => {
   const up = TUCK + (1 - v) * (1 - TUCK);
