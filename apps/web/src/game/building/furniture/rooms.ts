@@ -2,13 +2,14 @@ import { type Finish, PARTS } from "../finishes";
 import { GLASS } from "../glass";
 import { add, cross, leaning, type MeshWriter, type Placement, standing, subtract, unit, type Vec2, type Vec3 } from "../mesh";
 import { box, cylinder, lathe, tube } from "../shapes";
+import { sign } from "../signs";
 import { cracks, type Draw, fallen, hinged, swung } from "./disorder";
 import type { Models } from "./index";
 
 // What belongs to a certain kind of room: boards and screens, the auditorium, the gym, the
 // toilets, and doors that never open.
 
-const BOARD: Finish = { layer: "plastic", color: "#c9ccc9", rough: 0.55, wear: 1.3 };
+const BOARD: Finish = { layer: "plastic", color: "#c9ccc9", rough: 0.55 };
 const CANVAS: Finish = { layer: "poplin", color: "#c2c1ba", rough: 1.1 };
 const DARK: Finish = { layer: "plastic", color: "#0c0e10", rough: 0.4, wear: 1.3 };
 const CERAMIC: Finish = { layer: "plastic", color: "#c6c7c1", rough: 0.4, wear: 1.3 };
@@ -33,9 +34,10 @@ const castor: Draw = (mesh) => {
 };
 const put = (mesh: MeshWriter, draw: Draw, at: Vec3, turn = 0): void => mesh.within(standing(at, turn), () => draw(mesh));
 
-/** Writing surface in an aluminium frame. Its lower left corner is the origin. */
-const board = (w: number, h: number): Draw => (mesh) => {
-  box(mesh, BOARD, [0.02, 0.02, 0], [w - 0.02, h - 0.02, 0.02], { skip: ["back"], step: 0.5 });
+/** Writing surface in an aluminium frame, with what was left on it. Its lower left corner is the origin. */
+const board = (w: number, h: number, left: string): Draw => (mesh) => {
+  box(mesh, BOARD, [0.02, 0.02, 0], [w - 0.02, h - 0.02, 0.0192], { skip: ["back", "front"] });
+  sign(mesh, left, [w - 0.04, h - 0.04], { x: w / 2, y: h / 2, out: 0.0192, look: { rough: 1.8, wear: 0.55 } });
   for (const x of [0, w - 0.028]) box(mesh, PARTS.aluminium, [x, 0, 0], [x + 0.028, h, 0.03], { soft: 0.004, step: 0.7 });
   for (const y of [0, h - 0.028]) box(mesh, PARTS.aluminium, [0.028, y, 0], [w - 0.028, y + 0.028, 0.03], { soft: 0.004, step: 0.7 });
 };
@@ -173,9 +175,10 @@ export const rooms: Models = {
     variants: 6,
     build(mesh, _random, place = 0) {
       const variant = [0, 1, 0, 2, 0, 3][place]!;
+      const left = ["board-lecture", "board-wiped", "board-keep", "board-wiped", "board-duty", "board-wiped"][place]!;
       const [w, h, low] = [2.6, 1.2, 0.95];
       const whole: Draw = (part) => {
-        board(w, h)(part);
+        board(w, h, left)(part);
         if (variant !== 2) put(part, tray, [w / 2, -0.004, 0]);
         for (const [x, color] of [[1.02, "#1d2f5c"], [1.2, "#5c1c1a"]] as const) {
           if (variant === 0) part.within({ x: [0, -1, 0], y: [1, 0, 0], z: [0, 0, 1], at: [x, 0.006, 0.035] }, () => cylinder(part, { layer: "plastic", color }, [0, 0, 0], 0.0075, 0.125, 7));
@@ -244,8 +247,8 @@ export const rooms: Models = {
       box(mesh, PARTS.aluminium, [-0.782, 0.24, -0.014], [0.782, 0.268, 0.014], { soft: 0.003, step: 0.8 });
       // The board has turned over its middle and stayed there.
       mesh.within(leaning([0, 1.3, 0], 0, 24), () => {
-        put(mesh, board(1.54, 0.98), [-0.77, -0.49, 0]);
-        mesh.within(standing([0, 0, 0], 180), () => put(mesh, board(1.54, 0.98), [-0.77, -0.49, 0]));
+        put(mesh, board(1.54, 0.98, "board-wiped"), [-0.77, -0.49, 0]);
+        mesh.within(standing([0, 0, 0], 180), () => put(mesh, board(1.54, 0.98, "board-wiped"), [-0.77, -0.49, 0]));
       });
     },
   },

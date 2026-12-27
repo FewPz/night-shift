@@ -1,14 +1,24 @@
 import { useFrame } from "@react-three/fiber";
 import { type RefObject, useEffect, useMemo, useRef } from "react";
-import { CanvasTexture, SRGBColorSpace, type SpotLight } from "three";
+import { CanvasTexture, ShaderChunk, SRGBColorSpace, type SpotLight } from "three";
 
-/** How bright the middle of the beam is one metre away. */
-const BRIGHTNESS = 135;
+/** How bright the middle of the beam would be one metre away, if nobody's eyes adapted to it. */
+const BRIGHTNESS = 165;
 /**
  * Light really falls off with the square of the distance. Eyes and cameras adapt to that, and a
  * little less of it keeps near walls from turning white while the far end of a hall can be seen.
  */
 const FALL_OFF = 1.45;
+/** What eyes take away close by. Without it nobody could read a white notice by torchlight. */
+const ADAPTED = 5;
+
+// three.js has no such lamp, so the torch is told from the others by its fall-off.
+const THEIRS = "max( pow( lightDistance, decayExponent ), 0.01 )";
+const OURS = `( ${THEIRS} + ( abs( decayExponent - ${FALL_OFF} ) < 0.001 ? ${ADAPTED.toFixed(1)} : 0.0 ) )`;
+if (!ShaderChunk.lights_pars_begin.includes(OURS)) {
+  if (!ShaderChunk.lights_pars_begin.includes(THEIRS)) throw new Error("three.js dims its lamps in another way now");
+  ShaderChunk.lights_pars_begin = ShaderChunk.lights_pars_begin.replace(THEIRS, OURS);
+}
 /** Seconds that the bulb needs to come on, and to fade. */
 const WARM_UP = 0.05;
 const COOL_DOWN = 0.12;

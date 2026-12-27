@@ -21,6 +21,9 @@ export interface LayerInfo {
   bytes: number;
 }
 
+/** Drawn over whole walls, where the blocks of the compressed format show first. */
+const FINER = new Set(["peel", "mould", "moss", "chips"]);
+
 declare const self: Worker;
 const OUTPUT = join(import.meta.dir, "../../apps/web/src/assets/textures");
 // The encoder reports every step.
@@ -35,7 +38,7 @@ self.onmessage = async ({ data: name }: MessageEvent<string>) => {
     Bun.write(join(CACHE, "previews", `${name}.color.png`), toPng(color)),
     Bun.write(join(CACHE, "previews", `${name}.slope.png`), toPng(slope)),
   ]);
-  const sizes = await Promise.all([compress(`${name}.color`, color, true), compress(`${name}.slope`, slope, false)]);
+  const sizes = await Promise.all([compress(`${name}.color`, color, true, FINER.has(name)), compress(`${name}.slope`, slope, false)]);
   const round = (value: number) => Number(value.toFixed(4));
   self.postMessage({
     name,
@@ -48,16 +51,16 @@ self.onmessage = async ({ data: name }: MessageEvent<string>) => {
   } satisfies LayerInfo);
 };
 
-async function compress(file: string, pixels: Uint8Array, isColor: boolean): Promise<number> {
+async function compress(file: string, pixels: Uint8Array, isColor: boolean, finer = false): Promise<number> {
   const target = Bun.file(join(OUTPUT, `${file}.ktx2`));
   const stamp = Bun.file(join(CACHE, "previews", `${file}.hash`));
-  const hash = Bun.hash(pixels).toString(36);
+  const hash = `${Bun.hash(pixels).toString(36)}${finer ? " finer" : ""}`;
   if (existsSync(target.name!) && existsSync(stamp.name!) && (await stamp.text()) === hash) return target.size;
 
   const encoded = await encodeToKTX2(pixels, {
     isUASTC: false,
-    qualityLevel: 190,
-    compressionLevel: 1,
+    qualityLevel: finer ? 255 : 190,
+    compressionLevel: finer ? 2 : 1,
     isPerceptual: isColor,
     isSetKTX2SRGBTransferFunc: isColor,
     generateMipmap: true,
