@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as HealthRouteImport } from './routes/health'
+import { Route as ViewerRouteImport } from './routes/viewer'
 import { Route as PlayRoomIdRouteImport } from './routes/play.$roomId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -23,6 +24,11 @@ const HealthRoute = HealthRouteImport.update({
   path: '/health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ViewerRoute = ViewerRouteImport.update({
+  id: '/viewer',
+  path: '/viewer',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PlayRoomIdRoute = PlayRoomIdRouteImport.update({
   id: '/play/$roomId',
   path: '/play/$roomId',
@@ -32,30 +38,34 @@ const PlayRoomIdRoute = PlayRoomIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/health': typeof HealthRoute
+  '/viewer': typeof ViewerRoute
   '/play/$roomId': typeof PlayRoomIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/health': typeof HealthRoute
+  '/viewer': typeof ViewerRoute
   '/play/$roomId': typeof PlayRoomIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/health': typeof HealthRoute
+  '/viewer': typeof ViewerRoute
   '/play/$roomId': typeof PlayRoomIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/health' | '/play/$roomId'
+  fullPaths: '/' | '/health' | '/viewer' | '/play/$roomId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/health' | '/play/$roomId'
-  id: '__root__' | '/' | '/health' | '/play/$roomId'
+  to: '/' | '/health' | '/viewer' | '/play/$roomId'
+  id: '__root__' | '/' | '/health' | '/viewer' | '/play/$roomId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   HealthRoute: typeof HealthRoute
+  ViewerRoute: typeof ViewerRoute
   PlayRoomIdRoute: typeof PlayRoomIdRoute
 }
 
@@ -75,6 +85,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HealthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/viewer': {
+      id: '/viewer'
+      path: '/viewer'
+      fullPath: '/viewer'
+      preLoaderRoute: typeof ViewerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/play/$roomId': {
       id: '/play/$roomId'
       path: '/play/$roomId'
@@ -88,6 +105,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   HealthRoute: HealthRoute,
+  ViewerRoute: ViewerRoute,
   PlayRoomIdRoute: PlayRoomIdRoute,
 }
 export const routeTree = rootRouteImport
