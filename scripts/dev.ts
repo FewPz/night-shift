@@ -1,0 +1,77 @@
+// Starts the whole project: database, migrations, then all three apps.
+import { copyFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { parseEnv } from "node:util";
+
+const root = join(import.meta.dir, "..");
+const envFile = join(root, ".env");
+
+if (!existsSync(envFile)) {
+  copyFileSync(join(root, ".env.example"), envFile);
+  console.log("[dev] created .env from .env.example");
+}
+
+// Real environment variables win over the file, as with Bun's own .env loading.
+const fileEnv = parseEnv(await Bun.file(envFile).text());
+const env: Record<string, string | undefined> = { ...fileEnv, ...process.env };
+
+async function runStep(label: string, cmd: string[]): Promise<void> {
+  console.log(`[dev] ${label}`);
+  const step = Bun.spawn(cmd, { cwd: root, env, stdio: ["ignore", "inherit", "inherit"] });
+  if ((await step.exited) !== 0) {
+    console.error(`[dev] failed: ${label}`);
+    process.exit(1);
+  }
+}
+
+// The web process never needs server-only values, so it does not receive them.
+function withoutServerSecrets(source: typeof env): typeof env {
+  return Object.fromEntries(
+    Object.entries(source).filter(([key]) => key !== "DATABASE_URL" && !key.endsWith("_SECRET")),
+  );
+}
+
+await runStep("starting PostgreSQL", ["docker", "compose", "up", "-d", "--wait", "postgres"]);
+await runStep("applying migrations", ["bun", "run", "db:migrate"]);
+
+const apps = [
+  { name: "api", env },
+  { name: "game-server", env },
+  { name: "web", env: withoutServerSecrets(env) },
+].map((app) => ({
+  name: app.name,
+  process: Bun.spawn(["bun", "run", "dev"], {
+    cwd: join(root, "apps", app.name),
+    env: app.env,
+    stdio: ["ignore", "inherit", "inherit"],
+  }),
+}));
+
+let stopping = false;
+async function stop(exitCode: number): Promise<never> {
+  if (!stopping) {
+    stopping = true;
+    for (const app of apps) {
+      if (app.process.exitCode !== null) continue;
+      if (process.platform === "win32") {
+        // Windows does not forward a kill to grandchildren such as Vite.
+        Bun.spawnSync(["taskkill", "/PID", String(app.process.pid), "/T", "/F"]);
+      } else {
+        app.process.kill("SIGTERM");
+      }
+    }
+    await Promise.all(apps.map((app) => app.process.exited));
+  }
+  process.exit(exitCode);
+}
+
+process.on("SIGINT", () => void stop(0));
+process.on("SIGTERM", () => void stop(0));
+
+const firstExit = await Promise.race(
+  apps.map(async (app) => ({ name: app.name, code: await app.process.exited })),
+);
+if (!stopping) {
+  console.error(`[dev] ${firstExit.name} exited with code ${firstExit.code}, stopping the rest`);
+  await stop(1);
+}
