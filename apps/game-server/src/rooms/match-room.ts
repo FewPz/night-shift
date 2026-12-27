@@ -7,7 +7,8 @@ import {
   SERVER_TICK_RATE,
   STATE_PATCH_RATE,
 } from "@night-shift/shared";
-import { EMPTY_ROOM, MOVE_AXIS_SCALE, MovementWorld } from "@night-shift/shared/movement";
+import { IT_BUILDING } from "@night-shift/shared/map";
+import { MOVE_AXIS_SCALE, MovementWorld } from "@night-shift/shared/movement";
 import {
   ClientMessage,
   JoinError,
@@ -68,7 +69,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
     }
 
     override async onCreate() {
-      this.movement = await MovementWorld.create(EMPTY_ROOM);
+      this.movement = await MovementWorld.create(IT_BUILDING.layout);
       this.setFixedTimestep(({ dt }) => this.simulate(dt), SERVER_TICK_RATE);
       this.clock.setTimeout(() => {
         this.autoDispose = true;
@@ -85,8 +86,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
       }
 
       const taken = new Set(seats.map((seat) => seat.spawnIndex));
-      const spawnIndex = EMPTY_ROOM.spawns.findIndex((_, index) => !taken.has(index));
-      const spawn = EMPTY_ROOM.spawns[spawnIndex];
+      const spawnIndex = IT_BUILDING.layout.spawns.findIndex((_, index) => !taken.has(index));
+      const spawn = IT_BUILDING.layout.spawns[spawnIndex];
       if (!spawn) throw new Error("The layout has fewer spawns than the room has seats");
 
       this.seats.set(client.sessionId, {

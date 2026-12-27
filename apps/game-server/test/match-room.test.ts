@@ -44,17 +44,17 @@ describe("movement", () => {
     const roomId = await openRoom(url);
     const [mover, watcher] = [await join(url, roomId), await join(url, roomId)];
     await Promise.all([synced(mover, 2), synced(watcher, 2)]);
-    const distance = await walk(mover, 1, 1, { moveX: 127 });
+    const distance = await walk(mover, 1, 1, { moveZ: -127 });
     expect(distance).toBeGreaterThan(WALK_SPEED * 0.75);
     expect(distance).toBeLessThan(WALK_SPEED * 1.15);
     const seen = watcher.state.players.get(mover.sessionId);
-    expect(seen?.x).toBeCloseTo(self(mover).x, 1);
+    expect(seen?.z).toBeCloseTo(self(mover).z, 1);
   });
 
   test("sending inputs four times too fast does not make a player faster", async () => {
     const room = await join(url, await openRoom(url));
     await synced(room);
-    const distance = await walk(room, 1.5, 4, { moveX: 127, run: true });
+    const distance = await walk(room, 1.5, 4, { moveZ: -127, run: true });
     // 1.5 s of running plus the 10 steps of catch-up allowance.
     expect(distance).toBeLessThan(RUN_SPEED * (1.5 + 10 / SERVER_TICK_RATE + 0.25));
   });
@@ -62,12 +62,13 @@ describe("movement", () => {
   test("a client cannot write positions", async () => {
     const room = await join(url, await openRoom(url));
     await synced(room);
+    const start = self(room).x;
     self(room).x = 9;
     room.send("set-position", { x: 9 });
     await wait(200);
     const observer = await join(url, room.roomId);
     await synced(observer, 2);
-    expect(observer.state.players.get(room.sessionId)?.x).toBeCloseTo(0, 1);
+    expect(observer.state.players.get(room.sessionId)?.x).toBeCloseTo(start, 1);
   });
 });
 

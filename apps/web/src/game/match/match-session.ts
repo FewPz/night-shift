@@ -2,7 +2,8 @@ import { Callbacks } from "@colyseus/schema";
 import type { InputHandle } from "@colyseus/sdk";
 import { Predict, type Reconciler } from "@colyseus/sdk/predict";
 import type { Look, Role } from "@night-shift/shared";
-import { EMPTY_ROOM, MovementWorld } from "@night-shift/shared/movement";
+import { IT_BUILDING } from "@night-shift/shared/map";
+import { MovementWorld } from "@night-shift/shared/movement";
 import {
   ClientMessage,
   type MatchState,
@@ -46,7 +47,7 @@ export interface Pose {
 /** One joined match. Owns prediction and interpolation, and is driven by `update` every frame. */
 export class MatchSession {
   static async create(code: string, room: MatchConnection): Promise<MatchSession> {
-    return new MatchSession(code, room, await MovementWorld.create(EMPTY_ROOM));
+    return new MatchSession(code, room, await MovementWorld.create(IT_BUILDING.layout));
   }
 
   private readonly input: InputHandle<MoveInput>;
