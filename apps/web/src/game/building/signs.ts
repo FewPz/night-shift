@@ -29,17 +29,33 @@ const finishes = new Map<string, Finish>();
 /** Signs that nobody has drawn yet are blank, so that the building keeps its shape and its light. */
 const BLANK: Spot = { page: -1, x: 0, y: 0, w: 1, h: 1 };
 
-/** Shows a drawing from the sign sheets, facing the front. */
-export function sign(mesh: MeshWriter, name: string, [w, h]: Vec2, options: SignOptions = {}): void {
+function find(name: string, look?: Partial<Finish>): { spot: Spot; finish: Finish } {
   const drawn = SPOTS[name];
   const spot = drawn && layerIndex.has(PAGES[drawn.page]!) ? drawn : BLANK;
-  const { x = 0, y = 0, out = 0.004, thick = 0, edge, look, part = [0, 1] } = options;
   const key = `${spot.page} ${JSON.stringify(look ?? {})}`;
   let finish = finishes.get(key);
   if (!finish) {
     finish = { layer: PAGES[spot.page] ?? "plastic", color: spot === BLANK ? "#c9c8c2" : "#ffffff", rough: 1, wear: 0.4, ...look };
     finishes.set(key, finish);
   }
+  return { spot, finish };
+}
+
+/** Shows only the circle in the middle of a square drawing. */
+export function disc(mesh: MeshWriter, name: string, radius: number, out: number): void {
+  const { spot, finish } = find(name);
+  const sides = 36;
+  const corner = (x: number, y: number) => ({
+    at: [x * radius, y * radius, out] as const, normal: [0, 0, 1] as const, uv: [spot.x + (0.5 + x / 2) * spot.w, spot.y + (0.5 - y / 2) * spot.h] as Vec2,
+  });
+  const rim = Array.from({ length: sides }, (_, i) => corner(Math.cos((i / sides) * Math.PI * 2), Math.sin((i / sides) * Math.PI * 2)));
+  mesh.shape(finish, [corner(0, 0), ...rim], rim.flatMap((_, i) => [0, i + 1, ((i + 1) % sides) + 1]));
+}
+
+/** Shows a drawing from the sign sheets, facing the front. */
+export function sign(mesh: MeshWriter, name: string, [w, h]: Vec2, options: SignOptions = {}): void {
+  const { x = 0, y = 0, out = 0.004, thick = 0, edge, look, part = [0, 1] } = options;
+  const { spot, finish } = find(name, look);
   if (thick > 0 && edge) {
     box(mesh, edge, [x - w / 2, y - h / 2, out], [x + w / 2, y + h / 2, out + thick], { soft: Math.min(0.004, thick / 3), skip: ["back"] });
   }

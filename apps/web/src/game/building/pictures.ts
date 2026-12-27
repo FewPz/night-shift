@@ -2,7 +2,7 @@ import type { MapData, Picture } from "@night-shift/shared/map";
 import { type Finish, PARTS } from "./finishes";
 import { type MeshWriter, standing, type Vec3 } from "./mesh";
 import { box, cylinder, lathe, tube } from "./shapes";
-import { sign } from "./signs";
+import { disc, sign } from "./signs";
 import { randomFrom, shuffled, spaceAt } from "./spaces";
 
 // Everything flat that hangs on a wall.
@@ -19,7 +19,8 @@ export function hangPictures(data: MapData, mesh: MeshWriter): void {
       mesh.within(standing([at[0], y, at[1]], turn), () => {
         const build = SPECIAL[art];
         if (build) build(mesh, size, randomFrom(i + 5), picture);
-        else sign(mesh, text ? `${art}|${text}` : art, size, { out: 0.003, thick: 0.004, edge: PARTS.whitePlastic });
+        // The mosaic is cut off where its window ends.
+        else sign(mesh, text ? `${art}|${text}` : art, size, { out: 0.003, thick: 0.004, edge: PARTS.whitePlastic, part: [0, art === "mosaic" ? Math.min(1, size[0] / 3.4) : 1] });
       }),
       art !== "banner",
     );
@@ -83,9 +84,9 @@ const SPECIAL: Record<string, (mesh: MeshWriter, size: Picture["size"], random: 
       lathe(mesh, PARTS.blackPlastic, [[r, 0], [r, 0.035], [r - 0.006, 0.041], [r - 0.016, 0.041], [r - 0.018, 0.03]], { sides: 36 });
       lathe(mesh, PARTS.whitePlastic, [[r - 0.018, 0.03], [0, 0.03]], { sides: 36 });
     });
-    sign(mesh, "clock", [(r - 0.019) * 2 * 0.98, (r - 0.019) * 2 * 0.98], { out: 0.0305 });
-    // It stopped at some time in the night.
-    for (const [length, width, angle, z] of [[0.09, 0.008, 2.42, 0.034], [0.135, 0.005, 5.1, 0.036]] as const) {
+    disc(mesh, "clock", r - 0.019, 0.0305);
+    // It stopped at 02:14.
+    for (const [length, width, angle, z] of [[0.09, 0.008, 1.169, 0.034], [0.135, 0.005, 1.466, 0.036]] as const) {
       const [c, s] = [Math.cos(angle), Math.sin(angle)];
       mesh.within({ x: [c, -s, 0], y: [s, c, 0], z: [0, 0, 1], at: [0, 0, z] }, () => box(mesh, SILHOUETTE, [-width / 2, -0.02, 0], [width / 2, length, 0.001]));
     }

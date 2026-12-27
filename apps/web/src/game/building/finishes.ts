@@ -6,6 +6,7 @@ export type LayerName =
   | "wear" | "granite" | "blackGranite" | "cladding" | "tile" | "wallTile" | "stone" | "chevron" | "concrete"
   | "screed" | "paint" | "ceilingPanel" | "plank" | "wainscot" | "veneer" | "walnut" | "paintedMetal" | "steel"
   | "plastic" | "linen" | "leather" | "velvet" | "rubber" | "poplin" | "twill" | "grass" | "asphalt" | "bark"
+  | "peel" | "mould" | "moss" | "chips"
   | "signs1" | "signs2" | "signs3" | "signs4";
 
 /** What a surface looks like: a texture brought to a colour. */
@@ -22,6 +23,8 @@ export interface Finish {
   glow?: number;
   /** Keeps glowing when the lamps of its room go out. */
   always?: boolean;
+  /** Glows with the lamps of this zone instead of those of its room. */
+  zone?: number;
 }
 
 /** The finish of every material in the map file, with colours taken from the real building. */
@@ -32,8 +35,8 @@ export const FINISHES: Record<Exclude<Material, "glass">, Finish> = {
   creamTile: { layer: "tile", color: "#d6ccb8" },
   beigeTile: { layer: "tile", color: "#b8ac97" },
   washTile: { layer: "wallTile", color: "#c4cbca" },
-  tealTile: { layer: "tile", color: "#5d989d" },
-  yellowTile: { layer: "tile", color: "#dcc592" },
+  tealTile: { layer: "tile", color: "#648a8a" },
+  yellowTile: { layer: "tile", color: "#c2b792" },
   orangeTile: { layer: "tile", color: "#d8964e" },
   brownTile: { layer: "tile", color: "#574c48" },
   greyPlank: { layer: "plank", color: "#b0b0ad" },

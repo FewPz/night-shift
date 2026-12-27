@@ -63,9 +63,10 @@ async function main(): Promise<void> {
   scene = { ...scene, places: gpu.buffer(places.values), owners, marks };
   say(`ready, with ${cells.length} views and ${probes.length} probes`);
 
-  // First of all: which lamps matter where?
+  // First of all: which lamps matter where? Things that are flat count here too.
+  const all = put(world.all);
   const counters = gpu.buffer(ownerCount * zones * 4);
-  for (let lamp = 0; lamp < lamps.length; lamp++) await run("photons", { marks: counters }, { count: photons, portion: 1 << 17, item: lamp, seed: lamp });
+  for (let lamp = 0; lamp < lamps.length; lamp++) await run("photons", { ...all, marks: counters }, { count: photons, portion: 1 << 17, item: lamp, seed: lamp });
   const flux = new Uint32Array(await gpu.read(counters));
   const chosen = new Uint32Array(ownerCount);
   let [kept, lost] = [0, 0];
@@ -130,6 +131,7 @@ async function main(): Promise<void> {
   const mark = Float32Array.from(markOf(building));
   const lists: Record<string, Packed> = {
     mark, light: light.subarray(0, pointEnd * 4), way: directions.subarray(0, firstPoint * 4), zones: chosen.subarray(0, thingEnd),
+    space: Float32Array.from({ length: pointEnd }, (_, i) => space[i * 4 + 3]!),
     pointOf: Uint32Array.from(pointOf), probes: probeRecords(), cells: new TextEncoder().encode(JSON.stringify(cells)),
   };
 
@@ -138,7 +140,6 @@ async function main(): Promise<void> {
   const lampColors = zoneColors(data);
   cells.forEach(({ room, eye }, i) => colors.set([...eye, room], i * 4));
   lampColors.forEach((color, zone) => colors.set(color, (cells.length + zone) * 4));
-  const all = put(world.all);
   gpu.device.queue.writeBuffer(total, 0, light);
   for (let step = 0; step < REFLECTION_STEPS; step++) {
     const texels = cells.length * (REFLECTION_SIZE >> step) ** 2;

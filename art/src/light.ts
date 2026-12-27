@@ -5,7 +5,7 @@ import { chromium } from "@playwright/test";
 import { IT_BUILDING } from "@night-shift/shared/map";
 import { buildBuilding } from "../../apps/web/src/game/building/build";
 import {
-  type Cell, LIGHT_MAP, LIGHT_RANGE, lightFrame, packCharts, PROBE_BYTES, PROBE_FLOOR, REFLECTION_RANGE, REFLECTION_SIZE,
+  type Cell, CORNER, LIGHT_MAP, LIGHT_RANGE, lightFrame, packCharts, PROBE_BYTES, PROBE_FLOOR, REFLECTION_RANGE, REFLECTION_SIZE,
   REFLECTION_STEPS, sheetSize, SKY_RANGE, stepOnSheet,
 } from "../../apps/web/src/game/building/light-map";
 import { markOf, writeLight } from "../../apps/web/src/game/building/prepare";
@@ -26,6 +26,9 @@ const way = result["way"]!;
 
 /** Rounds up as often as the rest asks for, so that slow changes do not turn into steps. */
 const round = (value: number) => Math.max(0, Math.min(255, Math.floor(value * 255 + Math.random())));
+const space = result["space"]!;
+/** 1 in a corner where dirt collects, and 0 in the open. */
+const corner = (place: number) => Math.exp(-Math.max(0, space[place]!) / CORNER);
 const amount = (value: number, slot: number) => round(Math.sqrt(value / (slot === 3 ? SKY_RANGE : LIGHT_RANGE)));
 
 const [width, height] = LIGHT_MAP;
@@ -46,6 +49,7 @@ spots.forEach(({ x, y, w, h }, chart) => {
         const share = (way[at]! * axis[0] + way[at + 1]! * axis[1] + way[at + 2]! * axis[2]) / lux;
         ways[to + k] = round(k === 2 ? share : share * 0.5 + 0.5);
       });
+      ways[to + 3] = round(corner(at / 4));
     }
   }
   first += w * h;
@@ -56,16 +60,18 @@ if (mark.some((value, i) => Math.abs(value - result["mark"]![i]!) > 1e-3)) throw
 const zones = Uint8Array.from([...result["zones"]!].flatMap((packed) => [0, 8, 16].map((shift) => (packed >> shift) & 255)));
 const pointOf = result["pointOf"]!;
 const vertices = new Uint8Array(mark[2] * 4);
+const corners = new Uint8Array(mark[2]);
 let to = 0;
 let vertex = 0;
 for (const { charted, owner } of building.meshes) {
   for (let i = 0; !charted && i < owner.length; i++) {
-    for (let k = 0; k < 4; k++) vertices[to++] = amount(light[pointOf[vertex + i]! * 4 + k]!, k);
+    const place = pointOf[vertex + i]!;
+    corners[to / 4] = round(corner(place));
+    for (let k = 0; k < 4; k++) vertices[to++] = amount(light[place * 4 + k]!, k);
   }
   vertex += owner.length;
 }
-const file = writeLight(mark, zones, vertices);
-
+const file = writeLight(mark, zones, vertices, corners);
 
 // Views of the rooms, side by side.
 const cells = JSON.parse(new TextDecoder().decode(result["cells"] as Uint8Array)) as Cell[];

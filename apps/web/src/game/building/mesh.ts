@@ -127,15 +127,15 @@ const byte = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 255
 function paintOf(finish: Finish): Paint {
   let paint = paints.get(finish);
   if (!paint) {
-    const { layer, color, rough = 1, metal = false, wear = 1, glow = 0, always = false } = finish;
+    const { layer, color, rough = 1, metal = false, wear = 1, glow = 0, always = false, zone = 0 } = finish;
     const index = layerIndex.get(layer) ?? 0;
     const { mean } = LAYERS[index]!;
     const target = hexToLinear(color);
     const [r, g, b] = target.map((value, i) => byte(Math.sqrt(value / mean[i]! / TINT_RANGE))) as [number, number, number];
     paint = {
       tint: [r, g, b, index],
-      // Nothing that glows is metal, so there the second number says if it can be switched off.
-      look: [byte(rough / 2), glow > 0 ? byte(always ? 1 : 0) : byte(metal ? 1 : 0), byte(wear), byte(Math.sqrt(glow / GLOW_RANGE))],
+      // Nothing that glows is metal, so there the second number says which lamps it goes out with.
+      look: [byte(rough / 2), glow > 0 ? (always ? 255 : zone) : byte(metal ? 1 : 0), byte(wear), byte(Math.sqrt(glow / GLOW_RANGE))],
     };
     paints.set(finish, paint);
   }
@@ -182,6 +182,19 @@ export function leaning(at: Vec3, turn: number, pitch: number, roll = 0): Placem
   return { x: right, y: up, z: cross(right, up), at };
 }
 
+/** With its upright axis along that direction, such as a lamp that is aimed at something. */
+export function pointing(at: Vec3, way: Vec3): Placement {
+  const y = unit(way);
+  const x = unit(cross(y, Math.abs(y[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]));
+  return { x, y, z: cross(x, y), at };
+}
+
+/** Flat on a floor, for what is drawn to hang on a wall. The top points north, or is turned from there in degrees. */
+export function lying(at: Vec3, turn = 0): Placement {
+  const { x, z } = standing(at, turn);
+  return { x, y: scale(z, -1), z: [0, 1, 0], at };
+}
+
 export interface Corner {
   at: Vec3;
   normal: Vec3;
@@ -195,6 +208,8 @@ export interface Pane {
   origin: Vec3;
   u: Vec3;
   v: Vec3;
+  /** Only the triangle between the corner and its two sides is left. */
+  shard?: boolean;
 }
 
 /** A thing that was made once and is copied to every place where it stands. */
@@ -239,12 +254,20 @@ export class MeshWriter {
     this.panes.push({ look, origin: this.move(origin), u: this.turn(u), v: this.turn(v) });
   }
 
+  /** A broken piece of glass between three points. */
+  shard(look: GlassLook, a: Vec3, b: Vec3, c: Vec3): void {
+    this.panes.push({ look, origin: this.move(a), u: this.turn(subtract(b, a)), v: this.turn(subtract(c, a)), shard: true });
+  }
+
   /** Puts a copy of a model there. */
   stamp(model: Model, room: number, placement: Placement, flat = false): void {
     const { x, y, z, at } = placement;
     if (flat) this.flat.add(this.things);
     this.within(placement, () => {
-      for (const { look, origin, u, v } of model.panes) this.pane(look, origin, u, v);
+      for (const { look, origin, u, v, shard } of model.panes) {
+        if (shard) this.shard(look, origin, add(origin, u), add(origin, v));
+        else this.pane(look, origin, u, v);
+      }
     });
     const part = this.part(room, false);
     const count = model.position.length / 3;

@@ -30,7 +30,7 @@ export function skyMesh(): Mesh {
       void main() {
         vec3 way = normalize(vWay);
         float up = max(way.y, 0.0);
-        vec3 color = mix(vec3(0.0075, 0.0125, 0.026), vec3(0.052, 0.038, 0.034), exp(-up * 5.5));
+        vec3 color = mix(vec3(0.007, 0.0125, 0.0205), vec3(0.036, 0.034, 0.029), exp(-up * 5.5));
         // Clouds are lit from below by the city, and by the moon where they are thin.
         vec2 p = way.xz / (up + 0.16) * 1.15;
         float cloud = noise(p) * 0.5 + noise(p * 2.3 + 7.0) * 0.27 + noise(p * 5.1 + 3.0) * 0.14 + noise(p * 11.0) * 0.09;

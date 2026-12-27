@@ -1,5 +1,5 @@
 import { MeshStandardMaterial } from "three";
-import { LAYERS } from "./finishes";
+import { type LayerName, LAYERS, layerIndex } from "./finishes";
 import { LIGHT_RANGE, LUX } from "./light-map";
 import { GLOW_RANGE, TINT_RANGE } from "./mesh";
 import { type BuildingUniforms, MIRROR_GLSL, PEOPLE_GLSL, ROOM_LIGHT_GLSL, SKY_LUX } from "./uniforms";
@@ -16,7 +16,9 @@ attribute vec4 aZones;
   centroid varying vec2 vPlace;
 #else
   attribute vec4 aLight;
+  attribute float aCorner;
   centroid varying vec4 vLight;
+  centroid varying float vCorner;
 #endif
 ${ROOM_LIGHT_GLSL}
 centroid varying vec2 vMetres;
@@ -38,7 +40,9 @@ vLook = aLook;
 vZoneA = zoneLight[int(aZones.x)];
 vZoneB = zoneLight[int(aZones.y)];
 vZoneC = zoneLight[int(aZones.z)];
-vRoomLight = roomLight(int(aZones.w));
+// Lamps that glow with a zone of their own have its number in place of the metal.
+int glowZone = aLook.w > 0.0 ? int(aLook.y * 255.0 + 0.5) : 0;
+vRoomLight = glowZone > 0 && glowZone < 255 ? zoneLight[glowZone] : roomLight(int(aZones.w));
 vIds = ivec2(int(aTint.a * 255.0 + 0.5), int(aZones.w));
 vAt = position;
 vFacing = normal;
@@ -46,6 +50,7 @@ vFacing = normal;
   vPlace = aPlace;
 #else
   vLight = aLight;
+  vCorner = aCorner;
 #endif
 `;
 
@@ -71,6 +76,7 @@ flat varying ivec2 vIds;
   centroid varying vec2 vPlace;
 #else
   centroid varying vec4 vLight;
+  centroid varying float vCorner;
 #endif
 ${MIRROR_GLSL}
 ${PEOPLE_GLSL}
@@ -79,6 +85,75 @@ vec4 chance(vec2 p) {
   vec4 q = fract(vec4(p.xyxy) * vec4(0.1031, 0.1030, 0.0973, 0.1099));
   q += dot(q, q.wzxy + 33.33);
   return fract((q.xxyz + q.yzzw) * q.zywx);
+}
+`;
+
+/**
+ * What the years did to it. Water comes in from above and through the corners, takes the paint
+ * off and leaves mould. On floors lie dust and what fell down, more of it along the walls.
+ */
+const DECAY = /* glsl */ `
+float age = layer < FIRST_SIGN ? vLook.z : vLook.z * 0.6;
+// Changes slowly over the building, so that some places are much worse than others.
+float drift = (wide.r - 0.5) * 1.5 + (worn.r - 0.5) * 0.7;
+vec2 mapX = dFdx(vMetres);
+vec2 mapY = dFdy(vMetres);
+if (flatNormal.y > 0.6) {
+  vec4 moss = textureGrad(colorStack, vec3(vMetres / 1.8 + 0.31, float(MOSS)), mapX / 1.8, mapY / 1.8);
+  #ifdef CHARTED
+    surface *= mix(vec3(1.0), moss.rgb, clamp((0.45 + corner * 0.9 + drift * 0.7) * age, 0.0, 1.0));
+    float filth = smoothstep(0.2, 0.85, wide.r * 0.55 + worn.r * 0.45 + corner * 0.5) * age;
+    surface *= mix(vec3(1.0), FILTH, filth * 0.8);
+    float dusty = clamp(0.32 + corner * 0.8 + drift * 0.6, 0.0, 1.0) * age * (0.65 + 0.35 * worn.b);
+    surface = mix(surface, DUST, dusty * 0.42);
+    rough = mix(rough, 0.82, dusty * 0.85);
+    vec4 chip = textureGrad(colorStack, vec3(vMetres / 2.0, float(CHIPS)), mapX / 2.0, mapY / 2.0);
+    vec4 chipEdge = textureGrad(slopeStack, vec3(vMetres / 2.0, float(CHIPS)), mapX / 2.0, mapY / 2.0);
+    float share = clamp((0.02 + corner * 0.42 + drift * 0.14) * age, 0.0, 0.85);
+    float on = smoothstep(1.0 - share, 1.035 - share, chip.a);
+    surface = mix(surface, chip.rgb * 0.9, on);
+    rough = mix(rough, 0.95, on);
+    tilt = mix(tilt, (chipEdge.ra * 2.0 - 1.0) * layerRelief[CHIPS], on);
+    metal *= 1.0 - on;
+  #else
+    float dusty = clamp(0.5 + corner * 0.4 + drift * 0.5, 0.0, 1.0) * age * (0.6 + 0.4 * worn.b);
+    surface = mix(surface * mix(vec3(1.0), moss.rgb, 0.35 * age), DUST, dusty * 0.5);
+    rough = mix(rough, 0.88, dusty);
+    metal *= 1.0 - dusty * 0.7;
+  #endif
+} else {
+  #ifdef CHARTED
+    vec4 mould = textureGrad(colorStack, vec3(vMetres / 3.0, float(MOULD)), mapX / 3.0, mapY / 3.0);
+    float damp = clamp((0.34 + corner * 1.05 + drift * 0.85) * age, 0.0, 1.0);
+    if (layer == PAINT) {
+      vec4 flake = textureGrad(colorStack, vec3(vMetres / 1.8, float(PEEL)), mapX / 1.8, mapY / 1.8);
+      vec4 flakeEdge = textureGrad(slopeStack, vec3(vMetres / 1.8, float(PEEL)), mapX / 1.8, mapY / 1.8);
+      float cracked = clamp(damp * 1.3 - 0.1, 0.0, 1.0);
+      float share = clamp((0.03 + corner * 0.34 + max(drift, 0.0) * 0.45) * age, 0.0, 0.75);
+      // The scan repeats itself, so other flakes come first in every place.
+      float held = flake.a * 0.72 + 0.28 * texture(colorStack, vec3(onto.yx / 3.7 + 0.13, 0.0)).r;
+      float bare = smoothstep(0.93 - share, 0.942 - share, held);
+      surface *= mix(vec3(1.0), min(flake.rgb * 2.0, vec3(1.1)), cracked);
+      surface = mix(surface, flake.rgb * PLASTER, bare);
+      // Paint that is about to come off throws a thin shadow.
+      surface *= 1.0 - 0.55 * smoothstep(0.915 - share, 0.93 - share, held) * (1.0 - bare);
+      rough = mix(rough, 0.93, bare);
+      tilt += (flakeEdge.ra * 2.0 - 1.0) * layerRelief[PEEL] * max(bare, cracked * 0.8);
+    }
+    surface *= mix(vec3(1.0), mould.rgb, damp);
+    rough = mix(rough, 0.85, damp * 0.6);
+  #else
+    vec4 moss = textureGrad(colorStack, vec3(vMetres / 1.3, float(MOSS)), mapX / 1.3, mapY / 1.3);
+    float dirty = clamp((0.3 + corner * 0.75 + drift * 0.7) * age, 0.0, 1.0);
+    surface *= mix(vec3(1.0), moss.rgb, dirty);
+    rough = mix(rough, 0.8, dirty * 0.5);
+    if (layer == STEEL || layer == PAINTED_METAL) {
+      float rust = smoothstep(0.62, 0.95, moss.a * 0.75 + corner * 0.35 + drift * 0.45) * age;
+      surface = mix(surface, RUST * (0.5 + worn.r), rust);
+      rough = mix(rough, 0.92, rust);
+      metal *= 1.0 - rust;
+    }
+  #endif
 }
 `;
 
@@ -115,6 +190,14 @@ vec3 surface = texel.rgb * vTint;
 surface *= 1.0 + (wide.r - 0.5) * 0.08 * vLook.z;
 float rough = texel.a * vLook.x * 2.0;
 rough += (worn.a - 0.35) * 0.12 * vLook.z;
+float metal = vLook.y;
+#ifdef CHARTED
+  vec4 from = texture2D(lightFrom, vPlace);
+  float corner = from.a;
+#else
+  float corner = vCorner;
+#endif
+${DECAY}
 diffuseColor.rgb = surface;
 `;
 
@@ -128,17 +211,20 @@ vec3 flatNormal = normalize(vFacing);
 // Worn off in patches where little of it was left.
 vec2 onto = abs(flatNormal.y) > 0.6 ? vAt.xz : abs(flatNormal.x) > abs(flatNormal.z) ? vAt.zy : vAt.xy;
 float patchy = texture(colorStack, vec3(onto / 0.61, 0.0)).b;
-float cover = clamp(texel.a * (1.0 - (1.0 - vLook.z) * (0.5 + patchy)), 0.0, 1.0);
+float cover = clamp(texel.a * (1.0 - (1.0 - vLook.z) * (0.5 + patchy)), 0.0, 1.0) * (1.0 - vLook.y);
 diffuseColor = vec4(texel.rgb * vTint, cover);
 if (cover < 0.004) discard;
 // Only where it lies thick is it still wet.
 float rough = mix(0.72, 0.07, vLook.x * smoothstep(0.75, 0.99, texel.a));
+float metal = 0.0;
 `;
 
 const LIGHT = /* glsl */ `
 #ifdef CHARTED
   vec4 amounts = texture2D(lightMap, vPlace);
-  vec4 from = texture2D(lightFrom, vPlace);
+  #ifdef STAINED
+    vec4 from = texture2D(lightFrom, vPlace);
+  #endif
   vec3 along = abs(flatNormal.x) > 0.7 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
   vec3 downwards = abs(flatNormal.y) > 0.6 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, -1.0, 0.0);
   vec3 toLight = along * (from.x * 2.0 - 1.0) + downwards * (from.y * 2.0 - 1.0) + flatNormal * from.z;
@@ -156,7 +242,9 @@ float leaning = dot(bumpedNormal, way) / max(dot(flatNormal, way), 0.2);
 irradiance += baked * mix(1.0, clamp(leaning, 0.0, 2.0), focus * 0.9);
 
 vec3 seen = reflect(normalize(vAt - cameraPosition), bumpedNormal);
-radiance += mirrored(vIds.y, vAt, seen, clamp(material.roughness * 1.1 - 0.05, 0.0, 1.0)) * vRoomLight;
+// The pictures of the rooms do not know what stands close by, but a place that gets little light shows it.
+float open = clamp(dot(baked, vec3(0.6)) / 0.35 + 0.25, 0.0, 1.0);
+radiance += mirrored(vIds.y, vAt, seen, clamp(material.roughness * 1.1 - 0.05, 0.0, 1.0)) * vRoomLight * open;
 // Rough surfaces shine towards the lamps that light them.
 vec3 viewWay = normalize((viewMatrix * vec4(way, 0.0)).xyz);
 float towards = saturate(dot(geometryNormal, viewWay)) / max(dot(flatNormal, way), 0.2);
@@ -166,7 +254,14 @@ reflectedLight.directSpecular += baked * focus * min(towards, 2.0) * smoothstep(
 /** The one material that the whole building is drawn with. */
 export function surfaceMaterial(uniforms: BuildingUniforms, zones: number, charted: boolean, stain = false): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ roughness: 1, metalness: 1, dithering: true, ...(stain && { transparent: true, depthWrite: false }) });
-  material.defines = { ...material.defines, ZONES: zones, LAYERS: LAYERS.length, ...(charted && { CHARTED: "" }) };
+  const at = (name: LayerName) => layerIndex.get(name) ?? 0;
+  material.defines = {
+    ...material.defines, ZONES: zones, LAYERS: LAYERS.length, FIRST_SIGN: at("signs1"),
+    PAINT: at("paint"), STEEL: at("steel"), PAINTED_METAL: at("paintedMetal"),
+    PEEL: at("peel"), MOULD: at("mould"), MOSS: at("moss"), CHIPS: at("chips"),
+    DUST: "vec3(0.19, 0.178, 0.15)", FILTH: "vec3(0.42, 0.37, 0.29)", PLASTER: "vec3(0.6, 0.55, 0.47)", RUST: "vec3(0.13, 0.05, 0.022)",
+    ...(charted && { CHARTED: "" }), ...(stain && { STAINED: "" }),
+  };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -176,9 +271,9 @@ export function surfaceMaterial(uniforms: BuildingUniforms, zones: number, chart
       .replace("#include <common>", `#include <common>\n${FRAGMENT_PARS}`)
       .replace("#include <map_fragment>", stain ? STAIN : SAMPLE)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(rough, 0.05, 1.0);")
-      .replace("#include <metalnessmap_fragment>", "float glow = vLook.w * vLook.w;\nfloat metalnessFactor = glow > 0.0 ? 0.0 : vLook.y;")
+      .replace("#include <metalnessmap_fragment>", "float glow = vLook.w * vLook.w;\nfloat metalnessFactor = glow > 0.0 ? 0.0 : metal;")
       .replace("#include <normal_fragment_maps>", NORMAL)
-      .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance += diffuseColor.rgb * glow * ${GLOW_RANGE.toFixed(1)} * mix(vRoomLight, vec3(1.0), vLook.y);`)
+      .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance += diffuseColor.rgb * glow * ${GLOW_RANGE.toFixed(1)} * mix(vRoomLight, vec3(1.0), step(0.999, vLook.y));`)
       .replace("#include <lights_fragment_maps>", LIGHT);
   };
   material.customProgramCacheKey = () => `building ${charted} ${stain}`;

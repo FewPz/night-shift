@@ -4,10 +4,12 @@ import { leaning, type MeshWriter, standing, type Vec3 } from "../mesh";
 import { steelLeaf } from "../openings";
 import { box, cylinder, lathe, tube } from "../shapes";
 import { sign } from "../signs";
+import { type Draw, fallen, papers, pile } from "./disorder";
 import type { Models } from "./index";
 
 const WHITE_LAMINATE: Finish = { layer: "plastic", color: "#dcdcd7", rough: 0.6 };
-const LEAF: Finish = { layer: "leather", color: "#3c5a2c", rough: 1.1 };
+/** Nobody has watered them for years. */
+const LEAF: Finish = { layer: "leather", color: "#54452a", rough: 1.5 };
 const CANE: Finish = { layer: "bark", color: "#7b6a52" };
 const HEADER_BROWN: Finish = { layer: "blackGranite", color: "#5b2c22" };
 const AMBER_GLOW: Finish = { layer: "plastic", color: "#ffb347", glow: 3, always: true };
@@ -104,6 +106,65 @@ function serviceDoors(leaves: number, w: number, h: number) {
   };
 }
 
+/** `kept` is how much of its books it still holds. */
+function shelf(mesh: MeshWriter, random: () => number, kept = 1): void {
+  const wood: Finish = { layer: "veneer", color: "#a98259" };
+  const [w, h, d] = [1.2, 1.8, 0.38];
+  for (const way of [-1, 1]) box(mesh, wood, [Math.min(way * w, way * (w - 0.04)) / 2, 0, -d / 2], [Math.max(way * w, way * (w - 0.04)) / 2, h, d / 2], { soft: 0.003, step: 0.6 });
+  box(mesh, wood, [-w / 2 + 0.02, 0.06, -d / 2], [w / 2 - 0.02, h - 0.02, -d / 2 + 0.008], { step: 0.6 });
+  const levels = [0.06, 0.42, 0.78, 1.12, 1.45, h - 0.02];
+  levels.forEach((y, i) => {
+    box(mesh, wood, [-w / 2 + 0.02, y, -d / 2 + 0.008], [w / 2 - 0.02, y + 0.02, d / 2 - 0.004], { soft: 0.002, step: 0.6 });
+    const next = levels[i + 1];
+    if (next && random() < kept) bookRow(mesh, random, [-w / 2 + 0.03, w / 2 - 0.03], y + 0.02, d - 0.03, next - y - 0.05);
+  });
+  box(mesh, wood, [-w / 2 + 0.02, 0, d / 2 - 0.05], [w / 2 - 0.02, 0.06, d / 2 - 0.035]);
+  if (kept === 1 && random() < 0.7) {
+    const cardboard: Finish = { layer: "linen", color: "#a07c54" };
+    mesh.within(standing([-0.2 + random() * 0.3, h, 0], random() * 20), () => {
+      box(mesh, cardboard, [-0.21, 0, -0.15], [0.21, 0.24, 0.15], { soft: 0.004 });
+      box(mesh, { layer: "plastic", color: "#c7a878", rough: 0.7 }, [-0.212, 0.1, -0.025], [0.212, 0.2412, 0.025]);
+    });
+  }
+}
+
+/** A sheet behind glass on a steel post. */
+const noticeStand: Draw = (mesh) => {
+  lathe(mesh, PARTS.steel, [[0, 0], [0.19, 0.002], [0.19, 0.014], [0.03, 0.024], [0, 0.024]], { sides: 28 });
+  cylinder(mesh, PARTS.steel, [0, 0.02, 0], 0.017, 1.08, 14);
+  mesh.within(leaning([0, 1.06, 0.02], 0, -24), () => {
+    box(mesh, PARTS.steel, [-0.235, 0, -0.012], [0.235, 0.66, 0.0], { soft: 0.004 });
+    box(mesh, PARTS.whitePlastic, [-0.215, 0.02, 0], [0.215, 0.64, 0.004]);
+    sign(mesh, "stand-exam", [0.42, 0.594], { y: 0.33, out: 0.0045 });
+    mesh.pane(GLASS.door, [-0.215, 0.02, 0.009], [0.43, 0, 0], [0, 0.62, 0]);
+  });
+};
+
+const bin: Draw = (mesh) => {
+  lathe(mesh, PARTS.steel, [[0, 0], [0.145, 0], [0.15, 0.01], [0.15, 0.55], [0.146, 0.56]], { sides: 28 });
+  lathe(mesh, PARTS.blackPlastic, [[0.152, 0.55], [0.155, 0.575], [0.13, 0.65], [0.07, 0.69], [0, 0.695]], { sides: 28 });
+  box(mesh, PARTS.darkGlass, [-0.075, 0.585, 0.09], [0.075, 0.655, 0.139], { soft: 0.006 });
+  lathe(mesh, PARTS.rubber, [[0.152, 0], [0.154, 0.004], [0.154, 0.022], [0.15, 0.026]], { sides: 28 });
+};
+const cup: Draw = (mesh) => lathe(mesh, PARTS.whitePlastic, [[0, 0], [0.028, 0], [0.039, 0.088], [0.036, 0.088], [0.026, 0.006], [0, 0.006]], { sides: 10 });
+
+/** On its side, with what was in it. */
+function spilledBin(mesh: MeshWriter, random: () => number): void {
+  fallen(mesh, bin, { front: 88, right: 10 }, [0.1, 0, 0.28], 25);
+  for (let i = 0; i < 5; i++) fallen(mesh, cup, { right: 90 }, [0.25 + random() * 0.5, 0, 0.55 + random() * 0.55], random() * 360);
+  papers(mesh, random, [0.45, 0, 0.85], 7, 0.9);
+}
+
+const cone: Draw = (mesh) => {
+  const orange: Finish = { layer: "plastic", color: "#d2521c", rough: 1.1 };
+  const white: Finish = { layer: "plastic", color: "#d9d9d2", rough: 0.6 };
+  box(mesh, orange, [-0.18, 0, -0.18], [0.18, 0.03, 0.18], { soft: 0.008 });
+  const radius = (y: number) => 0.13 - (y - 0.03) * 0.158;
+  const bands = [[0.03, 0.24, orange], [0.24, 0.35, white], [0.35, 0.44, orange], [0.44, 0.53, white], [0.53, 0.69, orange]] as const;
+  for (const [a, b, finish] of bands) lathe(mesh, finish, [[radius(a), a], [radius(b), b]], { sides: 24 });
+  lathe(mesh, orange, [[radius(0.69), 0.69], [0.02, 0.7], [0, 0.698]], { sides: 24 });
+};
+
 const LIFT_LIGHTS = [{ at: [0, 1.84, 0.13], towards: "front", size: [0.68, 0.4], candela: 14, zone: "screens" }] as const;
 
 export const hall: Models = {
@@ -146,26 +207,16 @@ export const hall: Models = {
 
   shelf: {
     variants: 4,
-    build(mesh, random) {
-      const wood: Finish = { layer: "veneer", color: "#a98259" };
-      const [w, h, d] = [1.2, 1.8, 0.38];
-      for (const way of [-1, 1]) box(mesh, wood, [Math.min(way * w, way * (w - 0.04)) / 2, 0, -d / 2], [Math.max(way * w, way * (w - 0.04)) / 2, h, d / 2], { soft: 0.003, step: 0.6 });
-      box(mesh, wood, [-w / 2 + 0.02, 0.06, -d / 2], [w / 2 - 0.02, h - 0.02, -d / 2 + 0.008], { step: 0.6 });
-      const levels = [0.06, 0.42, 0.78, 1.12, 1.45, h - 0.02];
-      levels.forEach((y, i) => {
-        box(mesh, wood, [-w / 2 + 0.02, y, -d / 2 + 0.008], [w / 2 - 0.02, y + 0.02, d / 2 - 0.004], { soft: 0.002, step: 0.6 });
-        const next = levels[i + 1];
-        if (next) bookRow(mesh, random, [-w / 2 + 0.03, w / 2 - 0.03], y + 0.02, d - 0.03, next - y - 0.05);
-      });
-      box(mesh, wood, [-w / 2 + 0.02, 0, d / 2 - 0.05], [w / 2 - 0.02, 0.06, d / 2 - 0.035]);
-      if (random() < 0.7) {
-        const cardboard: Finish = { layer: "linen", color: "#a07c54" };
-        mesh.within(standing([-0.2 + random() * 0.3, h, 0], random() * 20), () => {
-          box(mesh, cardboard, [-0.21, 0, -0.15], [0.21, 0.24, 0.15], { soft: 0.004 });
-          box(mesh, { layer: "plastic", color: "#c7a878", rough: 0.7 }, [-0.212, 0.1, -0.025], [0.212, 0.2412, 0.025]);
-        });
-      }
-    },
+    build: shelf,
+    // It fell against the reception, and most of its books lie below it.
+    odd: [{
+      at: [14.65, 20.28],
+      build(mesh, random) {
+        mesh.within({ x: [1, 0, 0], y: [0, 0.46, 0.888], z: [0, -0.888, 0.46], at: [0, 0, 0.19] }, () => mesh.within(standing([0, 0, -0.19]), () => shelf(mesh, random, 0.3)));
+        for (let i = 0; i < 7; i++) pile(mesh, random, [(random() - 0.5) * 1.3, 0, 0.35 + random() * 0.75], 1 + Math.floor(random() * 3));
+        papers(mesh, random, [0.1, 0, 0.8], 8, 1.3);
+      },
+    }],
   },
 
   digitalBoard: {
@@ -183,39 +234,20 @@ export const hall: Models = {
   },
 
   noticeStand: {
-    variants: 2,
-    build(mesh, random) {
-      lathe(mesh, PARTS.steel, [[0, 0], [0.19, 0.002], [0.19, 0.014], [0.03, 0.024], [0, 0.024]], { sides: 28 });
-      cylinder(mesh, PARTS.steel, [0, 0.02, 0], 0.017, 1.08, 14);
-      mesh.within(leaning([0, 1.06, 0.02], 0, -24), () => {
-        box(mesh, PARTS.steel, [-0.235, 0, -0.012], [0.235, 0.66, 0.0], { soft: 0.004 });
-        box(mesh, PARTS.whitePlastic, [-0.215, 0.02, 0], [0.215, 0.64, 0.004]);
-        sign(mesh, random() < 0.5 ? "stand-queue" : "stand-exam", [0.42, 0.594], { y: 0.33, out: 0.0045 });
-        mesh.pane(GLASS.door, [-0.215, 0.02, 0.009], [0.43, 0, 0], [0, 0.62, 0]);
-      });
-    },
+    build: noticeStand,
+    odd: [{ at: [12.7, 17.4], build: (mesh) => fallen(mesh, noticeStand, { front: 84, right: 12 }, [0.1, 0, 0.35], 20) }],
   },
 
   bin: {
-    build(mesh) {
-      lathe(mesh, PARTS.steel, [[0, 0], [0.145, 0], [0.15, 0.01], [0.15, 0.55], [0.146, 0.56]], { sides: 28 });
-      lathe(mesh, PARTS.blackPlastic, [[0.152, 0.55], [0.155, 0.575], [0.13, 0.65], [0.07, 0.69], [0, 0.695]], { sides: 28 });
-      box(mesh, PARTS.darkGlass, [-0.075, 0.585, 0.09], [0.075, 0.655, 0.139], { soft: 0.006 });
-      lathe(mesh, PARTS.rubber, [[0.152, 0], [0.154, 0.004], [0.154, 0.022], [0.15, 0.026]], { sides: 28 });
-    },
+    build: bin,
+    odd: [
+      { at: [12.45, 25.35], build: spilledBin },
+      { at: [12.4, 25.4], build: spilledBin },
+      { at: [22.5, 57.6], build: spilledBin },
+    ],
   },
 
-  cone: {
-    build(mesh) {
-      const orange: Finish = { layer: "plastic", color: "#d2521c", rough: 1.1 };
-      const white: Finish = { layer: "plastic", color: "#d9d9d2", rough: 0.6 };
-      box(mesh, orange, [-0.18, 0, -0.18], [0.18, 0.03, 0.18], { soft: 0.008 });
-      const radius = (y: number) => 0.13 - (y - 0.03) * 0.158;
-      const bands = [[0.03, 0.24, orange], [0.24, 0.35, white], [0.35, 0.44, orange], [0.44, 0.53, white], [0.53, 0.69, orange]] as const;
-      for (const [a, b, finish] of bands) lathe(mesh, finish, [[radius(a), a], [radius(b), b]], { sides: 24 });
-      lathe(mesh, orange, [[radius(0.69), 0.69], [0.02, 0.7], [0, 0.698]], { sides: 24 });
-    },
-  },
+  cone: { build: cone, odd: [{ at: [11.6, 21.5], build: (mesh) => fallen(mesh, cone, { right: 80, front: 20 }, [0, 0, 0], 30) }] },
 
   plant: {
     variants: 3,
@@ -280,9 +312,9 @@ export const hall: Models = {
 function blade(mesh: MeshWriter, length: number, rise: number, random: () => number): void {
   const width = 0.019 + random() * 0.009;
   const pieces = 5;
-  let angle = 0.5 + rise * 0.85;
+  let angle = 0.05 + rise * 0.7;
   let [z, y] = [0.012, 0];
-  const fall = 0.32 + random() * 0.22;
+  const fall = 0.42 + random() * 0.3;
   const line: { z: number; y: number; angle: number; w: number }[] = [{ z, y, angle, w: width * 0.4 }];
   for (let i = 1; i <= pieces; i++) {
     angle -= fall;

@@ -14,5 +14,6 @@ export const GLASS = {
   door: { tint: "#c6d6d2", dark: 0.12, smears: 1 },
   railing: { tint: "#a9cfc0", dark: 0.16, smears: 0.6 },
   screen: { tint: "#20262b", dark: 0.6, smears: 0.8 },
+  shard: { tint: "#b4cdc8", dark: 0.35, smears: 1 },
   frosted: { tint: "#dfe8e6", dark: 0.75, smears: 0.3 },
 } satisfies Record<string, GlassLook>;

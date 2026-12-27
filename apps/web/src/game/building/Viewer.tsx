@@ -1,8 +1,9 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, use, useEffect, useRef } from "react";
-import { type Camera, type Object3D, Vector3 } from "three";
+import { type Camera, CustomToneMapping, type Object3D, Vector3 } from "three";
 import { catchMouse, MouseLook } from "../mouse-look";
 import { loadBuilding } from "./building-view";
+import { HAZE } from "./grade";
 
 // Only for looking at the building while it is being made. Removed before it is finished.
 
@@ -21,8 +22,9 @@ const PLACES: readonly { name: string; at: Point; look: Point }[] = [
 export function Viewer() {
   return (
     <main className="relative h-dvh w-dvw bg-black">
-      <Canvas dpr={1} camera={{ fov: 60, near: 0.08, far: 140 }} gl={{ preserveDrawingBuffer: true }}>
+      <Canvas dpr={1} camera={{ fov: 60, near: 0.08, far: 140 }} gl={{ preserveDrawingBuffer: true, toneMapping: CustomToneMapping }}>
         <color attach="background" args={["#05070b"]} />
+        <fogExp2 attach="fog" args={[HAZE.color, HAZE.density]} />
         <Suspense fallback={null}>
           <Scene />
         </Suspense>
@@ -105,9 +107,10 @@ function Scene() {
     const read = (key: string, fallback: Point) => (query.get(key)?.split(",").map(Number) as Point | undefined) ?? fallback;
     place(camera, read("at", PLACES[0]!.at), read("look", PLACES[0]!.look));
     // For the scripts that take pictures.
-    Object.assign(window, { look: (at: Point, look: Point) => place(camera, at, look), ready: true, renderer: gl, camera });
+    Object.assign(window, { look: (at: Point, look: Point) => place(camera, at, look), ready: true, renderer: gl, camera, view });
   }, [camera, gl]);
-  useFrame(() => {
+  useFrame(({ clock }) => {
+    view.update(clock.elapsedTime);
     const counter = window as unknown as { frameCount?: number };
     counter.frameCount = (counter.frameCount ?? 0) + 1;
   });

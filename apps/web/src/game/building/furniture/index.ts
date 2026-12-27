@@ -1,13 +1,16 @@
 import { FIXTURES, type FixtureKind, type MapData, places } from "@night-shift/shared/map";
 import { type Finish, PARTS } from "../finishes";
 import type { Lamp } from "../lamps";
-import { add, MeshWriter, type Model, scale, standing, type Vec3 } from "../mesh";
+import { add, MeshWriter, type Model, scale, standing, type Vec2, type Vec3 } from "../mesh";
 import { box } from "../shapes";
 import { randomFrom, spaceAt, zonesOf } from "../spaces";
 import { fittings } from "./fittings";
 import { hall } from "./hall";
 import { outdoors } from "./outdoors";
+import { rooms } from "./rooms";
 import { seating } from "./seating";
+import { storage } from "./storage";
+import { tables } from "./tables";
 
 /**
  * A model stands on the origin with its front to the south. What hangs on a wall starts at
@@ -16,9 +19,11 @@ import { seating } from "./seating";
 export type Models = Partial<Record<FixtureKind, Spec>>;
 interface Spec {
   variants?: number;
-  build: (mesh: MeshWriter, random: () => number) => void;
+  build: (mesh: MeshWriter, random: () => number, variant?: number) => void;
   /** What it lights up by itself, such as a screen. */
   lights?: readonly Glow[];
+  /** Single ones that met another fate, by where they stand on the map. */
+  odd?: readonly { at: Vec2; build: (mesh: MeshWriter, random: () => number) => void }[];
 }
 interface Glow {
   at: Vec3;
@@ -28,7 +33,7 @@ interface Glow {
   zone: "screens" | "exits" | "street";
 }
 
-const MODELS: Models = { ...seating, ...hall, ...fittings, ...outdoors };
+const MODELS: Models = { ...seating, ...hall, ...fittings, ...outdoors, ...tables, ...storage, ...rooms };
 
 /** Things whose `y` is the ceiling that they hang from. */
 const FROM_CEILING = new Set<FixtureKind>(["projector", "ceilingAc", "vent", "roundSpeaker", "exitSign", "spotRow", "timberSlats"]);
@@ -40,15 +45,20 @@ export function placeFurniture(data: MapData, mesh: MeshWriter): Lamp[] {
   const lamps: Lamp[] = [];
   const zones = zonesOf(data);
   const made = new Map<string, Model>();
+  const counts = new Map<FixtureKind, number>();
   for (const fixture of data.fixtures) {
     const { kind, turn = 0 } = fixture;
-    const { variants = 1, build = rough(kind), lights = [] } = MODELS[kind] ?? {};
+    const { variants = 1, build = rough(kind), lights = [], odd = [] } = MODELS[kind] ?? {};
     for (const at of places(fixture)) {
-      const variant = Math.floor(Math.abs(at[0] * 7.3 + at[2] * 3.1)) % variants;
-      const key = `${kind} ${variant}`;
+      // They take turns, so that every kind of damage is about as common.
+      const count = counts.get(kind) ?? 0;
+      counts.set(kind, count + 1);
+      const variant = count % variants;
+      const own = odd.findIndex(({ at: [x, z] }) => Math.hypot(at[0] - x, at[2] - z) < 0.05);
+      const key = own < 0 ? `${kind} ${variant}` : `${kind} odd ${own}`;
       let model = made.get(key);
       if (!model) {
-        model = MeshWriter.model((part) => build(part, randomFrom(variant * 97 + kind.length * 13 + 7)));
+        model = MeshWriter.model((part) => (odd[own]?.build ?? build)(part, randomFrom(variant * 97 + kind.length * 13 + 7), variant));
         made.set(key, model);
       }
       const angle = (turn * Math.PI) / 180;

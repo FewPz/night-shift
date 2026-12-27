@@ -13,10 +13,12 @@ import {
 } from "@night-shift/shared/map";
 import { type Finish, FINISHES, PARTS } from "./finishes";
 import { GLASS } from "./glass";
-import { add, type Corner, type MeshWriter, scale, standing, steps, unit, type Vec2, type Vec3 } from "./mesh";
+import { add, type Corner, type MeshWriter, type Placement, scale, standing, steps, unit, type Vec2, type Vec3 } from "./mesh";
 import { opening } from "./openings";
+import { spotlightOn } from "./lamps";
+import { brokenPane, buildHole, ceilingAround, HOLES, splinters } from "./ruin";
 import { box, lathe, tube } from "./shapes";
-import { isPublic, OUTSIDE, spaceAt } from "./spaces";
+import { isPublic, OUTSIDE, randomFrom, spaceAt, zonesOf } from "./spaces";
 
 // Floors, walls, stairs and everything that is part of the building itself.
 
@@ -37,6 +39,7 @@ export interface Builder {
 export function buildStructure(builder: Builder): void {
   const { data } = builder.map;
   for (const slab of data.slabs) buildSlab(builder, slab);
+  for (const hole of HOLES) buildHole(builder.mesh, hole, spaceBelow(data, hole));
   for (const wall of data.walls) {
     if (wall.rise) buildSlope(builder, wall);
     else if (wall.m === "glass") buildBalustrade(builder, wall);
@@ -77,11 +80,14 @@ function overlap(a: Range, b: Range): Range | undefined {
   return to - from > 0.002 ? [from, to] : undefined;
 }
 
+const spaceBelow = (data: MapData, { x, z, y }: (typeof HOLES)[number]) => spaceAt(data, (x[0] + x[1]) / 2, y - 0.4, (z[0] + z[1]) / 2);
+
 type Slab = MapData["slabs"][number];
 
 function buildSlab({ map: { data }, mesh }: Builder, slab: Slab): void {
   const { x, z, top, thick, m, under = "ceiling", edge = "wall" } = slab;
   const bottom = top - thick;
+  const holes = HOLES.filter((hole) => Math.abs(hole.y - bottom) < 0.06 && overlap(x, hole.x) && overlap(z, hole.z));
   const roomEdges = (key: "x" | "z") => data.rooms.flatMap((room) => [...room[key]]);
 
   /** Lays one side of the slab, with a chart for every room that looks at it. */
@@ -119,6 +125,10 @@ function buildSlab({ map: { data }, mesh }: Builder, slab: Slab): void {
             if (up > 0) layMarks(data, mesh, chart, y, partX, partZ);
             if (up > 0) layRibbons(data, mesh, chart, y, partX, partZ);
           }
+          for (const hole of up < 0 ? holes : []) {
+            const { corners, triangles } = ceilingAround(hole);
+            if (spaceBelow(data, hole) === room) trimmed(mesh, finish, corners, triangles, { chart, x: across, z: down });
+          }
         }
       }
     }
@@ -130,9 +140,10 @@ function buildSlab({ map: { data }, mesh }: Builder, slab: Slab): void {
   if (bottom > 0.2) {
     // A hung ceiling covers part of the slab above it.
     const covers = data.slabs.filter((other) => other !== slab && other.top <= bottom + 0.01 && other.top > bottom - 1);
-    const xs = cuts(x, [...roomEdges("x"), ...covers.flatMap((other) => [...other.x])]);
-    const zs = cuts(z, [...roomEdges("z"), ...covers.flatMap((other) => [...other.z])]);
-    lay(finishOf(under), bottom, -1, xs, zs, (cx, cz) => covers.some((other) => within(cx, other.x) && within(cz, other.z)));
+    const gone = [...covers, ...holes];
+    const xs = cuts(x, [...roomEdges("x"), ...gone.flatMap((other) => [...other.x])]);
+    const zs = cuts(z, [...roomEdges("z"), ...gone.flatMap((other) => [...other.z])]);
+    lay(finishOf(under), bottom, -1, xs, zs, (cx, cz) => gone.some((other) => within(cx, other.x) && within(cz, other.z)));
   }
   if (thick <= 0.1) return;
 
@@ -184,6 +195,13 @@ function layRibbons(data: MapData, mesh: MeshWriter, chart: number, y: number, x
   }
 }
 
+/** The piece of a floor or ceiling that has a chart of its own. */
+interface FloorPart {
+  chart: number;
+  x: Range;
+  z: Range;
+}
+
 /** A band that follows a smooth curve through the points. */
 export function band(
   mesh: MeshWriter,
@@ -192,7 +210,7 @@ export function band(
   width: number,
   y: number,
   up: 1 | -1,
-  part?: { chart: number; x: Range; z: Range },
+  part?: FloorPart,
 ): void {
   const line = smooth(points, 12);
   const corners: { at: Vec3; normal: Vec3; uv: Vec2 }[] = [];
@@ -212,9 +230,12 @@ export function band(
       triangles.push(at, at + 1, at - 1, at, at - 1, at - 2);
     }
   });
-  if (!part) return mesh.shape(finish, corners, triangles);
+  if (part) trimmed(mesh, finish, corners, triangles, part);
+  else mesh.shape(finish, corners, triangles);
+}
 
-  // Only what lies on this piece of the floor.
+/** Writes only what lies on this piece of the floor. */
+function trimmed(mesh: MeshWriter, finish: Finish, corners: readonly Corner[], triangles: readonly number[], part: FloorPart): void {
   const kept: Corner[] = [];
   const fans: number[] = [];
   for (let i = 0; i < triangles.length; i += 3) {
@@ -625,11 +646,43 @@ function buildCurtain({ map: { data }, mesh }: Builder, { points, y, h }: MapDat
         box(mesh, PARTS.skirting, [0, 0, -0.07], [length, 0.09, 0.07], { soft: 0.005, step: 0.7 });
       });
     });
+    const { z: across } = standing(a, turn);
+    const middle = add(add(a, along, length / 2), [0, 1, 0], 1);
+    const inwards = spaceAt(data, ...add(middle, across, 0.6)) === OUTSIDE ? -1 : 1;
     for (let k = 1; k < marks.length; k++) {
       for (let j = 1; j < rows.length; j++) {
         const [low, high] = [rows[j - 1]! + 0.035, rows[j]! - 0.035];
-        mesh.pane(GLASS.facade, add(add(a, along, marks[k - 1]! + 0.032), [0, 1, 0], low), scale(along, marks[k]! - marks[k - 1]! - 0.064), [0, high - low, 0]);
+        const [corner, w] = [add(add(a, along, marks[k - 1]! + 0.032), [0, 1, 0], low), marks[k]! - marks[k - 1]! - 0.064];
+        const random = randomFrom(i * 131 + k * 17 + j * 5 + 9);
+        if (random() > 0.11) {
+          mesh.pane(GLASS.facade, corner, scale(along, w), [0, high - low, 0]);
+          continue;
+        }
+        brokenPane(mesh, GLASS.facade, corner, scale(along, w), [0, high - low, 0], random);
+        const foot = add(add([a[0], y, a[2]], along, (marks[k - 1]! + marks[k]!) / 2), across, inwards * 0.55);
+        splinters(mesh, random, foot, [0.8, 0.8], j === 1 ? 34 : 20);
+        if (j === 1) mesh.thing(inside, () => boardUp(mesh, standing(add(add(corner, along, w / 2), across, inwards * 0.105), turn), w, high - low, random));
       }
+    }
+  });
+}
+
+const PLANK: Finish = { layer: "plank", color: "#7d6446", rough: 1.2 };
+
+/** Planks that somebody nailed over a broken pane in a hurry. */
+function boardUp(mesh: MeshWriter, place: Placement, w: number, h: number, random: () => number): void {
+  mesh.within(place, () => {
+    const count = 4;
+    for (let i = 0; i < count; i++) {
+      if (i === 1 && random() < 0.7) continue;
+      const at: Vec3 = [(random() - 0.5) * 0.1, h * (0.16 + (0.72 * i) / (count - 1)) + (random() - 0.5) * 0.12, i * 0.004];
+      const half = w / 2 + 0.1 + random() * 0.14;
+      const angle = (random() - 0.5) * 0.3;
+      const [c, s] = [Math.cos(angle), Math.sin(angle)];
+      mesh.within({ x: [c, s, 0], y: [-s, c, 0], z: [0, 0, 1], at }, () => {
+        box(mesh, PLANK, [-half, -0.085, -0.011], [half, 0.085, 0.011], { soft: 0.003, step: 0.5 });
+        for (const side of [-1, 1]) for (const nail of [-0.04, 0.04]) box(mesh, PARTS.steel, [side * (w / 2 + 0.01) - 0.004, nail - 0.004, 0.011], [side * (w / 2 + 0.01) + 0.004, nail + 0.004, 0.0135]);
+      });
     }
   });
 }
@@ -648,12 +701,21 @@ function buildColumn({ map: { data }, mesh }: Builder, { at, r, y, h, m }: MapDa
       if (i === 1 && bare && h > 8) {
         // The steel ring that carries the spotlights.
         lathe(mesh, PARTS.steel, [[r, 2.52], [r + 0.02, 2.53], [r + 0.02, 2.66], [r, 2.67]], { at: [at[0], y, at[1]], sides: 32 });
+        const spot = spotlightOn(at, r, y + 2.6);
+        const head = () => lathe(mesh, PARTS.steel, [[0, -0.09], [0.045, -0.085], [0.062, 0.06], [0.055, 0.06], [0.045, 0.02], [0, 0.02]], { sides: 14 });
         for (let k = 0; k < 4; k++) {
-          mesh.within(standing([at[0], y + 2.6, at[1]], 45 + k * 90), () => {
+          const usual = 45 + k * 90;
+          const works = spot && Math.cos(((usual - spot.turn) * Math.PI) / 180) > 0.75;
+          mesh.within(standing([at[0], y + 2.6, at[1]], works ? spot.turn : usual), () => {
             box(mesh, PARTS.steel, [-0.02, -0.02, r + 0.01], [0.02, 0.02, r + 0.12], { soft: 0.004 });
-            mesh.within({ x: [1, 0, 0], y: [0, 0.94, 0.34], z: [0, -0.34, 0.94], at: [0, 0.02, r + 0.17] }, () =>
-              lathe(mesh, PARTS.steel, [[0, -0.09], [0.045, -0.085], [0.062, 0.06], [0.055, 0.06], [0.045, 0.02], [0, 0.02]], { sides: 14 }),
-            );
+            // Those that are dead droop.
+            const nod = [0.94, 0.2, 0.75, -0.3][k]!;
+            if (!works) mesh.within({ x: [1, 0, 0], y: [0, nod, Math.sqrt(1 - nod * nod)], z: [0, -Math.sqrt(1 - nod * nod), nod], at: [0, 0.02, r + 0.17] }, head);
+          });
+          if (!works) continue;
+          mesh.within(spot.place, () => {
+            head();
+            lathe(mesh, { layer: "plastic", color: "#fff6e6", glow: 5, zone: zonesOf(data).spotlight }, [[0.05, 0.035], [0, 0.038]], { sides: 14 });
           });
         }
       }

@@ -1,8 +1,9 @@
 import { type LampKind, type LampRow, type MapData, places } from "@night-shift/shared/map";
 import { type Finish, PARTS } from "./finishes";
-import { MeshWriter, type Model, standing, type Vec3 } from "./mesh";
+import { add, leaning, MeshWriter, type Model, type Placement, pointing, scale, standing, subtract, unit, type Vec3 } from "./mesh";
+import { CABLES, holeAt } from "./ruin";
 import { box, lathe, tube } from "./shapes";
-import { randomFrom, spaceAt } from "./spaces";
+import { randomFrom, spaceAt, zonesOf } from "./spaces";
 
 /** Something that gives light: a flat area that shines to one side. */
 export interface Lamp {
@@ -71,12 +72,51 @@ export function hangLamps(data: MapData, mesh: MeshWriter): Lamp[] {
       model = MeshWriter.model((part) => MODELS[kind](part, on ? LIT : DEAD, drop));
       models.set(key, model);
     }
-    mesh.stamp(model, zone, standing(at, turn), kind !== "pendant" && kind !== "flood");
-    if (!on) return [];
     const [candela, focus] = POWER[kind];
     // Just below its fins and rims, which would only hide it from itself.
-    const height = at[1] - drop - (kind === "gridLight" ? 0.05 : 0.02);
-    return [{ at: [at[0], height, at[2]], facing: [0, -1, 0], u: [size[0], 0, 0], v: [0, 0, size[1]], candela, focus, zone }];
+    const below = drop + (kind === "gridLight" ? 0.05 : 0.02);
+    if (holeAt(...at)) {
+      const place = dangling(mesh, at, zone, kind === "gridLight" ? 0.5 : 0.05);
+      mesh.stamp(model, zone, place);
+      return on ? [{ at: add(place.at, place.y, -below), facing: scale(place.y, -1), u: scale(place.x, size[0]), v: scale(place.z, size[1]), candela, focus, zone }] : [];
+    }
+    mesh.stamp(model, zone, standing(at, turn), kind !== "pendant" && kind !== "flood");
+    return on ? [{ at: [at[0], at[1] - below, at[2]], facing: [0, -1, 0], u: [size[0], 0, 0], v: [0, 0, size[1]], candela, focus, zone }] : [];
+  });
+}
+
+/** Where the ceiling came down, its lamp hangs askew from what is left of its cables. */
+function dangling(mesh: MeshWriter, [x, y, z]: Vec3, zone: number, half: number): Placement {
+  const place = leaning([x - 0.04, y - 1.05, z + 0.06], 17, 21, -16);
+  mesh.thing(zone, () => {
+    for (const [a, b, slack] of [[-half, -half, 0.02], [half, half * 0.8, 0.05], [half * 0.9, -half, 0.3]] as const) {
+      const end = add(add(place.at, place.x, a), place.z, b);
+      const middle: Vec3 = [(end[0] + x + a * 0.6) / 2 + slack * 0.4, (end[1] + y + 0.25) / 2 - slack, (end[2] + z + b * 0.6) / 2];
+      tube(mesh, slack > 0.2 ? CABLES[0]! : CABLES[3]!, [end, middle, [x + a * 0.6, y + 0.25, z + b * 0.6]], slack > 0.2 ? 0.0035 : 0.0022, { sides: 5, caps: false });
+    }
+  });
+  return place;
+}
+
+/** The one spotlight in the hall that still works sits on this column, and points at the writing. */
+const SPOT_COLUMN = [25.4, 16] as const;
+const SPOT_TARGET: Vec3 = [17, 3.95, 22.75];
+
+/** Where the working head sits, if that is its column. */
+export function spotlightOn([x, z]: readonly [number, number], radius: number, height: number): { turn: number; place: Placement } | undefined {
+  if (x !== SPOT_COLUMN[0] || z !== SPOT_COLUMN[1]) return undefined;
+  const out = unit([SPOT_TARGET[0] - x, 0, SPOT_TARGET[2] - z]);
+  const at: Vec3 = [x + out[0] * (radius + 0.17), height + 0.02, z + out[2] * (radius + 0.17)];
+  return { turn: (Math.atan2(out[0], out[2]) * 180) / Math.PI, place: pointing(at, subtract(SPOT_TARGET, at)) };
+}
+
+/** Its light. */
+export function spotlight(data: MapData): Lamp[] {
+  return data.columns.flatMap(({ at, r, y }) => {
+    const spot = spotlightOn(at, r, y + 2.6);
+    if (!spot) return [];
+    const { place } = spot;
+    return [{ at: add(place.at, place.y, 0.09), facing: place.y, u: scale(place.x, 0.08), v: scale(place.z, 0.08), candela: 6500, focus: 26, zone: zonesOf(data).spotlight }];
   });
 }
 
@@ -97,7 +137,8 @@ function snap(data: MapData, { kind }: LampRow, [x, y, z]: readonly [number, num
 function switchOn(lamps: { at: Vec3; on: boolean }[], level: number, seed: number): void {
   const count = level < 0.25 ? 0 : Math.max(1, Math.round(lamps.length * level ** 2 * 0.55));
   const random = randomFrom(seed + 40);
-  let next = lamps[Math.floor(random() * lamps.length)];
+  // One that hangs from its cables always works, because it throws the longest shadows.
+  let next = lamps.find(({ at }) => holeAt(...at)) ?? lamps[Math.floor(random() * lamps.length)];
   for (let i = 0; i < count && next; i++) {
     next.on = true;
     const lit = lamps.filter(({ on }) => on);

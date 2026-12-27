@@ -1,7 +1,8 @@
 import type { CompiledMap } from "@night-shift/shared/map";
+import { leaveBehind } from "./clutter";
 import { placeFurniture } from "./furniture";
 import { buildGround } from "./ground";
-import { hangLamps, type Lamp } from "./lamps";
+import { hangLamps, type Lamp, spotlight } from "./lamps";
 import { type Chart, MeshWriter, type MeshData, type Pane } from "./mesh";
 import { hangPictures } from "./pictures";
 import { FINISHES } from "./finishes";
@@ -33,7 +34,7 @@ export function buildBuilding(map: CompiledMap): Building {
   }
   const lamps = hangLamps(data, mesh);
   hangPictures(data, mesh);
-  lamps.push(...placeFurniture(data, mesh));
+  lamps.push(...spotlight(data), ...placeFurniture(data, mesh), ...leaveBehind(data, mesh));
   buildGround(mesh);
   return { meshes: mesh.done(), charts: mesh.charts, panes: mesh.panes, lamps, things: mesh.things, flat: mesh.flat };
 }

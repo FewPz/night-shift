@@ -10,18 +10,56 @@ export const zonesOf = ({ rooms }: MapData) => ({
   street: rooms.length + 1,
   screens: rooms.length + 2,
   exits: rooms.length + 3,
-  count: rooms.length + 4,
+  candles: rooms.length + 4,
+  spotlight: rooms.length + 5,
+  emergency: rooms.length + 6,
+  count: rooms.length + 7,
 });
 
 /** Colour of the lamps of every zone, in linear light. */
 export function zoneColors(data: MapData): Vec3[] {
-  const { street, screens, exits, count } = zonesOf(data);
+  const { street, screens, exits, candles, spotlight, emergency, count } = zonesOf(data);
   const colors = Array.from({ length: count }, (): Vec3 => [1, 1, 1]);
   data.rooms.forEach(({ light }, i) => (colors[i + 1] = hexToLinear(light.tint)));
   colors[street] = [1, 0.62, 0.3];
   colors[screens] = [0.72, 0.86, 1];
   colors[exits] = [0.16, 1, 0.42];
+  colors[candles] = [1, 0.36, 0.085];
+  colors[spotlight] = [1, 0.88, 0.7];
+  colors[emergency] = [0.74, 0.9, 1];
   return colors;
+}
+
+type Beat = "tube" | "contact" | "candle";
+/**
+ * How bright something is right now that does not burn steadily, from 0 to 1. Nothing flashes more
+ * than three times a second, because more of it can cause seizures.
+ */
+const BEATS: Record<Beat, (seconds: number, hash: (step: number) => number) => number> = {
+  // Burns quietly for a while, and then goes out and on in quick succession.
+  tube: (seconds, hash) => (hash(Math.floor(seconds / 1.7)) < 0.72 ? 0.97 + 0.03 * Math.sin(seconds * 60) : Math.floor(seconds * 6) % 2 ? 0.95 : [0.06, 0.95, 0.35][Math.floor(hash(Math.floor(seconds * 6) + 900) * 3)]!),
+  // A loose contact: dark for a moment every now and then.
+  contact: (seconds, hash) => (hash(Math.floor(seconds / 0.9)) < 0.86 ? 1 : Math.floor(seconds * 6) % 2 ? 0.8 : 0.04),
+  candle: (seconds, hash) => {
+    const at = seconds * 5;
+    const [a, b] = [hash(Math.floor(at)), hash(Math.floor(at) + 1)];
+    const t = at % 1;
+    return 0.78 + 0.22 * (a + (b - a) * t * t * (3 - 2 * t)) + 0.04 * Math.sin(seconds * 23);
+  },
+};
+
+/** The zones that do not burn steadily, each with its brightness for a moment. */
+export function flickering(data: MapData): { zone: number; at: (seconds: number) => number }[] {
+  const { candles, spotlight } = zonesOf(data);
+  const beating: [zone: number, beat: Beat][] = data.rooms.flatMap(({ light }, i) => (light.flicker ? [[i + 1, "tube"] as [number, Beat]] : []));
+  beating.push([candles, "candle"], [spotlight, "contact"]);
+  return beating.map(([zone, beat]) => {
+    const hash = (step: number) => {
+      const value = Math.sin(step * 127.1 + zone * 311.7) * 43758.5453;
+      return value - Math.floor(value);
+    };
+    return { zone, at: (seconds) => BEATS[beat](seconds, hash) };
+  });
 }
 
 /** Number of the room that a point is in, going by the floor below it, so that halls count up to their ceiling. */

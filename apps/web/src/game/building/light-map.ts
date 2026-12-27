@@ -7,7 +7,9 @@ import type { Chart, Vec3 } from "./mesh";
 export const LIGHT_MAP = [2048, 1024] as const;
 /** Brightest light of lamps and of the sky that can be stored, in lux, both as square roots. */
 export const LIGHT_RANGE = 160;
-export const SKY_RANGE = 24;
+export const SKY_RANGE = 44;
+/** Dirt collects where the surfaces around a place are nearer than about this, in metres. */
+export const CORNER = 0.9;
 /** Every piece starts on a block of the compressed format, so that neighbours do not mix. */
 export const BLOCK = 4;
 /** three.js units for one lux. */

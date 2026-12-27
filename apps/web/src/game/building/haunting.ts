@@ -31,6 +31,9 @@ function trail(art: StainName, [x0, z0]: Vec2, [x1, z1]: Vec2, y: number, look: 
   return floor(art, [(x0 + x1) / 2, y, (z0 + z1) / 2], heading - 90, { width: Math.hypot(x1 - x0, z1 - z0), ...look });
 }
 
+/** Something heavy that was pulled along the points. */
+const dragged = (points: readonly Vec2[], y: number, look: Look = {}): Stain => ({ ...floor("drag", [0, y, 0], 0, look), path: points });
+
 /** Bare feet that walk along the points, and leave less with every step. */
 function walk(points: readonly Vec2[], y: number, [first, last]: Vec2, look: Look = {}): Stain[] {
   const lengths = points.slice(1).map(([x, z], i) => Math.hypot(x - points[i]![0], z - points[i]![1]));
@@ -56,8 +59,8 @@ const [HALL, UPSTAIRS] = [0, 4.8];
 const LIFTS = [13.3, 15.7] as const;
 
 export const STAINS: readonly Stain[] = [
-  // Behind the reception, where everybody who comes in looks first, and higher than anybody can reach.
-  wall("grudge", [14.5, 3.5, 20.5], "north", 0, { width: 4.35, wet: 0.8, age: 0.1, depth: 0.1 }),
+  // On the side of the lift shaft, where the last spotlight points, and higher than anybody can reach.
+  wall("grudge", [17, 3.95, 22.75], "east", 0, { width: 4.35, wet: 0.8, age: 0.1, depth: 0.1 }),
   floor("pool", [15.1, HALL, 19.35], 40, { width: 1.7, wet: 1, age: 0.05 }),
   wall("slide", [13.62, 0.84, 17.95], "north", 90, { wet: 0.7, age: 0.15, depth: 0.12 }),
   wall("hand", [15.02, 0.93, 17.95], "north", -12, { wet: 0.7, age: 0.15, depth: 0.12, flip: true }),
@@ -69,10 +72,7 @@ export const STAINS: readonly Stain[] = [
   wall("spray", [18.82, 1.75, 16.6], "east", 0, { width: 1.25, wet: 0.5, age: 0.3, depth: 0.4 }),
 
   // Dragged around the lift shaft, to the door of the second lift.
-  trail("drag", [15.4, 19.2], [18.3, 20.1], HALL, { wet: 0.75, age: 0.15 }),
-  trail("drag", [17.9, 19.7], [18.75, 22.9], HALL, { wet: 0.65, age: 0.2 }),
-  trail("drag", [18.75, 22.3], [17.7, 25.6], HALL, { wet: 0.6, age: 0.2, flip: true }),
-  trail("drag", [18, 25.1], [15.5, 25.75], HALL, { wet: 0.7, age: 0.2 }),
+  dragged([[15.3, 19.2], [16.9, 19.35], [18.2, 20.2], [18.75, 21.7], [18.7, 23.3], [18.1, 24.7], [17, 25.6], [15.6, 25.75]], HALL, { wet: 0.7, age: 0.17 }),
   trail("fingers", [18.35, 21.2], [18.95, 23], HALL, { wet: 0.6 }),
   floor("pool", [LIFTS[1], HALL, 25.42], 200, { width: 1.15, wet: 1, age: 0.05, depth: 0.12 }),
   wall("drips", [LIFTS[1] - 0.06, 1.35, 25.1], "south", 0, { width: 1.05, wet: 0.7, age: 0.15, depth: 0.12 }),
@@ -94,7 +94,7 @@ export const STAINS: readonly Stain[] = [
 
   // In front of the lifts on the second floor. The last letter ends in the drag marks.
   floor("writing", [14.35, UPSTAIRS, 28.35], 0, { width: 3.7, wet: 0.7, age: 0.12 }),
-  trail("drag", [16.35, 28.6], [15.75, 25.35], UPSTAIRS, { wet: 0.7, age: 0.15 }),
+  dragged([[16.2, 28.75], [16.5, 27.7], [16.2, 26.5], [15.75, 25.4]], UPSTAIRS, { wet: 0.7, age: 0.15, width: 0.72 }),
   floor("pool", [LIFTS[1], UPSTAIRS, 25.5], 20, { width: 1.1, wet: 1, age: 0.05, depth: 0.12 }),
   wall("slide", [LIFTS[1] + 0.2, UPSTAIRS + 0.85, 25.1], "south", 90, { width: 0.85, wet: 0.7, age: 0.1, depth: 0.12 }),
   wall("slide", [LIFTS[1] - 0.14, UPSTAIRS + 0.72, 25.1], "south", 82, { width: 0.75, wet: 0.7, age: 0.1, depth: 0.12, flip: true }),

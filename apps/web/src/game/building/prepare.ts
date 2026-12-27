@@ -4,6 +4,7 @@ import type { GlassLook } from "./glass";
 import { hexToLinear } from "./finishes";
 import { type Cell, LIGHT_MAP, packCharts } from "./light-map";
 import { add, cross, type Pane, scale, unit, type Vec3 } from "./mesh";
+import { damage } from "./damage";
 import { STAINS } from "./haunting";
 import { spaceAt } from "./spaces";
 import { spill } from "./stains";
@@ -15,6 +16,7 @@ export interface DrawData {
   room: number;
   charted: boolean;
   position: Float32Array;
+  /** Direction, and how much the vertex is in a corner. */
   normal: Int16Array;
   uv: Float32Array;
   tint: Uint8Array;
@@ -40,7 +42,7 @@ export interface GlassData {
 export interface Prepared {
   meshes: DrawData[];
   glass: GlassData;
-  /** Blood, which is drawn over everything else. */
+  /** Water and blood, which are drawn over everything else. */
   stains: DrawData[];
 }
 
@@ -51,8 +53,9 @@ export interface StoredLight {
   /** Three zones for every chart, then for every thing. */
   charts: Uint8Array;
   things: Uint8Array;
-  /** Light of the three zones and the sky for every vertex that is not on a chart. */
+  /** Light of the three zones and the sky for every vertex that is not on a chart, and how much it is in a corner. */
   vertices: Uint8Array;
+  corners: Uint8Array;
 }
 
 /** How much there is of the building, and where its middle lies. */
@@ -70,11 +73,14 @@ export function markOf({ charts, things, meshes }: Building): [charts: number, t
 
 const MARK_BYTES = 24;
 
-export function writeLight(mark: readonly number[], zones: Uint8Array, vertices: Uint8Array): Uint8Array {
-  const file = new Uint8Array(MARK_BYTES + zones.length + vertices.length);
+export function writeLight(mark: readonly number[], ...lists: readonly Uint8Array[]): Uint8Array {
+  const file = new Uint8Array(MARK_BYTES + lists.reduce((sum, { length }) => sum + length, 0));
   new Float32Array(file.buffer, 0, 6).set(mark);
-  file.set(zones, MARK_BYTES);
-  file.set(vertices, MARK_BYTES + zones.length);
+  let at = MARK_BYTES;
+  for (const list of lists) {
+    file.set(list, at);
+    at += list.length;
+  }
   return file;
 }
 
@@ -83,7 +89,7 @@ export function readLight(file: ArrayBuffer): StoredLight {
   const [charts, things, vertices] = mark as [number, number, number];
   let at = MARK_BYTES;
   const next = (length: number) => new Uint8Array(file, (at += length) - length, length);
-  return { mark, charts: next(charts * 3), things: next(things * 3), vertices: next(vertices * 4) };
+  return { mark, charts: next(charts * 3), things: next(things * 3), vertices: next(vertices * 4), corners: next(vertices) };
 }
 
 /** Light only fits the building that it was made for. */
@@ -144,6 +150,7 @@ export function prepare(map: CompiledMap, light: StoredLight, cells: readonly Ce
       }
     } else {
       stored = light.vertices.slice(vertex * 4, (vertex + count) * 4);
+      for (let i = 0; i < count; i++) normal[i * 4 + 3] = Math.round((light.corners[vertex + i]! / 255) * 32767);
       vertex += count;
     }
     return {
@@ -151,7 +158,7 @@ export function prepare(map: CompiledMap, light: StoredLight, cells: readonly Ce
       index: count < 65536 ? Uint16Array.from(index) : index,
     };
   });
-  return { meshes, glass: prepareGlass(map, building.panes, cells), stains: spill(STAINS, meshes, building.panes) };
+  return { meshes, glass: prepareGlass(map, building.panes, cells), stains: spill([...damage(map.data), ...STAINS], meshes, building.panes) };
 }
 
 function prepareGlass({ data }: CompiledMap, panes: readonly Pane[], cells: readonly Cell[]): GlassData {
@@ -165,7 +172,7 @@ function prepareGlass({ data }: CompiledMap, panes: readonly Pane[], cells: read
   };
   const colors = new Map<GlassLook, Vec3>();
   const cellBeside = (point: Vec3) => cellAt(cells, spaceAt(data, ...point), point);
-  panes.forEach(({ look, origin, u, v }, i) => {
+  panes.forEach(({ look, origin, u, v, shard }, i) => {
     const normal = unit(cross(u, v));
     const middle = add(add(origin, u, 0.5), v, 0.5);
     const views = [cellBeside(add(middle, normal, 0.4)), cellBeside(add(middle, normal, -0.4))] as const;
@@ -175,7 +182,7 @@ function prepareGlass({ data }: CompiledMap, panes: readonly Pane[], cells: read
       color = hexToLinear(look.tint);
       colors.set(look, color);
     }
-    for (const [k, [a, b]] of ([[0, 0], [1, 0], [1, 1], [0, 1]] as const).entries()) {
+    for (const [k, [a, b]] of ([[0, 0], [1, 0], shard ? [0, 1] : [1, 1], [0, 1]] as const).entries()) {
       const at = i * 4 + k;
       glass.position.set(add(add(origin, scale(u, a)), scale(v, b)), at * 3);
       glass.normal.set([normal[0] * 32767, normal[1] * 32767, normal[2] * 32767, 0], at * 4);

@@ -5,10 +5,13 @@ import {
   DataTexture,
   FloatType,
   Group,
+  InterleavedBuffer,
+  InterleavedBufferAttribute,
   LinearFilter,
   Mesh,
   NearestFilter,
   RGBAFormat,
+  Vector3,
   type WebGLRenderer,
 } from "three";
 import amountsUrl from "../../assets/light/amounts.ktx2?url";
@@ -20,7 +23,7 @@ import { glassMaterial } from "./glass-material";
 import { type Cell, SKY_TINT } from "./light-map";
 import type { DrawData, GlassData, Prepared } from "./prepare";
 import { skyMesh } from "./sky";
-import { spaceAt, zoneColors } from "./spaces";
+import { flickering, spaceAt, zoneColors } from "./spaces";
 import { surfaceMaterial } from "./surface-material";
 import { cutViews, loadStacks, textureLoader } from "./textures";
 import { type BuildingUniforms, buildingUniforms } from "./uniforms";
@@ -31,6 +34,8 @@ const VIEWS = viewList as unknown as Cell[];
 export class BuildingView {
   readonly group = new Group();
   readonly uniforms: BuildingUniforms;
+  /** Lamps that do not burn steadily, with their usual colour. */
+  private readonly flames: { light: Vector3; full: Vector3; at: (seconds: number) => number }[];
 
   constructor(
     private readonly map: CompiledMap,
@@ -38,6 +43,10 @@ export class BuildingView {
   ) {
     const colors = zoneColors(map.data);
     this.uniforms = buildingUniforms(colors, SKY_TINT);
+    this.flames = flickering(map.data).map(({ zone, at }) => {
+      const light = this.uniforms.zoneLight.value[zone]!;
+      return { light, full: light.clone(), at };
+    });
     const materials = [false, true].map((charted) => surfaceMaterial(this.uniforms, colors.length, charted));
     const stained = [false, true].map((charted) => surfaceMaterial(this.uniforms, colors.length, charted, true));
     for (const data of prepared.meshes) {
@@ -63,6 +72,11 @@ export class BuildingView {
     this.group.add(mesh);
   }
 
+  /** Lets the lamps flicker. Called once for every frame. */
+  update(seconds: number): void {
+    for (const { light, full, at } of this.flames) light.copy(full).multiplyScalar(at(seconds));
+  }
+
   /** The room that a point is in. */
   roomAt(x: number, y: number, z: number): number {
     return spaceAt(this.map.data, x, y, z);
@@ -72,7 +86,9 @@ export class BuildingView {
 function geometryOf(data: DrawData): BufferGeometry {
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(data.position, 3));
-  geometry.setAttribute("normal", new BufferAttribute(data.normal, 4, true));
+  const facing = new InterleavedBuffer(data.normal, 4);
+  geometry.setAttribute("normal", new InterleavedBufferAttribute(facing, 3, 0, true));
+  geometry.setAttribute("aCorner", new InterleavedBufferAttribute(facing, 1, 3, true));
   geometry.setAttribute("aUv", new BufferAttribute(data.uv, 2));
   geometry.setAttribute("aTint", new BufferAttribute(data.tint, 4, true));
   geometry.setAttribute("aLook", new BufferAttribute(data.look, 4, true));
