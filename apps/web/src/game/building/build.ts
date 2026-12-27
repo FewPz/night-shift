@@ -14,6 +14,8 @@ export interface Building {
   panes: Pane[];
   lamps: Lamp[];
   things: number;
+  /** Things that throw no shadow on what they are fixed to. */
+  flat: ReadonlySet<number>;
 }
 
 /**
@@ -27,11 +29,11 @@ export function buildBuilding(map: CompiledMap): Building {
   for (const { points, w, y, m, under } of data.ribbons) {
     if (!under || m === "glass") continue;
     const [x, z] = points[points.length >> 1]!;
-    mesh.thing(spaceAt(data, x, y - 0.7, z), () => band(mesh, FINISHES[m], points, w, y - 0.004, -1));
+    mesh.thing(spaceAt(data, x, y - 0.7, z), () => band(mesh, FINISHES[m], points, w, y - 0.004, -1), true);
   }
   const lamps = hangLamps(data, mesh);
   hangPictures(data, mesh);
   lamps.push(...placeFurniture(data, mesh));
   buildGround(mesh);
-  return { meshes: mesh.done(), charts: mesh.charts, panes: mesh.panes, lamps, things: mesh.things };
+  return { meshes: mesh.done(), charts: mesh.charts, panes: mesh.panes, lamps, things: mesh.things, flat: mesh.flat };
 }

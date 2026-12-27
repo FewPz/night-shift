@@ -194,7 +194,7 @@ export function band(
   up: 1 | -1,
   part?: { chart: number; x: Range; z: Range },
 ): void {
-  const line = smooth(points, 5);
+  const line = smooth(points, 12);
   const corners: { at: Vec3; normal: Vec3; uv: Vec2 }[] = [];
   const triangles: number[] = [];
   let travelled = 0;

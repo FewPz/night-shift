@@ -3,7 +3,7 @@ import { type Finish, PARTS } from "./finishes";
 import { type MeshWriter, standing, type Vec3 } from "./mesh";
 import { box, cylinder, lathe, tube } from "./shapes";
 import { sign } from "./signs";
-import { randomFrom, spaceAt } from "./spaces";
+import { randomFrom, shuffled, spaceAt } from "./spaces";
 
 // Everything flat that hangs on a wall.
 
@@ -21,6 +21,7 @@ export function hangPictures(data: MapData, mesh: MeshWriter): void {
         if (build) build(mesh, size, randomFrom(i + 5), picture);
         else sign(mesh, text ? `${art}|${text}` : art, size, { out: 0.003, thick: 0.004, edge: PARTS.whitePlastic });
       }),
+      art !== "banner",
     );
   });
 }
@@ -38,7 +39,7 @@ const SPECIAL: Record<string, (mesh: MeshWriter, size: Picture["size"], random: 
     // Sheets of A4 in uneven rows, with gaps where some were taken down.
     const columns = Math.floor((w - 0.14) / 0.255);
     const rows = Math.floor((h - 0.1) / 0.34);
-    const order = Array.from({ length: 12 }, (_, i) => i).sort(() => random() - 0.5);
+    const order = shuffled(Array.from({ length: 12 }, (_, i) => i), random);
     let next = 0;
     for (let row = 0; row < rows; row++) {
       for (let column = 0; column < columns; column++) {

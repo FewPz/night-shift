@@ -33,6 +33,9 @@ const MODELS: Models = { ...seating, ...hall, ...fittings, ...outdoors };
 /** Things whose `y` is the ceiling that they hang from. */
 const FROM_CEILING = new Set<FixtureKind>(["projector", "ceilingAc", "vent", "roundSpeaker", "exitSign", "spotRow", "timberSlats"]);
 
+/** Fittings that are too thin to darken the ceiling around them. */
+const FLAT = new Set<FixtureKind>(["vent", "roundSpeaker"]);
+
 export function placeFurniture(data: MapData, mesh: MeshWriter): Lamp[] {
   const lamps: Lamp[] = [];
   const zones = zonesOf(data);
@@ -53,7 +56,7 @@ export function placeFurniture(data: MapData, mesh: MeshWriter): Lamp[] {
       const y = at[1] + (FROM_CEILING.has(kind) ? -0.7 : 0.4);
       const room = spaceAt(data, at[0] + Math.sin(angle) * 0.25, y, at[2] + Math.cos(angle) * 0.25);
       const placement = standing([at[0], at[1], at[2]], turn);
-      mesh.stamp(model, room, placement);
+      mesh.stamp(model, room, placement, FLAT.has(kind));
       const { x, z } = placement;
       for (const { at: [lx, ly, lz], towards, size: [w, h], candela, zone } of lights) {
         const facing: Vec3 = towards === "floor" ? [0, -1, 0] : scale(z, towards === "front" ? 1 : -1);

@@ -71,7 +71,7 @@ export function hangLamps(data: MapData, mesh: MeshWriter): Lamp[] {
       model = MeshWriter.model((part) => MODELS[kind](part, on ? LIT : DEAD, drop));
       models.set(key, model);
     }
-    mesh.stamp(model, zone, standing(at, turn));
+    mesh.stamp(model, zone, standing(at, turn), kind !== "pendant" && kind !== "flood");
     if (!on) return [];
     const [candela, focus] = POWER[kind];
     // Just below its fins and rims, which would only hide it from itself.

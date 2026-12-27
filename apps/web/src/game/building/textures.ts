@@ -13,6 +13,7 @@ import {
   type WebGLRenderer,
 } from "three";
 import { LAYERS } from "./finishes";
+import { BLOCK, REFLECTION_SIZE, REFLECTION_STEPS, stepOnSheet } from "./light-map";
 
 const files = import.meta.glob<string>("../../assets/textures/*.ktx2", { query: "?url", import: "default", eager: true });
 const urlOf = (name: string) => {
@@ -75,4 +76,31 @@ export function join(layers: CompressedTexture[]): CompressedArrayTexture {
   stack.needsUpdate = true;
   for (const layer of layers) layer.dispose();
   return stack;
+}
+
+/** Cuts the sheet with the views of the rooms into a stack, with the blurred steps below each. */
+export function cutViews(sheet: CompressedTexture, count: number): CompressedArrayTexture {
+  const { width: across, height: down, data } = sheet.mipmaps![0]!;
+  const blockBytes = data.byteLength / ((across / BLOCK) * (down / BLOCK));
+  const source = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  const mipmaps = Array.from({ length: REFLECTION_STEPS }, (_, step) => {
+    const side = REFLECTION_SIZE >> step;
+    const row = (side / BLOCK) * blockBytes;
+    const stack = new Uint8Array(row * (side / BLOCK) * count);
+    for (let view = 0; view < count; view++) {
+      const { x, y } = stepOnSheet(view, step);
+      for (let line = 0; line < side / BLOCK; line++) {
+        const from = ((y / BLOCK + line) * (across / BLOCK) + x / BLOCK) * blockBytes;
+        stack.set(source.subarray(from, from + row), (view * (side / BLOCK) + line) * row);
+      }
+    }
+    return { data: stack, width: side, height: side };
+  });
+  const views = new CompressedArrayTexture(mipmaps, REFLECTION_SIZE, REFLECTION_SIZE, count, sheet.format);
+  views.minFilter = LinearMipmapLinearFilter;
+  views.magFilter = LinearFilter;
+  views.generateMipmaps = false;
+  views.needsUpdate = true;
+  sheet.dispose();
+  return views;
 }

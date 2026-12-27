@@ -2,64 +2,63 @@ import { type CompiledMap, IT_BUILDING } from "@night-shift/shared/map";
 import {
   BufferAttribute,
   BufferGeometry,
-  Color,
-  CompressedArrayTexture,
-  DataArrayTexture,
   DataTexture,
+  FloatType,
   Group,
   LinearFilter,
   Mesh,
-  type MeshStandardMaterial,
+  NearestFilter,
   RGBAFormat,
   type WebGLRenderer,
 } from "three";
-import type { DrawData, Prepared } from "./prepare";
-import { spaceAt, zonesOf } from "./spaces";
-import { type BuildingUniforms, buildingUniforms, surfaceMaterial } from "./surface-material";
-import { loadStacks, textureLoader } from "./textures";
+import amountsUrl from "../../assets/light/amounts.ktx2?url";
+import lightUrl from "../../assets/light/light.bin?url";
+import viewsUrl from "../../assets/light/views.ktx2?url";
+import viewList from "../../assets/light/views.json";
+import wayUrl from "../../assets/light/way.ktx2?url";
+import { glassMaterial } from "./glass-material";
+import { type Cell, SKY_TINT } from "./light-map";
+import type { DrawData, GlassData, Prepared } from "./prepare";
+import { skyMesh } from "./sky";
+import { spaceAt, zoneColors } from "./spaces";
+import { surfaceMaterial } from "./surface-material";
+import { cutViews, loadStacks, textureLoader } from "./textures";
+import { type BuildingUniforms, buildingUniforms } from "./uniforms";
+
+const VIEWS = viewList as unknown as Cell[];
 
 /** The building as three.js draws it. */
 export class BuildingView {
   readonly group = new Group();
   readonly uniforms: BuildingUniforms;
-  private readonly rooms: { mesh: Mesh; room: number }[] = [];
-  private readonly zones: number;
 
   constructor(
     private readonly map: CompiledMap,
     prepared: Prepared,
   ) {
-    const { count, street, screens, exits } = zonesOf(map.data);
-    this.zones = count;
-    this.uniforms = buildingUniforms(count);
-    const materials = { charted: surfaceMaterial(this.uniforms, count, true), own: surfaceMaterial(this.uniforms, count, false) };
+    const colors = zoneColors(map.data);
+    this.uniforms = buildingUniforms(colors, SKY_TINT);
+    const materials = [false, true].map((charted) => surfaceMaterial(this.uniforms, colors.length, charted));
     for (const data of prepared.meshes) {
-      const mesh = new Mesh(geometryOf(data), data.charted ? materials.charted : materials.own);
+      const mesh = new Mesh(geometryOf(data), materials[Number(data.charted)]);
       mesh.castShadow = mesh.receiveShadow = data.room !== 0;
-      mesh.matrixAutoUpdate = false;
-      this.group.add(mesh);
-      this.rooms.push({ mesh, room: data.room });
+      this.add(mesh);
     }
-    const color = new Color();
-    map.data.rooms.forEach(({ light, x, z, y }, i) => {
-      color.set(light.tint);
-      this.uniforms.zoneLight.value[i + 1]!.set(color.r, color.g, color.b);
-      this.uniforms.roomMin.value[i + 1]!.set(x[0], y, z[0]);
-      this.uniforms.roomMax.value[i + 1]!.set(x[1], y + 3.6, z[1]);
-      this.uniforms.roomEye.value[i + 1]!.set((x[0] + x[1]) / 2, y + 1.6, (z[0] + z[1]) / 2);
-    });
-    this.uniforms.zoneLight.value[street]!.set(1, 0.62, 0.3);
-    this.uniforms.zoneLight.value[screens]!.set(0.72, 0.86, 1);
-    this.uniforms.zoneLight.value[exits]!.set(0.16, 1, 0.42);
+    const glass = new Mesh(glassGeometry(prepared.glass), glassMaterial(this.uniforms, colors.length));
+    glass.renderOrder = 1;
+    this.add(glass);
+    this.add(skyMesh());
   }
 
-  /** The room that the camera is in. */
+  private add(mesh: Mesh): void {
+    // Nothing of the building ever moves.
+    mesh.matrixAutoUpdate = false;
+    this.group.add(mesh);
+  }
+
+  /** The room that a point is in. */
   roomAt(x: number, y: number, z: number): number {
     return spaceAt(this.map.data, x, y, z);
-  }
-
-  get zoneCount(): number {
-    return this.zones;
   }
 }
 
@@ -72,6 +71,18 @@ function geometryOf(data: DrawData): BufferGeometry {
   geometry.setAttribute("aLook", new BufferAttribute(data.look, 4, true));
   geometry.setAttribute("aZones", new BufferAttribute(data.zones, 4));
   geometry.setAttribute(data.charted ? "aPlace" : "aLight", new BufferAttribute(data.light, data.charted ? 2 : 4, true));
+  geometry.setIndex(new BufferAttribute(data.index, 1));
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+function glassGeometry(data: GlassData): BufferGeometry {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new BufferAttribute(data.position, 3));
+  geometry.setAttribute("normal", new BufferAttribute(data.normal, 4, true));
+  geometry.setAttribute("aUv", new BufferAttribute(data.uv, 2));
+  geometry.setAttribute("aTint", new BufferAttribute(data.tint, 4, true));
+  geometry.setAttribute("aLook", new BufferAttribute(data.look, 4, true));
   geometry.setIndex(new BufferAttribute(data.index, 1));
   geometry.computeBoundingSphere();
   return geometry;
@@ -95,28 +106,33 @@ async function load(renderer: WebGLRenderer): Promise<BuildingView> {
     worker.onmessage = ({ data }) => resolve(data);
     worker.onerror = (event) => reject(new Error(event.message));
   }).finally(() => worker.terminate());
-  worker.postMessage(undefined);
+  worker.postMessage(lightUrl);
 
   const loader = textureLoader(renderer);
-  const [prepared, stacks] = await Promise.all([geometry, loadStacks(loader, renderer)]);
+  const [prepared, stacks, sheet, ...light] = await Promise.all([
+    geometry, loadStacks(loader, renderer), loader.loadAsync(viewsUrl), loader.loadAsync(amountsUrl), loader.loadAsync(wayUrl),
+  ]);
   loader.dispose();
-  const view = new BuildingView(IT_BUILDING, prepared);
-  view.uniforms.colorStack.value = stacks.color;
-  view.uniforms.slopeStack.value = stacks.slope;
-  const flat = (r: number, g: number, b: number, a: number) => {
-    const texture = new DataTexture(new Uint8Array([r, g, b, a]), 1, 1, RGBAFormat);
+  for (const texture of light) {
     texture.minFilter = texture.magFilter = LinearFilter;
     texture.needsUpdate = true;
-    return texture;
-  };
-  view.uniforms.lightMap.value ??= flat(70, 0, 0, 0);
-  view.uniforms.lightFrom.value ??= flat(128, 128, 120, 128);
-  if (!view.uniforms.reflections.value) {
-    const grey = new DataArrayTexture(new Uint8Array(4 * view.zoneCount).fill(40), 1, 1, view.zoneCount);
-    grey.needsUpdate = true;
-    view.uniforms.reflections.value = grey as unknown as CompressedArrayTexture;
   }
+  const view = new BuildingView(IT_BUILDING, prepared);
+  const { uniforms } = view;
+  uniforms.colorStack.value = stacks.color;
+  uniforms.slopeStack.value = stacks.slope;
+  uniforms.lightMap.value = light[0]!;
+  uniforms.lightFrom.value = light[1]!;
+  uniforms.views.value = cutViews(sheet, VIEWS.length);
+  uniforms.viewPlaces.value = viewPlaces();
   return view;
 }
 
-export type { MeshStandardMaterial };
+/** Eye, lowest and highest corner of every view, in a texture because uniforms are few. */
+function viewPlaces(): DataTexture {
+  const places = Float32Array.from(VIEWS.flatMap(({ room, eye, min, max }) => [...eye, room, ...min, 0, ...max, 0]));
+  const texture = new DataTexture(places, 3, VIEWS.length, RGBAFormat, FloatType);
+  texture.minFilter = texture.magFilter = NearestFilter;
+  texture.needsUpdate = true;
+  return texture;
+}

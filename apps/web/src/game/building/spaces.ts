@@ -1,4 +1,6 @@
 import { type MapData, roomAt } from "@night-shift/shared/map";
+import { hexToLinear } from "./finishes";
+import type { Vec3 } from "./mesh";
 
 /** Rooms are numbered from 1 in the order of the map file. */
 export const OUTSIDE = 0;
@@ -10,6 +12,17 @@ export const zonesOf = ({ rooms }: MapData) => ({
   exits: rooms.length + 3,
   count: rooms.length + 4,
 });
+
+/** Colour of the lamps of every zone, in linear light. */
+export function zoneColors(data: MapData): Vec3[] {
+  const { street, screens, exits, count } = zonesOf(data);
+  const colors = Array.from({ length: count }, (): Vec3 => [1, 1, 1]);
+  data.rooms.forEach(({ light }, i) => (colors[i + 1] = hexToLinear(light.tint)));
+  colors[street] = [1, 0.62, 0.3];
+  colors[screens] = [0.72, 0.86, 1];
+  colors[exits] = [0.16, 1, 0.42];
+  return colors;
+}
 
 /** Number of the room that a point is in, going by the floor below it, so that halls count up to their ceiling. */
 export function spaceAt(data: MapData, x: number, y: number, z: number): number {
@@ -39,4 +52,14 @@ export function randomFrom(seed: number): () => number {
     state >>>= 0;
     return state / 4294967296;
   };
+}
+
+/** In another order. Sorting by chance would come out differently in every browser. */
+export function shuffled<T>(list: readonly T[], random: () => number): T[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const other = Math.floor(random() * (i + 1));
+    [out[i], out[other]] = [out[other]!, out[i]!];
+  }
+  return out;
 }

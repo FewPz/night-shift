@@ -208,6 +208,8 @@ export class MeshWriter {
   readonly panes: Pane[] = [];
   /** How many things carry their own light. */
   things = 0;
+  /** Those that sit flat on a wall or ceiling, and throw no shadow on it. */
+  readonly flat = new Set<number>();
   private readonly parts = new Map<string, Part>();
   private placement = UPRIGHT;
   private room = 0;
@@ -226,8 +228,9 @@ export class MeshWriter {
   }
 
   /** Everything written in `write` is one thing in that room, with light of its own. */
-  thing(room: number, write: () => void): void {
+  thing(room: number, write: () => void, flat = false): void {
     this.room = room;
+    if (flat) this.flat.add(this.things);
     write();
     this.things++;
   }
@@ -237,8 +240,9 @@ export class MeshWriter {
   }
 
   /** Puts a copy of a model there. */
-  stamp(model: Model, room: number, placement: Placement): void {
+  stamp(model: Model, room: number, placement: Placement, flat = false): void {
     const { x, y, z, at } = placement;
+    if (flat) this.flat.add(this.things);
     this.within(placement, () => {
       for (const { look, origin, u, v } of model.panes) this.pane(look, origin, u, v);
     });

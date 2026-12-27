@@ -1,68 +1,8 @@
-import { type CompressedArrayTexture, type IUniform, MeshStandardMaterial, type Texture, Vector3, Vector4 } from "three";
+import { MeshStandardMaterial } from "three";
 import { LAYERS } from "./finishes";
-import { LIGHT_RANGE, REFLECTION_RANGE, REFLECTION_SIZE, REFLECTION_STEPS } from "./light-map";
+import { LIGHT_RANGE, LUX } from "./light-map";
 import { GLOW_RANGE, TINT_RANGE } from "./mesh";
-
-/** three.js units for one lux. Lamps of the game are set in candela times this. */
-export const LUX = 0.13;
-
-/** Values that every surface of the building shares. */
-export interface BuildingUniforms {
-  colorStack: IUniform<CompressedArrayTexture | null>;
-  slopeStack: IUniform<CompressedArrayTexture | null>;
-  /** Light of three zones and the sky, and on the second one where it comes from. */
-  lightMap: IUniform<Texture | null>;
-  lightFrom: IUniform<Texture | null>;
-  reflections: IUniform<CompressedArrayTexture | null>;
-  /** What the lamps of every zone look like right now. */
-  zoneLight: IUniform<Vector3[]>;
-  skyLight: IUniform<Vector3>;
-  layerSize: IUniform<Vector4[]>;
-  layerRelief: IUniform<number[]>;
-  /** The box that every room is mirrored in, and the point that its picture was made from. */
-  roomMin: IUniform<Vector3[]>;
-  roomMax: IUniform<Vector3[]>;
-  roomEye: IUniform<Vector3[]>;
-}
-
-export function buildingUniforms(zones: number): BuildingUniforms {
-  const list = <T>(make: () => T) => Array.from({ length: zones }, make);
-  return {
-    colorStack: { value: null },
-    slopeStack: { value: null },
-    lightMap: { value: null },
-    lightFrom: { value: null },
-    reflections: { value: null },
-    zoneLight: { value: list(() => new Vector3(1, 1, 1)) },
-    skyLight: { value: new Vector3() },
-    layerSize: { value: LAYERS.map(({ metres, tiles }) => new Vector4(metres[0], metres[1], tiles?.[0] ?? 0, tiles?.[1] ?? 0)) },
-    layerRelief: { value: LAYERS.map(({ relief }) => relief) },
-    roomMin: { value: list(() => new Vector3(-100, -100, -100)) },
-    roomMax: { value: list(() => new Vector3(100, 100, 100)) },
-    roomEye: { value: list(() => new Vector3()) },
-  };
-}
-
-/** Shared by everything that mirrors its room. */
-export const REFLECTION_GLSL = /* glsl */ `
-uniform mediump sampler2DArray reflections;
-uniform vec3 roomMin[ZONES];
-uniform vec3 roomMax[ZONES];
-uniform vec3 roomEye[ZONES];
-
-/** What a mirror at this point would show, from a picture taken in the middle of the room. */
-vec3 mirrored(int room, vec3 at, vec3 way, float rough) {
-  vec3 far = max((roomMax[room] - at) / way, (roomMin[room] - at) / way);
-  vec3 seen = at + way * max(0.0, min(far.x, min(far.y, far.z))) - roomEye[room];
-  seen /= abs(seen.x) + abs(seen.y) + abs(seen.z);
-  vec2 spot = seen.y >= 0.0 ? seen.xz : (1.0 - abs(seen.zx)) * vec2(seen.x >= 0.0 ? 1.0 : -1.0, seen.z >= 0.0 ? 1.0 : -1.0);
-  float step = rough * ${(REFLECTION_STEPS - 1).toFixed(1)};
-  // Keeps the filter from reaching across the edge of the picture.
-  float edge = exp2(ceil(step)) * 0.5 / ${REFLECTION_SIZE.toFixed(1)};
-  vec3 stored = textureLod(reflections, vec3(clamp(spot * 0.5 + 0.5, edge, 1.0 - edge), float(room)), step).rgb;
-  return stored * stored * stored * ${REFLECTION_RANGE.toFixed(1)};
-}
-`;
+import { type BuildingUniforms, MIRROR_GLSL, PEOPLE_GLSL, ROOM_LIGHT_GLSL, SKY_LUX } from "./uniforms";
 
 const VERTEX_PARS = /* glsl */ `
 attribute vec2 aUv;
@@ -76,7 +16,7 @@ attribute vec4 aZones;
   attribute vec4 aLight;
   varying vec4 vLight;
 #endif
-uniform vec3 zoneLight[ZONES];
+${ROOM_LIGHT_GLSL}
 varying vec2 vMetres;
 varying vec3 vTint;
 varying vec4 vLook;
@@ -96,7 +36,7 @@ vLook = aLook;
 vZoneA = zoneLight[int(aZones.x)];
 vZoneB = zoneLight[int(aZones.y)];
 vZoneC = zoneLight[int(aZones.z)];
-vRoomLight = zoneLight[int(aZones.w)];
+vRoomLight = roomLight(int(aZones.w));
 vIds = ivec2(int(aTint.a * 255.0 + 0.5), int(aZones.w));
 vAt = position;
 vFacing = normal;
@@ -108,9 +48,8 @@ vFacing = normal;
 `;
 
 const FRAGMENT_PARS = /* glsl */ `
-precision highp sampler2DArray;
-uniform sampler2DArray colorStack;
-uniform sampler2DArray slopeStack;
+uniform highp sampler2DArray colorStack;
+uniform highp sampler2DArray slopeStack;
 uniform sampler2D lightMap;
 uniform sampler2D lightFrom;
 uniform vec3 skyLight;
@@ -131,7 +70,8 @@ flat varying ivec2 vIds;
 #else
   varying vec4 vLight;
 #endif
-${REFLECTION_GLSL}
+${MIRROR_GLSL}
+${PEOPLE_GLSL}
 
 vec4 chance(vec2 p) {
   vec4 q = fract(vec4(p.xyxy) * vec4(0.1031, 0.1030, 0.0973, 0.1099));
@@ -188,7 +128,8 @@ const LIGHT = /* glsl */ `
   vec3 toLight = vec3(0.0, 0.55, 0.0) + flatNormal * 0.25;
 #endif
 amounts *= amounts;
-vec3 baked = (amounts.x * vZoneA + amounts.y * vZoneB + amounts.z * vZoneC + amounts.w * skyLight) * ${(LIGHT_RANGE * LUX).toFixed(3)};
+vec3 baked = (amounts.x * vZoneA + amounts.y * vZoneB + amounts.z * vZoneC) * ${(LIGHT_RANGE * LUX).toFixed(3)} + amounts.w * skyLight * ${SKY_LUX};
+baked *= besidePeople(vAt, flatNormal);
 // Bumps catch more light on the side that it comes from.
 float focus = clamp(length(toLight), 0.0, 1.0);
 vec3 way = toLight / max(focus, 0.001);
@@ -196,9 +137,7 @@ float leaning = dot(bumpedNormal, way) / max(dot(flatNormal, way), 0.2);
 irradiance += baked * mix(1.0, clamp(leaning, 0.0, 2.0), focus * 0.9);
 
 vec3 seen = reflect(normalize(vAt - cameraPosition), bumpedNormal);
-vec3 mirror = mirrored(vIds.y, vAt, seen, clamp(material.roughness * 1.1 - 0.05, 0.0, 1.0)) * vRoomLight * ${LUX.toFixed(3)};
-float brightness = dot(baked, vec3(0.3, 0.6, 0.1));
-radiance += mirror * REFLECTS;
+radiance += mirrored(vIds.y, vAt, seen, clamp(material.roughness * 1.1 - 0.05, 0.0, 1.0)) * vRoomLight;
 // Rough surfaces shine towards the lamps that light them.
 vec3 viewWay = normalize((viewMatrix * vec4(way, 0.0)).xyz);
 reflectedLight.directSpecular += baked * focus * smoothstep(0.2, 0.5, material.roughness) * BRDF_GGX(viewWay, geometryViewDir, geometryNormal, material);
@@ -207,14 +146,14 @@ reflectedLight.directSpecular += baked * focus * smoothstep(0.2, 0.5, material.r
 /** The one material that the whole building is drawn with. */
 export function surfaceMaterial(uniforms: BuildingUniforms, zones: number, charted: boolean): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ roughness: 1, metalness: 1, dithering: true });
-  material.defines = { ...material.defines, ZONES: zones, LAYERS: LAYERS.length, REFLECTS: "(uniformReflect)", ...(charted && { CHARTED: "" }) };
+  material.defines = { ...material.defines, ZONES: zones, LAYERS: LAYERS.length, ...(charted && { CHARTED: "" }) };
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms, { uniformReflect: { value: 1 } });
+    Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${VERTEX_PARS}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>\n${VERTEX_MAIN}`);
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nuniform float uniformReflect;\n${FRAGMENT_PARS}`)
+      .replace("#include <common>", `#include <common>\n${FRAGMENT_PARS}`)
       .replace("#include <map_fragment>", SAMPLE)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(rough, 0.05, 1.0);")
       .replace("#include <metalnessmap_fragment>", "float glow = vLook.w * vLook.w;\nfloat metalnessFactor = glow > 0.0 ? 0.0 : vLook.y;")
