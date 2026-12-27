@@ -1,5 +1,8 @@
 import { bloodSheet } from "./blood";
+import { chippings, peeling, ruinSheet, stained } from "./decay";
 import { brightness, hexToLinear, type Rgb } from "./image";
+import { rough as bumpy, step } from "./noise";
+import { signPage } from "./signs/page";
 import { evened, grader, newTexel, randomFrom, readMask, readScan, SIZE, Surface, type Texel } from "./surface";
 
 /** One texture of the building. All of them are kept in one stack, in the order of this list. */
@@ -34,12 +37,17 @@ interface Tiling {
   edge?: { width: number; slope: number };
   /** How much whole tiles differ in brightness. */
   tone?: number;
+  /** Dirt that spread from the joints, from 0 to 1. */
+  grime?: number;
   relief: number;
   seed: number;
 }
 
+/** What dirt takes away of red, green and blue. */
+const DIRT = [0.62, 0.7, 0.82];
+
 function tiled(options: Tiling): Surface {
-  const { tiles, size, scan, scanSize, pieces, angle = 0, zoom = 1, finish, joint, edge, tone = 0.03, relief } = options;
+  const { tiles, size, scan, scanSize, pieces, angle = 0, zoom = 1, finish, joint, edge, tone = 0.03, grime = 0, relief } = options;
   const random = randomFrom(options.seed);
   const square = size[0] === size[1];
   const cos = Math.cos(angle);
@@ -81,6 +89,13 @@ function tiled(options: Tiling): Surface {
     slope[1] = (-p * look.flip * s + q * c) * relief;
     finish(texel);
     for (let k = 0; k < 3; k++) texel[k] = texel[k]! * look.tone;
+    if (grime > 0) {
+      // Every tile lets it in at other places.
+      const reach = 0.012 + 0.06 * bumpy(x * 9 + column * 3.7, y * 9 + row * 5.3, options.seed, 2) ** 2;
+      const dirt = grime * step(reach, 0, rim - joint.width / 2) * (0.35 + 0.65 * bumpy(x * 60 + column, y * 60 + row, options.seed + 1, 2));
+      DIRT.forEach((share, k) => (texel[k] = texel[k]! * (1 - dirt * share)));
+      texel[5] = texel[5]! + dirt * 0.3;
+    }
 
     if (edge && rim < joint.width / 2 + edge.width) {
       const fall = (1 - Math.max(0, rim - joint.width / 2) / edge.width) * edge.slope;
@@ -192,11 +207,11 @@ async function granite({ to, contrast, saturation, rough, size = [0.6, 0.6], see
     tiles, size, scan, scanSize: GRANITE_SIZE, pieces: [[0, 0, GRANITE_SIZE / 2, GRANITE_SIZE / 2]], finish, seed,
     joint: { width: 0.003, color: "#4b4540", rough: 0.75 },
     edge: { width: 0.002, slope: 0.25 },
-    tone: 0.045, relief: 0.06,
+    tone: 0.07, grime: 0.4, relief: 0.06,
   });
 }
 
-async function ceramic(options: { size: number; count: number; to: string; contrast: number; rough: number; joint: number; jointColor: string; edge: number; seed: number }) {
+async function ceramic(options: { size: number; count: number; to: string; contrast: number; rough: number; joint: number; jointColor: string; edge: number; tone: number; grime: number; seed: number }) {
   const scan = await readScan("interior_tiles");
   const speckle = await plainGranite();
   const speck = newTexel();
@@ -207,7 +222,7 @@ async function ceramic(options: { size: number; count: number; to: string; contr
     scan, scanSize: 1.9, pieces: DIAMONDS, angle: Math.PI / 4, zoom: Math.min(1, 0.42 / options.size), finish,
     joint: { width: options.joint, color: options.jointColor, rough: 0.85 },
     edge: { width: options.edge, slope: 0.3 },
-    tone: 0.035, relief: 0.12, seed: options.seed,
+    tone: options.tone, grime: options.grime, relief: 0.12, seed: options.seed,
   });
   // Fine speckles in the clay, which the scan's glaze hides.
   const span = options.size * options.count;
@@ -357,8 +372,8 @@ async function brushedSteel(): Promise<Surface> {
     texel[0] = 0.47 * tone;
     texel[1] = 0.49 * tone;
     texel[2] = 0.51 * tone;
-    texel[4] = (stroke - 0.8) * 0.05;
-    texel[5] = 0.25 + stroke * 0.07 + smear[0]! * 0.1;
+    texel[4] = (stroke - 0.8) * 0.016;
+    texel[5] = 0.3 + stroke * 0.05 + smear[0]! * 0.14;
   });
 }
 
@@ -427,11 +442,11 @@ export const LAYERS: readonly Layer[] = [
   { name: "cladding", metres: square(1.8), tiles: [3, 2], make: () => granite({ to: "#8b8b89", contrast: 0.9, saturation: 0.15, rough: 0.34, size: [0.6, 0.9], seed: 13 }) },
   {
     name: "tile", metres: square(1.6), tiles: [4, 4],
-    make: () => ceramic({ size: 0.4, count: 4, to: "#d6d4cf", contrast: 0.5, rough: 0.27, joint: 0.004, jointColor: "#8f8a80", edge: 0.003, seed: 21 }),
+    make: () => ceramic({ size: 0.4, count: 4, to: "#d6d4cf", contrast: 0.8, rough: 0.34, joint: 0.005, jointColor: "#4b463d", edge: 0.004, tone: 0.07, grime: 0.55, seed: 21 }),
   },
   {
     name: "wallTile", metres: square(1.2), tiles: [6, 6],
-    make: () => ceramic({ size: 0.2, count: 6, to: "#d9dcdb", contrast: 0.22, rough: 0.14, joint: 0.003, jointColor: "#a9aaa5", edge: 0.005, seed: 22 }),
+    make: () => ceramic({ size: 0.2, count: 6, to: "#d3d5cf", contrast: 0.5, rough: 0.24, joint: 0.004, jointColor: "#453f34", edge: 0.005, tone: 0.09, grime: 0.95, seed: 22 }),
   },
   {
     name: "stone", metres: square(1.2), tiles: [2, 4],
@@ -479,6 +494,18 @@ export const LAYERS: readonly Layer[] = [
   { name: "blood1", metres: square(1), drawn: true, make: async () => bloodSheet("blood1") },
   { name: "blood2", metres: square(1), drawn: true, make: async () => bloodSheet("blood2") },
   { name: "blood3", metres: square(1), drawn: true, make: async () => bloodSheet("blood3") },
+  // What the years did, which the game lays over everything.
+  { name: "peel", metres: square(1.8), drawn: true, make: peeling },
+  { name: "mould", metres: square(3), drawn: true, make: () => stained("concrete_wall_003", 0.8, 1.25) },
+  { name: "moss", metres: square(1.8), drawn: true, make: () => stained("worn_mossy_plasterwall", 0.85, 1.5) },
+  { name: "chips", metres: square(2), drawn: true, make: chippings },
+  { name: "ruin1", metres: square(1), drawn: true, make: () => ruinSheet("ruin1") },
+  { name: "ruin2", metres: square(1), drawn: true, make: () => ruinSheet("ruin2") },
+  // Everything printed, painted or shown on a screen. `signs.json` in the web app says where each of them lies.
+  { name: "signs1", metres: square(1), drawn: true, make: () => signPage(0) },
+  { name: "signs2", metres: square(1), drawn: true, make: () => signPage(1) },
+  { name: "signs3", metres: square(1), drawn: true, make: () => signPage(2) },
+  { name: "signs4", metres: square(1), drawn: true, make: () => signPage(3) },
 ];
 
 export type { Rgb };

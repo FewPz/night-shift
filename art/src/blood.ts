@@ -1,42 +1,12 @@
 import { STAIN_ART, type StainArt, type StainName } from "../../apps/web/src/game/building/blood-sheet";
 import type { Rgb } from "./image";
+import { clamp, rough, step } from "./noise";
 import { randomFrom, SIZE, Surface } from "./surface";
 
 // Blood is drawn as a layer of liquid: every stain is a map of how thick it lies, in millimetres.
 // Colour, cover and the shine on its edges all follow from that, as they do for real blood.
 
 type Random = () => number;
-
-/** Smooth noise around 0.5 with one bump per unit. */
-function noise(x: number, y: number, seed: number): number {
-  const [x0, y0] = [Math.floor(x), Math.floor(y)];
-  const at = (cx: number, cy: number) => {
-    let n = Math.imul(cx, 374761393) + Math.imul(cy, 668265263) + Math.imul(seed, 1274126177);
-    n = Math.imul(n ^ (n >>> 13), 1103515245);
-    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
-  };
-  const ease = (t: number) => t * t * (3 - 2 * t);
-  const [fx, fy] = [ease(x - x0), ease(y - y0)];
-  const top = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * fx;
-  const bottom = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * fx;
-  return top + (bottom - top) * fy;
-}
-
-function rough(x: number, y: number, seed: number, octaves = 4): number {
-  let [sum, amount, total] = [0, 1, 0];
-  for (let i = 0; i < octaves; i++) {
-    sum += noise(x * 2 ** i, y * 2 ** i, seed + i * 31) * amount;
-    total += amount;
-    amount /= 2;
-  }
-  return sum / total;
-}
-
-const clamp = (value: number, low = 0, high = 1) => Math.min(high, Math.max(low, value));
-const step = (from: number, to: number, value: number) => {
-  const t = clamp((value - from) / (to - from));
-  return t * t * (3 - 2 * t);
-};
 
 /** The part of a sheet that one stain is drawn on, measured in metres from its top left. */
 class Stain {
@@ -210,21 +180,21 @@ function spray(stain: Stain, random: Random): void {
 
 function drag(stain: Stain, random: Random): void {
   const middle = stain.height / 2;
-  const stops = Array.from({ length: 5 }, (_, i) => 0.35 + i * 0.58 + random() * 0.25);
+  const stops = [0.42 + random() * 0.3, 1.9 + random() * 0.5];
   stain.all((x, y) => {
     const t = x / stain.width;
     const off = (y - middle - (rough(x * 1.4, 7, 61) - 0.5) * 0.16) / (0.25 + (rough(x * 2.2, 3, 62) - 0.5) * 0.12);
     const edge = step(1, 0.72, Math.abs(off) + (rough(x * 9, y * 60, 67, 2) - 0.5) * 0.25);
     if (edge === 0) return 0;
-    // Cloth leaves lines behind that keep to the way it was pulled.
-    const lines = rough(x * 1.1, y * 95 + off * 2, 63, 3) * 0.65 + rough(x * 2.6, y * 330, 64, 2) * 0.35;
+    // Cloth leaves lines behind that keep to the way it was pulled, some of them only for a while.
+    const lines = rough(x * 1.7, y * 80 + off * 2, 63, 3) * 0.5 + rough(x * 3.4, y * 300, 64, 2) * 0.27 + rough(x * 2.4, y * 7, 68, 2) * 0.3 - 0.03;
     const heavy = step(1, 0.35, Math.abs(Math.abs(off) - 0.45) * 1.6);
     const left = step(0.02, 0.1, t) * (1 - 0.62 * t) * step(1, 0.8, t);
     let thick = step(0.62 - 0.32 * left - 0.14 * heavy, 0.86, lines) * 0.3 * left + 0.022 * left * step(0.3, 0.6, lines);
     // Wherever the pulling paused, more of it was left, pushed into a curve.
     for (const stop of stops) {
       const ridge = Math.abs(x - stop + off * off * 0.09 + (rough(y * 24, stop, 65, 2) - 0.5) * 0.05);
-      thick += step(0.022, 0.002, ridge) * 0.42 * left * step(0.32, 0.7, rough(y * 34, stop * 3, 66, 2));
+      thick += step(0.05, 0.002, ridge) * 0.24 * left * step(0.4, 0.75, rough(y * 26 + x * 9, stop * 3, 66, 3));
     }
     return thick * edge;
   });
@@ -499,7 +469,7 @@ function brush(stain: Stain, points: readonly (readonly [number, number])[], hal
   });
 }
 
-const DRAW: Record<StainName, (stain: Stain, random: Random) => void> = {
+const DRAW: Partial<Record<StainName, (stain: Stain, random: Random) => void>> = {
   pool, splat, drips, spray, drag, fingers, drops, curtain,
   // On a floor, where nothing runs down.
   writing(stain, random) {
@@ -526,7 +496,7 @@ export function bloodSheet(name: StainArt["sheet"]): Surface {
   for (const [stainName, art] of Object.entries(STAIN_ART) as [StainName, StainArt][]) {
     if (art.sheet !== name) continue;
     const stain = new Stain(art);
-    DRAW[stainName](stain, randomFrom(stainName.length * 101 + stainName.charCodeAt(0)));
+    DRAW[stainName]!(stain, randomFrom(stainName.length * 101 + stainName.charCodeAt(0)));
     stain.fadeOut();
     const { thick } = stain;
     const { x, y, w, h } = art;

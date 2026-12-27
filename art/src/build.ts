@@ -13,7 +13,11 @@ await fetchSources();
 await mkdir(OUTPUT, { recursive: true });
 
 const wanted = process.argv.slice(2);
-const queue = LAYERS.map(({ name }) => name).filter((name) => wanted.length === 0 || wanted.includes(name));
+// A browser draws all pages with signs together, so none of them is ever built alone.
+const isSign = (name: string) => name.startsWith("signs");
+const signs = wanted.length === 0 || wanted.some(isSign);
+if (signs) await (await import("./signs/draw")).drawSigns();
+const queue = LAYERS.map(({ name }) => name).filter((name) => wanted.length === 0 || wanted.includes(name) || (signs && isSign(name)));
 const infoFile = join(OUTPUT, "layers.json");
 const known: LayerInfo[] = existsSync(infoFile) ? await Bun.file(infoFile).json() : [];
 const infos = new Map(known.map((info) => [info.name, info]));
