@@ -1,5 +1,5 @@
 import { brightness, hexToLinear, type Rgb } from "./image";
-import { grader, newTexel, randomFrom, readMask, readScan, SIZE, Surface, type Texel } from "./surface";
+import { evened, grader, newTexel, randomFrom, readMask, readScan, SIZE, Surface, type Texel } from "./surface";
 
 /** One texture of the building. All of them are kept in one stack, in the order of this list. */
 export interface Layer {
@@ -163,23 +163,30 @@ function finisher(scan: Surface, { to, contrast = 1, saturation = 1, relief = 1,
   };
 }
 
-const GRANITE_ZOOM = 0.955;
-/** The scan shows six stones of 60 by 90 cm. A shorter tile can be cut from different heights of them. */
-const granitePieces = (height: number): Piece[] =>
-  [0.3, 0.9, 1.5].flatMap((x) => [0.45, 1.35].map((y): Piece => [x, y, 0, Math.max(0, (0.88 - height * GRANITE_ZOOM) / 2)]));
 /** Granite without any joint. */
 const plainGranite = async () => seamless(await readScan("granite_tile_03"), [0.02, 0.05, 0.29, 0.29]);
+/** Width of that piece in metres. The grain of this building's granite is finer than that of the scan. */
+const GRANITE_SIZE = 0.522 / 1.7;
 /** Middles of the diamonds in `interior_tiles`. */
 const DIAMONDS: Piece[] = Array.from({ length: 36 }, (_, i) => [i % 6, Math.floor(i / 6)] as const)
   .filter(([a, b]) => (a + b) % 2 === 1)
   .map(([a, b]): Piece => [a * 0.31667, b * 0.31667]);
 
-async function granite(to: string, contrast: number, rough: number, seed: number, size: readonly [number, number] = [0.6, 0.6]) {
-  const scan = await readScan("granite_tile_03");
-  const finish = finisher(scan, { to, contrast, saturation: 0.8, rough, roughRange: 0.18 });
+interface Granite {
+  to: string;
+  contrast: number;
+  saturation: number;
+  rough: number;
+  size?: readonly [w: number, h: number];
+  seed: number;
+}
+
+async function granite({ to, contrast, saturation, rough, size = [0.6, 0.6], seed }: Granite) {
+  const scan = evened(await plainGranite(), 0.7);
+  const finish = finisher(scan, { to, contrast, saturation, rough, roughRange: 0.18 });
   const tiles = [Math.round(1.8 / size[0]), Math.round(1.8 / size[1])] as const;
   return tiled({
-    tiles, size, scan, scanSize: 1.8, pieces: granitePieces(size[1]), zoom: GRANITE_ZOOM, finish, seed,
+    tiles, size, scan, scanSize: GRANITE_SIZE, pieces: [[0, 0, GRANITE_SIZE / 2, GRANITE_SIZE / 2]], finish, seed,
     joint: { width: 0.003, color: "#4b4540", rough: 0.75 },
     edge: { width: 0.002, slope: 0.25 },
     tone: 0.045, relief: 0.06,
@@ -214,7 +221,7 @@ async function ceramic(options: { size: number; count: number; to: string; contr
 /** Suspended ceiling: mineral fibre panels with holes and cracks, in a white steel grid. */
 async function ceilingPanels(): Promise<Surface> {
   const scan = await readScan("white_plaster_02");
-  const finish = finisher(scan, { to: "#dfe0dd", contrast: 0.07, saturation: 0.3, relief: 0.5, rough: 0.92, roughRange: 0.2 });
+  const finish = finisher(scan, { to: "#dfe0dd", contrast: 0.05, saturation: 0.3, relief: 0.5, rough: 0.92, roughRange: 0.2 });
   const random = randomFrom(71);
   const holes = new Float32Array(SIZE * SIZE);
   const pixel = 1.8 / SIZE;
@@ -245,6 +252,8 @@ async function ceilingPanels(): Promise<Surface> {
   return Surface.paint((u, v, texel) => {
     scan.sample(u * 1.8, v * 1.8, texel, 1.8);
     finish(texel);
+    // The hollows of the plaster are not those of the panels.
+    texel[6] = 1;
     const at = Math.floor(v * SIZE) * SIZE + Math.floor(u * SIZE);
     const hole = holes[at]!;
     const right = holes[Math.floor(v * SIZE) * SIZE + ((Math.floor(u * SIZE) + 1) % SIZE)]!;
@@ -346,7 +355,7 @@ async function brushedSteel(): Promise<Surface> {
     texel[1] = 0.49 * tone;
     texel[2] = 0.51 * tone;
     texel[4] = (stroke - 0.8) * 0.05;
-    texel[5] = 0.24 + stroke * 0.07 + smear[0]! * 0.3;
+    texel[5] = 0.25 + stroke * 0.07 + smear[0]! * 0.1;
   });
 }
 
@@ -368,9 +377,9 @@ async function plastic(): Promise<Surface> {
 
 /** Painted walls: the unevenness of a real wall below, and the pattern of a paint roller on top. */
 async function paint(): Promise<Surface> {
-  const wall = await readScan("painted_plaster_wall");
+  const wall = evened(await readScan("painted_plaster_wall"), 0.92);
   const roller = await readScan("leather_white");
-  const finish = finisher(wall, { to: "#dcdcda", contrast: 0.42, saturation: 0.25, relief: 0.55, rough: 0.58, roughRange: 0.5 });
+  const finish = finisher(wall, { to: "#dcdcda", contrast: 0.3, saturation: 0.15, relief: 0.4, rough: 0.6, roughRange: 0.35 });
   const bumps = newTexel();
   return Surface.paint((u, v, texel) => {
     wall.sample(u, v, texel);
@@ -410,9 +419,9 @@ const square = (metres: number) => [metres, metres] as const;
 
 export const LAYERS: readonly Layer[] = [
   { name: "wear", metres: square(2), make: wear },
-  { name: "granite", metres: square(1.8), tiles: [3, 3], make: () => granite("#968c82", 0.8, 0.2, 11) },
-  { name: "blackGranite", metres: square(1.8), tiles: [3, 3], make: () => granite("#2c2c30", 0.75, 0.16, 12) },
-  { name: "cladding", metres: square(1.8), tiles: [3, 2], make: () => granite("#8d8f91", 0.7, 0.34, 13, [0.6, 0.9]) },
+  { name: "granite", metres: square(1.8), tiles: [3, 3], make: () => granite({ to: "#968c82", contrast: 0.95, saturation: 0.55, rough: 0.2, seed: 11 }) },
+  { name: "blackGranite", metres: square(1.8), tiles: [3, 3], make: () => granite({ to: "#2c2c2e", contrast: 0.8, saturation: 0.15, rough: 0.16, seed: 12 }) },
+  { name: "cladding", metres: square(1.8), tiles: [3, 2], make: () => granite({ to: "#8b8b89", contrast: 0.9, saturation: 0.15, rough: 0.34, size: [0.6, 0.9], seed: 13 }) },
   {
     name: "tile", metres: square(1.6), tiles: [4, 4],
     make: () => ceramic({ size: 0.4, count: 4, to: "#d6d4cf", contrast: 0.5, rough: 0.27, joint: 0.004, jointColor: "#8f8a80", edge: 0.003, seed: 21 }),
@@ -427,7 +436,7 @@ export const LAYERS: readonly Layer[] = [
       const scan = await readScan("marble_01");
       return tiled({
         tiles: [2, 4], size: [0.6, 0.3], scan, scanSize: 1.5, seed: 31, zoom: 0.82, relief: 0.35, tone: 0.03,
-        pieces: [[0.39, 0.488, 0.03], [1.27, 0.155], [0.735, 0.488 - 0.33], [1.13, 0.845]],
+        pieces: [[1.27, 0.155], [0.735, 0.488 - 0.33], [1.13, 0.845]],
         finish: finisher(scan, { to: "#d8d3c9", contrast: 0.7, saturation: 0.35, rough: 0.5, roughRange: 0.5 }),
         joint: { width: 0.002, color: "#8d877c", rough: 0.8 },
       });
@@ -439,14 +448,14 @@ export const LAYERS: readonly Layer[] = [
   { name: "paint", metres: square(2), make: paint },
   { name: "ceilingPanel", metres: square(1.8), tiles: [3, 3], make: ceilingPanels },
   { name: "plank", metres: square(2.08), make: () => plain("laminate_floor_03", { to: "#b9b4ac", contrast: 0.85, saturation: 0.45, relief: 0.8, rough: 0.4, roughRange: 0.6 }) },
-  { name: "wainscot", metres: square(1.92), make: () => boards("rosewood_veneer1", 2.43, "#95593a", 0.12, 16, 41) },
+  { name: "wainscot", metres: square(1.92), make: () => boards("rosewood_veneer1", 2.43, "#86553b", 0.12, 16, 41) },
   { name: "veneer", metres: square(1.83), make: () => plain("oak_veneer_01", { to: "#c49f73", contrast: 0.9, relief: 0.8, rough: 0.45, roughRange: 0.6 }) },
   { name: "walnut", metres: square(1), make: () => plain("walnut_veneer_02", { to: "#6d4a37", contrast: 1.1, relief: 0.8, rough: 0.4, roughRange: 0.6 }) },
   {
     name: "paintedMetal", metres: square(1),
     make: async () => {
-      const scan = await readScan("blue_metal_plate");
-      const finish = finisher(scan, { to: "#cacbcb", contrast: 0.26, saturation: 0.2, relief: 0.5, rough: 0.4, roughRange: 0.7 });
+      const scan = evened(await readScan("blue_metal_plate"), 0.95, 24);
+      const finish = finisher(scan, { to: "#cacbcb", contrast: 0.1, saturation: 0.1, relief: 0.25, rough: 0.4, roughRange: 0.35 });
       const surface = seamless(scan, [0.33, 0.12, 0.4, 0.4]);
       for (let i = 0; i < surface.data.length; i += 7) finish(surface.data.subarray(i, i + 7));
       return surface;

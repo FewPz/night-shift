@@ -7,11 +7,11 @@ import type { Chart, Vec3 } from "./mesh";
 export const LIGHT_MAP = [2048, 1024] as const;
 /** Brightest light of lamps and of the sky that can be stored, in lux, both as square roots. */
 export const LIGHT_RANGE = 160;
-export const SKY_RANGE = 6;
+export const SKY_RANGE = 24;
 /** Every piece starts on a block of the compressed format, so that neighbours do not mix. */
 export const BLOCK = 4;
 /** three.js units for one lux. */
-export const LUX = 0.13;
+export const LUX = 0.045;
 
 const [azimuth, height] = [68, 34].map((degrees) => (degrees * Math.PI) / 180) as [number, number];
 /** Towards the moon. North is -z and east is +x. */

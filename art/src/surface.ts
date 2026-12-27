@@ -172,6 +172,24 @@ export function grader(mean: Rgb, { to, contrast = 1, saturation = 1 }: Grade): 
   };
 }
 
+/**
+ * Takes stains and shades that are wider than a hand out of a scan, so that only its fine
+ * structure is left. What the game adds instead does not repeat with every copy of the texture.
+ */
+export function evened(scan: Surface, amount: number, spread = 48): Surface {
+  const wide = newTexel();
+  const mean = scan.mean();
+  const rough = scan.average(5);
+  return Surface.paint((u, v, texel) => {
+    scan.sample(u, v, texel);
+    scan.sample(u, v, wide, spread);
+    for (let k = 0; k < 3; k++) texel[k] = texel[k]! * (1 + (mean[k]! / Math.max(1e-4, wide[k]!) - 1) * amount);
+    texel[3] = texel[3]! - wide[3]! * amount;
+    texel[4] = texel[4]! - wide[4]! * amount;
+    texel[5] = texel[5]! + (rough - wide[5]!) * amount;
+  });
+}
+
 /** Repeatable random numbers from 0 to 1. */
 export function randomFrom(seed: number): () => number {
   let state = seed >>> 0;

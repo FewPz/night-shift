@@ -4,6 +4,8 @@ import { LIGHT_RANGE, LUX } from "./light-map";
 import { GLOW_RANGE, TINT_RANGE } from "./mesh";
 import { type BuildingUniforms, MIRROR_GLSL, PEOPLE_GLSL, ROOM_LIGHT_GLSL, SKY_LUX } from "./uniforms";
 
+// Everything that is handed on is "centroid": at the edge of a narrow bevel the middle of a pixel
+// lies outside of the triangle, where the light would grow without limit and show as white dots.
 const VERTEX_PARS = /* glsl */ `
 attribute vec2 aUv;
 attribute vec4 aTint;
@@ -11,21 +13,21 @@ attribute vec4 aLook;
 attribute vec4 aZones;
 #ifdef CHARTED
   attribute vec2 aPlace;
-  varying vec2 vPlace;
+  centroid varying vec2 vPlace;
 #else
   attribute vec4 aLight;
-  varying vec4 vLight;
+  centroid varying vec4 vLight;
 #endif
 ${ROOM_LIGHT_GLSL}
-varying vec2 vMetres;
-varying vec3 vTint;
-varying vec4 vLook;
-varying vec3 vZoneA;
-varying vec3 vZoneB;
-varying vec3 vZoneC;
-varying vec3 vRoomLight;
-varying vec3 vAt;
-varying vec3 vFacing;
+centroid varying vec2 vMetres;
+centroid varying vec3 vTint;
+centroid varying vec4 vLook;
+centroid varying vec3 vZoneA;
+centroid varying vec3 vZoneB;
+centroid varying vec3 vZoneC;
+centroid varying vec3 vRoomLight;
+centroid varying vec3 vAt;
+centroid varying vec3 vFacing;
 flat varying ivec2 vIds;
 `;
 
@@ -55,20 +57,20 @@ uniform sampler2D lightFrom;
 uniform vec3 skyLight;
 uniform vec4 layerSize[LAYERS];
 uniform float layerRelief[LAYERS];
-varying vec2 vMetres;
-varying vec3 vTint;
-varying vec4 vLook;
-varying vec3 vZoneA;
-varying vec3 vZoneB;
-varying vec3 vZoneC;
-varying vec3 vRoomLight;
-varying vec3 vAt;
-varying vec3 vFacing;
+centroid varying vec2 vMetres;
+centroid varying vec3 vTint;
+centroid varying vec4 vLook;
+centroid varying vec3 vZoneA;
+centroid varying vec3 vZoneB;
+centroid varying vec3 vZoneC;
+centroid varying vec3 vRoomLight;
+centroid varying vec3 vAt;
+centroid varying vec3 vFacing;
 flat varying ivec2 vIds;
 #ifdef CHARTED
-  varying vec2 vPlace;
+  centroid varying vec2 vPlace;
 #else
-  varying vec4 vLight;
+  centroid varying vec4 vLight;
 #endif
 ${MIRROR_GLSL}
 ${PEOPLE_GLSL}
@@ -110,9 +112,9 @@ vec4 worn = texture(colorStack, vec3(onto / 2.3 + 0.37, 0.0));
 vec4 wide = texture(colorStack, vec3(onto.yx / 9.7, 0.0));
 
 vec3 surface = texel.rgb * vTint;
-surface *= 1.0 + (wide.r - 0.5) * 0.16 * vLook.z;
+surface *= 1.0 + (wide.r - 0.5) * 0.08 * vLook.z;
 float rough = texel.a * vLook.x * 2.0;
-rough += (worn.a - 0.35) * 0.22 * vLook.z;
+rough += (worn.a - 0.35) * 0.12 * vLook.z;
 diffuseColor.rgb = surface;
 `;
 

@@ -91,11 +91,11 @@ function snap(data: MapData, { kind }: LampRow, [x, y, z]: readonly [number, num
 }
 
 /**
- * At night only some lamps stay on. They are spread over the room, so that light and dark
- * take turns instead of everything being dim.
+ * At night only a few lamps stay on. They are spread over the room, so that light and dark
+ * take turns instead of everything being dim. The darkest rooms have none.
  */
 function switchOn(lamps: { at: Vec3; on: boolean }[], level: number, seed: number): void {
-  const count = Math.max(1, Math.round(lamps.length * level * 0.75));
+  const count = level < 0.25 ? 0 : Math.max(1, Math.round(lamps.length * level ** 2 * 0.55));
   const random = randomFrom(seed + 40);
   let next = lamps[Math.floor(random() * lamps.length)];
   for (let i = 0; i < count && next; i++) {

@@ -27,7 +27,7 @@ export interface Finish {
 /** The finish of every material in the map file, with colours taken from the real building. */
 export const FINISHES: Record<Exclude<Material, "glass">, Finish> = {
   granite: { layer: "granite", color: "#968c82" },
-  blackGranite: { layer: "blackGranite", color: "#2a2a2e" },
+  blackGranite: { layer: "blackGranite", color: "#2a2a2c" },
   blueGranite: { layer: "granite", color: "#6f7f8a" },
   creamTile: { layer: "tile", color: "#d6ccb8" },
   beigeTile: { layer: "tile", color: "#b8ac97" },
@@ -54,9 +54,9 @@ export const FINISHES: Record<Exclude<Material, "glass">, Finish> = {
   orangeRed: { layer: "paint", color: "#c74c2d" },
   brown: { layer: "paint", color: "#7c6754" },
   navy: { layer: "paint", color: "#3b5379" },
-  wainscot: { layer: "wainscot", color: "#935a3a" },
-  cladding: { layer: "cladding", color: "#8d8f91" },
-  blackStone: { layer: "blackGranite", color: "#232327" },
+  wainscot: { layer: "wainscot", color: "#86553b" },
+  cladding: { layer: "cladding", color: "#8b8b89" },
+  blackStone: { layer: "blackGranite", color: "#232325" },
   marble: { layer: "stone", color: "#a2a3a4", rough: 0.5 },
   orange: { layer: "paint", color: "#cb7b4c", rough: 0.8 },
   bareConcrete: { layer: "concrete", color: "#989896" },
