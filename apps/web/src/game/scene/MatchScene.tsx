@@ -1,10 +1,11 @@
-import { EMPTY_ROOM, RUN_SPEED } from "@night-shift/shared/movement";
+import { RUN_SPEED } from "@night-shift/shared/movement";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef, useState } from "react";
-import { type Group, Vector3 } from "three";
+import { type Group, type SpotLight, Vector3 } from "three";
 import { Controls } from "../match/controls";
 import type { MatchSession, Pose, RosterEntry } from "../match/match-session";
 import { Character, type Motion } from "./Character";
+import { MapView } from "./MapView";
 import { NameTag } from "./NameTag";
 
 const CAMERA_DISTANCE = 3.4;
@@ -13,7 +14,16 @@ const CAMERA_SHOULDER = 0.45;
 /** Keeps the near plane out of the walls. */
 const CAMERA_MARGIN = 0.25;
 
-const [FLOOR, ...WALLS] = EMPTY_ROOM.solids;
+const NIGHT = "#0d1720";
+/** A few cold lamps so that the graybox can be read. Phase 7 lights every room. */
+const LAMPS: [number, number, number][] = [
+  [24, 6.5, 21],
+  [18, 7.4, 37],
+  [-7, 5, 25],
+  [4.5, 7.6, 8],
+  [4.5, 7.6, 50],
+  [29.5, 4, 53],
+];
 
 export function MatchScene({
   session,
@@ -24,33 +34,14 @@ export function MatchScene({
 }) {
   return (
     <>
-      <color attach="background" args={["#14202a"]} />
-      <fog attach="fog" args={["#14202a", 10, 34]} />
-      <hemisphereLight args={["#b5cbe4", "#4a4238", 2.2]} />
-      <directionalLight
-        position={[6, 12, 4]}
-        intensity={2.4}
-        color="#cfe0f5"
-        castShadow
-        shadow-mapSize={[1024, 1024]}
-        shadow-camera-left={-14}
-        shadow-camera-right={14}
-        shadow-camera-top={14}
-        shadow-camera-bottom={-14}
-      />
-      {FLOOR && (
-        <mesh position={[FLOOR.center.x, FLOOR.center.y, FLOOR.center.z]} receiveShadow>
-          <boxGeometry args={[FLOOR.size.x, FLOOR.size.y, FLOOR.size.z]} />
-          <meshStandardMaterial color="#48525c" roughness={0.9} />
-        </mesh>
-      )}
-      {WALLS.map(({ center, size }) => (
-        <mesh key={`${center.x},${center.z}`} position={[center.x, center.y, center.z]} receiveShadow>
-          <boxGeometry args={[size.x, size.y, size.z]} />
-          <meshStandardMaterial color="#5d6a76" roughness={0.95} />
-        </mesh>
+      <color attach="background" args={[NIGHT]} />
+      <fog attach="fog" args={[NIGHT, 12, 48]} />
+      <hemisphereLight args={["#cdd6de", "#6b6257", 2]} />
+      <directionalLight position={[8, 20, 5]} intensity={0.8} color="#d5dfea" />
+      {LAMPS.map((position) => (
+        <pointLight key={position.join()} position={position} color="#d8e8f5" intensity={26} distance={16} />
       ))}
-      <gridHelper args={[24, 24, "#6b7a88", "#38424c"]} position={[0, 0.005, 0]} />
+      <MapView />
       <MatchLoop session={session} />
       {roster.map((player) => (
         <Avatar key={player.id} session={session} player={player} />
@@ -64,6 +55,7 @@ function MatchLoop({ session }: { session: MatchSession }) {
   const camera = useThree((state) => state.camera);
   const surface = useThree((state) => state.gl.domElement);
   const controls = useRef<Controls>(null);
+  const flashlight = useRef<SpotLight>(null);
   const [scratch] = useState(() => ({
     pose: { x: 0, y: 0, z: 0, yaw: 0 } satisfies Pose,
     pivot: new Vector3(),
@@ -93,9 +85,30 @@ function MatchLoop({ session }: { session: MatchSession }) {
     direction.divideScalar(wanted);
     const free = session.world.raycast(pivot, direction, wanted + CAMERA_MARGIN) - CAMERA_MARGIN;
     camera.position.copy(pivot).addScaledVector(direction, Math.max(free, 0.2));
+
+    const light = flashlight.current;
+    if (!light) return;
+    // Held in front of the body, so that it does not light the player's own back.
+    camera.getWorldDirection(direction);
+    light.position.set(pose.x + direction.x * 0.5, pose.y + 1.35, pose.z + direction.z * 0.5);
+    light.target.position.copy(light.position).addScaledVector(direction, 5);
+    light.target.updateMatrixWorld();
   }, -1);
 
-  return null;
+  return (
+    <spotLight
+      ref={flashlight}
+      color="#fff1d6"
+      intensity={60}
+      distance={26}
+      angle={0.5}
+      penumbra={0.6}
+      castShadow
+      shadow-mapSize={[1024, 1024]}
+      shadow-bias={-0.0005}
+      shadow-normalBias={0.03}
+    />
+  );
 }
 
 /** Works out how a character moved since the last frame, smoothed against network jitter. */

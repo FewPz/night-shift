@@ -1,3 +1,4 @@
+import { IT_BUILDING, roomAt } from "@night-shift/shared/map";
 import { MATCH_PLAYER_COUNT, parseRoomCode, type Role } from "@night-shift/shared";
 import { Canvas } from "@react-three/fiber";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -88,6 +89,7 @@ function MatchView({ session }: { session: MatchSession }) {
       <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-5 sm:p-8">
         <div className="flex items-start justify-between gap-6">
           <Roster session={session} roster={roster} />
+          <CurrentRoom session={session} />
           <Invite code={session.code} />
         </div>
         <p className="self-center bg-black/50 px-4 py-2 text-center text-neutral-300">
@@ -139,6 +141,19 @@ function Roster({ session, roster }: { session: MatchSession; roster: readonly R
       </ul>
     </section>
   );
+}
+
+/** Names the room the player is in. Looked up a few times a second, not every frame. */
+function CurrentRoom({ session }: { session: MatchSession }) {
+  const [name, setName] = useState("");
+  useEffect(() => {
+    const pose = { x: 0, y: 0, z: 0, yaw: 0 };
+    const timer = setInterval(() => {
+      if (session.readPose(session.selfId, pose)) setName(roomAt(IT_BUILDING.data, pose)?.name ?? "");
+    }, 250);
+    return () => clearInterval(timer);
+  }, [session]);
+  return <p className="bg-black/50 px-4 py-2 text-xl font-medium empty:hidden">{name}</p>;
 }
 
 function RoleButton({
