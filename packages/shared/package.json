@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./join-token": "./src/join-token.ts",
+    "./movement": "./src/movement/index.ts",
+    "./net": "./src/net/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
