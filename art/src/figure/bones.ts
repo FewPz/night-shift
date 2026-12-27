@@ -53,8 +53,8 @@ export const leg: Follow = ([x, y]) => {
 };
 
 export const neck: Follow = ([, y, z]) => {
-  // Bends between the collar and the chin.
-  const head = step(1.475, 1.555, y + z * 0.25);
+  // Bends below the jaw, which runs down from the ears to the chin. Mouth and chin have to turn with the eyes, or the face is twisted.
+  const head = step(1.475, 1.54, y + Math.max(-0.85 * z, 0.25 * z));
   const low = step(1.45, 1.41, y);
   return [["chest", low], ["neck", (1 - low) * (1 - head)], ["head", (1 - low) * head]];
 };
