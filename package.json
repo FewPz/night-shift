@@ -26,6 +26,7 @@
     "typecheck": "tsc -p tsconfig.json && bun run --parallel --no-exit-on-error --filter '*' typecheck",
     "test": "bun run --parallel --no-exit-on-error --filter '*' test",
     "textures": "bun art/src/build.ts",
+    "figures": "bun art/src/figures.ts",
     "light": "bun art/src/light.ts",
     "e2e": "bun run --filter @night-shift/e2e e2e",
     "db:generate": "bun run --filter @night-shift/api db:generate",

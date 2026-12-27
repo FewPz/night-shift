@@ -6,7 +6,9 @@ import {
 import viewsUrl from "../src/assets/light/views.ktx2?url";
 import viewList from "../src/assets/light/views.json";
 import { FINISHES } from "../src/game/building/finishes";
+import { leisure } from "../src/game/building/furniture/leisure";
 import { rooms } from "../src/game/building/furniture/rooms";
+import { stage } from "../src/game/building/furniture/stage";
 import { storage } from "../src/game/building/furniture/storage";
 import { tables } from "../src/game/building/furniture/tables";
 import { glassMaterial } from "../src/game/building/glass-material";
@@ -20,7 +22,7 @@ import { buildingUniforms } from "../src/game/building/uniforms";
 
 // Shows furniture on its own, without the light of the building. Only for making it.
 
-const MODELS = { ...tables, ...storage, ...rooms };
+const MODELS = { ...tables, ...storage, ...rooms, ...leisure, ...stage };
 /** Where the things stand, so that their reflections come from the middle of the lobby. */
 const SPOT: Vec3 = [22, 0, 19];
 const FROM_CEILING = new Set(["projector", "ceilingAc", "spotRow", "timberSlats"]);
@@ -73,7 +75,7 @@ function solidOf(model: Model): BufferGeometry {
 function glassOf({ panes }: Model): BufferGeometry | undefined {
   if (panes.length === 0) return undefined;
   const lists = { position: [] as number[], normal: [] as number[], uv: [] as number[], tint: [] as number[], look: [] as number[], index: [] as number[] };
-  panes.forEach(({ look, origin, u, v }, i) => {
+  panes.forEach(({ look, origin, u, v, shard }, i) => {
     const normal = unit(cross(u, v));
     for (const [a, b] of [[0, 0], [1, 0], shard ? [0, 1] : [1, 1], [0, 1]] as const) {
       lists.position.push(...add(add(add(origin, scale(u, a)), scale(v, b)), SPOT));
