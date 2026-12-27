@@ -1,6 +1,7 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, use, useEffect, useRef } from "react";
 import { type Camera, type Object3D, Vector3 } from "three";
+import { catchMouse, MouseLook } from "../mouse-look";
 import { loadBuilding } from "./building-view";
 
 // Only for looking at the building while it is being made. Removed before it is finished.
@@ -28,6 +29,7 @@ export function Viewer() {
       </Canvas>
       <div id="help" className="pointer-events-none absolute bottom-4 left-4 rounded bg-black/60 px-4 py-3 text-sm leading-6 text-white/85">
         <p>คลิกที่ภาพแล้วใช้เมาส์หันมอง · WASD เดิน · Shift เร็วขึ้น · Space ขึ้น · C ลง · Esc ปล่อยเมาส์</p>
+        <p>เมาส์ไวหรือช้าไป กด - ช้าลง หรือ = ไวขึ้น</p>
         <p>{PLACES.map(({ name }, i) => `${i + 1} ${name}`).join(" · ")}</p>
       </div>
     </main>
@@ -49,29 +51,33 @@ function useFlight(): void {
     const held = keys.current;
     // Turning comes before nodding, so that the horizon stays level.
     camera.rotation.order = "YXZ";
-    const lock = () => void canvas.requestPointerLock();
-    const turn = (event: MouseEvent) => {
-      if (document.pointerLockElement !== canvas) return;
-      camera.rotation.y -= event.movementX * 0.0022;
-      camera.rotation.x = Math.max(-1.5, Math.min(1.5, camera.rotation.x - event.movementY * 0.0022));
+    const mouse = new MouseLook();
+    const lock = () => void catchMouse(canvas).catch(() => {});
+    const turn = (event: PointerEvent) => {
+      // Dragging works as well, for whenever the browser does not hand over the mouse.
+      const dragging = event.target === canvas && event.buttons !== 0;
+      if (document.pointerLockElement !== canvas && !dragging) return;
+      const [right, down] = mouse.read(event);
+      camera.rotation.set(Math.max(-1.5, Math.min(1.5, camera.rotation.x - down)), camera.rotation.y - right, 0);
     };
     const press = (event: KeyboardEvent) => {
       const spot = PLACES[Number(event.code.replace("Digit", "")) - 1];
       if (spot) place(camera, spot.at, spot.look);
       if (event.code === "Space") event.preventDefault();
+      mouse.adjust(event.code);
       held.add(event.code);
     };
     const release = (event: KeyboardEvent) => held.delete(event.code);
     const drop = () => held.clear();
 
     canvas.addEventListener("click", lock);
-    window.addEventListener("mousemove", turn);
+    window.addEventListener("pointermove", turn);
     window.addEventListener("keydown", press);
     window.addEventListener("keyup", release);
     window.addEventListener("blur", drop);
     return () => {
       canvas.removeEventListener("click", lock);
-      window.removeEventListener("mousemove", turn);
+      window.removeEventListener("pointermove", turn);
       window.removeEventListener("keydown", press);
       window.removeEventListener("keyup", release);
       window.removeEventListener("blur", drop);
@@ -99,7 +105,7 @@ function Scene() {
     const read = (key: string, fallback: Point) => (query.get(key)?.split(",").map(Number) as Point | undefined) ?? fallback;
     place(camera, read("at", PLACES[0]!.at), read("look", PLACES[0]!.look));
     // For the scripts that take pictures.
-    Object.assign(window, { look: (at: Point, look: Point) => place(camera, at, look), ready: true, renderer: gl });
+    Object.assign(window, { look: (at: Point, look: Point) => place(camera, at, look), ready: true, renderer: gl, camera });
   }, [camera, gl]);
   useFrame(() => {
     const counter = window as unknown as { frameCount?: number };

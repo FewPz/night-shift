@@ -1,7 +1,7 @@
 import { MOVE_AXIS_SCALE } from "@night-shift/shared/movement";
 import type { MoveInput } from "@night-shift/shared/net";
+import { catchMouse, MouseLook } from "../mouse-look";
 
-const LOOK_SPEED = 0.0024;
 const MIN_PITCH = -1.1;
 const MAX_PITCH = 0.9;
 /** Seconds for the character to close most of the gap to its new facing direction. */
@@ -33,6 +33,7 @@ export class Controls {
   facing = 0;
 
   private readonly pressed = new Set<string>();
+  private readonly mouse = new MouseLook();
   private readonly listeners = new AbortController();
 
   constructor(private readonly surface: HTMLElement) {
@@ -41,7 +42,7 @@ export class Controls {
     window.addEventListener("keyup", (event) => this.pressed.delete(event.code), { signal });
     window.addEventListener("blur", () => this.pressed.clear(), { signal });
     window.addEventListener("pointermove", this.onPointerMove, { signal });
-    surface.addEventListener("click", this.lockPointer, { signal });
+    surface.addEventListener("click", () => void catchMouse(surface).catch(() => {}), { signal });
   }
 
   dispose(): void {
@@ -52,6 +53,7 @@ export class Controls {
   private readonly onKeyDown = (event: KeyboardEvent) => {
     if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return;
     if (event.code in MOVE_KEYS) event.preventDefault();
+    this.mouse.adjust(event.code);
     this.pressed.add(event.code);
   };
 
@@ -59,16 +61,9 @@ export class Controls {
     const locked = document.pointerLockElement === this.surface;
     const dragging = event.target === this.surface && event.buttons !== 0;
     if (!locked && !dragging) return;
-    this.yaw = wrapAngle(this.yaw - event.movementX * LOOK_SPEED);
-    this.pitch = clamp(this.pitch - event.movementY * LOOK_SPEED, MIN_PITCH, MAX_PITCH);
-  };
-
-  private readonly lockPointer = async () => {
-    try {
-      await this.surface.requestPointerLock();
-    } catch {
-      // Refused, for example right after Esc. Dragging still turns the camera.
-    }
+    const [right, down] = this.mouse.read(event);
+    this.yaw = wrapAngle(this.yaw - right);
+    this.pitch = clamp(this.pitch - down, MIN_PITCH, MAX_PITCH);
   };
 
   /** Fills in the input for one fixed step of `dt` seconds. */
