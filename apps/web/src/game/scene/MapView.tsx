@@ -21,7 +21,7 @@ import {
   Vector3,
 } from "three";
 import { ConvexGeometry } from "three/addons/geometries/ConvexGeometry.js";
-import { COLORS } from "../building/finishes";
+import { FINISHES } from "../building/finishes";
 
 // Plain boxes for the whole map, until the detailed building replaces them.
 
@@ -34,8 +34,8 @@ interface PaintedBox {
 
 const paintOf = (paint: Paint): MeshStandardMaterialParameters =>
   paint === "glass"
-    ? { color: COLORS.glass, roughness: 0.1, transparent: true, opacity: 0.16, depthWrite: false }
-    : { color: paint === "furniture" ? "#b9b4aa" : COLORS[paint], roughness: 0.75 };
+    ? { color: "#c8dad8", roughness: 0.1, transparent: true, opacity: 0.16, depthWrite: false }
+    : { color: paint === "furniture" ? "#b9b4aa" : FINISHES[paint].color, roughness: 0.75 };
 
 const STEP_RISE = 0.17;
 const { data, layout, opaque } = IT_BUILDING;
