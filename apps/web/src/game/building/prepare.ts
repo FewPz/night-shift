@@ -1,4 +1,5 @@
 import type { CompiledMap } from "@night-shift/shared/map";
+import { type AirData, airOf } from "./air-map";
 import { type Building, buildBuilding } from "./build";
 import type { GlassLook } from "./glass";
 import { hexToLinear } from "./finishes";
@@ -44,6 +45,7 @@ export interface Prepared {
   glass: GlassData;
   /** Water and blood, which are drawn over everything else. */
   stains: DrawData[];
+  air: AirData;
 }
 
 /** What `bun run light` writes next to the light map. */
@@ -158,7 +160,12 @@ export function prepare(map: CompiledMap, light: StoredLight, cells: readonly Ce
       index: count < 65536 ? Uint16Array.from(index) : index,
     };
   });
-  return { meshes, glass: prepareGlass(map, building.panes, cells), stains: spill([...damage(map.data), ...STAINS], meshes, building.panes) };
+  return {
+    meshes,
+    glass: prepareGlass(map, building.panes, cells),
+    stains: spill([...damage(map.data), ...STAINS], meshes, building.panes),
+    air: airOf(map, building.lamps, building.panes),
+  };
 }
 
 function prepareGlass({ data }: CompiledMap, panes: readonly Pane[], cells: readonly Cell[]): GlassData {

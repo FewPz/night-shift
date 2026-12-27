@@ -9,6 +9,7 @@ import {
   InterleavedBufferAttribute,
   LinearFilter,
   Mesh,
+  MeshBasicMaterial,
   NearestFilter,
   RGBAFormat,
   Vector3,
@@ -19,11 +20,13 @@ import lightUrl from "../../assets/light/light.bin?url";
 import viewsUrl from "../../assets/light/views.ktx2?url";
 import viewList from "../../assets/light/views.json";
 import wayUrl from "../../assets/light/way.ktx2?url";
+import { Air } from "./air";
 import { glassMaterial } from "./glass-material";
-import { type Cell, SKY_TINT } from "./light-map";
+import type { Cell } from "./light-map";
+import { moodSky, moodZones } from "./mood";
 import type { DrawData, GlassData, Prepared } from "./prepare";
 import { skyMesh } from "./sky";
-import { flickering, spaceAt, zoneColors } from "./spaces";
+import { flickering, spaceAt } from "./spaces";
 import { surfaceMaterial } from "./surface-material";
 import { cutViews, loadStacks, textureLoader } from "./textures";
 import { type BuildingUniforms, buildingUniforms } from "./uniforms";
@@ -34,6 +37,7 @@ const VIEWS = viewList as unknown as Cell[];
 export class BuildingView {
   readonly group = new Group();
   readonly uniforms: BuildingUniforms;
+  readonly air: Air;
   /** Lamps that do not burn steadily, with their usual colour. */
   private readonly flames: { light: Vector3; full: Vector3; at: (seconds: number) => number }[];
 
@@ -41,18 +45,24 @@ export class BuildingView {
     private readonly map: CompiledMap,
     prepared: Prepared,
   ) {
-    const colors = zoneColors(map.data);
-    this.uniforms = buildingUniforms(colors, SKY_TINT);
+    const colors = moodZones(map.data);
+    this.uniforms = buildingUniforms(colors, moodSky);
+    this.air = new Air(prepared.air, this.uniforms.air, this.uniforms.zoneLight.value, this.uniforms.skyLight.value);
     this.flames = flickering(map.data).map(({ zone, at }) => {
       const light = this.uniforms.zoneLight.value[zone]!;
       return { light, full: light.clone(), at };
     });
     const materials = [false, true].map((charted) => surfaceMaterial(this.uniforms, colors.length, charted));
     const stained = [false, true].map((charted) => surfaceMaterial(this.uniforms, colors.length, charted, true));
+    // First only how far away everything is, so that nothing is painted that something else hides.
+    const distance = new MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 2 });
     for (const data of prepared.meshes) {
       const mesh = new Mesh(geometryOf(data), materials[Number(data.charted)]);
       mesh.castShadow = mesh.receiveShadow = data.room !== 0;
       this.add(mesh);
+      const before = new Mesh(mesh.geometry, distance);
+      before.renderOrder = -2;
+      this.add(before);
     }
     const glass = new Mesh(glassGeometry(prepared.glass), glassMaterial(this.uniforms, colors.length));
     glass.renderOrder = 1;
@@ -63,7 +73,10 @@ export class BuildingView {
       mesh.renderOrder = 2;
       this.add(mesh);
     }
-    this.add(skyMesh());
+    const sky = skyMesh(this.uniforms.air);
+    // It is painted first, whosever camera it is.
+    sky.onBeforeRender = (_renderer, _scene, camera) => this.air.gather(camera);
+    this.add(sky);
   }
 
   private add(mesh: Mesh): void {

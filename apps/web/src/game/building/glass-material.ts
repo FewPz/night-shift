@@ -1,10 +1,11 @@
 import { CustomBlending, DoubleSide, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial } from "three";
+import { AIR_GLSL } from "./air";
 import { type BuildingUniforms, MIRROR_GLSL, ROOM_LIGHT_GLSL } from "./uniforms";
 
 /** Glass shows the room on this side of it, and what lies behind it a little darker. */
-export function glassMaterial(uniforms: BuildingUniforms, zones: number): ShaderMaterial {
+export function glassMaterial({ air, ...uniforms }: BuildingUniforms, zones: number): ShaderMaterial {
   return new ShaderMaterial({
-    uniforms: { ...uniforms },
+    uniforms: { ...uniforms, ...air },
     defines: { ZONES: zones },
     side: DoubleSide,
     transparent: true,
@@ -43,6 +44,7 @@ export function glassMaterial(uniforms: BuildingUniforms, zones: number): Shader
       #include <dithering_pars_fragment>
       uniform highp sampler2DArray colorStack;
       ${MIRROR_GLSL}
+      ${AIR_GLSL}
       varying vec3 vAt;
       varying vec3 vFacing;
       varying vec2 vMetres;
@@ -74,6 +76,7 @@ export function glassMaterial(uniforms: BuildingUniforms, zones: number): Shader
         gl_FragColor = vec4(seen * strength + haze + vTint.rgb * vTint.a * haze, cover);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        gl_FragColor.rgb += (1.0 - gl_FragColor.rgb) * throughHaze(vec3(0.0), vAt) * cover;
         #include <dithering_fragment>
       }
     `,

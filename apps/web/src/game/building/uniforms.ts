@@ -1,4 +1,5 @@
 import { type CompressedArrayTexture, type DataTexture, type IUniform, type Texture, Vector3, Vector4 } from "three";
+import { type AirUniforms, airUniforms } from "./air";
 import { LAYERS } from "./finishes";
 import { LUX, REFLECTION_RANGE, REFLECTION_SIZE, REFLECTION_STEPS, SKY_RANGE } from "./light-map";
 import type { Vec3 } from "./mesh";
@@ -23,6 +24,8 @@ export interface BuildingUniforms {
   layerRelief: IUniform<number[]>;
   /** Where people stand, who take light away from the floor and walls beside them. */
   people: IUniform<Vector4[]>;
+  /** Light that shows in the haze. */
+  air: AirUniforms;
 }
 
 export function buildingUniforms(zones: readonly Vec3[], sky: Vec3): BuildingUniforms {
@@ -38,6 +41,7 @@ export function buildingUniforms(zones: readonly Vec3[], sky: Vec3): BuildingUni
     layerSize: { value: LAYERS.map(({ metres, tiles }) => new Vector4(metres[0], metres[1], tiles?.[0] ?? 0, tiles?.[1] ?? 0)) },
     layerRelief: { value: LAYERS.map(({ relief }) => relief) },
     people: { value: Array.from({ length: PEOPLE }, () => new Vector4(0, -100, 0, 0)) },
+    air: airUniforms(),
   };
 }
 

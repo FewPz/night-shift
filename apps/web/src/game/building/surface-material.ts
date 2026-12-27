@@ -1,4 +1,5 @@
 import { MeshStandardMaterial } from "three";
+import { AIR_GLSL } from "./air";
 import { type LayerName, LAYERS, layerIndex } from "./finishes";
 import { LIGHT_RANGE, LUX } from "./light-map";
 import { GLOW_RANGE, TINT_RANGE } from "./mesh";
@@ -80,6 +81,7 @@ flat varying ivec2 vIds;
 #endif
 ${MIRROR_GLSL}
 ${PEOPLE_GLSL}
+${AIR_GLSL}
 
 vec4 chance(vec2 p) {
   vec4 q = fract(vec4(p.xyxy) * vec4(0.1031, 0.1030, 0.0973, 0.1099));
@@ -263,7 +265,8 @@ export function surfaceMaterial(uniforms: BuildingUniforms, zones: number, chart
     ...(charted && { CHARTED: "" }), ...(stain && { STAINED: "" }),
   };
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
+    const { air, ...own } = uniforms;
+    Object.assign(shader.uniforms, own, air);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${VERTEX_PARS}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>\n${VERTEX_MAIN}`);
@@ -274,7 +277,8 @@ export function surfaceMaterial(uniforms: BuildingUniforms, zones: number, chart
       .replace("#include <metalnessmap_fragment>", "float glow = vLook.w * vLook.w;\nfloat metalnessFactor = glow > 0.0 ? 0.0 : metal;")
       .replace("#include <normal_fragment_maps>", NORMAL)
       .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance += diffuseColor.rgb * glow * ${GLOW_RANGE.toFixed(1)} * mix(vRoomLight, vec3(1.0), step(0.999, vLook.y));`)
-      .replace("#include <lights_fragment_maps>", LIGHT);
+      .replace("#include <lights_fragment_maps>", LIGHT)
+      .replace("#include <fog_fragment>", "#include <fog_fragment>\ngl_FragColor.rgb = throughHaze(gl_FragColor.rgb, vAt);");
   };
   material.customProgramCacheKey = () => `building ${charted} ${stain}`;
   return material;

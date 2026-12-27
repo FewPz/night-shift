@@ -12,8 +12,8 @@ vec3 CustomToneMapping( vec3 color ) {
   float warm = smoothstep( 0.35, 0.8, ( color.r - max( color.g * 0.8, color.b ) ) / most );
   // So do lamps and screens.
   float shining = smoothstep( 0.25, 0.7, most ) * smoothstep( 0.45, 0.85, 1.0 - min( color.r, min( color.g, color.b ) ) / most );
-  color = mix( vec3( grey ), color, mix( 0.52, 0.95, max( warm, shining ) ) );
-  color *= mix( vec3( 0.9, 1.035, 0.95 ), vec3( 1.045, 1.0, 0.9 ), smoothstep( 0.01, 0.4, grey ) );
+  color = mix( vec3( grey ), color, mix( 0.64, 0.95, max( warm, shining ) ) );
+  color *= mix( vec3( 0.8, 1.03, 1.07 ), vec3( 1.045, 1.0, 0.9 ), smoothstep( 0.01, 0.45, grey ) );
   return color + vec3( 0.0008, 0.0016, 0.0013 );
 }`;
 
@@ -24,4 +24,4 @@ if (ShaderChunk.tonemapping_pars_fragment.includes(EMPTY)) {
 }
 
 /** Dust in the air, in the colours of the finished picture. */
-export const HAZE = { color: "#0c120f", density: 0.03 } as const;
+export const HAZE = { color: "#091114", density: 0.028 } as const;

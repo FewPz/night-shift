@@ -1,4 +1,5 @@
 import { Color, DoubleSide, type IUniform, MeshStandardMaterial, Vector3 } from "three";
+import { AIR_GLSL } from "../building/air";
 import { type LayerName, LAYERS, layerIndex } from "../building/finishes";
 import { PROBES } from "../building/light-map";
 import { type BuildingUniforms, MIRROR_GLSL } from "../building/uniforms";
@@ -32,7 +33,7 @@ const WEAVES: Record<MaterialName, Weave> = {
   gown: { layer: "linen", finer: 1.4, color: 0.6, relief: 0.8, dirt: 0.9 },
   cable: { layer: "plastic", finer: 4, color: 0.3, relief: 0.35, dirt: 0.6 },
   steel: { layer: "steel", finer: 2, color: 0.5, relief: 0.5, dirt: 0.5 },
-  coat: { layer: "paintedMetal", finer: 1.5, color: 0.5, relief: 0.7, dirt: 0.8 },
+  coat: { layer: "paintedMetal", finer: 1.5, color: 0.4, relief: 0.6, dirt: 0.15 },
   plastic: { layer: "plastic", finer: 2, color: 0.4, relief: 0.6, dirt: 0.7 },
   foam: { layer: "rubber", finer: 2, color: 0.4, relief: 0.9, dirt: 0.4 },
   paper: { layer: "poplin", finer: 3, color: 0.25, relief: 0.2, dirt: 0.6 },
@@ -99,6 +100,7 @@ vec3 strandWay = vec3(0.0);
 float strandShift = 0.0;
 vec3 softness = vec3(0.0);
 ${MIRROR_GLSL}
+${AIR_GLSL}
 
 /** Light on a surface that faces some way, from the six sides. */
 vec3 lightFrom(vec3 facing) {
@@ -232,7 +234,7 @@ const KIND_NUMBERS = Object.fromEntries((["skin", "metal", "steel", "coat", "glo
 /** Two materials for one figure: for the body, and for the hair. */
 export function figureMaterials(figure: Figure, building: BuildingUniforms, own: FigureUniforms): { body: MeshStandardMaterial; hair: MeshStandardMaterial } {
   const uniforms = {
-    colorStack: building.colorStack, slopeStack: building.slopeStack, views: building.views, viewPlaces: building.viewPlaces, ...own,
+    colorStack: building.colorStack, slopeStack: building.slopeStack, views: building.views, viewPlaces: building.viewPlaces, ...building.air, ...own,
     figureColor: { value: figure.color }, figureSlope: { value: figure.slope }, figureRelief: { value: figure.relief },
     weaves: { value: MATERIALS.map((name) => {
       const { layer, finer, relief } = WEAVES[name];
@@ -257,7 +259,8 @@ export function figureMaterials(figure: Figure, building: BuildingUniforms, own:
         .replace("#include <metalnessmap_fragment>", "float metalnessFactor = kind == METAL ? 1.0 : kind == STEEL ? bare(painted.rgb, 0.05) : kind == COAT ? bare(painted.rgb, 0.3) : 0.0;")
         .replace("#include <emissivemap_fragment>", "if (kind == GLOW) totalEmissiveRadiance += painted.rgb * glow;")
         .replace("#include <normal_fragment_maps>", NORMAL)
-        .replace("#include <lights_fragment_maps>", LIGHT);
+        .replace("#include <lights_fragment_maps>", LIGHT)
+        .replace("#include <fog_fragment>", "#include <fog_fragment>\ngl_FragColor.rgb = throughHaze(gl_FragColor.rgb, vAt);");
     };
     material.customProgramCacheKey = () => `figure ${strands}`;
     return material;

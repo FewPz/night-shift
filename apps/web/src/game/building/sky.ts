@@ -1,9 +1,11 @@
 import { BackSide, Mesh, ShaderMaterial, SphereGeometry } from "three";
+import { AIR_GLSL, type AirUniforms } from "./air";
 import { MOON } from "./light-map";
 
 /** The night above the city: dark blue, a dull glow over the horizon, thin clouds and the moon. */
-export function skyMesh(): Mesh {
+export function skyMesh(air: AirUniforms): Mesh {
   const material = new ShaderMaterial({
+    uniforms: { ...air },
     side: BackSide,
     depthWrite: false,
     dithering: true,
@@ -20,6 +22,7 @@ export function skyMesh(): Mesh {
       #include <common>
       #include <dithering_pars_fragment>
       varying vec3 vWay;
+      ${AIR_GLSL}
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) {
         vec2 cell = floor(p);
@@ -42,6 +45,7 @@ export function skyMesh(): Mesh {
         gl_FragColor = vec4(color, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        gl_FragColor.rgb = throughHaze(gl_FragColor.rgb, cameraPosition + way * 60.0);
         #include <dithering_fragment>
       }
     `,
