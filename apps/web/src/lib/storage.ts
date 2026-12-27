@@ -2,6 +2,7 @@ import { isLook, isRole, type Look, type Role } from "@night-shift/shared";
 
 const ROLE_KEY = "night-shift:preferred-role";
 const LOOK_KEY = "night-shift:look";
+const SHARPNESS_KEY = "night-shift:sharpness";
 const reconnectKey = (code: string) => `night-shift:reconnect:${code}`;
 
 // Storage throws when the browser blocks it. Nothing kept here is worth failing for.
@@ -35,6 +36,14 @@ export function loadLook(): Look {
 }
 
 export const saveLook = (look: Look) => write(LOOK_KEY, look);
+
+/** The share of the full resolution that this computer could keep up with the last time. */
+export function loadSharpness(): number {
+  const share = Number(read(SHARPNESS_KEY) ?? 1);
+  return Number.isFinite(share) ? share : 1;
+}
+
+export const saveSharpness = (share: number) => write(SHARPNESS_KEY, String(share));
 
 /** Lets a player who refreshed or closed the tab take their seat back. */
 export const loadReconnectionToken = (code: string) => read(reconnectKey(code));
