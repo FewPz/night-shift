@@ -10,8 +10,18 @@ export interface Box {
   size: Vec3;
 }
 
+/** An upright cylinder. */
+export interface Cylinder {
+  center: Vec3;
+  radius: number;
+  height: number;
+}
+
 export interface RoomLayout {
   solids: readonly Box[];
+  columns?: readonly Cylinder[];
+  /** Convex solids given by their corners, for ramps and stairs. */
+  wedges?: readonly (readonly Vec3[])[];
   spawns: readonly Vec3[];
 }
 
@@ -27,7 +37,7 @@ const wall = (x: number, z: number, width: number, depth: number): Box => ({
 const outer = HALF_SIZE + WALL_THICKNESS / 2;
 const span = HALF_SIZE * 2 + WALL_THICKNESS * 2;
 
-/** Phase 1 test room. Phase 2 replaces it with the map JSON. */
+/** A bare room for testing movement on its own. Matches are played on the map. */
 export const EMPTY_ROOM: RoomLayout = {
   solids: [
     { center: { x: 0, y: -0.5, z: 0 }, size: { x: span, y: 1, z: span } },

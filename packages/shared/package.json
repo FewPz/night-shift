@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./join-token": "./src/join-token.ts",
+    "./map": "./src/map/index.ts",
     "./movement": "./src/movement/index.ts",
     "./net": "./src/net/index.ts"
   },

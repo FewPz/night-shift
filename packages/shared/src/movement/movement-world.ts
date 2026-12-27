@@ -24,6 +24,8 @@ const HOP_TOLERANCE = 0.1;
 /** Players closer than this push each other apart, at up to this speed. */
 const BODY_DISTANCE = PLAYER_RADIUS * 2;
 const MAX_PUSH_SPEED = 2.5;
+/** Rising faster than this, in metres per second, means that the player is on a slope. */
+const CLIMB_THRESHOLD = 0.3;
 
 const DOWN: Vec3 = { x: 0, y: -1, z: 0 };
 
@@ -75,6 +77,17 @@ export class MovementWorld {
         ),
       );
     }
+    for (const { center, radius, height } of layout.columns ?? []) {
+      this.world.createCollider(
+        RAPIER.ColliderDesc.cylinder(height / 2, radius).setTranslation(center.x, center.y, center.z),
+      );
+    }
+    for (const corners of layout.wedges ?? []) {
+      const points = new Float32Array(corners.flatMap(({ x, y, z }) => [x, y, z]));
+      const wedge = RAPIER.ColliderDesc.convexHull(points);
+      if (!wedge) throw new Error("A wedge's corners do not form a solid");
+      this.world.createCollider(wedge);
+    }
     this.capsule = this.world.createCollider(
       RAPIER.ColliderDesc.capsule(PLAYER_HEIGHT / 2 - PLAYER_RADIUS, PLAYER_RADIUS),
     );
@@ -105,9 +118,12 @@ export class MovementWorld {
     state.x += movement.x;
     state.y += movement.y;
     state.z += movement.z;
-    // Speed lost against a wall is gone: the player has to pick it up again.
-    state.vx *= keptShare(movement.x, wantedX);
-    state.vz *= keptShare(movement.z, wantedZ);
+    // Speed lost against a wall is gone: the player has to pick it up again. A slope only
+    // turns the movement upwards, which costs nothing.
+    if (movement.y < CLIMB_THRESHOLD * dt) {
+      state.vx *= keptShare(movement.x, wantedX);
+      state.vz *= keptShare(movement.z, wantedZ);
+    }
 
     state.grounded = this.controller.computedGrounded();
     this.correctGround(state, wasGrounded);
@@ -158,6 +174,20 @@ export class MovementWorld {
       this.capsule,
     );
     return hit ? hit.timeOfImpact : maxDistance;
+  }
+
+  /** Whether a player fits with their feet at `feet`. */
+  isClear(feet: Vec3): boolean {
+    const center = { x: feet.x, y: feet.y + CENTER_HEIGHT, z: feet.z };
+    const hit = this.world.intersectionWithShape(
+      center,
+      { x: 0, y: 0, z: 0, w: 1 },
+      this.capsule.shape,
+      undefined,
+      undefined,
+      this.capsule,
+    );
+    return hit === null;
   }
 
   dispose(): void {
