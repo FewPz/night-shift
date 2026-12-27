@@ -1,0 +1,26 @@
+{
+  "name": "night-shift",
+  "private": true,
+  "type": "module",
+  "workspaces": {
+    "packages": ["apps/*", "packages/*"],
+    "catalog": {
+      "@types/bun": "1.5.0",
+      "@types/node": "^24.0.0",
+      "elysia": "1.4.34",
+      "typescript": "7.1.2"
+    }
+  },
+  "scripts": {
+    "dev": "bun scripts/dev.ts",
+    "build": "bun run --filter @night-shift/web build",
+    "typecheck": "tsc -p tsconfig.json && bun run --parallel --no-exit-on-error --filter '*' typecheck",
+    "test": "bun run --parallel --no-exit-on-error --filter '*' test",
+    "db:generate": "bun run --filter @night-shift/api db:generate",
+    "db:migrate": "bun run --filter @night-shift/api db:migrate"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "typescript": "catalog:"
+  }
+}
