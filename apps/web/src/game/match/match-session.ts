@@ -135,7 +135,10 @@ export class MatchSession {
     const reconciler = this.predict.reconciler(player, {
       input: this.input,
       fields: PREDICTED_FIELDS,
-      step: (ctx, state, command) => this.world.step(state, command, ctx.dt),
+      step: (ctx, state, command) => {
+        const others = [...this.room.state.players.values()].filter((other) => other !== player);
+        this.world.step(state, command, ctx.dt, others);
+      },
     });
     this.self = { player, reconciler };
   }

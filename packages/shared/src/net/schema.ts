@@ -11,7 +11,9 @@ export const PlayerState = schema(
     x: t.float32().default(0),
     y: t.float32().default(0),
     z: t.float32().default(0),
+    vx: t.float32().default(0),
     vy: t.float32().default(0),
+    vz: t.float32().default(0),
     grounded: t.boolean().default(false),
     /** Facing direction in radians. Cosmetic: movement never reads it. */
     yaw: t.float32().default(0),
@@ -36,4 +38,4 @@ export const MoveInput = schema(
 export type MoveInput = SchemaType<typeof MoveInput>;
 
 /** The fields `MovementWorld.step` reads and writes, mirrored by client prediction. */
-export const PREDICTED_FIELDS = ["x", "y", "z", "vy", "grounded"] as const;
+export const PREDICTED_FIELDS = ["x", "y", "z", "vx", "vy", "vz", "grounded"] as const;

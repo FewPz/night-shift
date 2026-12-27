@@ -45,7 +45,7 @@ describe("movement", () => {
     const [mover, watcher] = [await join(url, roomId), await join(url, roomId)];
     await Promise.all([synced(mover, 2), synced(watcher, 2)]);
     const distance = await walk(mover, 1, 1, { moveX: 127 });
-    expect(distance).toBeGreaterThan(WALK_SPEED * 0.85);
+    expect(distance).toBeGreaterThan(WALK_SPEED * 0.75);
     expect(distance).toBeLessThan(WALK_SPEED * 1.15);
     const seen = watcher.state.players.get(mover.sessionId);
     expect(seen?.x).toBeCloseTo(self(mover).x, 1);

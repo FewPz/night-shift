@@ -20,7 +20,7 @@ beforeAll(async () => {
 afterAll(() => world.dispose());
 
 function simulate(command: MoveCommand, seconds: number, from: Partial<MoveState> = {}): MoveState {
-  const state = { x: 0, y: 0, z: 0, vy: 0, grounded: false, ...from };
+  const state = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: false, ...from };
   for (let i = 0; i < Math.round(seconds / dt); i++) world.step(state, command, dt);
   return state;
 }
@@ -43,13 +43,50 @@ describe("MovementWorld", () => {
   test.each([
     [false, WALK_SPEED],
     [true, RUN_SPEED],
-  ])("moves at the configured speed when run is %p", (run, speed) => {
-    expect(simulate({ moveX: 127, moveZ: 0, run }, 1).x).toBeCloseTo(speed, 1);
+  ])("builds up to the configured speed when run is %p", (run, speed) => {
+    const command = { moveX: 127, moveZ: 0, run };
+    expect(simulate(command, 0.1).vx).toBeLessThan(speed * 0.7);
+    const cruising = simulate(command, 1);
+    expect(cruising.vx).toBeCloseTo(speed, 3);
+    expect(simulate(command, 1, cruising).x - cruising.x).toBeCloseTo(speed, 1);
+  });
+
+  test("slides to a stop instead of freezing", () => {
+    const running = simulate({ moveX: 127, moveZ: 0, run: true }, 1);
+    const stopped = simulate(idle, 1, running);
+    expect(stopped.vx).toBe(0);
+    expect(stopped.x - running.x).toBeGreaterThan(0.2);
+    expect(stopped.x - running.x).toBeLessThan(0.8);
+  });
+
+  test("running into a wall costs the speed towards it but not along it", () => {
+    const state = simulate({ moveX: 127, moveZ: 40, run: true }, 3, { x: 9, z: -8 });
+    expect(Math.abs(state.vx)).toBeLessThan(0.6);
+    expect(state.vz).toBeGreaterThan(1);
+  });
+
+  test("players cannot walk through each other", () => {
+    const standing = { x: 2, y: 0, z: 0 };
+    const state = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true };
+    for (let i = 0; i < 60; i++) world.step(state, { moveX: 127, moveZ: 0, run: true }, dt, [standing]);
+    expect(state.x).toBeLessThan(2 - PLAYER_RADIUS * 2 + 0.15);
+    expect(state.x).toBeGreaterThan(1);
+  });
+
+  test("overlapping players are pushed apart, but never into a wall", () => {
+    const a = { x: 11.6, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true };
+    const b = { x: 11.4, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true };
+    for (let i = 0; i < 90; i++) {
+      world.step(a, idle, dt, [b]);
+      world.step(b, idle, dt, [a]);
+    }
+    expect(a.x - b.x).toBeGreaterThan(PLAYER_RADIUS * 2 - 0.02);
+    expect(a.x).toBeLessThan(12 - PLAYER_RADIUS + 0.03);
   });
 
   test("diagonal movement is not faster", () => {
     const state = simulate({ moveX: 127, moveZ: 127, run: false }, 1);
-    expect(Math.hypot(state.x, state.z)).toBeCloseTo(WALK_SPEED, 1);
+    expect(Math.hypot(state.vx, state.vz)).toBeCloseTo(WALK_SPEED, 3);
   });
 
   test("cannot leave the room, even through a corner", () => {
@@ -62,7 +99,7 @@ describe("MovementWorld", () => {
   test.each([7, 11, 99, 777, 12345])("a long random walk with seed %p stays valid", (start) => {
     let seed = start;
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const state: MoveState = { x: 0, y: 0, z: 0, vy: 0, grounded: true };
+    const state: MoveState = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true };
     let command = idle;
     let slowSteps = 0;
     let airborneSteps = 0;
@@ -82,7 +119,9 @@ describe("MovementWorld", () => {
       world.step(state, command, dt);
       const nearWall = Math.max(Math.abs(before.x), Math.abs(before.z)) > 11;
       const moved = Math.hypot(state.x - before.x, state.z - before.z);
-      if (!nearWall && moved < RUN_SPEED * dt * 0.9) slowSteps++;
+      // The first steps after a turn are spent changing direction.
+      const settled = i % 40 >= 25;
+      if (settled && !nearWall && moved < RUN_SPEED * dt * 0.9) slowSteps++;
       // Squeezing into a corner may pop the capsule up a few centimetres for a step.
       if (!nearWall && !state.grounded) airborneSteps++;
       lowest = Math.min(lowest, state.y);
@@ -99,8 +138,8 @@ describe("MovementWorld", () => {
   test("stepping one player does not disturb another", () => {
     const command: MoveCommand = { moveX: 90, moveZ: -127, run: true };
     const alone = simulate(command, 2);
-    const a = { x: 0, y: 0, z: 0, vy: 0, grounded: false };
-    const b = { x: 0.1, y: 0, z: 0.1, vy: 0, grounded: false };
+    const a = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: false };
+    const b = { x: 0.1, y: 0, z: 0.1, vx: 0, vy: 0, vz: 0, grounded: false };
     for (let i = 0; i < Math.round(2 / dt); i++) {
       world.step(a, command, dt);
       world.step(b, idle, dt);

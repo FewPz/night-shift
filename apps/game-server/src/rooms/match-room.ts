@@ -132,11 +132,12 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
         const player = this.state.players.get(sessionId);
         if (!player) continue;
         const inputs = this.inputs.get(sessionId);
+        const others = [...this.state.players.values()].filter((other) => other !== player);
         budget.startTick();
         while (inputs.size > 0 && budget.trySpend()) {
           const input = inputs.next();
           if (!input) break;
-          this.movement.step(player, input, dt);
+          this.movement.step(player, input, dt, others);
           player.yaw = input.yaw;
         }
       }
