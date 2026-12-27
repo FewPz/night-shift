@@ -91,7 +91,7 @@ describe("a red box", () => {
     const [player, other] = [addPlayer("a", red), addPlayer("b", red)];
     searches.begin("a", red.id, now);
     pass(3000);
-    searches.quit("a");
+    searches.quit("a", false, now);
     expect([player.searching, slams]).toEqual(["", []]);
     const share = state.boxes.get(red.id)!;
     pass(5000);
@@ -176,23 +176,29 @@ describe("a blue box", () => {
   test("nobody gets out of a check by going away", () => {
     const player = addPlayer("a", blue);
     searches.begin("a", blue.id, now);
-    searches.quit("a");
+    searches.quit("a", false, now);
     expect([player.searching, slams]).toEqual(["", []]);
     searches.begin("a", blue.id, now);
     untilJammed();
-    searches.quit("a");
+    searches.quit("a", true, now);
     expect([player.searching, slams]).toEqual(["", [blue.id]]);
-    // Losing the connection is no fault of theirs.
-    searches.begin("a", blue.id, now);
-    untilJammed();
-    searches.stop("a");
-    expect([player.searching, slams.length]).toEqual(["", 1]);
+  });
+
+  test("whoever goes away before they can have seen a check has not missed it", () => {
+    const player = addPlayer("a", blue);
+    for (const [delay, heard] of [[100, 0], [300, 0], [500, 1]] as const) {
+      searches.begin("a", blue.id, now);
+      untilJammed();
+      now = sent + delay;
+      searches.quit("a", false, now);
+      expect([delay, player.searching, slams.length]).toEqual([delay, "", heard]);
+    }
   });
 
   test("does not believe any time that the player claims", () => {
     addPlayer("a", blue);
     // The light is not there yet, or was there a long time ago.
-    for (const wrong of [-500, 700]) {
+    for (const wrong of [-300, 700]) {
       searches.begin("a", blue.id, now);
       untilJammed();
       const before = slams.length;
@@ -232,7 +238,7 @@ test("nonsense is ignored", () => {
   for (const id of [undefined, null, 7, {}, "", "nowhere", "__proto__"]) searches.begin("a", id, now);
   expect(player.searching).toBe("");
   searches.press("a", { key: "E", at: 0 }, now);
-  searches.quit("a");
+  searches.quit("a", true, now);
   searches.begin("a", blue.id, now);
   // No check runs yet.
   searches.press("a", { key: "E", at: 0 }, now);
@@ -243,6 +249,6 @@ test("nonsense is ignored", () => {
   }
   expect([player.searching, slams]).toEqual([blue.id, []]);
   searches.begin("stranger", blue.id, now);
-  searches.quit("stranger");
+  searches.quit("stranger", true, now);
   searches.stop("stranger");
 });

@@ -22,7 +22,7 @@ export function OpeningBar({ ref }: { ref: Ref<BarHandle> }) {
       write(element, "data-kind", kind);
       write(element, "data-open", String(share === 1));
       paint.current!.style.clipPath = `inset(0 ${((1 - share) * 100).toFixed(2)}% 0 0)`;
-      const text = `${Math.floor(share * 100)}%`;
+      const text = `${Math.round(share * 100)}%`;
       if (percent.current!.textContent !== text) percent.current!.textContent = text;
     },
     hide() {

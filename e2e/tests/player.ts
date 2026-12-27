@@ -64,6 +64,11 @@ export class Player {
     return this.id();
   }
 
+  /** The building is loaded and drawn, and keys move the player. */
+  async waitUntilInside(): Promise<void> {
+    await expect(this.page.getByRole("button", { name: "เข้าไปในตึก" })).toBeVisible({ timeout: 120_000 });
+  }
+
   id(): Promise<string> {
     return this.page.evaluate(() => window.__matchSession?.selfId ?? "");
   }

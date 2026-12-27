@@ -2,12 +2,15 @@ import { expect, test } from "@playwright/test";
 import { distance, Player, type Pose } from "./player";
 
 test("five players join through a link and see each other move", async ({ browser }) => {
+  // Five times the whole building, on one graphics card.
+  test.setTimeout(300_000);
   const names = ["หนึ่ง", "สอง", "สาม", "สี่", "ห้า"];
   const players = await Promise.all(names.map((name) => Player.open(browser, name)));
   const [host, ...guests] = players as [Player, ...Player[]];
 
   const link = await host.createRoom();
   await Promise.all(guests.map((guest) => guest.joinByLink(link)));
+  await Promise.all(players.map((player) => player.waitUntilInside()));
   for (const player of players) {
     await expect(player.page.getByText("ผู้เล่น 5/5")).toBeVisible();
     for (const name of names) await expect(player.page.getByText(name).first()).toBeVisible();
@@ -27,8 +30,8 @@ test("five players join through a link and see each other move", async ({ browse
   }
 
   // One ghost slot: once taken, nobody else is offered it.
-  await host.page.getByRole("button", { name: "เปลี่ยนเป็นเวรดึก" }).click();
-  await expect(guests[0]!.page.getByRole("button", { name: "มีคนเล่นเป็นผีแล้ว" })).toBeDisabled();
+  await host.page.getByRole("button", { name: "สลับบท" }).click();
+  await expect(guests[0]!.page.getByRole("button", { name: "มีคนเป็นแล้ว" })).toBeDisabled();
 
   const late = await Player.open(browser, "หก");
   await late.joinByLink(link);
@@ -39,7 +42,7 @@ test("five players join through a link and see each other move", async ({ browse
   const id = await returning.id();
   const place = await returning.see(id);
   await returning.page.reload();
-  await returning.waitUntilJoined();
+  await returning.waitUntilInside();
   await expect(host.page.getByText("ผู้เล่น 5/5")).toBeVisible();
   await expect(returning.page.getByText("ผู้เล่น 5/5")).toBeVisible();
   expect(await returning.id()).toBe(id);
@@ -61,6 +64,7 @@ test("opening the room in a second tab moves the player there", async ({ browser
 test("moving feels immediate and smooth at 100 ms ping", async ({ browser }) => {
   const walker = await Player.open(browser, "ไกล", { latency: 100 });
   await walker.createRoom();
+  await walker.waitUntilInside();
   const id = await walker.id();
   await walker.page.waitForTimeout(1500);
 

@@ -6,8 +6,8 @@ export interface Flow {
 
 /** How fast the body turns, in shares a second: while it goes somewhere, and on the spot. */
 const [GOING, STANDING] = [13, 7.5];
-/** Slower than this, somebody stands. */
-const STANDS = 0.35;
+/** Slower than this nobody goes anywhere, and whoever has let go of the keys comes to a stand below the second one. */
+const [STANDS, STOPS] = [0.35, 1.7];
 /** How much the way that they want to go counts, next to the one that they still go. */
 const WISH = 0.6;
 /** Somebody who stands turns their body once they look so far to the side, until so little is left. */
@@ -27,14 +27,15 @@ export class Facing {
   /** `goes` is how they move, `wishes` how they want to, and `view` the direction in which they look. */
   update(goes: Flow, wishes: Flow, view: number, delta: number): void {
     const wants = wishes.x !== 0 || wishes.z !== 0;
-    const stands = !wants && Math.hypot(goes.x, goes.z) < STANDS;
+    const stands = !wants && Math.hypot(goes.x, goes.z) < STOPS;
     if (!stands) {
       // Whoever turns back has to stop first, and turns around while they do.
       const [x, z] = [goes.x + wishes.x * WISH, goes.z + wishes.z * WISH];
       if (Math.hypot(x, z) > STANDS) this.wanted = Math.atan2(-x, -z);
       this.turnsToView = false;
     } else {
-      const aside = Math.abs(wrapAngle(view - this.yaw));
+      // After a small step they do not turn to the side any further, only to turn back again.
+      const aside = Math.max(Math.abs(wrapAngle(view - this.yaw)), Math.abs(wrapAngle(view - this.wanted)));
       this.turnsToView = aside > (this.turnsToView ? TURNED : TURNS);
       if (this.turnsToView) this.wanted = view;
     }

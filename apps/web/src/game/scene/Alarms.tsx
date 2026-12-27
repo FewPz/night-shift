@@ -66,7 +66,8 @@ export function Alarms({ session, boxes, eyes, alarms }: AlarmsProps) {
       camera.updateMatrixWorld();
       seen.copy(noise.at).applyMatrix4(camera.matrixWorldInverse);
       const isAhead = seen.z < 0;
-      let [right, up] = [seen.x, seen.y];
+      // What is behind them is shown at the lower edge: turn around.
+      let [right, up] = [seen.x, isAhead ? seen.y : -Math.abs(seen.y)];
       if (isAhead) {
         seen.applyMatrix4(camera.projectionMatrix);
         [right, up] = [seen.x * halfWide, seen.y * halfHigh];

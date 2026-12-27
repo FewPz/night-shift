@@ -57,7 +57,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
         this.searches.begin(client.sessionId, boxId, performance.now()),
       [ClientMessage.SearchPress]: (client: Client, press: unknown) =>
         this.searches.press(client.sessionId, press, performance.now()),
-      [ClientMessage.StopSearch]: (client: Client) => this.searches.quit(client.sessionId),
+      [ClientMessage.StopSearch]: (client: Client, jammed: unknown) =>
+        this.searches.quit(client.sessionId, jammed === true, performance.now()),
     };
 
     private readonly seats = new Map<string, Seat>();
@@ -122,7 +123,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
     override onDrop(client: Client) {
       const player = this.state.players.get(client.sessionId);
       if (player) player.connected = false;
-      this.searches.stop(client.sessionId);
+      this.searches.quit(client.sessionId, true, performance.now());
       // onLeave follows when nobody comes back in time.
       this.allowReconnection(client, RECONNECT_WINDOW_SECONDS);
     }
@@ -133,7 +134,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
     }
 
     override onLeave(client: Client) {
-      this.searches.stop(client.sessionId);
+      this.searches.quit(client.sessionId, true, performance.now());
       this.seats.delete(client.sessionId);
       this.state.players.delete(client.sessionId);
     }

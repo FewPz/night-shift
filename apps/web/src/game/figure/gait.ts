@@ -1,124 +1,170 @@
-import { RUN_SPEED } from "@night-shift/shared/movement";
-import { type Bone, MathUtils } from "three";
+import { type Bone, type Group, MathUtils, Vector3 } from "three";
 import { Sway } from "../scene/sway";
+import { Feet, OUT, SIDES, type Side, wrap } from "./feet";
+import { Limb, newPlace, type Place } from "./limb";
 import type { Motion } from "./motion";
 
-const { lerp, smoothstep } = MathUtils;
-const RAD = Math.PI / 180;
+const { clamp, lerp, smoothstep } = MathUtils;
 
-/**
- * One leg over a whole step cycle, from the moment when its heel lands, in degrees. The knee bends
- * backwards, and the sole looks up in front of the body and down behind it.
- */
-interface Cycle {
-  hip: readonly number[];
-  knee: readonly number[];
-  sole: readonly number[];
-  /** How long the foot carries the body. */
-  carries: number;
-  /** Metres for the whole cycle. */
-  stride: number;
+/** Where somebody looks, in radians as their body sees it: to the left, and up. */
+export interface Look {
+  yaw: number;
+  pitch: number;
 }
-const WALK: Cycle = {
-  hip: [28, 25, 17, 7, -3, -10, -8, 9, 24, 30], knee: [5, 16, 17, 10, 7, 15, 40, 60, 44, 13], sole: [19, 2, 0, 0, -3, -18, -44, -36, -8, 13], carries: 0.58, stride: 1.62,
-};
-const RUN: Cycle = {
-  hip: [30, 27, 15, 1, -12, -8, 10, 34, 45, 40], knee: [18, 34, 40, 31, 27, 50, 84, 100, 76, 34], sole: [6, 0, 0, -12, -42, -62, -72, -58, -18, 8], carries: 0.36, stride: 2.5,
-};
-/** From the hip to the knee, on to the ankle, and from there to heel and ball of the foot. */
-const [THIGH, SHIN, ANKLE, HEEL, BALL] = [0.427, 0.4, 0.088, -0.044, 0.125];
+/** How far they can look to the side, and up or down. What is further behind them than the last two they let go. */
+const [ASIDE, UPWARDS, GOES, GONE] = [1.2, 0.6, 1.9, 2.8];
+/** Seconds by which the head is ahead of a turn of the body. */
+const LEAD = 0.07;
+/** From the hip to the ankle with the knee almost straight. */
+const LEG = 0.82;
 
-/** Reads a closed curve that is given by equally spaced points, smoothly. */
-function read(points: readonly number[], turn: number): number {
-  const at = (((turn % 1) + 1) % 1) * points.length;
-  const i = Math.floor(at);
-  const t = at - i;
-  const p = (k: number) => points[(i + k + points.length) % points.length]!;
-  const [a, b, c, d] = [p(-1), p(0), p(1), p(2)];
-  return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
-}
-
-type Name = "hips" | "spine" | "chest" | "neck" | "head" | "tie" | `${"arm" | "elbow" | "hand" | "leg" | "knee" | "foot"}${"L" | "R"}`;
+type Name = "hips" | "spine" | "chest" | "neck" | "head" | "tie" | `${"arm" | "elbow" | "hand" | "leg" | "knee" | "foot"}${Side}`;
 
 /** Moves the bones of a person who stands, walks or runs. For looks only. */
 export class Gait {
-  /** In whole cycles. */
-  private phase = 0;
-  private effort = 0;
-  private readonly hipsY: number;
-  private readonly lean = new Sway(70, 9, -0.2, 0.2);
-  private readonly bank = new Sway(60, 10, -0.14, 0.14);
+  private readonly feet = new Feet();
+  private readonly legs: Record<Side, Limb>;
+  private readonly rest: Vector3;
+  /** How much of a walk it is, and how much of a run for the arms. They stay up in a curve. */
+  private moving = 0;
+  private raised = 0;
+  /** Which leg is in front, and which one carries: more than 0 for the right one. */
+  private ahead = 0;
+  private aside = 0;
+  /** Over the foot that stays on the floor during a step on the spot. */
+  private shift = 0;
+  /** How much lower the hips are than they want to be, for the sake of a leg that is far away. */
+  private sunk = 0;
+  private readonly lean = new Sway(80, 14, -0.24, 0.16);
+  private readonly bank = new Sway(80, 14, -0.16, 0.16);
+  private readonly lead = new Sway(160, 24, -0.5, 0.5);
+  private readonly gaze = { yaw: new Sway(150, 24, -ASIDE, ASIDE), pitch: new Sway(150, 24, -UPWARDS, UPWARDS) };
   private readonly tie = new Sway(60, 3.4, -0.9, 0.05);
   private readonly tieSide = new Sway(60, 3.4, -0.5, 0.5);
+  private readonly places: Record<Side, Place> = { L: newPlace(), R: newPlace() };
+  private readonly joint = new Vector3();
+  private readonly pole = new Vector3();
 
   constructor(
     private readonly bones: Record<Name, Bone>,
     /** Two people never do the same at the same time. */
     private readonly seed = 0,
   ) {
-    this.hipsY = bones.hips.position.y;
+    this.rest = bones.hips.position.clone();
+    this.legs = { L: new Limb(bones.legL, bones.kneeL, bones.footL), R: new Limb(bones.legR, bones.kneeR, bones.footR) };
   }
 
-  update({ speed, forward, turn }: Motion, seconds: number, delta: number): void {
-    const { bones } = this;
+  /** Puts both feet under the body at once. */
+  settle(group: Group): void {
+    this.feet.place(group);
+  }
+
+  /** The group has to be where the body is now. */
+  update(motion: Motion, group: Group, look: Look | undefined, seconds: number, delta: number): void {
+    const { bones, feet } = this;
+    feet.update(group, delta);
+    const { turn } = motion;
+    const { forward, running, pull, phase } = feet;
+    const follow = (rate: number) => 1 - Math.exp(-rate * delta);
     const time = seconds + this.seed * 7.3;
-    this.effort += (Math.min(speed / RUN_SPEED, 1) - this.effort) * (1 - Math.exp(-9 * delta));
-    const { effort } = this;
-    const moving = smoothstep(effort, 0.02, 0.36);
+    this.moving += (smoothstep(feet.speed, 0.15, 1.9) - this.moving) * follow(12);
+    const { moving } = this;
     const still = 1 - moving;
-    const running = smoothstep(effort, 0.35, 1);
-    this.phase = (this.phase + (speed / lerp(WALK.stride, RUN.stride, running)) * delta) % 1;
-    const breath = Math.sin(time * lerp(1.7, 4.2, effort));
+    const circle = phase * 2 * Math.PI;
+    this.ahead += (Math.cos(circle) * moving - this.ahead) * follow(40);
+    this.aside += (Math.sin(circle) * moving - this.aside) * follow(40);
+    this.raised += (running - this.raised) * follow(4);
+    const { ahead, aside, raised } = this;
+    const breath = Math.sin(time * lerp(1.7, 4.2, running));
     // Nobody stands quite still, least of all in a place like this.
     const drift = Math.sin(time * 0.43) * 0.6 + Math.sin(time * 0.71 + 2) * 0.4;
     const shiver = Math.sin(time * 31) * Math.max(0, Math.sin(time * 0.37) - 0.55) * 0.004;
 
-    const lean = this.lean.update(-forward * 0.024 - still * 0.035, delta);
-    const bank = this.bank.update(turn * effort * 0.018, delta);
+    // They lean into what makes them faster, slower, or go around a curve.
+    const lean = this.lean.update(-forward * 0.022 - still * 0.035 - pull.forward * 0.06, delta);
+    const bank = this.bank.update(-pull.side * 0.045, delta);
     const tilt = lean * 0.35;
-    const cycle = (name: "hip" | "knee" | "sole", at: number) => lerp(read(WALK[name], at), read(RUN[name], at), running) * RAD * moving;
+    const stepping = Math.sign(feet.wayOf("L") - 1) - Math.sign(feet.wayOf("R") - 1);
+    this.shift += (-stepping * still - this.shift) * follow(9);
+    const { shift } = this;
 
-    let [height, carried] = [0, 0];
-    for (const side of ["R", "L"] as const) {
-      const sign = side === "R" ? 1 : -1;
-      const at = (this.phase + (sign > 0 ? 0 : 0.5)) % 1;
-      // Standing, one leg carries more than the other.
-      const rest = still * Math.max(0.03, 0.09 + sign * (0.05 + drift * 0.05));
-      const hip = cycle("hip", at) + rest;
-      const knee = Math.max(0, cycle("knee", at)) + rest * 2;
-      const sole = cycle("sole", at);
-      bones[`leg${side}`].rotation.set(hip - tilt, -sign * 0.1, sign * (0.015 - drift * 0.012 * still));
-      bones[`knee${side}`].rotation.x = -knee;
-      bones[`foot${side}`].rotation.x = Math.max(-0.8, Math.min(0.5, sole - hip + knee));
+    // The head goes first in a turn, then the shoulders, and the hips come last with the feet.
+    const lead = this.lead.update(turn * LEAD, delta);
+    const hipsYaw = feet.swerve + clamp(feet.twist, -0.9, 0.9) * lerp(0.45, 0.2, moving) + ahead * 0.1;
+    this.watch(look, time, still, turn, delta);
+    const [yaw, pitch] = [this.gaze.yaw.value, this.gaze.pitch.value];
+    const chestYaw = feet.swerve * 0.3 + lead * 0.4 + yaw * 0.2 - ahead * lerp(0.08, 0.14, running);
+    bones.hips.rotation.set(tilt, hipsYaw, bank * 0.5 + aside * 0.045 + (drift * 0.014 - shift * 0.02) * still);
+    const back = (chestYaw - hipsYaw) / 2;
+    bones.spine.rotation.set(lean * 0.4, back, -aside * 0.04 - drift * 0.016 * still);
+    bones.chest.rotation.set(lean * 0.3 - 0.02 + breath * 0.008 + shiver + pitch * 0.15, back, bank * 0.4 - aside * 0.015);
+    const neck = yaw + lead - chestYaw;
+    bones.neck.rotation.set(-lean * 0.45 - 0.03 + pitch * 0.3, neck * 0.42, drift * 0.02 * still - bank * 0.3);
+    bones.head.rotation.set(-lean * 0.45 + 0.04 + Math.sin(time * 0.53) * 0.035 * still + pitch * 0.55, neck * 0.58, -bank * 0.4);
+    bones.tie.rotation.x = this.tie.update(-(lean + bones.chest.rotation.x) - forward * 0.012 + Math.cos(circle * 2) * 0.06 * moving * (1 + running), delta);
+    bones.tie.rotation.z = this.tieSide.update(turn * 0.035 + aside * 0.1, delta);
 
-      // How far below the hip the floor is, by the foot that carries.
-      const foot = ANKLE * Math.cos(sole) + Math.max(-HEEL * Math.sin(sole), -BALL * Math.sin(sole));
-      const long = lerp(WALK.carries, RUN.carries, running);
-      const share = 0.001 + smoothstep(at < 0.8 ? at : at - 1, -0.08, 0.04) * (1 - smoothstep(at < 0.8 ? at : 0, long - 0.12, long + 0.05));
-      height += (THIGH * Math.cos(hip) + SHIN * Math.cos(hip - knee) + foot) * share;
-      carried += share;
-
+    // Up over the leg that carries at a walk, and down on it at a run.
+    const bob = lerp(-0.041 + 0.031 * Math.cos((phase - 0.28) * 4 * Math.PI), -0.058 - 0.02 * Math.cos((phase - 0.13) * 4 * Math.PI), running);
+    // The hips are slower than the rest: they stay behind when the body gets faster, and go on when it stops.
+    bones.hips.position.set(
+      aside * lerp(0.018, 0.008, running) + (shift * 0.03 - drift * 0.012) * still - clamp(pull.side, -2.5, 2.5) * 0.03,
+      this.rest.y + lerp(-0.01 - Math.abs(shift) * 0.012, bob, moving) - Math.min(Math.abs(pull.forward), 2.5) * 0.004,
+      this.rest.z + clamp(pull.forward, -2.5, 2.5) * 0.03,
+    );
+    this.stand(delta);
+    for (const side of SIDES) {
+      const out = OUT[side];
       // The arms go against the legs, and further back than to the front.
-      const swing = Math.cos(at * 2 * Math.PI);
-      const arm = -swing * lerp(0.3, 0.62, running) * moving - lerp(0.03, 0.2, running) * moving;
-      const bent = lerp(0.24, lerp(0.34, 1.5, running), moving) + Math.max(0, -swing) * lerp(0.14, 0.24, running) * moving;
-      bones[`arm${side}`].rotation.set(arm + 0.05 * still + shiver, sign * (0.12 + 0.1 * running), -sign * (0.15 - 0.012 * breath * still - 0.05 * running));
-      bones[`elbow${side}`].rotation.set(bent, 0, -sign * 0.25 * running);
-      bones[`hand${side}`].rotation.set(0.04, 0, sign * 0.05);
+      const swing = ahead * out;
+      const arm = -swing * lerp(0.27, 0.62, raised) - lerp(0.06, 0.2, raised) * moving;
+      const bent = lerp(0.24, lerp(0.22, 1.5, raised), moving) + Math.max(0, -swing) * lerp(0.16, 0.24, raised);
+      bones[`arm${side}`].rotation.set(arm + 0.05 * still + shiver, out * (0.12 + 0.1 * raised), -out * (0.15 - 0.012 * breath * still - 0.05 * raised));
+      bones[`elbow${side}`].rotation.set(bent, 0, -out * 0.25 * raised);
+      bones[`hand${side}`].rotation.set(0.04, 0, out * 0.05);
     }
+  }
 
-    bones.hips.position.y = this.hipsY + height / carried - (THIGH + SHIN + ANKLE);
-    // Side to side over the leg that carries, and turned towards the one in front.
-    const [ahead, aside] = [Math.cos(this.phase * 2 * Math.PI) * moving, Math.sin(this.phase * 2 * Math.PI) * moving];
-    bones.hips.position.x = aside * lerp(0.018, 0.008, running) - drift * 0.012 * still;
-    bones.hips.rotation.set(tilt, ahead * 0.1, bank * 0.5 + aside * 0.045 + drift * 0.014 * still);
-    bones.spine.rotation.set(lean * 0.4, -ahead * 0.1, -aside * 0.04 - drift * 0.016 * still);
-    bones.chest.rotation.set(lean * 0.3 - 0.02 + breath * 0.008 + shiver, -ahead * lerp(0.08, 0.14, running), bank * 0.4 - aside * 0.015);
-    // Looks around when standing, and ahead when moving.
-    const glance = Math.sin(time * 0.31) * Math.sin(time * 0.17 + 1.3);
-    bones.neck.rotation.set(-lean * 0.45 - 0.03, glance * 0.28 * still + ahead * 0.04, drift * 0.02 * still);
-    bones.head.rotation.set(-lean * 0.45 + 0.04 + Math.sin(time * 0.53) * 0.035 * still, glance * 0.42 * still + ahead * 0.04, -bank * 0.5);
-    bones.tie.rotation.x = this.tie.update(-(lean + bones.chest.rotation.x) - forward * 0.03 + Math.cos(this.phase * 4 * Math.PI) * 0.12 * effort, delta);
-    bones.tie.rotation.z = this.tieSide.update(turn * 0.05 + aside * 0.1, delta);
+  /** Works out where chest, neck and head turn to, against the body. */
+  private watch(look: Look | undefined, time: number, still: number, turn: number, delta: number): void {
+    let yaw = Math.sin(time * 0.31) * Math.sin(time * 0.17 + 1.3) * 0.7 * still;
+    let pitch = 0;
+    if (look) {
+      // Where it will be when the head gets there.
+      const to = wrap(look.yaw - turn * 0.16);
+      const seen = 1 - smoothstep(Math.abs(to), GOES, GONE);
+      yaw = clamp(to, -ASIDE, ASIDE) * seen;
+      pitch = clamp(look.pitch, -UPWARDS, UPWARDS) * seen;
+    }
+    this.gaze.yaw.update(yaw, delta);
+    this.gaze.pitch.update(pitch, delta);
+  }
+
+  /** Puts the hips no higher than the legs can reach, and the feet where they stand. */
+  private stand(delta: number): void {
+    const { bones, feet, places, joint, pole } = this;
+    const { hips } = bones;
+    let sinks = 0;
+    for (const side of SIDES) {
+      feet.read(side, places[side]);
+      const { x, y, z } = places[side].at;
+      joint.copy(bones[`leg${side}`].position).applyQuaternion(hips.quaternion);
+      const far = Math.min(Math.hypot(x - joint.x - hips.position.x, z - joint.z - hips.position.z), LEG - 0.1);
+      // A leg in the air holds nobody back, as long as it gets there when it lands.
+      const way = feet.wayOf(side);
+      const loose = Math.min(way, 0.25) * (1 - way);
+      sinks = Math.max(sinks, hips.position.y - (y + Math.sqrt(LEG * LEG - far * far) - joint.y + loose));
+    }
+    sinks = Math.min(sinks, 0.085);
+    this.sunk += (sinks - this.sunk) * (1 - Math.exp(-(sinks > this.sunk ? 35 : 9) * delta));
+    hips.position.y -= this.sunk;
+    for (const side of SIDES) {
+      const [leg, knee, foot] = [bones[`leg${side}`], bones[`knee${side}`], bones[`foot${side}`]];
+      const { at, turn } = places[side];
+      // Knees look where hips and toes do.
+      const yaw = (hips.rotation.y + feet.turnOf(side)) / 2;
+      this.legs[side].reach(at, pole.set(-Math.sin(yaw) + OUT[side] * 0.06, 0, -Math.cos(yaw)));
+      foot.quaternion.copy(hips.quaternion).multiply(leg.quaternion).multiply(knee.quaternion).invert().multiply(turn);
+    }
   }
 }

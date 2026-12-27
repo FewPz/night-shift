@@ -1,4 +1,4 @@
-import { type Bone, CatmullRomCurve3, MathUtils, Quaternion, Vector3 } from "three";
+import { type Bone, CatmullRomCurve3, MathUtils, type Object3D, Quaternion, Vector3 } from "three";
 import { Sway } from "../scene/sway";
 import { Footing, type Side } from "./footing";
 import type { Motion } from "./motion";
@@ -79,12 +79,14 @@ export class Prowl {
   /** Speed and direction as the body follows them. */
   private pace = 0;
   private swerve = 0;
+  /** How much lower the hips are because a foot is far away, in metres. */
+  private sunk = 0;
   /** Seconds since the weapon began to swing. */
   private struck = WHOLE;
   private readonly pitch = new Sway(170, 11, -1.1, 0.5);
   private readonly roll = new Sway(150, 9, -0.4, 0.4);
   private readonly nod = new Sway(90, 7, -0.6, 0.6);
-  private readonly glance = [new Sway(300, 21, -0.7, 0.7), new Sway(300, 21, -1.1, 1.1), new Sway(300, 21, -0.6, 0.6)] as const;
+  private readonly glance = [new Sway(300, 21, -0.7, 0.7), new Sway(300, 21, -1.3, 1.3), new Sway(300, 21, -0.6, 0.6)] as const;
   private readonly dangle = { L: new Sway(38, 3.2, -0.8, 0.8), R: new Sway(30, 3, -0.7, 0.7) };
   /** How far the left arm reaches out for whom it hunts. It takes its time to fall down again. */
   private readonly grab = new Sway(60, 9, -0.08, 1.1);
@@ -117,19 +119,22 @@ export class Prowl {
     return this.struck < WHOLE ? this.struck / WHOLE : 0;
   }
 
-  update(motion: Motion, seconds: number, delta: number): void {
+  /** `group` is where the figure is now. */
+  update(motion: Motion, group: Object3D, seconds: number, delta: number): void {
     const { speed, forward, side } = motion;
     const follow = (rate: number) => 1 - Math.exp(-rate * delta);
     const pulls = speed - this.pace;
     this.pace += pulls * follow(5);
     const walking = smoothstep(this.pace, 0.2, 1.6);
     const fast = smoothstep(this.pace, 2.9, 4.7);
-    // Hips and legs turn towards the way it goes, or away from it when it goes backwards.
-    const sideways = speed > 0.3 ? clamp(Math.atan2(side, Math.abs(forward)) * (forward < -0.3 * speed ? 1 : -1), -0.95, 0.95) : 0;
-    this.swerve += (sideways - this.swerve) * follow(7);
+    // Hips and legs turn towards the way it goes, as long as that is not behind it. When the body turns they are pulled after it.
+    const ahead = Math.max(forward, 0);
+    const aims = speed > 0.3 ? (-Math.atan2(side, ahead) * ahead) / speed : 0;
+    this.swerve -= this.footing.ground.follow(group);
+    this.swerve = clamp(this.swerve + (aims - this.swerve) * follow(9), -1.1, 1.1);
     this.struck = Math.min(this.struck + delta, WHOLE);
     const lunge = this.struck < PULLED + 0.12 ? 0.36 * (1 - walking) : 0;
-    this.footing.update(motion, fast, this.swerve, lunge, delta);
+    this.footing.update(motion, fast, aims, this.swerve, lunge, delta);
 
     const raised = Math.sin((between(0, SWING.up, this.struck) * Math.PI) / 2) * (1 - between(SWING.up, HITS, this.struck));
     const fallen = between(SWING.up, HITS, this.struck) ** 1.4 * (1 - smoothstep(this.struck, PULLED + 0.05, WHOLE));
@@ -148,8 +153,8 @@ export class Prowl {
   /** Hips, back, neck and head. */
   private bend({ forward, turn }: Motion, seconds: number, { walking, still, fast, raised, fallen, jerk, pulls }: Mood, delta: number): void {
     const { bones, swerve } = this;
-    const { phase } = this.footing;
-    const wave = (at: number, times = 1) => Math.cos((phase - at) * times * 2 * Math.PI) * walking;
+    const { beat } = this.footing;
+    const wave = (at: number, times = 1) => Math.cos((beat - at) * times * 2 * Math.PI) * walking;
     // It hangs more than it stands, and drifts like something on a rope.
     const drift = Math.sin(seconds * 0.9) * 0.6 + Math.sin(seconds * 1.43 + 2) * 0.4;
     const circle = Math.sin(seconds * 0.77 + 1);
@@ -170,8 +175,8 @@ export class Prowl {
     const yaw = -0.17 * wave(0) - 0.04 * wave(0.5, 2);
     const twist = -0.5 * raised + 0.55 * fallen;
     bones["hips"]!.rotation.set(pitch * 0.25, swerve + yaw + twist * 0.25, roll * 0.3 + 0.05 * wave(0.2));
-    bones["spine"]!.rotation.set(pitch * 0.35, -swerve * 0.5 - yaw * 0.7 + twist * 0.35, roll * 0.3);
-    bones["chest"]!.rotation.set(pitch * 0.4 + jerk * 0.02, -swerve * 0.5 - yaw * 0.8 + twist * 0.4 + jerk * 0.05, roll * 0.4 + jerk * 0.045);
+    bones["spine"]!.rotation.set(pitch * 0.35, -swerve * 0.3 - yaw * 0.7 + twist * 0.35, roll * 0.3);
+    bones["chest"]!.rotation.set(pitch * 0.4 + jerk * 0.02, -swerve * 0.3 - yaw * 0.8 + twist * 0.4 + jerk * 0.05, roll * 0.4 + jerk * 0.045);
 
     // The head hangs, and comes up when it hunts.
     const [up, aside, tilt] = this.glance;
@@ -180,7 +185,7 @@ export class Prowl {
     const looks = slot === 0 ? 0.22 : chance(slot * 3) * 0.5 - 0.25;
     const hunting = Math.max(fast, raised, fallen);
     up.update(lerp(lerp(lerp(looks, -0.55, sinks), -0.1, walking), 0.12, hunting), delta);
-    aside.update(lerp((slot === 0 ? -0.12 : (chance(slot * 3 + 1) - 0.5) * 1.5) * (1 - 0.5 * sinks) * still, 0, hunting) + turn * 0.08, delta);
+    aside.update(lerp((slot === 0 ? -0.12 : (chance(slot * 3 + 1) - 0.5) * 1.5) * (1 - 0.5 * sinks) * still, 0, hunting) + turn * 0.08 - swerve * 0.4, delta);
     tilt.update(lerp(slot === 0 ? 0.2 : (chance(slot * 3 + 2) - 0.5) * 0.6, 0.16, walking), delta);
     const nod = this.nod.update((-0.1 * wave(0.2) - 0.07 * wave(0.17, 2)) * steady, delta);
     const level = -pitch * lerp(0.35, 1, hunting);
@@ -192,23 +197,25 @@ export class Prowl {
   /** Both arms hang down by their own weight, until the left one reaches out for somebody. */
   private hang({ turn }: Motion, seconds: number, { walking, still, fast, raised, fallen, jerk, pulls }: Mood, delta: number): void {
     const { bones, arms, dangle } = this;
-    const { phase } = this.footing;
-    const wave = (at: number, times = 1) => Math.cos((phase - at) * times * 2 * Math.PI) * walking;
+    const { beat } = this.footing;
+    const wave = (at: number, times = 1) => Math.cos((beat - at) * times * 2 * Math.PI) * walking;
     const [hips, spine, chest] = [bones["hips"]!, bones["spine"]!, bones["chest"]!];
     const pitch = hips.rotation.x + spine.rotation.x + chest.rotation.x;
     const roll = hips.rotation.z + spine.rotation.z + chest.rotation.z;
-    const left = dangle.L.update(0.1 * wave(0.66) - 0.12 * pulls, delta);
-    const right = dangle.R.update(0.15 * wave(0.16) - 0.1 * pulls, delta);
+    // In a turn they are left behind, and fly out to the sides.
+    const left = dangle.L.update(0.1 * wave(0.66) - 0.12 * pulls + 0.03 * turn, delta);
+    const right = dangle.R.update(0.15 * wave(0.16) - 0.1 * pulls - 0.03 * turn, delta);
+    const flung = Math.min(Math.abs(turn) * 0.025, 0.25);
     const drift = Math.sin(seconds * 0.83 + 4) * 0.02 * still;
     const closes = grasp(seconds) * lerp(1, 0.4, walking);
 
     const reach = Math.min(this.grab.update(fast, delta) + raised * 0.75, 1.1) * (1 - 0.7 * fallen);
-    bones["armL"]!.rotation.set(lerp(left - pitch * 0.8 + drift - 0.1 * walking, 1.42 - pitch * 0.9 + 0.08 * wave(0.4), reach), lerp(0, -0.2, reach), -roll * 0.8 - 0.05 + turn * 0.01 + jerk * 0.06);
+    bones["armL"]!.rotation.set(lerp(left - pitch * 0.8 + drift - 0.1 * walking, 1.42 - pitch * 0.9 + 0.08 * wave(0.4), reach), lerp(0, -0.2, reach), -roll * 0.8 - 0.05 - flung + jerk * 0.06);
     arms.L.bend(lerp(0.1 + left * 0.6, 0.24 - 0.12 * wave(0.4), reach) + jerk * 0.08);
     bones["handL"]!.rotation.set(lerp(-0.12 + left * 0.5, 0.5, reach), lerp(0, -0.5, reach), 0.1 * closes);
     bones["fingersL"]!.quaternion.setFromAxisAngle(LEFT_THUMB, -lerp(0.1 + 0.55 * closes, -0.25 + 0.35 * wave(0.4), reach));
 
-    bones["armR"]!.rotation.set(right - pitch * 0.8 + drift - 0.04 * walking - 0.5 * fast, 0, -roll * 0.8 + 0.06 + 0.05 * walking + 0.22 * fast - jerk * 0.05);
+    bones["armR"]!.rotation.set(right - pitch * 0.8 + drift - 0.04 * walking - 0.5 * fast, 0, -roll * 0.8 + 0.06 + 0.05 * walking + 0.22 * fast + flung - jerk * 0.05);
     arms.R.bend(0.03 + Math.max(0, right) * 0.5);
     bones["handR"]!.rotation.set(lerp(-0.62, -0.37, walking) + right * 0.5 - 0.05 * fast, 0, 0);
   }
@@ -266,6 +273,7 @@ export class Prowl {
   private stand(delta: number): void {
     const { bones, footing, place, pole, goal } = this;
     const hips = bones["hips"]!;
+    const high = hips.position.y;
     for (const side of SIDES) {
       footing.read(side, place);
       const { x, y, z } = place.at;
@@ -275,6 +283,10 @@ export class Prowl {
       const loose = 0.35 * (1 - footing.wayOf(side));
       hips.position.y = Math.min(hips.position.y, y + Math.sqrt(LEG * LEG - far * far) - joint.y + loose);
     }
+    // It goes down faster than it gets up again.
+    const sinks = high - hips.position.y - this.sunk;
+    this.sunk += sinks * (1 - Math.exp((sinks > 0 ? -45 : -12) * delta));
+    hips.position.y = high - this.sunk;
     for (const side of SIDES) {
       const [leg, knee, foot] = [bones[`leg${side}`]!, bones[`knee${side}`]!, bones[`foot${side}`]!];
       footing.read(side, place);

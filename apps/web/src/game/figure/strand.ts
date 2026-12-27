@@ -9,6 +9,12 @@ const GRAVITY = 9.8;
 const PULLS = 2;
 /** How fast the floor stops what slides over it, in metres a second for every second. */
 const RUB = 12;
+/** Nothing that hangs flies on faster than this, in metres a second, or it would crack like a whip. */
+const FASTEST = 6;
+/** Cables are too heavy to go up any faster. */
+const RISES = 0.8;
+/** Steps in which it comes to rest before anybody sees it. */
+const RESTS = 60;
 
 export interface Nature {
   /** From the last bone to the free end, in the pose in which it was made. */
@@ -80,6 +86,7 @@ export class Strand {
   /** Lets it follow the bone that it hangs on. */
   update(ground: Ground, delta: number): void {
     this.carry(ground, delta);
+    if (!this.hangs) this.rest();
     const time = Math.min(delta, 0.1);
     const steps = Math.ceil(time / STEP);
     for (let k = 1; k <= steps; k++) this.swing(k / steps, time / steps);
@@ -101,17 +108,25 @@ export class Strand {
       ground.toFloor(bed.copy(this.rests).applyQuaternion(base.turn).add(base.at));
       this.out.copy(on.out).applyQuaternion(base.turn).applyAxisAngle(UP, ground.heading);
     }
-    if (this.hangs) return;
+  }
+
+  /** Where it was made it can stick in the floor, which would throw it off. */
+  private rest(): void {
+    const { joints } = this;
     for (const { at, stiff, before, carried } of joints) {
       at.copy(before.copy(stiff));
       carried.set(0, 0, 0);
     }
-    bedBefore.copy(bed);
+    this.bedBefore.copy(this.bed);
+    for (let step = 0; step < RESTS; step++) {
+      this.swing(1, STEP);
+      for (const { speed } of joints) speed.set(0, 0, 0);
+    }
     this.hangs = true;
   }
 
   private swing(share: number, time: number): void {
-    const { joints, bed, bedBefore, out, nature: { stiff, calm, air, on } } = this;
+    const { joints, bed, bedBefore, out, nature: { stiff, calm, air, on, thick } } = this;
     for (const [i, joint] of joints.entries()) {
       const { at, speed } = joint;
       joint.last.copy(at);
@@ -152,7 +167,8 @@ export class Strand {
         line.set(line.x * flat, line.y, line.z * flat);
       }
       at.addVectors(from, line);
-      speed.subVectors(at, last).divideScalar(time);
+      speed.subVectors(at, last).divideScalar(time).clampLength(0, FASTEST);
+      if (thick) speed.y = Math.min(speed.y, RISES);
       // What it lies on carries it, but does not throw it off.
       if (lies) speed.addScaledVector(out, -Math.max(0, way.subVectors(speed, carried).dot(out)));
       if (at.y < low + 0.006) {

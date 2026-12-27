@@ -9,8 +9,11 @@ import type { MatchSession, Pose } from "./match-session";
 const [THERE, CLOSE] = [0.05, 0.6];
 /** Milliseconds after which nobody tries any longer to get to a box, or waits for an answer. */
 const [WALK_MS, ANSWER_MS] = [1600, 2000];
-/** Milliseconds for which the ring still shows a miss, and a check that was passed. */
-const [MISS_SHOWN, DONE_SHOWN] = [1500, 450];
+/**
+ * Milliseconds for which the ring still shows a miss, and a check that was passed. After a miss nobody can begin again
+ * for as long, because the same key opens boxes and answers checks, and must not do both.
+ */
+const [MISS_SHOWN, DONE_SHOWN] = [1300, 450];
 
 /**
  * What the player does at a box, from the press of a key until they stand up again: they walk up to it, kneel down, and
@@ -31,6 +34,8 @@ export class OwnSearch {
   private last: { until: number; shown: RingState } | undefined;
   /** The box whose lid slipped, until the server says the same. */
   private slipped = "";
+  /** When they are back on their feet after a miss. */
+  private upAt = 0;
 
   constructor(
     private readonly session: MatchSession,
@@ -43,13 +48,19 @@ export class OwnSearch {
     return this.spot?.id ?? "";
   }
 
+  /** Whether they could begin with a box now. */
+  mayBegin(now: number): boolean {
+    return !this.spot && now >= this.upAt;
+  }
+
   begin(boxId: string, now: number): void {
     const spot = IT_BUILDING.data.boxes.find(({ id }) => id === boxId);
-    if (!spot || this.spot) return;
+    if (!spot || !this.mayBegin(now)) return;
     this.spot = spot;
     this.place = placeAtBox(spot);
     this.since = now;
     this.confirmed = false;
+    this.last = undefined;
   }
 
   /** Called in every frame, with where the player is. */
@@ -72,9 +83,7 @@ export class OwnSearch {
     const isOn = this.session.boxOf(this.session.selfId) === spot.id;
     this.confirmed ||= isOn;
     if (this.confirmed ? !isOn : now - this.since > ANSWER_MS) return this.end();
-    if (!this.check?.run.isLate(now - this.check.began)) return;
-    this.session.stopSearch();
-    this.slip(now);
+    if (this.check?.run.isLate(now - this.check.began)) this.slip(now);
   }
 
   /** The lid jams, and the server has drawn the marks. */
@@ -95,10 +104,9 @@ export class OwnSearch {
     this.check = undefined;
   }
 
-  /** They do not want to go on. Returns false when there was nothing to stop. */
+  /** They do not want to go on. During a check that is a miss. Returns false when there was nothing to stop. */
   stop(now: number): boolean {
     if (!this.spot) return false;
-    if (this.kneels) this.session.stopSearch();
     if (this.check) this.slip(now);
     else this.end();
     return true;
@@ -120,14 +128,19 @@ export class OwnSearch {
 
   /** A mark was missed. They get up at once. */
   private slip(now: number): void {
-    const { check, box } = this;
-    if (check) this.last = { until: now + MISS_SHOWN, shown: { ...ringOf(check, now), missed: true } };
+    const { check, box, last } = this;
+    // On a slow connection the page can take something for a hit, and the server not.
+    const shown = check ? ringOf(check, now) : last?.shown;
+    if (shown) this.last = { until: now + MISS_SHOWN, shown: { ...shown, missed: true } };
     this.slipped = box;
+    this.upAt = now + MISS_SHOWN;
     this.onSlip(box);
     this.end();
   }
 
+  /** Whoever was on their knees tells the server that they are not any more. It could hold them there otherwise. */
   private end(): void {
+    if (this.kneels) this.session.stopSearch(this.check !== undefined);
     this.spot = this.check = undefined;
     this.kneels = false;
   }

@@ -41,7 +41,10 @@ export function Searching({ session, roster, boxes, own, controls, eyes, canSear
 
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
-      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      // As long as the mouse is caught, Tab must not take the player out of the game.
+      if (event.code === "Tab" && document.pointerLockElement) event.preventDefault();
+      if (event.repeat) return;
       const key = SEARCH_KEYS.find((letter) => event.code === `Key${letter}`);
       if (key) own.press(key, event.timeStamp);
       if (event.code === "Tab" && own.stop(performance.now())) event.preventDefault();
@@ -59,6 +62,8 @@ export function Searching({ session, roster, boxes, own, controls, eyes, canSear
 
   useFrame((_, delta) => {
     const time = performance.now();
+    // Somebody else was faster.
+    if (own.box && roster.some(({ id, isSelf }) => !isSelf && session.boxOf(id) === own.box)) own.stop(time);
     if (controls.current && session.readPose(session.selfId, now.pose)) own.update(time, now.pose, controls.current);
     for (const [id, box] of boxes) {
       box.worked = session.openedShare(id);
@@ -80,7 +85,7 @@ export function Searching({ session, roster, boxes, own, controls, eyes, canSear
   });
 
   const isFree = useCallback(
-    (id: string) => canSearch && !own.box && !roster.some((player) => session.boxOf(player.id) === id),
+    (id: string) => canSearch && own.mayBegin(performance.now()) && !roster.some((player) => session.boxOf(player.id) === id),
     [canSearch, own, roster, session],
   );
   const press = useCallback((id: string) => !open.has(id) && own.begin(id, performance.now()), [open, own]);

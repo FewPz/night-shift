@@ -7,11 +7,11 @@ import {
   type SearchCheck,
   SearchRun,
 } from "@night-shift/shared";
-import { IT_BUILDING, type SearchSpot } from "@night-shift/shared/map";
+import { IT_BUILDING, placeAtBox, type SearchSpot } from "@night-shift/shared/map";
 import type { MatchState, PlayerState } from "@night-shift/shared/net";
 
-/** Metres from the middle of a box from which it can be searched. The page leads the player much closer. */
-const REACH = 1.6;
+/** Metres from the place in front of a box. The page leads the player much closer, and behind a wall nobody gets so close. */
+const REACH = 1.1;
 const HEIGHT = 1;
 /** So much delay is believed. It covers slow connections, and is too little to make a game of skill easy. */
 const MOST_DELAY_MS = 350;
@@ -87,10 +87,13 @@ export class Searches {
     search.check = undefined;
   }
 
-  /** Somebody does not want to go on. As long as a check runs, that is as good as a miss. */
-  quit(sessionId: string): void {
+  /**
+   * Somebody does not want to go on, or is gone. With a check on their screen that is as good as a miss. `jammed` says
+   * whether there was one, and "no" is only believed for as long as a check can be on its way to them.
+   */
+  quit(sessionId: string, jammed: boolean, now: number): void {
     const search = this.all.get(sessionId);
-    if (search?.check) this.miss(sessionId, search);
+    if (search?.check && (jammed || now - search.check.since > MOST_DELAY_MS)) this.miss(sessionId, search);
     else this.stop(sessionId);
   }
 
@@ -135,10 +138,7 @@ export class Searches {
   }
 }
 
-/** Boxes stand with their backs to a wall, so nobody in front of one can be in another room. */
-function isInFront({ x, y, z }: PlayerState, { at, turn }: SearchSpot): boolean {
-  const angle = (turn * Math.PI) / 180;
-  const [awayX, awayZ] = [x - at[0], z - at[2]];
-  const ahead = awayX * Math.sin(angle) + awayZ * Math.cos(angle);
-  return ahead > 0 && Math.hypot(awayX, awayZ) < REACH && Math.abs(y - at[1]) < HEIGHT;
+function isInFront({ x, y, z }: PlayerState, spot: SearchSpot): boolean {
+  const place = placeAtBox(spot);
+  return Math.hypot(x - place.x, z - place.z) < REACH && Math.abs(y - place.y) < HEIGHT;
 }

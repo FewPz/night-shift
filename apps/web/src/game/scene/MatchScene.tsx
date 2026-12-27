@@ -10,6 +10,7 @@ import { type Actor, type Cast, loadCast } from "../figure/cast";
 import { measureMotion, newMotion } from "../figure/motion";
 import type { NightShift } from "../figure/night-shift";
 import { Controls } from "../match/controls";
+import { wrapAngle } from "../match/facing";
 import type { MatchSession, Pose, RosterEntry } from "../match/match-session";
 import { OwnSearch } from "../match/own-search";
 import { useSharpness } from "../sharpness";
@@ -35,8 +36,10 @@ const TOO_CLOSE = 0.75;
 
 /** The torch in the hand of a survivor, and what comes out of the screen of the ghost. */
 const HELD = { survivor: { color: "#fff3df", height: 1.35 }, ghost: { color: "#a8caff", height: 1.62 } } as const;
-/** The torch of somebody who kneels: beside their head, where the camera is, and pointed at the box. */
-const HELD_LOW = { aside: 0.42, height: 1.15, ahead: 0.1, box: 0.72, down: 0.8 };
+/** Metres from the middle of the body to the torch, and between the torch and a wall. */
+const [TORCH_AHEAD, TORCH_MARGIN] = [0.5, 0.1];
+/** The torch of somebody who kneels: beside their head, where the camera is, and pointed at the box. It gets there over their head. */
+const HELD_LOW = { aside: 0.42, height: 1.15, ahead: 0.1, box: 0.72, down: 0.8, over: 0.4 };
 
 /** Pictures that are drawn before the first one is shown, because the graphics card still gets ready during these. */
 const UNSEEN = 3;
@@ -137,6 +140,7 @@ function Scene({ session, roster, page, onReady }: MatchSceneProps) {
           <Survivor
             key={player.id}
             cast={cast}
+            controls={controls}
             searched={() => boxes.get(player.isSelf ? (own.kneels ? own.box : "") : session.boxOf(player.id))}
             {...body}
           />
@@ -193,6 +197,8 @@ function MatchLoop({ session, controls, role, own, sight, building: { air } }: M
     back: 0,
     kneels: 0,
     knelt: false,
+    /** The side of the body on which the camera looks on, and the torch is held. */
+    side: 1,
   }));
 
   useEffect(() => {
@@ -224,7 +230,8 @@ function MatchLoop({ session, controls, role, own, sight, building: { air } }: M
       const room = (yaw: number) => session.world.raycast(eyes, direction.set(Math.sin(yaw), 0, Math.cos(yaw)), CAMERA.back[1]);
       const { aside, down } = CAMERA_LOOKS_ON;
       const box = active.guide?.facing ?? active.facing.yaw;
-      active.lookTo(box + (room(box + aside) >= room(box - aside) ? aside : -aside), down);
+      scratch.side = room(box + aside) >= room(box - aside) ? 1 : -1;
+      active.lookTo(box + scratch.side * aside, down);
     }
     scratch.knelt = own.kneels;
     camera.rotation.set(active.pitch, active.yaw, 0, "YXZ");
@@ -243,14 +250,18 @@ function MatchLoop({ session, controls, role, own, sight, building: { air } }: M
 
     const lamp = torch.current;
     if (!lamp) return;
-    // Held in front of the body, so that it does not light the player's own back.
+    // Held in front of the body, so that it does not light the player's own back, but not inside of a wall.
     camera.getWorldDirection(direction);
-    lamp.position.set(pose.x + direction.x * 0.5, pose.y + HELD[role].height, pose.z + direction.z * 0.5);
+    low.set(direction.x, 0, direction.z).normalize();
+    lamp.position.set(pose.x, pose.y + HELD[role].height, pose.z);
+    const space = session.world.raycast(lamp.position, low, TORCH_AHEAD + TORCH_MARGIN) - TORCH_MARGIN;
+    lamp.position.addScaledVector(low, Math.min(TORCH_AHEAD, space));
     if (kneels > 0.001) {
-      const { aside, height, ahead, box, down } = HELD_LOW;
+      const { height, ahead, box, down, over } = HELD_LOW;
       const [sin, cos] = [Math.sin(pose.yaw), Math.cos(pose.yaw)];
-      const side = Math.sin(active.yaw - pose.yaw) < 0 ? -aside : aside;
+      const side = scratch.side * HELD_LOW.aside;
       lamp.position.lerp(low.set(pose.x + cos * side - sin * ahead, pose.y + height, pose.z - sin * side - cos * ahead), kneels);
+      lamp.position.y += over * Math.sin(Math.PI * kneels);
       low.set(pose.x - sin * box - lamp.position.x, -down, pose.z - cos * box - lamp.position.z);
       direction.lerp(low.normalize(), kneels).normalize();
     }
@@ -284,15 +295,23 @@ interface BodyProps {
 
 interface SurvivorProps extends BodyProps {
   cast: Cast;
+  controls: RefObject<Controls | null>;
   /** The box that they kneel at right now. */
   searched: () => SearchBox | undefined;
 }
 
-function Survivor({ cast, searched, ...body }: SurvivorProps) {
+function Survivor({ cast, controls, searched, ...body }: SurvivorProps) {
   const [actor] = useState(() => cast.survivor(body.player.look, body.number));
+  const [looks] = useState(() => ({ yaw: 0, pitch: 0 }));
   useEffect(() => () => actor.leave(), [actor]);
   useFrame(() => {
     actor.searches = searched();
+    const view = body.player.isSelf ? controls.current : null;
+    // The others only know where somebody walks, and not where they look.
+    actor.looks = view ? looks : undefined;
+    if (!view) return;
+    looks.yaw = wrapAngle(view.yaw - view.facing.yaw);
+    looks.pitch = view.pitch;
   });
   useActor(actor, body);
   return (

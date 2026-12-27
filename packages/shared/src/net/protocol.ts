@@ -22,6 +22,7 @@ export const ClientMessage = {
   /** Kneels down at the box with this id. */
   Search: "search",
   SearchPress: "search-press",
+  /** With `true` if a check is on the screen of the player. */
   StopSearch: "stop-search",
 } as const;
 

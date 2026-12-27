@@ -1,5 +1,8 @@
 import { defineConfig } from "@playwright/test";
 
+/** Set it to test a game that already runs somewhere else. */
+const elsewhere = process.env.E2E_URL;
+
 export default defineConfig({
   testDir: "tests",
   timeout: 90_000,
@@ -9,14 +12,16 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   reporter: "list",
   use: {
-    baseURL: "http://localhost:3000",
+    baseURL: elsewhere ?? "http://localhost:3000",
     // An installed browser, so nothing has to be downloaded. Set E2E_BROWSER=chrome for Chrome.
     channel: process.env.E2E_BROWSER ?? "msedge",
-    viewport: { width: 480, height: 320 },
+    viewport: { width: 960, height: 540 },
     launchOptions: { args: ["--use-angle=default", "--ignore-gpu-blocklist"] },
-    trace: "retain-on-failure",
+    // A trace of five 3D scenes needs more memory than the game itself.
+    trace: "off",
+    screenshot: "only-on-failure",
   },
-  webServer: {
+  webServer: elsewhere ? undefined : {
     command: "bun run dev",
     cwd: "..",
     url: "http://localhost:3000",

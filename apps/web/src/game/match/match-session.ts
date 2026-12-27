@@ -141,8 +141,9 @@ export class MatchSession {
     this.room.send(ClientMessage.SearchPress, press);
   }
 
-  stopSearch(): void {
-    this.room.send(ClientMessage.StopSearch);
+  /** `jammed` says whether a check is on the screen. */
+  stopSearch(jammed: boolean): void {
+    this.room.send(ClientMessage.StopSearch, jammed);
   }
 
   onSearchCheck(listener: (check: SearchCheck) => void): () => void {

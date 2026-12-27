@@ -66,15 +66,14 @@
 }
 
 @layer components {
-  /* Everything in the menu is measured in em, so that it grows with the screen. */
+  /* Everything in the menu is measured in em, so that it grows with the screen, and fits into a low window. */
   .menu {
     --edge: 0.85em;
     position: relative;
     overflow: hidden;
     height: 100dvh;
-    min-height: 30rem;
     background: var(--color-night);
-    font-size: clamp(0.875rem, 0.5rem + 0.55vw, 2rem);
+    font-size: min(clamp(0.875rem, 0.5rem + 0.55vw, 2rem), 3.1dvh);
     transition:
       --near 1.6s,
       --far 1.6s;

@@ -1,0 +1,210 @@
+import { expect, test } from "bun:test";
+import { RUN_SPEED, WALK_SPEED } from "@night-shift/shared/movement";
+import { Bone, Euler, Group, Quaternion, Vector3 } from "three";
+import type { FigureInfo } from "../src/game/figure/format";
+import { Gait } from "../src/game/figure/gait";
+import { measureMotion, newMotion } from "../src/game/figure/motion";
+import { Facing } from "../src/game/match/facing";
+
+const file = await Bun.file(new URL("../src/assets/figures/student.bin", import.meta.url)).arrayBuffer();
+const info = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, new DataView(file).getUint32(0, true)))) as FigureInfo;
+const SIDES = ["L", "R"] as const;
+/** What a shoe rolls over, seen from the ankle: its heel and its toes. */
+const SOLE = [new Vector3(0, -0.088, 0.044), new Vector3(0, -0.088, -0.18)] as const;
+
+/** What the player wants from a moment on: the way, how fast, and where they look, in radians to the left. */
+type Act = readonly [from: number, x: number, z: number, speed: number, view?: number];
+/** A quarter of a circle to the right, in one second. */
+const curve = (speed: number): Act[] =>
+  Array.from({ length: 21 }, (_, i) => [0.4 + i / 20, Math.sin((i * Math.PI) / 40), -Math.cos((i * Math.PI) / 40), speed]);
+const WALKS: Record<string, readonly Act[]> = {
+  "walk straight on": [[0, 0, -1, WALK_SPEED]],
+  "walk around a curve": [[0, 0, -1, WALK_SPEED], ...curve(WALK_SPEED)],
+  "start to walk and stop": [[0, 0, 0, 0], [0.4, 0, -1, WALK_SPEED], [1.6, 0, 0, 0]],
+  "turn to the right on the spot": [[0, 0, 0, 0], [0.3, 0, 0, 0, -1.6]],
+  "turn around on the spot": [[0, 0, 0, 0], [0.3, 0, 0, 0, 3.1]],
+};
+const RUNS: Record<string, readonly Act[]> = {
+  "run straight on": [[0, 0, -1, RUN_SPEED]],
+  "run around a curve": [[0, 0, -1, RUN_SPEED], ...curve(RUN_SPEED)],
+  "start to run and stop": [[0, 0, 0, 0], [0.4, 0, -1, RUN_SPEED], [1.6, 0, 0, 0]],
+};
+const HURRIES: Record<string, readonly Act[]> = {
+  "turn back at a walk": [[0, 0, -1, WALK_SPEED], [1.2, 0, 1, WALK_SPEED]],
+  "turn back at a run": [[0, 0, -1, RUN_SPEED], [1.2, 0, 1, RUN_SPEED]],
+  "walk around a corner": [[0, 0, -1, WALK_SPEED], [1.2, 1, 0, WALK_SPEED]],
+  "run around a corner": [[0, 0, -1, RUN_SPEED], [1.2, 1, 0, RUN_SPEED]],
+  "run in a zigzag": [[0, 0.7, -0.7, RUN_SPEED], [0.6, -0.7, -0.7, RUN_SPEED], [1.2, 0.7, -0.7, RUN_SPEED]],
+};
+
+function newStudent() {
+  const group = new Group();
+  const bones = info.bones.map(({ name }) => Object.assign(new Bone(), { name }));
+  info.bones.forEach(({ parent, at }, i) => {
+    const from = info.bones[parent]?.at ?? [0, 0, 0];
+    bones[i]!.position.set(at[0] - from[0], at[1] - from[1], at[2] - from[2]);
+    (bones[parent] ?? group).add(bones[i]!);
+  });
+  const named: Record<string, Bone> = Object.fromEntries(bones.map((bone) => [bone.name, bone]));
+  return { group, bones: named, gait: new Gait(named as never) };
+}
+type Student = ReturnType<typeof newStudent>;
+
+/** Lets a student go the way they do in a match, and shows them after every picture. */
+function go(acts: readonly Act[], pictures: number, see: (student: Student, time: number) => void): void {
+  const student = newStudent();
+  const { group, gait } = student;
+  const delta = 1 / pictures;
+  const [facing, motion, goes] = [new Facing(), newMotion(), { x: 0, z: 0 }];
+  for (let i = 0; i < 3 * pictures; i++) {
+    const [, x, z, speed, view = 0] = acts.findLast(([from]) => from <= i * delta + 1e-6)!;
+    const wishes = { x: x * speed, z: z * speed };
+    facing.update(goes, wishes, view, delta);
+    const change = Math.hypot(wishes.x - goes.x, wishes.z - goes.z);
+    const share = Math.min(1, (15 * delta) / Math.max(change, 1e-6));
+    goes.x += (wishes.x - goes.x) * share;
+    goes.z += (wishes.z - goes.z) * share;
+    const to = { x: group.position.x + goes.x * delta, z: group.position.z + goes.z * delta, yaw: facing.yaw };
+    measureMotion(motion, to, group.position, group.rotation.y, delta);
+    group.position.set(to.x, 0, to.z);
+    group.rotation.y = to.yaw;
+    gait.update(motion, group, undefined, i * delta, delta);
+    group.updateMatrixWorld(true);
+    see(student, i * delta);
+  }
+}
+
+const soleOf = ({ bones }: Student, side: "L" | "R") => SOLE.map((at) => bones[`foot${side}`]!.localToWorld(at.clone()));
+
+/** How far a foot moves over the floor at most from when it lands until it is lifted, in metres. */
+function slide(acts: readonly Act[], pictures: number): number {
+  const feet = SIDES.map((side) => ({ side, slid: 0, was: undefined as Vector3[] | undefined }));
+  let most = 0;
+  go(acts, pictures, (student) => {
+    for (const foot of feet) {
+      const now = soleOf(student, foot.side);
+      const stands = student.gait["feet"].wayOf(foot.side) === 1;
+      // It rolls over whichever of the two is lower, and turns on one of them when it is flat on the floor.
+      const lowest = Math.min(...now.map(({ y }) => y)) + 0.01;
+      const moved = now.map((at, i) => (at.y < lowest && foot.was ? Math.hypot(at.x - foot.was[i]!.x, at.z - foot.was[i]!.z) : 1));
+      foot.slid = stands && foot.was ? foot.slid + Math.min(...moved) : 0;
+      foot.was = stands ? now : undefined;
+      most = Math.max(most, foot.slid);
+    }
+  });
+  return most;
+}
+
+for (const pictures of [60, 30]) {
+  test(`feet stay where they stand, at ${pictures} pictures a second`, () => {
+    for (const acts of Object.values({ ...WALKS, ...RUNS })) expect(slide(acts, pictures)).toBeLessThan(0.02);
+    // Here the body turns away faster than the next foot can land, so that the last one is dragged along a little.
+    for (const acts of Object.values(HURRIES)) expect(slide(acts, pictures)).toBeLessThan(0.2);
+  });
+
+  test(`whoever walks always has a foot on the floor, at ${pictures} pictures a second`, () => {
+    for (const acts of Object.values(WALKS)) {
+      go(acts, pictures, (student) => {
+        const lowest = SIDES.map((side) => Math.min(...soleOf(student, side).map(({ y }) => y)));
+        expect(Math.min(...lowest)).toBeLessThan(0.01);
+        // And no foot is in the floor.
+        expect(Math.min(...lowest)).toBeGreaterThan(-0.015);
+      });
+    }
+  });
+
+  test(`no joint jumps from one picture to the next, at ${pictures} pictures a second`, () => {
+    for (const acts of Object.values({ ...WALKS, ...RUNS, ...HURRIES })) {
+      const was = new Map<Bone, Quaternion>();
+      let [fastest, hips] = [0, 0];
+      go(acts, pictures, ({ bones }) => {
+        for (const bone of Object.values(bones)) {
+          const turned = (was.get(bone)?.angleTo(bone.quaternion) ?? 0) * pictures;
+          expect(Number.isFinite(turned + bone.position.length())).toBe(true);
+          fastest = Math.max(fastest, turned);
+          was.set(bone, bone.quaternion.clone());
+        }
+        const { y } = bones["hips"]!.position;
+        // In metres a second.
+        if (hips) expect(Math.abs(y - hips) * pictures).toBeLessThan(2);
+        hips = y;
+      });
+      // In radians a second. The knee of somebody who runs does 23.
+      expect(fastest).toBeLessThan(30);
+    }
+  });
+}
+
+test("a turn on the spot takes a few steps, and ends with both feet below the body", () => {
+  for (const acts of [WALKS["turn to the right on the spot"]!, WALKS["turn around on the spot"]!, WALKS["start to walk and stop"]!]) {
+    let [steps, last] = [0, 0];
+    const stood = { L: true, R: true };
+    go(acts, 60, ({ gait, group, bones }, time) => {
+      for (const side of SIDES) {
+        const stands = gait["feet"].wayOf(side) === 1;
+        if (stood[side] && !stands) [steps, last] = [steps + 1, time];
+        stood[side] = stands;
+        if (time < 2.9) continue;
+        const out = side === "R" ? 1 : -1;
+        const at = group.worldToLocal(bones[`foot${side}`]!.getWorldPosition(new Vector3()));
+        expect(Math.hypot(at.x - 0.1 * out, at.z - 0.02)).toBeLessThan(0.12);
+        expect(Math.abs(gait["feet"].turnOf(side) + 0.12 * out)).toBeLessThan(0.35);
+      }
+    });
+    expect(steps).toBeGreaterThan(1);
+    expect(steps).toBeLessThan(9);
+    // Nobody shuffles on forever.
+    expect(last).toBeLessThan(2.3);
+  }
+});
+
+test("whoever is somewhere else at once has their feet below them there", () => {
+  const student = newStudent();
+  const { group, gait, bones } = student;
+  const see = () => {
+    gait.update(newMotion(), group, undefined, 0, 1 / 60);
+    group.updateMatrixWorld(true);
+    for (const side of SIDES) {
+      const at = group.worldToLocal(bones[`foot${side}`]!.getWorldPosition(new Vector3()));
+      expect(Math.hypot(Math.abs(at.x) - 0.1, at.z - 0.02)).toBeLessThan(0.02);
+      expect(gait["feet"].wayOf(side)).toBe(1);
+    }
+  };
+  see();
+  group.position.set(12, 3.4, -7);
+  group.rotation.y = 2;
+  see();
+});
+
+test("the head looks where they look, but no further than a neck can turn, and never whips around", () => {
+  const { group, gait, bones } = newStudent();
+  const look = { yaw: 0, pitch: 0 };
+  const angles = new Euler(0, 0, 0, "YXZ");
+  const [turn, was] = [new Quaternion(), new Quaternion()];
+  let fastest = 0;
+  /** Which way the face is after that, in radians to the left and up. */
+  const watch = (yaw: number, pitch: number, seconds = 1) => {
+    Object.assign(look, { yaw, pitch });
+    for (let i = 0; i < seconds * 60; i++) {
+      gait.update(newMotion(), group, look, 5 + i / 60, 1 / 60);
+      group.updateMatrixWorld(true);
+      bones["head"]!.getWorldQuaternion(turn);
+      if (fastest || i) fastest = Math.max(fastest, was.angleTo(turn) * 60);
+      was.copy(turn);
+    }
+    return angles.setFromQuaternion(turn);
+  };
+  expect(watch(0.7, 0).y).toBeCloseTo(0.7, 1);
+  expect(watch(-0.7, 0).y).toBeCloseTo(-0.7, 1);
+  expect(watch(0, 0.4).x).toBeGreaterThan(0.25);
+  expect(watch(0, -0.4).x).toBeLessThan(-0.25);
+  expect(watch(1.5, 0).y).toBeLessThan(1.3);
+  expect(watch(0, 2).x).toBeLessThan(0.7);
+  // The same place, counted the other way around.
+  const before = watch(1, 0).y;
+  expect(watch(1 - Math.PI * 2, 0, 0.1).y).toBeCloseTo(before, 1);
+  // What is behind them comes over the other shoulder without a jump.
+  watch(3.1, 0);
+  watch(-3.1, 0);
+  expect(fastest).toBeLessThan(9);
+});

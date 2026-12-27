@@ -68,7 +68,7 @@ export class NightShift {
 
   update(motion: Motion, seconds: number, delta: number): void {
     this.shown = true;
-    this.prowl.update(motion, seconds, delta);
+    this.prowl.update(motion, this.group, seconds, delta);
     this.puppet.shine();
     const level = this.calm.matches ? 1 : flicker(seconds);
     this.puppet.glow = GLOW * level;

@@ -94,6 +94,8 @@ export class Controls {
 
   /** Reads the keys and turns the body. Called in every frame. `goes` is how the player moves. */
   update(goes: Flow, delta: number): void {
+    // Whoever is not led any more looks where they want.
+    if (!this.guide) this.swing = undefined;
     const { guide, way, facing, swing } = this;
     if (swing) {
       const share = 1 - Math.exp(-SWINGS * delta);

@@ -34,6 +34,12 @@ describe("when an equipment box jams", () => {
     expect(drawMoments("equipment", worked, 3, Math.random)).toEqual([]);
   });
 
+  test("and also then nobody knows when", () => {
+    // Somebody missed the last check, and the box is almost open.
+    const [early, late] = [first, last].map((random) => drawMoments("equipment", 13_000, 2, random)[0]!);
+    expect(late! - early!).toBeGreaterThan(1000);
+  });
+
   test("and another box never does", () => {
     expect(drawMoments("general", 0, 0, Math.random)).toEqual([]);
   });

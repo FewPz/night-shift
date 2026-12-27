@@ -22,6 +22,8 @@ export const RINGS_MS: Readonly<Record<BoxKind, readonly number[]>> = { general:
 export const WAIT_MS = 700;
 /** Milliseconds before the first check, for getting down on the knees, and at least between two of them. */
 const [SETTLE_MS, PAUSE_MS] = [900, 600];
+/** So many milliseconds are always left to chance. Otherwise whoever comes back to a box would know when it jams. */
+const CHANCE_MS = 1500;
 
 /** Half the length of a mark, as a share of the ring. */
 export const MARK_HALF = 0.075;
@@ -50,11 +52,11 @@ export function drawCheck(kind: BoxKind, index: number, random: () => number): S
 
 /**
  * After how many milliseconds of work each check begins that is left, when `worked` are done and `passed` checks are
- * over. They never overlap, and there is time for all of them before the box could open.
+ * over. They never overlap. A box that is almost open waits for them a little.
  */
 export function drawMoments(kind: BoxKind, worked: number, passed: number, random: () => number): number[] {
   const long = RINGS_MS[kind].slice(passed).map((ring) => WAIT_MS + ring + PAUSE_MS);
-  const free = Math.max(0, OPENING_MS[kind] - worked - SETTLE_MS - long.reduce((sum, ms) => sum + ms, 0));
+  const free = Math.max(CHANCE_MS, OPENING_MS[kind] - worked - SETTLE_MS - long.reduce((sum, ms) => sum + ms, 0));
   let from = worked + SETTLE_MS;
   return long
     .map(() => random() * free)
