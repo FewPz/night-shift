@@ -1,14 +1,20 @@
+import { parseRoomCode } from "@night-shift/shared";
 import { IT_BUILDING, roomAt } from "@night-shift/shared/map";
-import { MATCH_PLAYER_COUNT, parseRoomCode, type Role } from "@night-shift/shared";
 import { Canvas } from "@react-three/fiber";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { CustomToneMapping } from "three";
 import { NameDialog } from "../components/FormDialog";
+import { MatchMenu } from "../components/MatchMenu";
+import { Phrases } from "../components/Phrases";
+import { type PromptHandle, SearchPrompt } from "../game/boxes/SearchPrompt";
+import { type RingHandle, SkillRing } from "../game/boxes/SkillRing";
 import { connectToMatch } from "../game/match/connect";
-import { MatchSession, type RosterEntry } from "../game/match/match-session";
+import { MatchSession } from "../game/match/match-session";
+import { Backdrop } from "../game/menu/Backdrop";
+import { catchMouse } from "../game/mouse-look";
 import { MatchScene } from "../game/scene/MatchScene";
 import { errorText } from "../lib/error-text";
-import { ROLE_TEXT } from "../lib/role-text";
 import { loadLook, loadPreferredRole } from "../lib/storage";
 import { usePlayer } from "../lib/use-player";
 
@@ -73,8 +79,19 @@ declare global {
   }
 }
 
+const onCatch = (changed: () => void) => {
+  document.addEventListener("pointerlockchange", changed);
+  return () => document.removeEventListener("pointerlockchange", changed);
+};
+
 function MatchView({ session }: { session: MatchSession }) {
   const { status, roster } = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const caught = useSyncExternalStore(onCatch, () => document.pointerLockElement !== null);
+  const [ready, setReady] = useState(false);
+  const show = useCallback(() => setReady(true), []);
+  const [prompt, ring] = [useRef<PromptHandle>(null), useRef<RingHandle>(null)];
+  const [page] = useState({ prompt, ring });
+  const surface = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     if (import.meta.env.DEV) window.__matchSession = session;
@@ -85,20 +102,31 @@ function MatchView({ session }: { session: MatchSession }) {
     return <Notice text="คุณเปิดห้องนี้ในแท็บหรือหน้าต่างอื่นอยู่" retry="เล่นในแท็บนี้แทน" />;
   }
   return (
-    <main className="fixed inset-0 bg-[#0a0f15]">
-      <Canvas shadows="percentage" dpr={[1, 1.5]} camera={{ fov: 60, near: 0.1, far: 60 }}>
-        <MatchScene session={session} roster={roster} />
+    <main className="fixed inset-0 bg-night">
+      <Canvas
+        ref={surface}
+        shadows="percentage"
+        dpr={1}
+        camera={{ fov: 60, near: 0.08, far: 140 }}
+        gl={{ toneMapping: CustomToneMapping }}
+      >
+        <MatchScene session={session} roster={roster} page={page} onReady={show} />
       </Canvas>
-      <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-5 sm:p-8">
-        <div className="flex items-start justify-between gap-6">
-          <Roster session={session} roster={roster} />
-          <CurrentRoom session={session} />
-          <Invite code={session.code} />
+      <SearchPrompt ref={prompt} />
+      <SkillRing ref={ring} />
+      <CurrentRoom session={session} />
+      {ready ? (
+        <MatchMenu
+          session={session}
+          roster={roster}
+          hidden={caught}
+          onPlay={() => surface.current && void catchMouse(surface.current).catch(() => {})}
+        />
+      ) : (
+        <div className="absolute inset-0">
+          <Notice text="กำลังเข้าไปในตึก…" waiting />
         </div>
-        <p className="self-center bg-black/50 px-4 py-2 text-center text-neutral-300">
-          คลิกที่ฉากเพื่อหมุนกล้อง · WASD เดิน · Shift วิ่ง · F ไฟฉาย · Esc ปล่อยเมาส์
-        </p>
-      </div>
+      )}
       {status === "reconnecting" && (
         <p
           role="status"
@@ -111,42 +139,7 @@ function MatchView({ session }: { session: MatchSession }) {
   );
 }
 
-function Roster({ session, roster }: { session: MatchSession; roster: readonly RosterEntry[] }) {
-  const ghostTaken = roster.some((player) => player.role === "ghost");
-  return (
-    <section className="w-72 bg-black/50 text-lg p-4">
-      <h2 className="text-neutral-400">
-        ผู้เล่น {roster.length}/{MATCH_PLAYER_COUNT}
-      </h2>
-      <ul className="mt-2 flex flex-col gap-2">
-        {roster.map((player) => (
-          <li key={player.id} className={player.connected ? "" : "opacity-50"}>
-            <span className="flex items-baseline justify-between gap-3">
-              <span className="truncate font-medium">
-                {player.name}
-                {player.isSelf && <span className="text-neutral-400"> (คุณ)</span>}
-              </span>
-              <span
-                className={`shrink-0 text-sm ${player.role === "ghost" ? "text-sky-300" : "text-neutral-400"}`}
-              >
-                {player.connected ? ROLE_TEXT[player.role] : "หลุด"}
-              </span>
-            </span>
-            {player.isSelf && (
-              <RoleButton
-                role={player.role}
-                ghostTaken={ghostTaken}
-                onChange={(role) => session.setRole(role)}
-              />
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/** Names the room the player is in. Looked up a few times a second, not every frame. */
+/** Names the room that the player has just come into. Looked up a few times a second, not every frame. */
 function CurrentRoom({ session }: { session: MatchSession }) {
   const [name, setName] = useState("");
   useEffect(() => {
@@ -156,91 +149,42 @@ function CurrentRoom({ session }: { session: MatchSession }) {
     }, 250);
     return () => clearInterval(timer);
   }, [session]);
-  return <p className="bg-black/50 px-4 py-2 text-xl font-medium empty:hidden">{name}</p>;
+  // A new element for every room, so that it fades from the beginning.
+  return name && <p key={name} className="room-name">{name}</p>;
 }
 
-function RoleButton({
-  role,
-  ghostTaken,
-  onChange,
-}: {
-  role: Role;
-  ghostTaken: boolean;
-  onChange: (role: Role) => void;
-}) {
-  const next = role === "ghost" ? "survivor" : "ghost";
-  const blocked = next === "ghost" && ghostTaken;
-  return (
-    <button
-      type="button"
-      disabled={blocked}
-      onClick={() => onChange(next)}
-      className="pointer-events-auto mt-1 text-sky-400 underline underline-offset-4 hover:text-sky-200 disabled:text-neutral-500 disabled:no-underline"
-    >
-      {blocked ? "มีคนเล่นเป็นผีแล้ว" : `เปลี่ยนเป็น${ROLE_TEXT[next]}`}
-    </button>
-  );
-}
-
-function Invite({ code }: { code: string }) {
-  const [copied, setCopied] = useState<boolean>();
-
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(`${window.location.origin}/play/${code}`);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  }
-
-  return (
-    <section className="bg-black/50 p-4 text-right">
-      <h2 className="text-neutral-400">รหัสห้อง</h2>
-      <p className="text-3xl font-semibold tracking-[0.2em] select-text">{code}</p>
-      <button
-        type="button"
-        onClick={copyLink}
-        className="pointer-events-auto mt-1 text-sky-400 underline underline-offset-4 hover:text-sky-200"
-      >
-        {copied ? "คัดลอกแล้ว" : "คัดลอกลิงก์ชวนเพื่อน"}
-      </button>
-      {copied === false && <p className="text-sm text-red-400">คัดลอกไม่ได้ ส่งรหัสห้องแทนได้เลย</p>}
-    </section>
-  );
-}
-
+/** Something to wait for, or that went wrong, in front of the picture of the launch page. */
 function Notice({
   text,
   retry,
   waiting,
 }: {
-  text: ReactNode;
+  text: string;
   /** Offers to load the page again, under this name if it is a text. */
   retry?: boolean | string;
   waiting?: boolean;
-}) {
+}): ReactNode {
+  const role = loadPreferredRole();
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-6 p-6 text-center">
-      <p role={waiting ? "status" : "alert"} className="text-2xl">
-        {text}
-      </p>
-      {!waiting && (
-        <div className="flex gap-6">
-          {retry && (
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="text-sky-400 underline underline-offset-4"
-            >
-              {typeof retry === "string" ? retry : "ลองใหม่"}
-            </button>
+    <main data-role={role} className="menu">
+      <Backdrop role={role} />
+      <div className="notice">
+        <div className="paper torn">
+          <p role={waiting ? "status" : "alert"}>
+            <Phrases text={text} />
+          </p>
+          {!waiting && (
+            <div className="notice-actions">
+              {retry && (
+                <button type="button" onClick={() => window.location.reload()}>
+                  {typeof retry === "string" ? retry : "ลองใหม่"}
+                </button>
+              )}
+              <Link to="/">กลับหน้าแรก</Link>
+            </div>
           )}
-          <Link to="/" className="text-neutral-300 underline underline-offset-4">
-            กลับหน้าแรก
-          </Link>
         </div>
-      )}
+      </div>
     </main>
   );
 }

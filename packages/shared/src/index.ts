@@ -6,3 +6,4 @@ export * from "./look";
 export * from "./player-name";
 export * from "./role";
 export * from "./room-code";
+export * from "./search";

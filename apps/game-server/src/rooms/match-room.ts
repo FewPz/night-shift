@@ -16,11 +16,14 @@ import {
   MatchState,
   MoveInput,
   PlayerState,
+  ServerMessage,
 } from "@night-shift/shared/net";
 import { type AuthContext, type Client, Room, ServerError } from "colyseus";
 import type { JoinGrant, JoinTokenVerifier } from "../auth/join-token";
 import { InputBudget } from "./input-budget";
+import { Searches } from "./searches";
 
+const STAY = { moveX: 0, moveZ: 0, run: false };
 /** How long a room opened by the api waits for its first player. */
 const EMPTY_ROOM_LIFETIME_MS = 60_000;
 
@@ -50,9 +53,18 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
       [ClientMessage.SetRole]: (client: Client, role: unknown) => {
         if (isRole(role)) this.setRole(client.sessionId, role);
       },
+      [ClientMessage.Search]: (client: Client, boxId: unknown) =>
+        this.searches.begin(client.sessionId, boxId, performance.now()),
+      [ClientMessage.SearchPress]: (client: Client, press: unknown) =>
+        this.searches.press(client.sessionId, press, performance.now()),
+      [ClientMessage.StopSearch]: (client: Client) => this.searches.stop(client.sessionId),
     };
 
     private readonly seats = new Map<string, Seat>();
+    private readonly searches = new Searches(this.state, {
+      check: (sessionId, check) => this.clients.getById(sessionId)?.send(ServerMessage.SearchCheck, check),
+      slam: (boxId) => this.broadcast(ServerMessage.BoxSlammed, boxId),
+    });
     private movement!: MovementWorld;
 
     static override async onAuth(
@@ -110,6 +122,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
     override onDrop(client: Client) {
       const player = this.state.players.get(client.sessionId);
       if (player) player.connected = false;
+      this.searches.stop(client.sessionId);
       // onLeave follows when nobody comes back in time.
       this.allowReconnection(client, RECONNECT_WINDOW_SECONDS);
     }
@@ -120,6 +133,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
     }
 
     override onLeave(client: Client) {
+      this.searches.stop(client.sessionId);
       this.seats.delete(client.sessionId);
       this.state.players.delete(client.sessionId);
     }
@@ -129,6 +143,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
     }
 
     private simulate(dt: number) {
+      this.searches.update(performance.now());
       for (const [sessionId, { budget }] of this.seats) {
         const player = this.state.players.get(sessionId);
         if (!player) continue;
@@ -138,7 +153,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
         while (inputs.size > 0 && budget.trySpend()) {
           const input = inputs.next();
           if (!input) break;
-          this.movement.step(player, input, dt, others);
+          this.movement.step(player, player.searching ? STAY : input, dt, others);
           player.yaw = input.yaw;
         }
       }
@@ -153,6 +168,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
       );
       if (role === "ghost" && ghostTaken) return;
       player.role = role;
+      if (role === "ghost") this.searches.stop(sessionId);
     }
   };
 }

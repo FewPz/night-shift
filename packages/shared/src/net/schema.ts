@@ -17,12 +17,23 @@ export const PlayerState = schema(
     grounded: t.boolean().default(false),
     /** Facing direction in radians. Cosmetic: movement never reads it. */
     yaw: t.float32().default(0),
+    /** The id of the box that they kneel at. Nobody walks as long as they do that. */
+    searching: t.string().default(""),
+    /** How many marks of the search they have hit. */
+    searchHits: t.uint8().default(0),
   },
   "PlayerState",
 );
 export type PlayerState = SchemaType<typeof PlayerState>;
 
-export const MatchState = schema({ players: t.map(PlayerState) }, "MatchState");
+export const MatchState = schema(
+  {
+    players: t.map(PlayerState),
+    /** The ids of all boxes that were opened. */
+    openBoxes: t.set("string"),
+  },
+  "MatchState",
+);
 export type MatchState = SchemaType<typeof MatchState>;
 
 /** Sent once per fixed step. Clients send intent only, never positions. */

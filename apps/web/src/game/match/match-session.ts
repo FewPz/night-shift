@@ -1,7 +1,7 @@
 import { Callbacks } from "@colyseus/schema";
 import { CloseCode, type InputHandle } from "@colyseus/sdk";
 import { Predict, type Reconciler } from "@colyseus/sdk/predict";
-import type { Look, Role } from "@night-shift/shared";
+import type { Look, Role, SearchCheck } from "@night-shift/shared";
 import { IT_BUILDING } from "@night-shift/shared/map";
 import { MovementWorld } from "@night-shift/shared/movement";
 import {
@@ -10,6 +10,8 @@ import {
   MoveInput,
   type PlayerState,
   PREDICTED_FIELDS,
+  type SearchPress,
+  ServerMessage,
 } from "@night-shift/shared/net";
 import { saveReconnectionToken } from "../../lib/storage";
 import type { MatchConnection } from "./connect";
@@ -36,6 +38,8 @@ export type ConnectionStatus = "online" | "reconnecting" | "moved" | "ended";
 export interface MatchSnapshot {
   status: ConnectionStatus;
   roster: readonly RosterEntry[];
+  /** Ids of the boxes that were opened. */
+  openBoxes: ReadonlySet<string>;
 }
 
 export interface Pose {
@@ -54,7 +58,7 @@ export class MatchSession {
   private readonly input: InputHandle<MoveInput>;
   private readonly predict: Predict<MatchState>;
   private self: { player: PlayerState; reconciler: Reconciler } | null = null;
-  private snapshot: MatchSnapshot = { status: "online", roster: [] };
+  private snapshot: MatchSnapshot = { status: "online", roster: [], openBoxes: new Set() };
   private readonly subscribers = new Set<() => void>();
   private readonly detachCallbacks: () => void;
   private disposed = false;
@@ -72,7 +76,7 @@ export class MatchSession {
       z: { snap: TELEPORT_DISTANCE },
       yaw: { angle: true },
     });
-    this.detachCallbacks = this.watchRoster();
+    this.detachCallbacks = this.watchState();
     room.onDrop(() => this.publish({ status: "reconnecting" }));
     room.onReconnect(() => this.publish({ status: "online" }));
     room.onLeave((code) => {
@@ -113,6 +117,34 @@ export class MatchSession {
     this.room.send(ClientMessage.SetRole, role);
   }
 
+  /** The box that somebody kneels at, or nothing, and how many marks they have hit. */
+  searchOf(id: string): { readonly box: string; readonly hits: number } {
+    const player = this.room.state.players.get(id);
+    return { box: player?.searching ?? "", hits: player?.searchHits ?? 0 };
+  }
+
+  /** Asks to search a box. The answer is a check. */
+  search(boxId: string): void {
+    this.room.send(ClientMessage.Search, boxId);
+  }
+
+  pressAtBox(press: SearchPress): void {
+    this.room.send(ClientMessage.SearchPress, press);
+  }
+
+  stopSearch(): void {
+    this.room.send(ClientMessage.StopSearch);
+  }
+
+  onSearchCheck(listener: (check: SearchCheck) => void): () => void {
+    return this.room.onMessage(ServerMessage.SearchCheck, listener);
+  }
+
+  /** Somebody's hands slipped off the lid of the box with this id. */
+  onBoxSlammed(listener: (boxId: string) => void): () => void {
+    return this.room.onMessage(ServerMessage.BoxSlammed, listener);
+  }
+
   readonly subscribe = (onChange: () => void): (() => void) => {
     this.subscribers.add(onChange);
     return () => this.subscribers.delete(onChange);
@@ -148,7 +180,7 @@ export class MatchSession {
     this.self = { player, reconciler };
   }
 
-  private watchRoster(): () => void {
+  private watchState(): () => void {
     const callbacks = Callbacks.get(this.room);
     const refresh = () => this.publish({ roster: this.readRoster() });
     const perPlayer = new Map<string, (() => void)[]>();
@@ -165,9 +197,12 @@ export class MatchSession {
       perPlayer.delete(id);
       refresh();
     });
+    const refreshBoxes = () => this.publish({ openBoxes: new Set(this.room.state.openBoxes.values()) });
+    const detachOpened = callbacks.onAdd("openBoxes", refreshBoxes);
     return () => {
       detachAdd();
       detachRemove();
+      detachOpened();
       for (const detach of [...perPlayer.values()].flat()) detach();
     };
   }

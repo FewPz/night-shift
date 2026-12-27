@@ -7,6 +7,18 @@ const MAX_PITCH = 0.9;
 /** Seconds for the character to close most of the gap to its new facing direction. */
 const TURN_TIME = 0.08;
 
+/** Somebody who is led somewhere slows down for the last so many metres, and turns to what they came for. */
+const NEAR = 0.3;
+
+/** Leads the character somewhere instead of the keys. */
+export interface Guide {
+  /** The way that is left, in metres. */
+  x: number;
+  z: number;
+  /** Direction to face at the end. */
+  facing: number;
+}
+
 const MOVE_KEYS: Record<string, readonly [right: number, forward: number]> = {
   KeyW: [0, 1],
   KeyS: [0, -1],
@@ -31,6 +43,8 @@ export class Controls {
   pitch = -0.15;
   /** Direction the character faces. */
   facing = 0;
+  /** As long as there is one, keys do not move the character. */
+  guide: Guide | undefined;
 
   private readonly pressed = new Set<string>();
   private readonly mouse = new MouseLook();
@@ -68,6 +82,7 @@ export class Controls {
 
   /** Fills in the input for one fixed step of `dt` seconds. */
   write(input: MoveInput, dt: number): void {
+    if (this.guide) return this.follow(this.guide, input, dt);
     let right = 0;
     let forward = 0;
     for (const code of this.pressed) {
@@ -85,15 +100,26 @@ export class Controls {
     const z = -right * sin - forward * cos;
     const length = Math.hypot(x, z);
 
-    if (length > 0) {
-      const turn = wrapAngle(Math.atan2(-x, -z) - this.facing);
-      this.facing = wrapAngle(this.facing + turn * (1 - Math.exp(-dt / TURN_TIME)));
-    }
+    if (length > 0) this.turn(Math.atan2(-x, -z), dt);
     const scale = length > 0 ? MOVE_AXIS_SCALE / length : 0;
     input.moveX = Math.round(x * scale);
     input.moveZ = Math.round(z * scale);
     input.run = this.pressed.has("ShiftLeft") || this.pressed.has("ShiftRight");
     input.yaw = this.facing;
+  }
+
+  private follow({ x, z, facing }: Guide, input: MoveInput, dt: number): void {
+    const left = Math.hypot(x, z);
+    this.turn(left > NEAR ? Math.atan2(-x, -z) : facing, dt);
+    const scale = left > 0.01 ? (MOVE_AXIS_SCALE * Math.min(1, left / NEAR)) / left : 0;
+    input.moveX = Math.round(x * scale);
+    input.moveZ = Math.round(z * scale);
+    input.run = false;
+    input.yaw = this.facing;
+  }
+
+  private turn(to: number, dt: number): void {
+    this.facing = wrapAngle(this.facing + wrapAngle(to - this.facing) * (1 - Math.exp(-dt / TURN_TIME)));
   }
 }
 
