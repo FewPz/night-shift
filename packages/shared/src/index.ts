@@ -2,6 +2,7 @@
 // Heavier modules have their own entry points: "./movement" (Rapier) and "./net" (Colyseus).
 export * from "./constants";
 export * from "./health";
+export * from "./look";
 export * from "./player-name";
 export * from "./role";
 export * from "./room-code";

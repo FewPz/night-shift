@@ -1,4 +1,5 @@
 import {
+  isLook,
   isRole,
   MATCH_PLAYER_COUNT,
   RECONNECT_WINDOW_SECONDS,
@@ -95,6 +96,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
       });
       const player = new PlayerState();
       player.name = grant.name;
+      if (isLook(options?.look)) player.look = options.look;
       player.x = spawn.x;
       player.y = spawn.y;
       player.z = spawn.z;

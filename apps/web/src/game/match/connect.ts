@@ -1,5 +1,4 @@
 import { Client, type Room } from "@colyseus/sdk";
-import type { Role } from "@night-shift/shared";
 import { type JoinOptions, MatchState } from "@night-shift/shared/net";
 import { requestJoinToken } from "../../lib/api";
 import { loadReconnectionToken, saveReconnectionToken } from "../../lib/storage";
@@ -7,9 +6,12 @@ import { loadReconnectionToken, saveReconnectionToken } from "../../lib/storage"
 export type MatchConnection = Room<unknown, MatchState>;
 
 /** Takes an earlier seat back when there is one, otherwise joins with a fresh token. */
-export async function connectToMatch(code: string, preferredRole: Role): Promise<MatchConnection> {
+export async function connectToMatch(
+  code: string,
+  options: JoinOptions,
+): Promise<MatchConnection> {
   const client = new Client(import.meta.env.VITE_GAME_SERVER_URL);
-  const room = (await reclaimSeat(client, code)) ?? (await joinFresh(client, code, preferredRole));
+  const room = (await reclaimSeat(client, code)) ?? (await joinFresh(client, code, options));
 
   // Covers the 30 seconds the server holds a seat, including drops right after joining.
   room.reconnection.minUptime = 0;
@@ -32,10 +34,9 @@ async function reclaimSeat(client: Client, code: string): Promise<MatchConnectio
   }
 }
 
-async function joinFresh(client: Client, code: string, preferredRole: Role) {
+async function joinFresh(client: Client, code: string, options: JoinOptions) {
   const { gameRoomId, token } = await requestJoinToken(code);
   client.auth.token = token;
-  const options: JoinOptions = { preferredRole };
   return client.joinById<MatchState>(gameRoomId, options, MatchState);
 }
 

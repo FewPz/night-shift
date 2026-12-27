@@ -1,10 +1,12 @@
 import { type SchemaType, schema, t } from "@colyseus/schema";
+import type { Look } from "../look";
 import type { Role } from "../role";
 
 export const PlayerState = schema(
   {
     name: t.string(),
     role: t.string<Role>().default("survivor"),
+    look: t.string<Look>().default("trousers"),
     connected: t.boolean().default(true),
     x: t.float32().default(0),
     y: t.float32().default(0),

@@ -8,7 +8,7 @@ import { MatchSession, type RosterEntry } from "../game/match/match-session";
 import { MatchScene } from "../game/scene/MatchScene";
 import { errorText } from "../lib/error-text";
 import { ROLE_TEXT } from "../lib/role-text";
-import { loadPreferredRole } from "../lib/storage";
+import { loadLook, loadPreferredRole } from "../lib/storage";
 import { usePlayer } from "../lib/use-player";
 
 export const Route = createFileRoute("/play/$roomId")({
@@ -39,7 +39,10 @@ function Match({ code }: { code: string }) {
 
     async function start() {
       try {
-        const room = await connectToMatch(code, loadPreferredRole());
+        const room = await connectToMatch(code, {
+          preferredRole: loadPreferredRole(),
+          look: loadLook(),
+        });
         joined = await MatchSession.create(code, room);
         if (active) setSession(joined);
         else joined.dispose();
@@ -87,7 +90,7 @@ function MatchView({ session }: { session: MatchSession }) {
           <Roster session={session} roster={roster} />
           <Invite code={session.code} />
         </div>
-        <p className="self-center bg-black/50 px-4 py-2 text-center text-sm text-neutral-300">
+        <p className="self-center bg-black/50 px-4 py-2 text-center text-neutral-300">
           คลิกที่ฉากเพื่อหมุนกล้อง · WASD เดิน · Shift วิ่ง · Esc ปล่อยเมาส์
         </p>
       </div>
@@ -106,8 +109,8 @@ function MatchView({ session }: { session: MatchSession }) {
 function Roster({ session, roster }: { session: MatchSession; roster: readonly RosterEntry[] }) {
   const ghostTaken = roster.some((player) => player.role === "ghost");
   return (
-    <section className="w-64 bg-black/50 p-4">
-      <h2 className="text-sm text-neutral-400">
+    <section className="w-72 bg-black/50 text-lg p-4">
+      <h2 className="text-neutral-400">
         ผู้เล่น {roster.length}/{MATCH_PLAYER_COUNT}
       </h2>
       <ul className="mt-2 flex flex-col gap-2">
@@ -154,7 +157,7 @@ function RoleButton({
       type="button"
       disabled={blocked}
       onClick={() => onChange(next)}
-      className="pointer-events-auto mt-1 text-sm text-sky-400 underline underline-offset-4 hover:text-sky-200 disabled:text-neutral-500 disabled:no-underline"
+      className="pointer-events-auto mt-1 text-sky-400 underline underline-offset-4 hover:text-sky-200 disabled:text-neutral-500 disabled:no-underline"
     >
       {blocked ? "มีคนเล่นเป็นผีแล้ว" : `เปลี่ยนเป็น${ROLE_TEXT[next]}`}
     </button>
@@ -175,12 +178,12 @@ function Invite({ code }: { code: string }) {
 
   return (
     <section className="bg-black/50 p-4 text-right">
-      <h2 className="text-sm text-neutral-400">รหัสห้อง</h2>
+      <h2 className="text-neutral-400">รหัสห้อง</h2>
       <p className="text-3xl font-semibold tracking-[0.2em] select-text">{code}</p>
       <button
         type="button"
         onClick={copyLink}
-        className="pointer-events-auto mt-1 text-sm text-sky-400 underline underline-offset-4 hover:text-sky-200"
+        className="pointer-events-auto mt-1 text-sky-400 underline underline-offset-4 hover:text-sky-200"
       >
         {copied ? "คัดลอกแล้ว" : "คัดลอกลิงก์ชวนเพื่อน"}
       </button>

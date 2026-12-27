@@ -1,7 +1,7 @@
 import { Callbacks } from "@colyseus/schema";
 import type { InputHandle } from "@colyseus/sdk";
 import { Predict, type Reconciler } from "@colyseus/sdk/predict";
-import type { Role } from "@night-shift/shared";
+import type { Look, Role } from "@night-shift/shared";
 import { EMPTY_ROOM, MovementWorld } from "@night-shift/shared/movement";
 import {
   ClientMessage,
@@ -23,6 +23,7 @@ export interface RosterEntry {
   id: string;
   name: string;
   role: Role;
+  look: Look;
   connected: boolean;
   isSelf: boolean;
 }
@@ -168,6 +169,7 @@ export class MatchSession {
       id,
       name: player.name,
       role: player.role,
+      look: player.look,
       connected: player.connected,
       isSelf: id === this.selfId,
     }));

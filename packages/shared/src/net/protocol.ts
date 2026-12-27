@@ -1,3 +1,4 @@
+import type { Look } from "../look";
 import type { Role } from "../role";
 
 export const MATCH_ROOM = "match";
@@ -8,9 +9,10 @@ export const JoinError = {
   AlreadyInRoom: 4409,
 } as const;
 
-/** Not a credential, only a wish: the server decides who gets the ghost slot. */
+/** Wishes, not credentials: the server validates them and decides who gets the ghost slot. */
 export interface JoinOptions {
   preferredRole?: Role;
+  look?: Look;
 }
 
 /** Client-to-server messages other than movement input. */

@@ -1,6 +1,7 @@
-import { isRole, type Role } from "@night-shift/shared";
+import { isLook, isRole, type Look, type Role } from "@night-shift/shared";
 
 const ROLE_KEY = "night-shift:preferred-role";
+const LOOK_KEY = "night-shift:look";
 const reconnectKey = (code: string) => `night-shift:reconnect:${code}`;
 
 // Storage throws when the browser blocks it. Nothing kept here is worth failing for.
@@ -27,6 +28,13 @@ export function loadPreferredRole(): Role {
 }
 
 export const savePreferredRole = (role: Role) => write(ROLE_KEY, role);
+
+export function loadLook(): Look {
+  const look = read(LOOK_KEY);
+  return isLook(look) ? look : "trousers";
+}
+
+export const saveLook = (look: Look) => write(LOOK_KEY, look);
 
 /** Lets a player who refreshed or closed the tab take their seat back. */
 export const loadReconnectionToken = (code: string) => read(reconnectKey(code));

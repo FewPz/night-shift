@@ -71,6 +71,17 @@ describe("movement", () => {
   });
 });
 
+describe("looks", () => {
+  test("a known look is shown to everyone and anything else is ignored", async () => {
+    const roomId = await openRoom(url);
+    const a = await join(url, roomId, {}, { look: "skirt" });
+    const b = await join(url, roomId, {}, { look: "armour" as never });
+    await synced(b, 2);
+    expect(b.state.players.get(a.sessionId)?.look).toBe("skirt");
+    expect(self(b).look).toBe("trousers");
+  });
+});
+
 describe("roles", () => {
   test("only one player can hold the ghost slot, until it is given up", async () => {
     const roomId = await openRoom(url);
