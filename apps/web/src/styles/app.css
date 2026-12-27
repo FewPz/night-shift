@@ -1,6 +1,15 @@
 @import "tailwindcss" source("../");
 
 body {
-  @apply bg-neutral-950 text-neutral-100 antialiased;
+  @apply bg-[#05090d] text-neutral-100 antialiased;
   font-family: "Leelawadee UI", "Noto Sans Thai", Thonburi, system-ui, sans-serif;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-sky-400);
+  outline-offset: 4px;
 }
