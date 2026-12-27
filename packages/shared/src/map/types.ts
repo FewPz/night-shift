@@ -179,6 +179,16 @@ export interface MapRoom {
   light: { tint: string; level: number; flicker?: boolean };
 }
 
+export type BoxKind = "general" | "equipment";
+
+/** A box that players search. Its back stands against something, and the floor in front of it is free. */
+export interface SearchSpot {
+  id: string;
+  kind: BoxKind;
+  at: Point3;
+  turn: number;
+}
+
 export interface MapData {
   name: string;
   slabs: readonly Slab[];
@@ -197,7 +207,7 @@ export interface MapData {
   elevator: { stops: readonly { floor: string; at: Point3 }[] };
   racks: readonly { id: string; at: Point3; facing: Direction }[];
   exits: readonly { id: string; name: string; at: Point3 }[];
-  itemSpawns: readonly Point3[];
+  boxes: readonly SearchSpot[];
   survivorSpawns: readonly Point3[];
   ghostSpawn: Point3;
 }

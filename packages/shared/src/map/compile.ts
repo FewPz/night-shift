@@ -1,6 +1,7 @@
 import type { Box, RoomLayout, Vec3 } from "../movement/layout";
 import { FIXTURES } from "./fixtures";
 import type {
+  BoxKind,
   CurtainWall,
   Fixture,
   MapData,
@@ -11,6 +12,7 @@ import type {
   Point3,
   Ramp,
   Repeat,
+  SearchSpot,
   Wall,
 } from "./types";
 
@@ -18,6 +20,11 @@ export const WALL_THICKNESS = 0.2;
 export const GLASS_THICKNESS = 0.06;
 /** Server racks, which stand in the way like any other furniture. */
 export const RACK_SIZE = { width: 0.8, height: 2.1, depth: 0.9 };
+/** Width, height and depth of the boxes that players search, with their lids closed. */
+export const BOX_SIZES: Record<BoxKind, readonly [w: number, h: number, d: number]> = {
+  general: [0.9, 0.42, 0.46],
+  equipment: [0.44, 0.6, 0.36],
+};
 
 /**
  * Bottom and top of each kind of opening above the floor of its wall. An opening is free to
@@ -66,9 +73,10 @@ export function compileMap(data: MapData): CompiledMap {
   const racks = data.racks.map(({ at, facing }) =>
     turnedBox(at, [RACK_SIZE.width, RACK_SIZE.height, RACK_SIZE.depth], TURNS[facing]),
   );
+  const searched = data.boxes.map(({ kind, at, turn }) => turnedBox(at, BOX_SIZES[kind], turn));
   const boxes: Box[] = [];
   const hulls: Vec3[][] = [];
-  for (const solid of [...data.fixtures.flatMap(fixtureSolids), ...racks]) {
+  for (const solid of [...data.fixtures.flatMap(fixtureSolids), ...racks, ...searched]) {
     if (Array.isArray(solid)) hulls.push(solid);
     else boxes.push(solid);
   }
@@ -234,6 +242,16 @@ function turnedBox([x, y, z]: Point3, [w, h, d]: readonly [number, number, numbe
 }
 
 export const toVec3 = ([x, y, z]: Point3): Vec3 => ({ x, y, z });
+
+/** Metres from the front of a box to the middle of whoever kneels at it. */
+const KNEELING_DISTANCE = 0.5;
+
+/** Where somebody kneels to search a box. They look at it when they are turned by as much as the box is. */
+export function placeAtBox({ kind, at: [x, y, z], turn }: SearchSpot): Vec3 {
+  const angle = (turn * Math.PI) / 180;
+  const far = BOX_SIZES[kind][2] / 2 + KNEELING_DISTANCE;
+  return { x: x + Math.sin(angle) * far, y, z: z + Math.cos(angle) * far };
+}
 
 /** The room a player with their feet at `point` is in: the highest floor that is not above them. */
 export function roomAt(data: MapData, { x, y, z }: Vec3): MapRoom | undefined {

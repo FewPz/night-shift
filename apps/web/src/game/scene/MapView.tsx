@@ -1,4 +1,6 @@
 import {
+  BOX_SIZES,
+  type BoxKind,
   FIXTURES,
   GLASS_THICKNESS,
   IT_BUILDING,
@@ -13,7 +15,6 @@ import {
 } from "@night-shift/shared/map";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import {
-  BoxGeometry,
   type InstancedMesh,
   Matrix4,
   type MeshStandardMaterialParameters,
@@ -87,6 +88,8 @@ export function MapView() {
     return [...byPaint];
   }, []);
   const solidWedges = opaque.wedges?.length ?? 0;
+  // Boxes that do not stand along an axis come last. They are drawn on their own.
+  const crooked = data.boxes.filter(({ turn }) => turn % 90 !== 0).length;
 
   return (
     <>
@@ -102,12 +105,12 @@ export function MapView() {
       {data.ramps.filter(({ smooth }) => smooth).map((ramp) => (
         <Wedge key={ramp.id} corners={rampCorners(ramp)} paint={ramp.m} />
       ))}
-      {layout.wedges?.slice(data.ramps.length).map((corners, i) => (
+      {layout.wedges?.slice(data.ramps.length, layout.wedges.length - crooked).map((corners, i) => (
         // Sides of stairs come first, then the curved glass, then furniture at an angle.
         <Wedge key={i} corners={corners} paint={i + data.ramps.length < solidWedges ? "parapet" : "glass"} />
       ))}
       <Racks />
-      <ItemMarkers />
+      <SearchBoxes />
     </>
   );
 }
@@ -188,13 +191,17 @@ function Racks() {
   ));
 }
 
-const markerGeometry = new BoxGeometry(0.22, 0.22, 0.22);
+const BOX_COLORS: Record<BoxKind, string> = { general: "#7d3527", equipment: "#4a6684" };
 
-/** Shows where items will appear, until there are items. */
-function ItemMarkers() {
-  return data.itemSpawns.map((at) => (
-    <mesh key={at.join()} geometry={markerGeometry} position={[at[0], at[1] + 0.35, at[2]]} rotation={[0.6, 0.8, 0]}>
-      <meshStandardMaterial color="#123" emissive="#f0b429" emissiveIntensity={0.9} />
-    </mesh>
-  ));
+/** The boxes that players will search, until this map is drawn with its real models. */
+function SearchBoxes() {
+  return data.boxes.map(({ id, kind, at: [x, y, z], turn }) => {
+    const [width, height, depth] = BOX_SIZES[kind];
+    return (
+      <mesh key={id} position={[x, y + height / 2, z]} rotation={[0, (turn * Math.PI) / 180, 0]} castShadow receiveShadow>
+        <boxGeometry args={[width, height, depth]} />
+        <meshStandardMaterial color={BOX_COLORS[kind]} roughness={0.7} />
+      </mesh>
+    );
+  });
 }
