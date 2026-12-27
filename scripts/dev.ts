@@ -1,19 +1,32 @@
 // Starts the whole project: database, migrations, then all three apps.
-import { copyFileSync, existsSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { appendFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
 
 const root = join(import.meta.dir, "..");
 const envFile = join(root, ".env");
 
-if (!existsSync(envFile)) {
-  copyFileSync(join(root, ".env.example"), envFile);
-  console.log("[dev] created .env from .env.example");
+// Adds what .env.example has and .env lacks, and never touches a value that is already set.
+const example = parseEnv(await Bun.file(join(root, ".env.example")).text());
+const fileEnv = existsSync(envFile) ? parseEnv(await Bun.file(envFile).text()) : {};
+const missing = Object.entries(example)
+  .filter(([key]) => !fileEnv[key])
+  .map(([key, value]) => {
+    const isBlankSecret = key.endsWith("_SECRET") && !value;
+    return [key, isBlankSecret ? randomBytes(32).toString("hex") : value] as const;
+  });
+if (missing.length > 0) {
+  appendFileSync(envFile, `\n${missing.map(([key, value]) => `${key}=${value}`).join("\n")}\n`);
+  console.log(`[dev] added to .env: ${missing.map(([key]) => key).join(", ")}`);
 }
 
 // Real environment variables win over the file, as with Bun's own .env loading.
-const fileEnv = parseEnv(await Bun.file(envFile).text());
-const env: Record<string, string | undefined> = { ...fileEnv, ...process.env };
+const env: Record<string, string | undefined> = {
+  ...fileEnv,
+  ...Object.fromEntries(missing),
+  ...process.env,
+};
 
 async function runStep(label: string, cmd: string[]): Promise<void> {
   console.log(`[dev] ${label}`);
