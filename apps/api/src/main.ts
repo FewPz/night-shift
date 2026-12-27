@@ -1,13 +1,16 @@
 import { createApp } from "./app";
-import { createDatabase } from "./db/client";
+import { connectDatabase } from "./db/client";
 import { loadEnv } from "./env";
+import { connectGameServer } from "./modules/game-server";
 
 const env = loadEnv();
-const { client } = createDatabase(env.databaseUrl);
 
 createApp({
+  db: connectDatabase(env.databaseUrl),
+  gameServer: connectGameServer(env.gameServerUrl, env.serverSecret),
+  joinTokenSecret: env.joinTokenSecret,
   webOrigin: env.webOrigin,
-  pingDatabase: () => client`select 1`,
+  secureCookies: env.secureCookies,
 }).listen(env.port);
 
 console.log(`[api] listening on http://localhost:${env.port}`);
