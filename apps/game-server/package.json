@@ -1,0 +1,28 @@
+{
+  "name": "@night-shift/game-server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@colyseus/core": "0.18.31",
+    "@colyseus/schema": "5.0.53",
+    "@colyseus/ws-transport": "0.18.5",
+    "@night-shift/shared": "workspace:*",
+    "colyseus": "0.18.12",
+    "express": "5.3.0"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/node": "catalog:",
+    "tsx": "4.23.16",
+    "typescript": "catalog:",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}
