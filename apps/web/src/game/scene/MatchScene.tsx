@@ -1,10 +1,10 @@
-import { EMPTY_ROOM } from "@night-shift/shared/movement";
+import { EMPTY_ROOM, RUN_SPEED } from "@night-shift/shared/movement";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef, useState } from "react";
 import { type Group, Vector3 } from "three";
 import { Controls } from "../match/controls";
 import type { MatchSession, Pose, RosterEntry } from "../match/match-session";
-import { Character } from "./Character";
+import { Character, type Motion } from "./Character";
 import { NameTag } from "./NameTag";
 
 const CAMERA_DISTANCE = 3.4;
@@ -24,12 +24,12 @@ export function MatchScene({
 }) {
   return (
     <>
-      <color attach="background" args={["#0a0f15"]} />
-      <fog attach="fog" args={["#0a0f15", 10, 34]} />
-      <hemisphereLight args={["#9db8d6", "#1a1712", 1.1]} />
+      <color attach="background" args={["#14202a"]} />
+      <fog attach="fog" args={["#14202a", 10, 34]} />
+      <hemisphereLight args={["#b5cbe4", "#4a4238", 2.2]} />
       <directionalLight
         position={[6, 12, 4]}
-        intensity={1.6}
+        intensity={2.4}
         color="#cfe0f5"
         castShadow
         shadow-mapSize={[1024, 1024]}
@@ -98,19 +98,46 @@ function MatchLoop({ session }: { session: MatchSession }) {
   return null;
 }
 
+/** Works out how a character moved since the last frame, smoothed against network jitter. */
+function measureMotion(motion: Motion, pose: Pose, from: Vector3, fromYaw: number, delta: number) {
+  const blend = 1 - Math.exp(-14 * delta);
+  let x = (pose.x - from.x) / delta;
+  let z = (pose.z - from.z) / delta;
+  // A correction or a respawn can look like an absurd speed for one frame.
+  const excess = Math.hypot(x, z) / (RUN_SPEED * 1.2);
+  if (excess > 1) {
+    x /= excess;
+    z /= excess;
+  }
+  const sin = Math.sin(pose.yaw);
+  const cos = Math.cos(pose.yaw);
+  const turned = pose.yaw - fromYaw;
+  const turn = (turned - Math.PI * 2 * Math.round(turned / (Math.PI * 2))) / delta;
+  motion.forward += (-x * sin - z * cos - motion.forward) * blend;
+  motion.side += (x * cos - z * sin - motion.side) * blend;
+  motion.turn += (Math.max(-12, Math.min(12, turn)) - motion.turn) * blend;
+  motion.speed = Math.hypot(motion.forward, motion.side);
+}
+
 function Avatar({ session, player }: { session: MatchSession; player: RosterEntry }) {
   const group = useRef<Group>(null);
   const [pose] = useState<Pose>(() => ({ x: 0, y: 0, z: 0, yaw: 0 }));
+  const [motion] = useState<Motion>(() => ({ speed: 0, forward: 0, side: 0, turn: 0 }));
+  const placed = useRef(false);
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     if (!group.current || !session.readPose(player.id, pose)) return;
-    group.current.position.set(pose.x, pose.y, pose.z);
-    group.current.rotation.y = pose.yaw;
+    const { position, rotation } = group.current;
+    // The first frame jumps from the origin to the spawn, which is not a movement.
+    if (placed.current && delta > 0) measureMotion(motion, pose, position, rotation.y, delta);
+    placed.current = true;
+    position.set(pose.x, pose.y, pose.z);
+    rotation.y = pose.yaw;
   });
 
   return (
     <group ref={group}>
-      <Character role={player.role} />
+      <Character role={player.role} look={player.look} motion={motion} />
       {!player.isSelf && <NameTag name={player.name} />}
     </group>
   );

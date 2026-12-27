@@ -1,11 +1,11 @@
-import { parseRoomCode, type Role, ROOM_CODE_LENGTH } from "@night-shift/shared";
+import { type Look, parseRoomCode, type Role, ROOM_CODE_LENGTH } from "@night-shift/shared";
 import { ClientOnly, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { FormDialog, NameDialog } from "../components/FormDialog";
 import { ApiError, createRoom } from "../lib/api";
 import { errorText } from "../lib/error-text";
-import { ROLE_TEXT } from "../lib/role-text";
-import { loadPreferredRole, savePreferredRole } from "../lib/storage";
+import { LOOK_TEXT, ROLE_TEXT } from "../lib/role-text";
+import { loadLook, loadPreferredRole, saveLook, savePreferredRole } from "../lib/storage";
 import { usePlayer } from "../lib/use-player";
 
 const MenuScene = lazy(() => import("../game/scene/MenuScene"));
@@ -18,12 +18,16 @@ function Menu() {
   const navigate = useNavigate();
   const { player, loadError, saveName } = usePlayer();
   const [role, setRole] = useState<Role>("survivor");
+  const [look, setLook] = useState<Look>("trousers");
   const [dialog, setDialog] = useState<OpenDialog>(null);
   const [error, setError] = useState<string>();
   const [creating, setCreating] = useState(false);
 
   // Storage is not available while the server renders the page.
-  useEffect(() => setRole(loadPreferredRole()), []);
+  useEffect(() => {
+    setRole(loadPreferredRole());
+    setLook(loadLook());
+  }, []);
 
   const enterRoom = (code: string) => navigate({ to: "/play/$roomId", params: { roomId: code } });
 
@@ -45,6 +49,12 @@ function Menu() {
     savePreferredRole(next);
   }
 
+  function switchLook() {
+    const next = look === "skirt" ? "trousers" : "skirt";
+    setLook(next);
+    saveLook(next);
+  }
+
   /** Asks for a name first when this browser has no player yet. */
   const withPlayer = (action: () => void) => () =>
     player ? action() : setDialog({ kind: "name", then: action });
@@ -55,7 +65,7 @@ function Menu() {
     <main className="relative h-dvh min-h-[30rem] overflow-hidden bg-[#05090d]">
       <ClientOnly>
         <Suspense>
-          <MenuScene role={role} />
+          <MenuScene role={role} look={look} />
         </Suspense>
       </ClientOnly>
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgb(3_6_9/0.8),transparent_45%)]" />
@@ -97,6 +107,15 @@ function Menu() {
         >
           เข้าห้องด้วยรหัส
         </button>
+        {role === "survivor" && (
+          <button
+            type="button"
+            onClick={switchLook}
+            className="py-2 text-xl text-neutral-300 hover:text-sky-300"
+          >
+            ชุดนักศึกษา: {LOOK_TEXT[look]}
+          </button>
+        )}
         <p role="alert" className="min-h-6 max-w-xs text-sm text-red-400">
           {message}
         </p>

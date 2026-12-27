@@ -1,4 +1,4 @@
-import type { Role } from "@night-shift/shared";
+import type { Look, Role } from "@night-shift/shared";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import {
@@ -7,6 +7,7 @@ import {
   type Group,
   type InstancedMesh,
   Matrix4,
+  type Mesh,
   type PointLight,
   type Points,
   TubeGeometry,
@@ -17,7 +18,7 @@ import { Character } from "./Character";
 const BACKGROUND = "#0a161d";
 
 /** The IT building's server hall at night. Decorative, so it is hidden from assistive tech. */
-export default function MenuScene({ role }: { role: Role }) {
+export default function MenuScene({ role, look }: { role: Role; look: Look }) {
   return (
     <div className="absolute inset-0" aria-hidden>
       <Canvas shadows="percentage" dpr={[1, 1.5]} camera={{ position: [0, 1.5, 5.4], fov: 38 }}>
@@ -47,7 +48,7 @@ export default function MenuScene({ role }: { role: Role }) {
         <Cables />
         <Desks />
         <Dust />
-        <Figure role={role} />
+        <Figure role={role} look={look} />
       </Canvas>
     </div>
   );
@@ -67,7 +68,7 @@ function CameraDrift() {
   return null;
 }
 
-function Figure({ role }: { role: Role }) {
+function Figure({ role, look }: { role: Role; look: Look }) {
   const group = useRef<Group>(null);
   const still = useMemo(prefersStillness, []);
   useFrame(({ clock }) => {
@@ -75,7 +76,7 @@ function Figure({ role }: { role: Role }) {
   });
   return (
     <group ref={group} rotation={[0, Math.PI - 0.25, 0]}>
-      <Character role={role} />
+      <Character role={role} look={look} />
     </group>
   );
 }
@@ -152,18 +153,34 @@ function Cables() {
         const z = -1.2 - ((i * 37) % 9) * 0.75;
         const drop = 1.1 + ((i * 53) % 7) * 0.22;
         const curve = new CatmullRomCurve3([
-          new Vector3(x - 0.6, 4.4, z),
-          new Vector3(x - 0.2, 4.4 - drop * 0.8, z + 0.1),
-          new Vector3(x + 0.25, 4.4 - drop, z),
-          new Vector3(x + 0.8, 4.4, z - 0.2),
+          new Vector3(x - 0.6, 0, 0),
+          new Vector3(x - 0.2, -drop * 0.8, 0.1),
+          new Vector3(x + 0.25, -drop, 0),
+          new Vector3(x + 0.8, 0, -0.2),
         ]);
-        return new TubeGeometry(curve, 24, 0.022, 6);
+        // The origin is at the ceiling, so that the cable swings from there.
+        return { z, geometry: new TubeGeometry(curve, 24, 0.022, 6) };
       }),
     [],
   );
-  useEffect(() => () => cables.forEach((geometry) => geometry.dispose()), [cables]);
-  return cables.map((geometry, i) => (
-    <mesh key={geometry.uuid} geometry={geometry}>
+  useEffect(() => () => cables.forEach(({ geometry }) => geometry.dispose()), [cables]);
+  const meshes = useRef<(Mesh | null)[]>([]);
+  const still = useMemo(prefersStillness, []);
+  useFrame(({ clock }) => {
+    if (still) return;
+    meshes.current.forEach((mesh, i) => {
+      if (mesh) mesh.rotation.x = Math.sin(clock.elapsedTime * (0.7 + (i % 4) * 0.12) + i) * 0.035;
+    });
+  });
+  return cables.map(({ z, geometry }, i) => (
+    <mesh
+      key={geometry.uuid}
+      ref={(mesh) => {
+        meshes.current[i] = mesh;
+      }}
+      geometry={geometry}
+      position={[0, 4.4, z]}
+    >
       <meshStandardMaterial color={i % 3 === 0 ? "#2f6fb5" : "#0c0f12"} roughness={0.7} />
     </mesh>
   ));
