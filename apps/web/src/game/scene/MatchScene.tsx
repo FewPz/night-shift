@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { type Group, type SpotLight, Vector3 } from "three";
 import { Controls } from "../match/controls";
 import type { MatchSession, Pose, RosterEntry } from "../match/match-session";
+import { Torch } from "../Torch";
 import { Character, type Motion } from "./Character";
 import { MapView } from "./MapView";
 import { NameTag } from "./NameTag";
@@ -96,18 +97,7 @@ function MatchLoop({ session }: { session: MatchSession }) {
   }, -1);
 
   return (
-    <spotLight
-      ref={flashlight}
-      color="#fff1d6"
-      intensity={60}
-      distance={26}
-      angle={0.5}
-      penumbra={0.6}
-      castShadow
-      shadow-mapSize={[1024, 1024]}
-      shadow-bias={-0.0005}
-      shadow-normalBias={0.03}
-    />
+    <Torch light={flashlight} startsOn />
   );
 }
 

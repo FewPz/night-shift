@@ -96,7 +96,7 @@ function MatchView({ session }: { session: MatchSession }) {
           <Invite code={session.code} />
         </div>
         <p className="self-center bg-black/50 px-4 py-2 text-center text-neutral-300">
-          คลิกที่ฉากเพื่อหมุนกล้อง · WASD เดิน · Shift วิ่ง · Esc ปล่อยเมาส์
+          คลิกที่ฉากเพื่อหมุนกล้อง · WASD เดิน · Shift วิ่ง · F ไฟฉาย · Esc ปล่อยเมาส์
         </p>
       </div>
       {status === "reconnecting" && (

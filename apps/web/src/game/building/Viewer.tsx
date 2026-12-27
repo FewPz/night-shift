@@ -1,7 +1,8 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Suspense, use, useEffect, useRef } from "react";
-import { type Camera, CustomToneMapping, type Object3D, Vector3 } from "three";
+import { Suspense, use, useEffect, useRef, useState } from "react";
+import { type Camera, CustomToneMapping, type Object3D, type SpotLight, Vector3 } from "three";
 import { catchMouse, MouseLook } from "../mouse-look";
+import { Torch } from "../Torch";
 import { loadBuilding } from "./building-view";
 import { HAZE } from "./grade";
 
@@ -22,15 +23,16 @@ const PLACES: readonly { name: string; at: Point; look: Point }[] = [
 export function Viewer() {
   return (
     <main className="relative h-dvh w-dvw bg-black">
-      <Canvas dpr={1} camera={{ fov: 60, near: 0.08, far: 140 }} gl={{ preserveDrawingBuffer: true, toneMapping: CustomToneMapping }}>
+      <Canvas shadows="percentage" dpr={1} camera={{ fov: 60, near: 0.08, far: 140 }} gl={{ preserveDrawingBuffer: true, toneMapping: CustomToneMapping }}>
         <color attach="background" args={["#05070b"]} />
         <fogExp2 attach="fog" args={[HAZE.color, HAZE.density]} />
         <Suspense fallback={null}>
           <Scene />
+          <HandTorch />
         </Suspense>
       </Canvas>
       <div id="help" className="pointer-events-none absolute bottom-4 left-4 rounded bg-black/60 px-4 py-3 text-sm leading-6 text-white/85">
-        <p>คลิกที่ภาพแล้วใช้เมาส์หันมอง · WASD เดิน · Shift เร็วขึ้น · Space ขึ้น · C ลง · Esc ปล่อยเมาส์</p>
+        <p>คลิกที่ภาพแล้วใช้เมาส์หันมอง · WASD เดิน · Shift เร็วขึ้น · Space ขึ้น · C ลง · F ไฟฉาย · Esc ปล่อยเมาส์</p>
         <p>เมาส์ไวหรือช้าไป กด - ช้าลง หรือ = ไวขึ้น</p>
         <p>{PLACES.map(({ name }, i) => `${i + 1} ${name}`).join(" · ")}</p>
       </div>
@@ -96,6 +98,24 @@ function useFlight(): void {
     camera.position.addScaledVector(move, step);
     camera.position.y += up * step;
   });
+}
+
+/** Held beside the camera, so that its shadows can be seen, and a little slower than the eyes. */
+function HandTorch() {
+  const light = useRef<SpotLight>(null);
+  const [aim] = useState(() => ({ now: new Vector3(), wanted: new Vector3(), hand: new Vector3() }));
+  useFrame(({ camera }, delta) => {
+    const lamp = light.current;
+    if (!lamp) return;
+    camera.getWorldDirection(aim.wanted);
+    // After a jump to another place it points ahead at once.
+    if (aim.now.dot(aim.wanted) < 0.3) aim.now.copy(aim.wanted);
+    aim.now.lerp(aim.wanted, 1 - Math.exp(-13 * delta)).normalize();
+    lamp.position.copy(camera.position).add(aim.hand.set(0.2, -0.24, -0.05).applyQuaternion(camera.quaternion));
+    lamp.target.position.copy(camera.position).addScaledVector(aim.now, 7);
+    lamp.target.updateMatrixWorld();
+  });
+  return <Torch light={light} />;
 }
 
 function Scene() {
