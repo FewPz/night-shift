@@ -3,12 +3,20 @@
   "private": true,
   "type": "module",
   "workspaces": {
-    "packages": ["apps/*", "packages/*"],
+    "packages": [
+      "apps/*",
+      "packages/*",
+      "e2e"
+    ],
     "catalog": {
       "@types/bun": "1.5.0",
       "@types/node": "^24.0.0",
       "elysia": "1.4.34",
-      "typescript": "7.1.2"
+      "typescript": "7.1.2",
+      "@colyseus/schema": "5.0.53",
+      "@colyseus/sdk": "0.18.11",
+      "@dimforge/rapier3d-compat": "0.21.0",
+      "jose": "6.3.1"
     }
   },
   "scripts": {

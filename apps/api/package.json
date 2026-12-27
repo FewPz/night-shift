@@ -3,7 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/app.ts" },
+  "exports": {
+    ".": "./src/app.ts"
+  },
   "scripts": {
     "dev": "bun --watch src/main.ts",
     "start": "bun src/main.ts",
@@ -17,6 +19,7 @@
     "@night-shift/shared": "workspace:*",
     "drizzle-orm": "0.45.4",
     "elysia": "catalog:",
+    "jose": "catalog:",
     "postgres": "3.4.12"
   },
   "devDependencies": {

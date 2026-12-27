@@ -9,13 +9,17 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@colyseus/schema": "catalog:",
+    "@colyseus/sdk": "catalog:",
     "@elysia/eden": "1.4.10",
     "@night-shift/shared": "workspace:*",
+    "@react-three/fiber": "9.8.2",
     "@tanstack/react-router": "1.172.1",
     "@tanstack/react-start": "1.170.3",
     "elysia": "catalog:",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "three": "0.188.0"
   },
   "devDependencies": {
     "@night-shift/api": "workspace:*",
@@ -23,6 +27,7 @@
     "@types/node": "catalog:",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "@types/three": "0.188.0",
     "@vitejs/plugin-react": "6.4.0",
     "tailwindcss": "4.3.5",
     "typescript": "catalog:",
