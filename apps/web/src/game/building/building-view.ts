@@ -39,6 +39,7 @@ export class BuildingView {
     const colors = zoneColors(map.data);
     this.uniforms = buildingUniforms(colors, SKY_TINT);
     const materials = [false, true].map((charted) => surfaceMaterial(this.uniforms, colors.length, charted));
+    const stained = [false, true].map((charted) => surfaceMaterial(this.uniforms, colors.length, charted, true));
     for (const data of prepared.meshes) {
       const mesh = new Mesh(geometryOf(data), materials[Number(data.charted)]);
       mesh.castShadow = mesh.receiveShadow = data.room !== 0;
@@ -47,6 +48,12 @@ export class BuildingView {
     const glass = new Mesh(glassGeometry(prepared.glass), glassMaterial(this.uniforms, colors.length));
     glass.renderOrder = 1;
     this.add(glass);
+    for (const data of prepared.stains) {
+      const mesh = new Mesh(geometryOf(data), stained[Number(data.charted)]);
+      mesh.receiveShadow = true;
+      mesh.renderOrder = 2;
+      this.add(mesh);
+    }
     this.add(skyMesh());
   }
 

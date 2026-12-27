@@ -118,6 +118,23 @@ rough += (worn.a - 0.35) * 0.12 * vLook.z;
 diffuseColor.rgb = surface;
 `;
 
+/** Stains are drawn on sheets, whose alpha says how much of them is there. */
+const STAIN = /* glsl */ `
+int layer = vIds.x;
+vec4 texel = texture(colorStack, vec3(vMetres, float(layer)));
+vec4 relief = texture(slopeStack, vec3(vMetres, float(layer)));
+vec2 tilt = (relief.ra * 2.0 - 1.0) * layerRelief[layer] * (0.35 + 0.65 * vLook.x);
+vec3 flatNormal = normalize(vFacing);
+// Worn off in patches where little of it was left.
+vec2 onto = abs(flatNormal.y) > 0.6 ? vAt.xz : abs(flatNormal.x) > abs(flatNormal.z) ? vAt.zy : vAt.xy;
+float patchy = texture(colorStack, vec3(onto / 0.61, 0.0)).b;
+float cover = clamp(texel.a * (1.0 - (1.0 - vLook.z) * (0.5 + patchy)), 0.0, 1.0);
+diffuseColor = vec4(texel.rgb * vTint, cover);
+if (cover < 0.004) discard;
+// Only where it lies thick is it still wet.
+float rough = mix(0.72, 0.07, vLook.x * smoothstep(0.75, 0.99, texel.a));
+`;
+
 const LIGHT = /* glsl */ `
 #ifdef CHARTED
   vec4 amounts = texture2D(lightMap, vPlace);
@@ -142,12 +159,13 @@ vec3 seen = reflect(normalize(vAt - cameraPosition), bumpedNormal);
 radiance += mirrored(vIds.y, vAt, seen, clamp(material.roughness * 1.1 - 0.05, 0.0, 1.0)) * vRoomLight;
 // Rough surfaces shine towards the lamps that light them.
 vec3 viewWay = normalize((viewMatrix * vec4(way, 0.0)).xyz);
-reflectedLight.directSpecular += baked * focus * smoothstep(0.2, 0.5, material.roughness) * BRDF_GGX(viewWay, geometryViewDir, geometryNormal, material);
+float towards = saturate(dot(geometryNormal, viewWay)) / max(dot(flatNormal, way), 0.2);
+reflectedLight.directSpecular += baked * focus * min(towards, 2.0) * smoothstep(0.2, 0.5, material.roughness) * BRDF_GGX(viewWay, geometryViewDir, geometryNormal, material);
 `;
 
 /** The one material that the whole building is drawn with. */
-export function surfaceMaterial(uniforms: BuildingUniforms, zones: number, charted: boolean): MeshStandardMaterial {
-  const material = new MeshStandardMaterial({ roughness: 1, metalness: 1, dithering: true });
+export function surfaceMaterial(uniforms: BuildingUniforms, zones: number, charted: boolean, stain = false): MeshStandardMaterial {
+  const material = new MeshStandardMaterial({ roughness: 1, metalness: 1, dithering: true, ...(stain && { transparent: true, depthWrite: false }) });
   material.defines = { ...material.defines, ZONES: zones, LAYERS: LAYERS.length, ...(charted && { CHARTED: "" }) };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -156,14 +174,14 @@ export function surfaceMaterial(uniforms: BuildingUniforms, zones: number, chart
       .replace("#include <begin_vertex>", `#include <begin_vertex>\n${VERTEX_MAIN}`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${FRAGMENT_PARS}`)
-      .replace("#include <map_fragment>", SAMPLE)
+      .replace("#include <map_fragment>", stain ? STAIN : SAMPLE)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(rough, 0.05, 1.0);")
       .replace("#include <metalnessmap_fragment>", "float glow = vLook.w * vLook.w;\nfloat metalnessFactor = glow > 0.0 ? 0.0 : vLook.y;")
       .replace("#include <normal_fragment_maps>", NORMAL)
       .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance += diffuseColor.rgb * glow * ${GLOW_RANGE.toFixed(1)} * mix(vRoomLight, vec3(1.0), vLook.y);`)
       .replace("#include <lights_fragment_maps>", LIGHT);
   };
-  material.customProgramCacheKey = () => `building ${charted}`;
+  material.customProgramCacheKey = () => `building ${charted} ${stain}`;
   return material;
 }
 

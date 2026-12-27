@@ -12,7 +12,7 @@ export interface LayerInfo {
   name: string;
   metres: readonly [number, number];
   tiles?: readonly [number, number];
-  /** Average colour in linear light, which the game divides by to reach the colour it wants. */
+  /** Average colour in linear light, which the game divides by to reach the colour it wants. One for drawings. */
   mean: Rgb;
   rough: number;
   /** Turns the numbers in the slope file back into slopes. */
@@ -41,7 +41,7 @@ self.onmessage = async ({ data: name }: MessageEvent<string>) => {
     name,
     metres: layer.metres,
     ...(layer.tiles && { tiles: layer.tiles }),
-    mean: surface.mean().map(round) as unknown as Rgb,
+    mean: layer.drawn ? [1, 1, 1] : (surface.mean().map(round) as unknown as Rgb),
     rough: round(surface.average(5)),
     relief: round(relief),
     bytes: sizes[0] + sizes[1],

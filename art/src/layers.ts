@@ -1,3 +1,4 @@
+import { bloodSheet } from "./blood";
 import { brightness, hexToLinear, type Rgb } from "./image";
 import { evened, grader, newTexel, randomFrom, readMask, readScan, SIZE, Surface, type Texel } from "./surface";
 
@@ -8,6 +9,8 @@ export interface Layer {
   metres: readonly [w: number, h: number];
   /** Tiles in a row and in a column. The game shuffles whole tiles, so that floors never repeat. */
   tiles?: readonly [across: number, down: number];
+  /** Shown in the colours that it was drawn in, instead of being brought to the colour of a finish. */
+  drawn?: boolean;
   make: () => Promise<Surface>;
 }
 
@@ -472,6 +475,10 @@ export const LAYERS: readonly Layer[] = [
   { name: "grass", metres: square(2), make: () => plain("leafy_grass", { to: "#4f5a34", contrast: 0.9, saturation: 0.8, rough: 0.95 }) },
   { name: "asphalt", metres: square(3), make: () => plain("asphalt_02", { to: "#525252", contrast: 0.7, saturation: 0, rough: 0.88 }) },
   { name: "bark", metres: square(1), make: () => plain("bark_brown_02", { to: "#5d5044", contrast: 0.9, saturation: 0.5, rough: 0.95 }) },
+  // Stains and what is written with them. `blood-sheet.ts` in the web app says where each of them lies.
+  { name: "blood1", metres: square(1), drawn: true, make: async () => bloodSheet("blood1") },
+  { name: "blood2", metres: square(1), drawn: true, make: async () => bloodSheet("blood2") },
+  { name: "blood3", metres: square(1), drawn: true, make: async () => bloodSheet("blood3") },
 ];
 
 export type { Rgb };

@@ -13,7 +13,7 @@ type Point = readonly [x: number, y: number, z: number];
 const PLACES: readonly { name: string; at: Point; look: Point }[] = [
   { name: "โถงกระจก", at: [21, 1.6, 28.5], look: [22, 2.2, 14] },
   { name: "มองเข้าในตึก", at: [26, 1.6, 13.5], look: [16, 1.4, 27] },
-  { name: "หน้าลิฟต์ ชั้น 1", at: [20, 1.7, 21], look: [14.5, 1.5, 24] },
+  { name: "หน้าลิฟต์ ชั้น 1", at: [16.6, 1.6, 29.3], look: [14.3, 1.3, 25] },
   { name: "หน้าลิฟต์ ชั้น 2", at: [13.8, 6.4, 31], look: [14.5, 6, 20] },
   { name: "หน้าตึก", at: [34, 1.7, 4], look: [22, 3, 18] },
 ];

@@ -1,0 +1,107 @@
+import type { StainName } from "./blood-sheet";
+import type { Vec2, Vec3 } from "./mesh";
+import type { Stain } from "./stains";
+
+// What happened here. The operator of the server room died on a night shift, and can only leave
+// when somebody stays in their place. Blood lies where that story left it: from the desk where
+// it began, around the lifts, up to where it goes on every night.
+
+type Side = "north" | "east" | "south" | "west";
+const FACING: Record<Side, Vec3> = { north: [0, 0, -1], east: [1, 0, 0], south: [0, 0, 1], west: [-1, 0, 0] };
+type Look = Partial<Pick<Stain, "width" | "flip" | "depth" | "wet" | "age" | "strength">>;
+
+/** On a wall that looks to that side. `turn` rotates it clockwise, in degrees. */
+function wall(art: StainName, at: Vec3, side: Side, turn = 0, look: Look = {}): Stain {
+  const facing = FACING[side];
+  const right: Vec3 = [facing[2], 0, -facing[0]];
+  const angle = (turn * Math.PI) / 180;
+  const up: Vec3 = [right[0] * Math.sin(angle), Math.cos(angle), right[2] * Math.sin(angle)];
+  return { art, at, into: [-facing[0], 0, -facing[2]], up, ...look };
+}
+
+/** On a floor or anything that stands on it. The top of the picture points to that heading: 0 is north, 90 east. */
+function floor(art: StainName, at: Vec3, heading = 0, look: Look = {}): Stain {
+  const angle = (heading * Math.PI) / 180;
+  return { art, at, into: [0, -1, 0], up: [Math.sin(angle), 0, -Math.cos(angle)], ...look };
+}
+
+/** From one point of a floor to another, for drawings that go from left to right. */
+function trail(art: StainName, [x0, z0]: Vec2, [x1, z1]: Vec2, y: number, look: Look = {}): Stain {
+  const heading = (Math.atan2(x1 - x0, -(z1 - z0)) * 180) / Math.PI;
+  return floor(art, [(x0 + x1) / 2, y, (z0 + z1) / 2], heading - 90, { width: Math.hypot(x1 - x0, z1 - z0), ...look });
+}
+
+/** Bare feet that walk along the points, and leave less with every step. */
+function walk(points: readonly Vec2[], y: number, [first, last]: Vec2, look: Look = {}): Stain[] {
+  const lengths = points.slice(1).map(([x, z], i) => Math.hypot(x - points[i]![0], z - points[i]![1]));
+  const total = lengths.reduce((sum, length) => sum + length, 0);
+  const count = Math.floor(total / 0.58);
+  return Array.from({ length: count + 1 }, (_, i) => {
+    let left = (i / count) * total;
+    let part = 0;
+    while (part < lengths.length - 1 && left > lengths[part]!) left -= lengths[part++]!;
+    const [a, b] = [points[part]!, points[part + 1]!];
+    const t = left / lengths[part]!;
+    const [dx, dz] = [(b[0] - a[0]) / lengths[part]!, (b[1] - a[1]) / lengths[part]!];
+    const side = i % 2 === 0 ? 1 : -1;
+    const heading = (Math.atan2(dx, -dz) * 180) / Math.PI + side * (6 + ((i * 37) % 7));
+    return floor("foot", [a[0] + (b[0] - a[0]) * t - dz * side * 0.085, y, a[1] + (b[1] - a[1]) * t + dx * side * 0.085], heading, {
+      flip: side < 0, strength: first + (last - first) * (i / count), ...look,
+    });
+  });
+}
+
+const [HALL, UPSTAIRS] = [0, 4.8];
+/** Middles of the two lifts. */
+const LIFTS = [13.3, 15.7] as const;
+
+export const STAINS: readonly Stain[] = [
+  // Behind the reception, where everybody who comes in looks first, and higher than anybody can reach.
+  wall("grudge", [14.5, 3.5, 20.5], "north", 0, { width: 4.35, wet: 0.8, age: 0.1, depth: 0.1 }),
+  floor("pool", [15.1, HALL, 19.35], 40, { width: 1.7, wet: 1, age: 0.05 }),
+  wall("slide", [13.62, 0.84, 17.95], "north", 90, { wet: 0.7, age: 0.15, depth: 0.12 }),
+  wall("hand", [15.02, 0.93, 17.95], "north", -12, { wet: 0.7, age: 0.15, depth: 0.12, flip: true }),
+
+  // It ran over the edge of the balcony for a long time.
+  wall("curtain", [17.1, 4.66, 17.3], "east", 0, { width: 2.6, wet: 0.5, age: 0.4, depth: 0.2 }),
+  floor("pool", [17.45, HALL, 17.2], 150, { width: 1.35, wet: 0.9, age: 0.25 }),
+  floor("splat", [17.7, HALL, 17.9], 80, { wet: 0.7, age: 0.3 }),
+  wall("spray", [18.82, 1.75, 16.6], "east", 0, { width: 1.25, wet: 0.5, age: 0.3, depth: 0.4 }),
+
+  // Dragged around the lift shaft, to the door of the second lift.
+  trail("drag", [15.4, 19.2], [18.3, 20.1], HALL, { wet: 0.75, age: 0.15 }),
+  trail("drag", [17.9, 19.7], [18.75, 22.9], HALL, { wet: 0.65, age: 0.2 }),
+  trail("drag", [18.75, 22.3], [17.7, 25.6], HALL, { wet: 0.6, age: 0.2, flip: true }),
+  trail("drag", [18, 25.1], [15.5, 25.75], HALL, { wet: 0.7, age: 0.2 }),
+  trail("fingers", [18.35, 21.2], [18.95, 23], HALL, { wet: 0.6 }),
+  floor("pool", [LIFTS[1], HALL, 25.42], 200, { width: 1.15, wet: 1, age: 0.05, depth: 0.12 }),
+  wall("drips", [LIFTS[1] - 0.06, 1.35, 25.1], "south", 0, { width: 1.05, wet: 0.7, age: 0.15, depth: 0.12 }),
+  wall("handSpread", [LIFTS[0] + 0.2, 1.42, 25.1], "south", 14, { wet: 0.6, age: 0.2, depth: 0.12 }),
+  wall("slide", [LIFTS[0] - 0.18, 1.22, 25.1], "south", 90, { wet: 0.6, age: 0.2, depth: 0.12 }),
+
+  // Somebody got as far as the main door.
+  ...walk([[16.4, 18.9], [18.9, 17.6], [20.2, 15.4], [21.05, 13.2]], HALL, [1, 0.62], { wet: 0.4 }),
+  wall("handSpread", [20.72, 1.4, 12.3], "south", -8, { wet: 0.6, age: 0.1, depth: 0.12, flip: true }),
+  wall("hand", [21.02, 1.47, 12.3], "south", 10, { wet: 0.6, age: 0.1, depth: 0.12 }),
+  wall("slide", [21.68, 1.12, 12.3], "south", 84, { width: 0.75, wet: 0.7, age: 0.1, depth: 0.12 }),
+  wall("slide", [21.42, 0.98, 12.3], "south", 96, { width: 0.7, wet: 0.7, age: 0.1, depth: 0.12, flip: true }),
+  floor("pool", [21.6, HALL, 12.75], 90, { width: 0.95, wet: 0.95, age: 0.1 }),
+
+  // Whoever waited on the sofa.
+  floor("splat", [25.2, 0.4, 20], 200, { width: 0.95, wet: 0.35, age: 0.6, depth: 0.42 }),
+  trail("drops", [24.4, 20.6], [22.9, 21.3], HALL, { wet: 0.6, age: 0.3 }),
+  trail("drops", [22.9, 21.2], [21.2, 20.6], HALL, { wet: 0.6, age: 0.3 }),
+
+  // In front of the lifts on the second floor. The last letter ends in the drag marks.
+  floor("writing", [14.35, UPSTAIRS, 28.35], 0, { width: 3.7, wet: 0.7, age: 0.12 }),
+  trail("drag", [16.35, 28.6], [15.75, 25.35], UPSTAIRS, { wet: 0.7, age: 0.15 }),
+  floor("pool", [LIFTS[1], UPSTAIRS, 25.5], 20, { width: 1.1, wet: 1, age: 0.05, depth: 0.12 }),
+  wall("slide", [LIFTS[1] + 0.2, UPSTAIRS + 0.85, 25.1], "south", 90, { width: 0.85, wet: 0.7, age: 0.1, depth: 0.12 }),
+  wall("slide", [LIFTS[1] - 0.14, UPSTAIRS + 0.72, 25.1], "south", 82, { width: 0.75, wet: 0.7, age: 0.1, depth: 0.12, flip: true }),
+  wall("hand", [LIFTS[1] - 0.72, UPSTAIRS + 1.15, 25.1], "south", -20, { wet: 0.6, age: 0.1, depth: 0.12 }),
+  wall("curtain", [LIFTS[0], UPSTAIRS + 1.62, 25.1], "south", 0, { width: 1.12, wet: 0.6, age: 0.25, depth: 0.14 }),
+  ...walk([[13.3, 25.6], [13.1, 27.1], [12, 28.9], [10.9, 30.6]], UPSTAIRS, [1, 0.5], { wet: 0.35, age: 0.25 }),
+  wall("spray", [9.1, UPSTAIRS + 1.75, 28.9], "east", 0, { wet: 0.35, age: 0.35, depth: 0.12, flip: true }),
+  // Something lies above the ceiling.
+  { art: "pool", at: [13.4, 8.4, 28.2], into: [0, 1, 0], up: [0.6, 0, 0.8], width: 2.1, wet: 0.3, age: 0.85, strength: 0.8 },
+];

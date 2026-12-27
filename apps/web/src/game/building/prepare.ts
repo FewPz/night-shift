@@ -4,7 +4,9 @@ import type { GlassLook } from "./glass";
 import { hexToLinear } from "./finishes";
 import { type Cell, LIGHT_MAP, packCharts } from "./light-map";
 import { add, cross, type Pane, scale, unit, type Vec3 } from "./mesh";
+import { STAINS } from "./haunting";
 import { spaceAt } from "./spaces";
+import { spill } from "./stains";
 
 // Turns the building and its light into the numbers that the graphics card reads.
 
@@ -38,6 +40,8 @@ export interface GlassData {
 export interface Prepared {
   meshes: DrawData[];
   glass: GlassData;
+  /** Blood, which is drawn over everything else. */
+  stains: DrawData[];
 }
 
 /** What `bun run light` writes next to the light map. */
@@ -147,7 +151,7 @@ export function prepare(map: CompiledMap, light: StoredLight, cells: readonly Ce
       index: count < 65536 ? Uint16Array.from(index) : index,
     };
   });
-  return { meshes, glass: prepareGlass(map, building.panes, cells) };
+  return { meshes, glass: prepareGlass(map, building.panes, cells), stains: spill(STAINS, meshes, building.panes) };
 }
 
 function prepareGlass({ data }: CompiledMap, panes: readonly Pane[], cells: readonly Cell[]): GlassData {
