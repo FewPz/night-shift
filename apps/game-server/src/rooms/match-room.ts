@@ -1,0 +1,160 @@
+import {
+  isRole,
+  MATCH_PLAYER_COUNT,
+  RECONNECT_WINDOW_SECONDS,
+  type Role,
+  SERVER_TICK_RATE,
+  STATE_PATCH_RATE,
+} from "@night-shift/shared";
+import { EMPTY_ROOM, MOVE_AXIS_SCALE, MovementWorld } from "@night-shift/shared/movement";
+import {
+  ClientMessage,
+  JoinError,
+  type JoinOptions,
+  MatchState,
+  MoveInput,
+  PlayerState,
+} from "@night-shift/shared/net";
+import { type AuthContext, type Client, Room, ServerError } from "colyseus";
+import type { JoinGrant, JoinTokenVerifier } from "../auth/join-token";
+import { InputBudget } from "./input-budget";
+
+/** How long a room opened by the api waits for its first player. */
+const EMPTY_ROOM_LIFETIME_MS = 60_000;
+
+interface Seat {
+  playerId: string;
+  spawnIndex: number;
+  budget: InputBudget;
+}
+
+/** Colyseus creates rooms itself, so what they depend on is bound to a subclass here. */
+export function createMatchRoom(tokens: JoinTokenVerifier) {
+  return class MatchRoom extends Room<{ state: MatchState; input: MoveInput }> {
+    override maxClients = MATCH_PLAYER_COUNT;
+    override patchRate = 1000 / STATE_PATCH_RATE;
+    override autoDispose = false;
+    override state = new MatchState();
+
+    override inputs = this.defineInput(MoveInput, {
+      sanitize: (input) => {
+        input.moveX = clampAxis(input.moveX);
+        input.moveZ = clampAxis(input.moveZ);
+        if (!Number.isFinite(input.yaw)) input.yaw = 0;
+      },
+    });
+
+    override messages = {
+      [ClientMessage.SetRole]: (client: Client, role: unknown) => {
+        if (isRole(role)) this.setRole(client.sessionId, role);
+      },
+    };
+
+    private readonly seats = new Map<string, Seat>();
+    private movement!: MovementWorld;
+
+    static override async onAuth(
+      token: string,
+      _options: unknown,
+      _context: AuthContext,
+    ): Promise<JoinGrant> {
+      try {
+        return await tokens.verify(token);
+      } catch {
+        // One answer for every cause, so a caller learns nothing about why it failed.
+        throw new ServerError(JoinError.InvalidToken, "invalid join token");
+      }
+    }
+
+    override async onCreate() {
+      this.movement = await MovementWorld.create(EMPTY_ROOM);
+      this.setFixedTimestep(({ dt }) => this.simulate(dt), SERVER_TICK_RATE);
+      this.clock.setTimeout(() => {
+        this.autoDispose = true;
+      }, EMPTY_ROOM_LIFETIME_MS);
+    }
+
+    override onJoin(client: Client, options: JoinOptions | undefined, grant: JoinGrant) {
+      if (grant.roomId !== this.roomId || !tokens.consume(grant)) {
+        throw new ServerError(JoinError.InvalidToken, "invalid join token");
+      }
+      const seats = [...this.seats.values()];
+      if (seats.some((seat) => seat.playerId === grant.playerId)) {
+        throw new ServerError(JoinError.AlreadyInRoom, "player is already in this room");
+      }
+
+      const taken = new Set(seats.map((seat) => seat.spawnIndex));
+      const spawnIndex = EMPTY_ROOM.spawns.findIndex((_, index) => !taken.has(index));
+      const spawn = EMPTY_ROOM.spawns[spawnIndex];
+      if (!spawn) throw new Error("The layout has fewer spawns than the room has seats");
+
+      this.seats.set(client.sessionId, {
+        playerId: grant.playerId,
+        spawnIndex,
+        budget: new InputBudget(),
+      });
+      const player = new PlayerState();
+      player.name = grant.name;
+      player.x = spawn.x;
+      player.y = spawn.y;
+      player.z = spawn.z;
+      this.state.players.set(client.sessionId, player);
+      if (options?.preferredRole === "ghost") this.setRole(client.sessionId, "ghost");
+
+      this.autoDispose = true;
+    }
+
+    override onDrop(client: Client) {
+      const player = this.state.players.get(client.sessionId);
+      if (player) player.connected = false;
+      // onLeave follows when nobody comes back in time.
+      this.allowReconnection(client, RECONNECT_WINDOW_SECONDS);
+    }
+
+    override onReconnect(client: Client) {
+      const player = this.state.players.get(client.sessionId);
+      if (player) player.connected = true;
+    }
+
+    override onLeave(client: Client) {
+      this.seats.delete(client.sessionId);
+      this.state.players.delete(client.sessionId);
+    }
+
+    override onDispose() {
+      this.movement.dispose();
+    }
+
+    private simulate(dt: number) {
+      for (const [sessionId, { budget }] of this.seats) {
+        const player = this.state.players.get(sessionId);
+        if (!player) continue;
+        const inputs = this.inputs.get(sessionId);
+        budget.startTick();
+        while (inputs.size > 0 && budget.trySpend()) {
+          const input = inputs.next();
+          if (!input) break;
+          this.movement.step(player, input, dt);
+          player.yaw = input.yaw;
+        }
+      }
+    }
+
+    /** There is one ghost slot and the first to claim it keeps it. */
+    private setRole(sessionId: string, role: Role) {
+      const player = this.state.players.get(sessionId);
+      if (!player) return;
+      const ghostTaken = [...this.state.players.values()].some(
+        (other) => other !== player && other.role === "ghost",
+      );
+      if (role === "ghost" && ghostTaken) return;
+      player.role = role;
+    }
+  };
+}
+
+function clampAxis(value: number): number {
+  return Number.isFinite(value)
+    ? Math.max(-MOVE_AXIS_SCALE, Math.min(MOVE_AXIS_SCALE, value))
+    : 0;
+}

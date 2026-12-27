@@ -1,0 +1,87 @@
+import { createServer } from "node:net";
+import { JOIN_TOKEN_TTL_SECONDS } from "@night-shift/shared";
+import { JOIN_TOKEN_AUDIENCE, JOIN_TOKEN_ISSUER } from "@night-shift/shared/join-token";
+import { type JoinOptions, MatchState } from "@night-shift/shared/net";
+import { Client } from "@colyseus/sdk";
+import { SignJWT } from "jose";
+import { createGameServer } from "../src/server";
+
+export const WEB_ORIGIN = "http://localhost:3000";
+export const JOIN_TOKEN_SECRET = "test-join-token-secret-0123456789abcdef";
+export const SERVER_SECRET = "test-server-secret-0123456789abcdef0123";
+
+function findFreePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const address = probe.address();
+      probe.close(() =>
+        typeof address === "object" && address
+          ? resolve(address.port)
+          : reject(new Error("No port available")),
+      );
+    });
+  });
+}
+
+export async function startGameServer() {
+  const server = createGameServer({
+    webOrigin: WEB_ORIGIN,
+    joinTokenSecret: JOIN_TOKEN_SECRET,
+    serverSecret: SERVER_SECRET,
+  });
+  const port = await findFreePort();
+  await server.listen(port);
+  return { url: `http://127.0.0.1:${port}`, stop: () => server.gracefullyShutdown(false) };
+}
+
+/** Opens a room the way the api does. */
+export async function openRoom(url: string, secret = SERVER_SECRET): Promise<string> {
+  const response = await fetch(`${url}/internal/rooms`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${secret}` },
+  });
+  if (!response.ok) throw new Error(`status ${response.status}`);
+  return ((await response.json()) as { roomId: string }).roomId;
+}
+
+interface TokenOverrides {
+  secret?: string;
+  issuer?: string;
+  audience?: string;
+  playerId?: string;
+  name?: string;
+  /** Seconds relative to now. */
+  issuedAt?: number;
+  expiresAt?: number;
+}
+
+export function signToken(roomId: string, overrides: TokenOverrides = {}): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const issuedAt = now + (overrides.issuedAt ?? 0);
+  return new SignJWT({ roomId, name: overrides.name ?? "tester" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuer(overrides.issuer ?? JOIN_TOKEN_ISSUER)
+    .setAudience(overrides.audience ?? JOIN_TOKEN_AUDIENCE)
+    .setSubject(overrides.playerId ?? crypto.randomUUID())
+    .setJti(crypto.randomUUID())
+    .setIssuedAt(issuedAt)
+    .setExpirationTime(now + (overrides.expiresAt ?? JOIN_TOKEN_TTL_SECONDS))
+    .sign(new TextEncoder().encode(overrides.secret ?? JOIN_TOKEN_SECRET));
+}
+
+export function joinWithToken(url: string, roomId: string, token: string, options?: JoinOptions) {
+  const client = new Client(url);
+  client.auth.token = token;
+  return client.joinById<MatchState>(roomId, options, MatchState);
+}
+
+export async function join(
+  url: string,
+  roomId: string,
+  overrides?: TokenOverrides,
+  options?: JoinOptions,
+) {
+  return joinWithToken(url, roomId, await signToken(roomId, overrides), options);
+}

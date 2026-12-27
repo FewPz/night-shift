@@ -1,14 +1,40 @@
 import { WebSocketTransport } from "@colyseus/ws-transport";
-import { defineServer } from "colyseus";
+import { MATCH_ROOM } from "@night-shift/shared/net";
+import { defineRoom, defineServer, matchMaker } from "colyseus";
+import { createJoinTokenVerifier } from "./auth/join-token";
+import { requireServerSecret } from "./auth/server-secret";
 import { healthHandler } from "./health";
+import { createMatchRoom } from "./rooms/match-room";
 
-export function createGameServer({ webOrigin }: { webOrigin: string }) {
+export interface GameServerOptions {
+  webOrigin: string;
+  joinTokenSecret: string;
+  serverSecret: string;
+}
+
+export function createGameServer(options: GameServerOptions) {
+  // Browsers may only enter rooms the api opened, never create or search for them.
+  matchMaker.controller.exposedMethods = ["joinById", "reconnect"];
+  matchMaker.controller.getCorsHeaders = () => ({
+    "Access-Control-Allow-Origin": options.webOrigin,
+    Vary: "Origin",
+  });
+
   return defineServer({
     transport: new WebSocketTransport(),
-    // The match room is added in phase 1.
-    rooms: {},
+    rooms: {
+      [MATCH_ROOM]: defineRoom(createMatchRoom(createJoinTokenVerifier(options.joinTokenSecret))),
+    },
     express: (app) => {
-      app.get("/health", healthHandler(webOrigin));
+      app.get("/health", healthHandler(options.webOrigin));
+      app.post(
+        "/internal/rooms",
+        requireServerSecret(options.serverSecret),
+        async (_request, response) => {
+          const { roomId } = await matchMaker.createRoom(MATCH_ROOM, {});
+          response.status(201).json({ roomId });
+        },
+      );
     },
   });
 }
