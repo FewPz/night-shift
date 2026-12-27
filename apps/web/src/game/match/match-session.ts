@@ -1,5 +1,5 @@
 import { Callbacks } from "@colyseus/schema";
-import type { InputHandle } from "@colyseus/sdk";
+import { CloseCode, type InputHandle } from "@colyseus/sdk";
 import { Predict, type Reconciler } from "@colyseus/sdk/predict";
 import type { Look, Role } from "@night-shift/shared";
 import { IT_BUILDING } from "@night-shift/shared/map";
@@ -29,7 +29,8 @@ export interface RosterEntry {
   isSelf: boolean;
 }
 
-export type ConnectionStatus = "online" | "reconnecting" | "ended";
+/** `moved` means that the player opened the same room in another tab, which took the seat over. */
+export type ConnectionStatus = "online" | "reconnecting" | "moved" | "ended";
 
 /** The slow-changing part of a match: what React may render. Positions are never in here. */
 export interface MatchSnapshot {
@@ -74,8 +75,10 @@ export class MatchSession {
     this.detachCallbacks = this.watchRoster();
     room.onDrop(() => this.publish({ status: "reconnecting" }));
     room.onReconnect(() => this.publish({ status: "online" }));
-    room.onLeave(() => {
-      if (!this.disposed) this.publish({ status: "ended" });
+    room.onLeave((code) => {
+      // Colyseus closes the older connection like this when someone else reclaims its seat.
+      const moved = code === CloseCode.WITH_ERROR;
+      if (!this.disposed) this.publish({ status: moved ? "moved" : "ended" });
     });
   }
 
@@ -120,7 +123,8 @@ export class MatchSession {
   /** Leaves for good and gives up the seat. */
   dispose(): void {
     this.disposed = true;
-    saveReconnectionToken(this.code, null);
+    // After a move, the stored token belongs to the other tab.
+    if (this.snapshot.status !== "moved") saveReconnectionToken(this.code, null);
     this.detachCallbacks();
     this.self?.reconciler.dispose();
     this.predict.dispose();

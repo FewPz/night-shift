@@ -81,6 +81,9 @@ function MatchView({ session }: { session: MatchSession }) {
   }, [session]);
 
   if (status === "ended") return <Notice text="การเชื่อมต่อกับห้องสิ้นสุดแล้ว" retry />;
+  if (status === "moved") {
+    return <Notice text="คุณเปิดห้องนี้ในแท็บหรือหน้าต่างอื่นอยู่" retry="เล่นในแท็บนี้แทน" />;
+  }
   return (
     <main className="fixed inset-0 bg-[#0a0f15]">
       <Canvas shadows="percentage" dpr={[1, 1.5]} camera={{ fov: 60, near: 0.1, far: 60 }}>
@@ -207,7 +210,16 @@ function Invite({ code }: { code: string }) {
   );
 }
 
-function Notice({ text, retry, waiting }: { text: ReactNode; retry?: boolean; waiting?: boolean }) {
+function Notice({
+  text,
+  retry,
+  waiting,
+}: {
+  text: ReactNode;
+  /** Offers to load the page again, under this name if it is a text. */
+  retry?: boolean | string;
+  waiting?: boolean;
+}) {
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-6 p-6 text-center">
       <p role={waiting ? "status" : "alert"} className="text-2xl">
@@ -221,7 +233,7 @@ function Notice({ text, retry, waiting }: { text: ReactNode; retry?: boolean; wa
               onClick={() => window.location.reload()}
               className="text-sky-400 underline underline-offset-4"
             >
-              ลองใหม่
+              {typeof retry === "string" ? retry : "ลองใหม่"}
             </button>
           )}
           <Link to="/" className="text-neutral-300 underline underline-offset-4">
