@@ -1,10 +1,15 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, use, useEffect, useRef, useState } from "react";
-import { type Camera, CustomToneMapping, type Object3D, type SpotLight, Vector3 } from "three";
+import { type Camera, CatmullRomCurve3, CustomToneMapping, type Object3D, type SpotLight, Vector3, type WebGLRenderer } from "three";
+import { type Motion } from "../figure/gait";
+import { LightAround } from "../figure/light-around";
+import { loadFigure } from "../figure/load";
+import { Person } from "../figure/person";
 import { catchMouse, MouseLook } from "../mouse-look";
 import { Torch } from "../Torch";
 import { loadBuilding } from "./building-view";
 import { HAZE } from "./grade";
+import { textureLoader } from "./textures";
 
 // Only for looking at the building while it is being made. Removed before it is finished.
 
@@ -18,6 +23,8 @@ const PLACES: readonly { name: string; at: Point; look: Point }[] = [
   { name: "ประตูหน้า", at: [21.5, 1.5, 15.4], look: [21.3, 1.2, 12.3] },
   { name: "หน้าลิฟต์ ชั้น 1", at: [16.4, 1.6, 29.3], look: [14.4, 1.2, 25] },
   { name: "โถงกระจก", at: [21, 1.6, 28.5], look: [22, 2.2, 14] },
+  { name: "นักศึกษา ยืน", at: [14.75, 6.35, 30.75], look: [15.05, 5.85, 28.6] },
+  { name: "นักศึกษา เดินและวิ่ง", at: [24.6, 1.6, 17.2], look: [20.3, 0.9, 22] },
 ];
 
 export function Viewer() {
@@ -28,6 +35,7 @@ export function Viewer() {
         <fogExp2 attach="fog" args={[HAZE.color, HAZE.density]} />
         <Suspense fallback={null}>
           <Scene />
+          <Students />
           <HandTorch />
         </Suspense>
       </Canvas>
@@ -135,4 +143,62 @@ function Scene() {
     counter.frameCount = (counter.frameCount ?? 0) + 1;
   });
   return <primitive object={view.group as Object3D} />;
+}
+
+const students = new WeakMap<WebGLRenderer, Promise<Person[]>>();
+
+function loadStudents(renderer: WebGLRenderer): Promise<Person[]> {
+  let found = students.get(renderer);
+  if (!found) {
+    found = (async () => {
+      const loader = textureLoader(renderer);
+      const [view, figure] = await Promise.all([loadBuilding(renderer), loadFigure("student", loader, renderer)]);
+      loader.dispose();
+      const light = await LightAround.load(view.uniforms);
+      return [0, 1].map((number) => new Person(figure, view.uniforms, light, number));
+    })();
+    students.set(renderer, found);
+  }
+  return found;
+}
+
+/** Where the second student goes around in the lobby. */
+const ROUND = new CatmullRomCurve3(
+  [[19.4, 19.6], [22, 18.6], [23.4, 20.8], [22.4, 23.6], [19.9, 24.2], [18.3, 22]].map(([x, z]) => new Vector3(x, 0, z)), true,
+);
+/** Stands for a moment, walks, and then runs: from which second on, and how fast. */
+const PACE = [[0, 0], [2.5, 2.6], [10, 4.6], [15, 0]] as const;
+
+/** One student stands in front of the lifts, and another one goes around in the lobby. */
+function Students() {
+  const { gl } = useThree();
+  const [standing, walking] = use(loadStudents(gl)) as [Person, Person];
+  const [walk] = useState(() => ({ gone: 0, speed: 0, heading: 0, turned: Number.NaN, tangent: new Vector3() }));
+  useEffect(() => {
+    standing.group.position.set(15.05, 4.8, 28.6);
+    standing.group.rotation.y = Math.PI;
+    Object.assign(window, { people: [standing, walking] });
+  }, [standing, walking]);
+  useFrame(({ clock }, delta) => {
+    const [seconds, step] = [clock.elapsedTime, Math.min(delta, 0.1)];
+    const still: Motion = { speed: 0, forward: 0, side: 0, turn: 0 };
+    standing.update(still, seconds, step);
+
+    const wanted = PACE.findLast(([from]) => seconds % 16 >= from)![1];
+    walk.speed += Math.max(-9 * step, Math.min(9 * step, wanted - walk.speed));
+    walk.gone = (walk.gone + (walk.speed * step) / ROUND.getLength()) % 1;
+    ROUND.getPointAt(walk.gone, walking.group.position);
+    ROUND.getTangentAt(walk.gone, walk.tangent);
+    // At rest they look to the north.
+    const heading = Math.atan2(-walk.tangent.x, -walk.tangent.z);
+    const turned = Number.isNaN(walk.turned) ? 0 : Math.atan2(Math.sin(heading - walk.turned), Math.cos(heading - walk.turned));
+    walk.turned = walking.group.rotation.y = heading;
+    walking.update({ speed: walk.speed, forward: walk.speed, side: 0, turn: turned / Math.max(step, 1e-3) }, seconds, step);
+  });
+  return (
+    <>
+      <primitive object={standing.group as Object3D} />
+      <primitive object={walking.group as Object3D} />
+    </>
+  );
 }
