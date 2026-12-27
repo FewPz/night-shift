@@ -1,10 +1,15 @@
 import {
+  FIXTURES,
+  GLASS_THICKNESS,
   IT_BUILDING,
-  type MapBox,
+  isAlongX,
   type Material,
+  places,
   RACK_SIZE,
   type Ramp,
   rampCorners,
+  WALL_THICKNESS,
+  wallParts,
 } from "@night-shift/shared/map";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import {
@@ -16,59 +21,91 @@ import {
   Vector3,
 } from "three";
 import { ConvexGeometry } from "three/addons/geometries/ConvexGeometry.js";
+import { COLORS } from "../building/finishes";
 
-// A graybox: plain boxes in the colours seen in the real building. Phase 7 adds the detail.
+// Plain boxes for the whole map, until the detailed building replaces them.
 
-const MATERIALS: Record<Material, MeshStandardMaterialParameters> = {
-  granite: { color: "#7d766f", roughness: 0.45 },
-  creamTile: { color: "#cfc4a8", roughness: 0.5 },
-  tealTile: { color: "#4f8f94", roughness: 0.45 },
-  paleTile: { color: "#a9a89c", roughness: 0.7 },
-  wood: { color: "#96694a", roughness: 0.75 },
-  darkWood: { color: "#4a2e24", roughness: 0.6 },
-  concrete: { color: "#77797a", roughness: 0.95 },
-  ceiling: { color: "#8b9092", roughness: 1 },
-  wall: { color: "#b9bbbd", roughness: 0.95 },
-  slate: { color: "#66748a", roughness: 0.9 },
-  parapet: { color: "#4d5a72", roughness: 0.8 },
-  orange: { color: "#c9713f", roughness: 0.8 },
-  whiteStone: { color: "#d6d4d0", roughness: 0.6 },
-  blackStone: { color: "#1f2023", roughness: 0.3 },
-  liftDoor: { color: "#a32a26", roughness: 0.35, metalness: 0.4 },
-  gate: { color: "#2c3b33", emissive: "#1c8a4d", emissiveIntensity: 0.6, roughness: 0.6 },
-  seat: { color: "#8d2a2c", roughness: 0.9 },
-  desk: { color: "#d3d3ce", roughness: 0.6 },
-  screen: { color: "#0b1420", emissive: "#2f7fc0", emissiveIntensity: 0.7, roughness: 0.4 },
-  locker: { color: "#6d5a48", roughness: 0.7 },
-  glass: { color: "#9cc4d8", roughness: 0.1, transparent: true, opacity: 0.16, depthWrite: false },
-};
+type Paint = Material | "furniture";
+interface PaintedBox {
+  paint: Paint;
+  center: Vector3;
+  size: Vector3;
+}
+
+const paintOf = (paint: Paint): MeshStandardMaterialParameters =>
+  paint === "glass"
+    ? { color: COLORS.glass, roughness: 0.1, transparent: true, opacity: 0.16, depthWrite: false }
+    : { color: paint === "furniture" ? "#b9b4aa" : COLORS[paint], roughness: 0.75 };
 
 const STEP_RISE = 0.17;
-const { data, boxes } = IT_BUILDING;
+const { data, layout, opaque } = IT_BUILDING;
+
+const span = (paint: Paint, x: readonly number[], y: readonly number[], z: readonly number[]): PaintedBox => ({
+  paint,
+  center: new Vector3((x[0]! + x[1]!) / 2, (y[0]! + y[1]!) / 2, (z[0]! + z[1]!) / 2),
+  size: new Vector3(x[1]! - x[0]!, y[1]! - y[0]!, z[1]! - z[0]!),
+});
+
+function allBoxes(): PaintedBox[] {
+  return [
+    ...data.slabs.map(({ x, z, top, thick, m }) => span(m, x, [top - thick, top], z)),
+    ...data.blocks.map(({ x, y, z, m }) => span(m, x, y, z)),
+    ...data.walls
+      .filter(({ rise }) => !rise)
+      .flatMap((wall) =>
+        wallParts(wall).map(({ from, to, bottom, top, glass }) => {
+          const half = (glass ? GLASS_THICKNESS : (wall.thick ?? WALL_THICKNESS)) / 2;
+          const paint = glass ? "glass" : wall.m;
+          const height = [wall.y + bottom, wall.y + top];
+          const [x, z] = wall.from;
+          return isAlongX(wall.from, wall.to)
+            ? span(paint, [x + from, x + to], height, [z - half, z + half])
+            : span(paint, [x - half, x + half], height, [z + from, z + to]);
+        }),
+      ),
+    ...data.fixtures
+      .filter(({ kind, turn = 0 }) => FIXTURES[kind].solid && turn % 90 === 0)
+      .flatMap((fixture) => {
+        const [w, h, d] = FIXTURES[fixture.kind].size;
+        const [sizeX, sizeZ] = (fixture.turn ?? 0) % 180 === 0 ? [w, d] : [d, w];
+        return places(fixture).map(([x, y, z]) =>
+          span("furniture", [x - sizeX / 2, x + sizeX / 2], [y, y + h], [z - sizeZ / 2, z + sizeZ / 2]),
+        );
+      }),
+    ...data.ramps.flatMap(steps),
+  ];
+}
 
 export function MapView() {
   const groups = useMemo(() => {
-    const byMaterial = new Map<Material, MapBox[]>();
-    for (const box of [...boxes, ...data.ramps.flatMap(steps)]) {
-      const group = byMaterial.get(box.material);
+    const byPaint = new Map<Paint, PaintedBox[]>();
+    for (const box of allBoxes()) {
+      const group = byPaint.get(box.paint);
       if (group) group.push(box);
-      else byMaterial.set(box.material, [box]);
+      else byPaint.set(box.paint, [box]);
     }
-    return [...byMaterial];
+    return [...byPaint];
   }, []);
+  const solidWedges = opaque.wedges?.length ?? 0;
 
   return (
     <>
-      {groups.map(([material, group]) => (
-        <Boxes key={material} material={material} boxes={group} />
+      {groups.map(([paint, group]) => (
+        <Boxes key={paint} paint={paint} boxes={group} />
       ))}
       {data.columns.map(({ at, r, y, h, m }) => (
         <mesh key={at.join()} position={[at[0], y + h / 2, at[1]]} castShadow receiveShadow>
           <cylinderGeometry args={[r, r, h, 24]} />
-          <meshStandardMaterial {...MATERIALS[m]} />
+          <meshStandardMaterial {...paintOf(m)} />
         </mesh>
       ))}
-      {data.ramps.filter(({ smooth }) => smooth).map((ramp) => <SmoothRamp key={ramp.id} ramp={ramp} />)}
+      {data.ramps.filter(({ smooth }) => smooth).map((ramp) => (
+        <Wedge key={ramp.id} corners={rampCorners(ramp)} paint={ramp.m} />
+      ))}
+      {layout.wedges?.slice(data.ramps.length).map((corners, i) => (
+        // Sides of stairs come first, then the curved glass, then furniture at an angle.
+        <Wedge key={i} corners={corners} paint={i + data.ramps.length < solidWedges ? "parapet" : "glass"} />
+      ))}
       <Racks />
       <ItemMarkers />
     </>
@@ -76,34 +113,31 @@ export function MapView() {
 }
 
 /** Draws every box of one material in a single call. */
-function Boxes({ material, boxes }: { material: Material; boxes: readonly MapBox[] }) {
+function Boxes({ paint, boxes }: { paint: Paint; boxes: readonly PaintedBox[] }) {
   const mesh = useRef<InstancedMesh>(null);
 
   useLayoutEffect(() => {
     if (!mesh.current) return;
     const matrix = new Matrix4();
     const upright = new Quaternion();
-    const position = new Vector3();
-    const scale = new Vector3();
     boxes.forEach(({ center, size }, i) => {
-      matrix.compose(position.copy(center as Vector3), upright, scale.copy(size as Vector3));
-      mesh.current?.setMatrixAt(i, matrix);
+      mesh.current?.setMatrixAt(i, matrix.compose(center, upright, size));
     });
     mesh.current.instanceMatrix.needsUpdate = true;
     mesh.current.computeBoundingSphere();
   }, [boxes]);
 
-  const solid = material !== "glass";
+  const solid = paint !== "glass";
   return (
     <instancedMesh ref={mesh} args={[undefined, undefined, boxes.length]} castShadow={solid} receiveShadow={solid}>
       <boxGeometry />
-      <meshStandardMaterial {...MATERIALS[material]} />
+      <meshStandardMaterial {...paintOf(paint)} />
     </instancedMesh>
   );
 }
 
 /** Steps drawn along the slope that players really walk on. */
-function steps(ramp: Ramp): MapBox[] {
+function steps(ramp: Ramp): PaintedBox[] {
   if (ramp.smooth) return [];
   const [bottom, top] = ramp.y;
   const count = Math.round((top - bottom) / STEP_RISE);
@@ -113,30 +147,22 @@ function steps(ramp: Ramp): MapBox[] {
   const climbsForward = ramp.up === "east" || ramp.up === "south";
   return Array.from({ length: count }, (_, i) => {
     const middle = climbsForward ? start + (i + 0.5) * depth : end - (i + 0.5) * depth;
-    const height = ((i + 0.6) / count) * (top - bottom);
-    const x = alongX ? middle : (ramp.x[0] + ramp.x[1]) / 2;
-    const z = alongX ? (ramp.z[0] + ramp.z[1]) / 2 : middle;
-    return {
-      material: ramp.m,
-      center: { x, y: bottom + height / 2, z },
-      size: {
-        x: alongX ? depth : ramp.x[1] - ramp.x[0],
-        y: height,
-        z: alongX ? ramp.z[1] - ramp.z[0] : depth,
-      },
-    };
+    const along = [middle - depth / 2, middle + depth / 2];
+    const height = bottom + ((i + 0.6) / count) * (top - bottom);
+    const base = ramp.hangs ? height - ramp.hangs : bottom;
+    return span(ramp.m, alongX ? along : ramp.x, [base, height], alongX ? ramp.z : along);
   });
 }
 
-function SmoothRamp({ ramp }: { ramp: Ramp }) {
+function Wedge({ corners, paint }: { corners: readonly { x: number; y: number; z: number }[]; paint: Paint }) {
   const geometry = useMemo(
-    () => new ConvexGeometry(rampCorners(ramp).map(({ x, y, z }) => new Vector3(x, y, z))),
-    [ramp],
+    () => new ConvexGeometry(corners.map(({ x, y, z }) => new Vector3(x, y, z))),
+    [corners],
   );
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
-    <mesh geometry={geometry} receiveShadow>
-      <meshStandardMaterial {...MATERIALS[ramp.m]} />
+    <mesh geometry={geometry} receiveShadow={paint !== "glass"}>
+      <meshStandardMaterial {...paintOf(paint)} />
     </mesh>
   );
 }

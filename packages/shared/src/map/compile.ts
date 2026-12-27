@@ -1,115 +1,236 @@
 import type { Box, RoomLayout, Vec3 } from "../movement/layout";
-import type { Column, MapData, MapRoom, Material, Opening, Point3, Ramp, Wall } from "./types";
+import { FIXTURES } from "./fixtures";
+import type {
+  CurtainWall,
+  Fixture,
+  MapData,
+  MapRoom,
+  Opening,
+  OpeningKind,
+  Point2,
+  Point3,
+  Ramp,
+  Repeat,
+  Wall,
+} from "./types";
 
-const WALL_THICKNESS = 0.2;
-const GLASS_THICKNESS = 0.06;
-/** Bottom and top of each kind of opening, above the floor of its wall. */
-const OPENING_HEIGHTS: Record<Opening["kind"], readonly [bottom: number, top: number]> = {
-  door: [0, 2.3],
-  window: [1, 2.5],
-  tallWindow: [0.4, 7.6],
-};
+export const WALL_THICKNESS = 0.2;
+export const GLASS_THICKNESS = 0.06;
 /** Server racks, which stand in the way like any other furniture. */
 export const RACK_SIZE = { width: 0.8, height: 2.1, depth: 0.9 };
 
-export interface MapBox extends Box {
-  material: Material;
-}
+/**
+ * Bottom and top of each kind of opening above the floor of its wall. An opening is free to
+ * walk through up to `free`, and glass fills the rest.
+ */
+export const OPENINGS: Record<OpeningKind, { bottom: number; top: number; free: number }> = {
+  glassDoor: { bottom: 0, top: 2.95, free: 2.3 },
+  steelDoor: { bottom: 0, top: 2.25, free: 2.25 },
+  woodDoor: { bottom: 0, top: 2.7, free: 2.7 },
+  autoDoor: { bottom: 0, top: 2.4, free: 2.4 },
+  doorway: { bottom: 0, top: 2.25, free: 2.25 },
+  niche: { bottom: 0, top: 2.7, free: 2.7 },
+  window: { bottom: 1, top: 2.6, free: 0 },
+  wideWindow: { bottom: 0.9, top: 2.95, free: 0 },
+  shopWindow: { bottom: 0, top: 2.95, free: 0 },
+  galleryWindow: { bottom: 0.3, top: 4.6, free: 0 },
+  clerestory: { bottom: 2.4, top: 3, free: 0 },
+};
+
+/** A niche is only a hollow in a wall. Everything else that can be walked through is a door. */
+export const isDoor = ({ kind }: Opening): boolean => OPENINGS[kind].free > 0 && kind !== "niche";
 
 export interface CompiledMap {
   data: MapData;
-  boxes: readonly MapBox[];
-  /** What `MovementWorld` collides with: the same boxes, columns and ramps, and the racks. */
+  /** Everything that `MovementWorld` collides with. */
   layout: RoomLayout;
+  /** Only what stops light: the building without its glass and furniture. */
+  opaque: RoomLayout;
 }
 
-/** Turns the map file into boxes, once for the physics and once for the screen. */
+/** Turns the map file into solids for the physics. The web app draws the same file. */
 export function compileMap(data: MapData): CompiledMap {
-  const boxes = [
-    ...data.slabs.map(({ x, z, top, thick, m }) => span(m, x[0], top - thick, z[0], x[1], top, z[1])),
-    ...data.walls.flatMap(wallBoxes),
-    ...data.props.flatMap(({ at, size: [w, h, d], y, m, repeat }) => {
-      const { nx, dx, nz, dz } = repeat ?? { nx: 1, dx: 0, nz: 1, dz: 0 };
-      return Array.from({ length: nx * nz }, (_, i) => {
-        const x = at[0] + (i % nx) * dx;
-        const z = at[1] + Math.floor(i / nx) * dz;
-        return span(m, x - w / 2, y, z - d / 2, x + w / 2, y + h, z + d / 2);
-      });
-    }),
+  const parts = data.walls.filter(({ rise }) => !rise).flatMap(wallBoxes);
+  const masonry = [
+    ...data.slabs.map(({ x, z, top, thick }) => boxOf(x, [top - thick, top], z)),
+    ...data.blocks.map(({ x, y, z }) => boxOf(x, y, z)),
+    ...parts.filter(({ glass }) => !glass).map(({ box }) => box),
   ];
-  const racks = data.racks.map(({ at, facing }) => {
-    const turned = facing === "east" || facing === "west";
-    return {
-      center: { x: at[0], y: at[1] + RACK_SIZE.height / 2, z: at[2] },
-      size: {
-        x: turned ? RACK_SIZE.depth : RACK_SIZE.width,
-        y: RACK_SIZE.height,
-        z: turned ? RACK_SIZE.width : RACK_SIZE.depth,
-      },
-    };
-  });
+  const slopes = [...data.ramps.map(rampCorners), ...data.walls.filter(({ rise }) => rise).map(slopedWallCorners)];
+  const columns = data.columns.map(({ at, r, y, h }) => ({
+    center: { x: at[0], y: y + h / 2, z: at[1] },
+    radius: r,
+    height: h,
+  }));
+
+  const racks = data.racks.map(({ at, facing }) =>
+    turnedBox(at, [RACK_SIZE.width, RACK_SIZE.height, RACK_SIZE.depth], TURNS[facing]),
+  );
+  const boxes: Box[] = [];
+  const hulls: Vec3[][] = [];
+  for (const solid of [...data.fixtures.flatMap(fixtureSolids), ...racks]) {
+    if (Array.isArray(solid)) hulls.push(solid);
+    else boxes.push(solid);
+  }
   return {
     data,
-    boxes,
     layout: {
-      solids: [...boxes, ...racks],
-      columns: data.columns.map(({ at, r, y, h }: Column) => ({
-        center: { x: at[0], y: y + h / 2, z: at[1] },
-        radius: r,
-        height: h,
-      })),
-      wedges: data.ramps.map(rampCorners),
+      solids: [
+        ...masonry,
+        ...parts.filter(({ glass }) => glass).map(({ box }) => box),
+        ...boxes,
+      ],
+      columns,
+      wedges: [...slopes, ...data.curtains.flatMap(curtainCorners), ...hulls],
       spawns: [...data.survivorSpawns, data.ghostSpawn].map(toVec3),
     },
+    opaque: { solids: masonry, columns, wedges: slopes, spawns: [] },
   };
 }
 
-function span(
-  material: Material,
-  x0: number, y0: number, z0: number,
-  x1: number, y1: number, z1: number,
-): MapBox {
+export const TURNS = { south: 0, east: 90, north: 180, west: 270 } as const;
+
+function boxOf(x: readonly [number, number], y: readonly [number, number], z: readonly [number, number]): Box {
   return {
-    material,
-    center: { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2 },
-    size: { x: x1 - x0, y: y1 - y0, z: z1 - z0 },
+    center: { x: (x[0] + x[1]) / 2, y: (y[0] + y[1]) / 2, z: (z[0] + z[1]) / 2 },
+    size: { x: x[1] - x[0], y: y[1] - y[0], z: z[1] - z[0] },
   };
 }
 
-function wallBoxes({ from, to, y, h, m, thick = WALL_THICKNESS, open = [] }: Wall): MapBox[] {
-  const alongX = from[1] === to[1];
-  const line = alongX ? from[1] : from[0];
-  const [start, end] = alongX ? [from[0], to[0]] : [from[1], to[1]];
-  const piece = (material: Material, a: number, b: number, bottom: number, top: number, t = thick) =>
-    alongX
-      ? span(material, a, y + bottom, line - t / 2, b, y + top, line + t / 2)
-      : span(material, line - t / 2, y + bottom, a, line + t / 2, y + top, b);
+/** Every place that a repeated thing stands at. */
+export function places({ at, y, repeat }: { at: Point2; y: number; repeat?: Repeat }): Point3[] {
+  const { nx = 1, dx = 0, nz = 1, dz = 0, dy = 0 } = repeat ?? {};
+  return Array.from({ length: nx * nz }, (_, i) => {
+    const row = Math.floor(i / nx);
+    return [at[0] + (i % nx) * dx, y + row * dy, at[1] + row * dz];
+  });
+}
 
-  const boxes: MapBox[] = [];
+/** One rectangle of a wall, measured along the wall from its start and up from its floor. */
+export interface WallPart {
+  from: number;
+  to: number;
+  bottom: number;
+  top: number;
+  glass: boolean;
+  /** The opening that this glass belongs to. */
+  opening?: Opening;
+}
+
+/** Cuts the openings out of a wall. */
+export function wallParts({ from, to, h, m, open = [], thick = WALL_THICKNESS }: Wall): WallPart[] {
+  const start = isAlongX(from, to) ? from[0] : from[1];
+  const length = (isAlongX(from, to) ? to[0] : to[1]) - start;
+  if (m === "glass") return [{ from: 0, to: length, bottom: 0, top: h, glass: true }];
+
+  const parts: WallPart[] = [];
+  const add = (a: number, b: number, bottom: number, top: number, opening?: Opening) => {
+    if (b > a && top > bottom) {
+      parts.push({ from: a, to: b, bottom, top, glass: opening !== undefined, ...(opening && { opening }) });
+    }
+  };
   // Walls reach past their ends by half their thickness, which closes the corners.
-  let cursor = start - thick / 2;
-  for (const { at, w, kind } of [...open].sort((a, b) => a.at - b.at)) {
-    const [bottom, top] = OPENING_HEIGHTS[kind];
-    const left = at - w / 2;
-    const right = at + w / 2;
-    boxes.push(piece(m, cursor, left, 0, h));
-    if (bottom > 0) boxes.push(piece(m, left, right, 0, bottom));
-    if (top < h) boxes.push(piece(m, left, right, top, h));
-    if (kind !== "door") boxes.push(piece("glass", left, right, bottom, top, GLASS_THICKNESS));
+  let cursor = -thick / 2;
+  for (const opening of [...open].sort((a, b) => a.at - b.at)) {
+    const shape = OPENINGS[opening.kind];
+    const up = opening.up ?? 0;
+    const left = opening.at - opening.w / 2 - start;
+    const right = left + opening.w;
+    add(cursor, left, 0, h);
+    add(left, right, 0, shape.bottom + up);
+    add(left, right, shape.top + up, h);
+    add(left, right, Math.max(shape.bottom, shape.free) + up, shape.top + up, opening);
     cursor = right;
   }
-  boxes.push(piece(m, cursor, end + thick / 2, 0, h));
-  return boxes;
+  add(cursor, length + thick / 2, 0, h);
+  return parts;
 }
 
-/** The six corners of the solid under a ramp: four on the ground and two at the top. */
-export function rampCorners({ x, z, y, up }: Ramp): Vec3[] {
+export const isAlongX = (from: Point2, to: Point2): boolean => from[1] === to[1];
+
+function wallBoxes(wall: Wall): { box: Box; glass: boolean }[] {
+  const { from, to, y, thick = WALL_THICKNESS } = wall;
+  return wallParts(wall).map((part) => {
+    const half = (part.glass ? GLASS_THICKNESS : thick) / 2;
+    const height = [y + part.bottom, y + part.top] as const;
+    const box = isAlongX(from, to)
+      ? boxOf([from[0] + part.from, from[0] + part.to], height, [from[1] - half, from[1] + half])
+      : boxOf([from[0] - half, from[0] + half], height, [from[1] + part.from, from[1] + part.to]);
+    return { box, glass: part.glass };
+  });
+}
+
+/** The corners of the solid that carries a ramp or a flight of stairs. */
+export function rampCorners({ x, z, y, up, hangs }: Ramp): Vec3[] {
   const [bottom, top] = y;
   const highX = up === "east" ? [x[1]] : up === "west" ? [x[0]] : x;
   const highZ = up === "south" ? [z[1]] : up === "north" ? [z[0]] : z;
   const corners = (xs: readonly number[], zs: readonly number[], height: number) =>
     xs.flatMap((cx) => zs.map((cz) => ({ x: cx, y: height, z: cz })));
-  return [...corners(x, z, bottom), ...corners(highX, highZ, top)];
+  if (!hangs) return [...corners(x, z, bottom), ...corners(highX, highZ, top)];
+
+  const lowX = up === "east" ? [x[0]] : up === "west" ? [x[1]] : x;
+  const lowZ = up === "south" ? [z[0]] : up === "north" ? [z[1]] : z;
+  return [bottom, bottom - hangs]
+    .flatMap((height) => corners(lowX, lowZ, height))
+    .concat([top, top - hangs].flatMap((height) => corners(highX, highZ, height)));
+}
+
+function slopedWallCorners({ from, to, y, h, rise = 0, thick = WALL_THICKNESS }: Wall): Vec3[] {
+  const half = thick / 2;
+  const ends = [
+    { at: from, base: y },
+    { at: to, base: y + rise },
+  ];
+  return ends.flatMap(({ at, base }) =>
+    [-half, half].flatMap((side) =>
+      [base, base + h].map((height) =>
+        isAlongX(from, to)
+          ? { x: at[0], y: height, z: at[1] + side }
+          : { x: at[0] + side, y: height, z: at[1] },
+      ),
+    ),
+  );
+}
+
+/** One thin solid for every straight piece of a glass wall. */
+function curtainCorners({ points, y, h }: CurtainWall): Vec3[][] {
+  return points.slice(1).map((to, i) => {
+    const from = points[i]!;
+    const length = Math.sqrt((to[0] - from[0]) ** 2 + (to[1] - from[1]) ** 2);
+    const acrossX = ((to[1] - from[1]) / length) * GLASS_THICKNESS;
+    const acrossZ = ((to[0] - from[0]) / length) * GLASS_THICKNESS;
+    return [from, to].flatMap(([x, z]) =>
+      [-1, 1].flatMap((side) =>
+        [y, y + h].map((height) => ({ x: x + side * acrossX, y: height, z: z - side * acrossZ })),
+      ),
+    );
+  });
+}
+
+function fixtureSolids(fixture: Fixture): (Box | Vec3[])[] {
+  const { size, solid } = FIXTURES[fixture.kind];
+  return solid ? places(fixture).map((at) => turnedBox(at, size, fixture.turn ?? 0)) : [];
+}
+
+/** A box for quarter turns, which are the cheapest to collide with, and corners for the rest. */
+function turnedBox([x, y, z]: Point3, [w, h, d]: readonly [number, number, number], turn: number): Box | Vec3[] {
+  if (turn % 90 === 0) {
+    const [sizeX, sizeZ] = turn % 180 === 0 ? [w, d] : [d, w];
+    return { center: { x, y: y + h / 2, z }, size: { x: sizeX, y: h, z: sizeZ } };
+  }
+  const angle = (turn * Math.PI) / 180;
+  // Whole millimetres, because the last digits of these differ between JavaScript engines.
+  const millimetres = (value: number) => Math.round(value * 1000) / 1000;
+  return [-w / 2, w / 2].flatMap((right) =>
+    [-d / 2, d / 2].flatMap((front) =>
+      [y, y + h].map((height) => ({
+        x: millimetres(x + right * Math.cos(angle) + front * Math.sin(angle)),
+        y: height,
+        z: millimetres(z - right * Math.sin(angle) + front * Math.cos(angle)),
+      })),
+    ),
+  );
 }
 
 export const toVec3 = ([x, y, z]: Point3): Vec3 => ({ x, y, z });

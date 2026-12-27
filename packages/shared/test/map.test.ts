@@ -1,9 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { SERVER_TICK_RATE } from "../src";
-import { IT_BUILDING, type MapRoom, type Point3, roomAt, toVec3 } from "../src/map";
+import { FIXTURES, IT_BUILDING, isDoor, type MapRoom, type Point3, roomAt, toVec3 } from "../src/map";
 import { type MoveState, MovementWorld, RUN_SPEED, type Vec3 } from "../src/movement";
 
-const { data, layout, boxes } = IT_BUILDING;
+const { data, layout } = IT_BUILDING;
+const doors = data.walls.flatMap((wall) =>
+  (wall.open ?? []).filter(isDoor).map(({ id, at, w, up = 0 }) => {
+    const alongX = wall.from[1] === wall.to[1];
+    return { id, x: alongX ? at : wall.from[0], z: alongX ? wall.from[1] : at, y: wall.y + up, w };
+  }),
+);
 const dt = 1 / SERVER_TICK_RATE;
 /** Distance between the points where the tests check if a player can stand. */
 const GRID = 0.25;
@@ -63,6 +69,15 @@ function canLeave(room: MapRoom, start: Vec3, blocked: (point: Vec3) => boolean)
   return false;
 }
 
+function isInside(outline: readonly (readonly [number, number])[], x: number, z: number): boolean {
+  let inside = false;
+  outline.forEach(([ax, az], i) => {
+    const [bx, bz] = outline.at(i - 1)!;
+    if (az > z !== bz > z && x < ax + ((z - az) / (bz - az)) * (bx - ax)) inside = !inside;
+  });
+  return inside;
+}
+
 function nearestReachable([x, y, z]: Point3): number {
   let nearest = Infinity;
   for (const point of reachable.values()) {
@@ -108,11 +123,18 @@ describe("the map file", () => {
   });
 
   test("gives every door its own id, and nothing a negative size", () => {
-    const doors = data.walls.flatMap((wall) => wall.open ?? []).filter(({ kind }) => kind === "door");
     const ids = doors.map(({ id }) => id);
     expect(ids).not.toContain(undefined);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const { size } of boxes) expect(Math.min(size.x, size.y, size.z)).toBeGreaterThan(0);
+    for (const { size } of layout.solids) expect(Math.min(size.x, size.y, size.z)).toBeGreaterThan(0);
+  });
+
+  test("only uses furniture and lamps that lie inside a room, apart from the garden", () => {
+    const outdoors = new Set(["tree", "streetLamp"]);
+    const lost = data.fixtures.filter(
+      ({ kind, at, y }) => !(kind in FIXTURES) || (!outdoors.has(kind) && !roomAt(data, { x: at[0], y, z: at[1] })),
+    );
+    expect(lost).toEqual([]);
   });
 });
 
@@ -132,23 +154,21 @@ describe("walking around", () => {
     const visited = new Set([...reachable.values()].map((point) => roomAt(data, point)?.id));
     const outside = [...reachable.values()].filter((point) => !roomAt(data, point));
     expect(outside.slice(0, 5)).toEqual([]);
+    // The lobby's curved glass runs inside the rectangle of its room.
+    const glass = [...data.curtains.filter(({ y }) => y === 0).flatMap(({ points }) => points), [12, 30] as const];
+    const throughGlass = [...reachable.values()].filter(
+      ({ x, y, z }) => x > 12.4 && z < 29 && y < 1 && !isInside(glass, x, z),
+    );
+    expect(throughGlass.slice(0, 5)).toEqual([]);
     expect(data.rooms.filter(({ id }) => !visited.has(id)).map(({ id }) => id)).toEqual([]);
   });
 
   test("every large room still has a way out when any one of its doors is blocked", () => {
-    const doors = data.walls.flatMap((wall) =>
-      (wall.open ?? [])
-        .filter(({ kind }) => kind === "door")
-        .map(({ id, at, w }) => {
-          const alongX = wall.from[1] === wall.to[1];
-          return { id, x: alongX ? at : wall.from[0], z: alongX ? wall.from[1] : at, y: wall.y, w };
-        }),
-    );
     const trapped: string[] = [];
     for (const room of data.rooms.filter(({ large }) => large)) {
       const own = doors.filter(
         ({ x, y, z }) =>
-          Math.abs(y - room.y) < 0.5 &&
+          Math.abs(y - room.y) < 0.7 &&
           x >= room.x[0] - 0.1 && x <= room.x[1] + 0.1 && z >= room.z[0] - 0.1 && z <= room.z[1] + 0.1,
       );
       const inside = [...reachable.values()].find(
@@ -159,7 +179,7 @@ describe("walking around", () => {
       if (!inside) throw new Error(`No open floor in ${room.id}`);
       for (const door of own) {
         const blocked = (point: Vec3) =>
-          Math.abs(point.y - door.y) < 0.5 && Math.hypot(point.x - door.x, point.z - door.z) < door.w / 2 + 0.2;
+          Math.abs(point.y - door.y) < 0.7 && Math.hypot(point.x - door.x, point.z - door.z) < door.w / 2 + 0.2;
         if (!canLeave(room, inside, blocked)) trapped.push(`${room.id} without ${door.id}`);
       }
     }
@@ -169,9 +189,11 @@ describe("walking around", () => {
   test.each([
     ["the lobby steps", [21.5, 0, 25], [[21.5, 32]], 1.2],
     ["the lobby ramp", [10.5, 0, 20.5], [[10.5, 32]], 1.2],
-    ["the atrium stairs", [13.5, 1.2, 41.8], [[13.5, 31.5]], 4.8],
-    ["the common room stairs", [8, 0, 13.2], [[8, 1.5]], 4.8],
-    ["the auditorium stage", [-7, 0, 29.8], [[-7, 32]], 0.3],
+    ["the atrium stairs", [13.5, 1.2, 42], [[13.5, 31.5]], 4.8],
+    ["the common room stairs", [8, 0, 13], [[8, 1.2]], 4.8],
+    ["the foyer steps", [3, 0, 15.3], [[-1.8, 15.3]], 0.6],
+    ["the auditorium", [-7, -0.4, 30.3], [[-7, 18.8]], 0.6],
+    ["the stage steps", [-12.9, -0.4, 28.9], [[-12.9, 32.4]], 0.5],
     ["the fire stairs", [10.2, 1.2, 59.3], [[0, 59.3]], 4.8],
   ] as [string, Point3, [number, number][], number][])("a player can run up and down %s", (_, start, path, top) => {
     const up = run(start, path);
@@ -184,8 +206,8 @@ describe("walking around", () => {
   });
 
   test("falling into the atrium lands on the mezzanine", () => {
-    const { state } = run([13.5, 4.8, 32], [[13.5, 35], [18, 35]], 6);
-    for (let i = 0; i < 60; i++) world.step(state, { moveX: 0, moveZ: 0, run: false }, dt);
+    const state: MoveState = { x: 17.8, y: 4.8, z: 37, vx: 0, vy: 0, vz: 0, grounded: false };
+    for (let i = 0; i < 90; i++) world.step(state, { moveX: 0, moveZ: 0, run: false }, dt);
     expect(state.y).toBeCloseTo(1.2, 1);
   });
 });
