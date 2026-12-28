@@ -58,6 +58,8 @@ const TWIST = 0.6;
 const ROLLED = 0.3;
 /** Steps in which it is tried how far a finger can close, how often one of them is halved, and how far all of them close that touch nothing. */
 const [STEPS, HALVES, MISSES] = [10, 4, 0.4];
+/** A finger that is not so many metres inside of something only touches it, and does not go through it to the other side. */
+const SLIGHT = 0.004;
 
 /** Metres from a place to the outside of a thing, and less than 0 inside of it. The hand sees the place. */
 export type Outside = (at: Vector3) => number;
@@ -95,18 +97,22 @@ export function aimsOf(side: Side, turn: Quaternion): Point {
   return [p * MathUtils.RAD2DEG, y * MathUtils.RAD2DEG, roll < -90 ? roll + 360 : roll];
 }
 
-/** At which share of its way something touches, if `room` says how far it is from everything else there. 1 if it never does. */
-function touching(room: (share: number) => number): number {
+/** The part of its way on which something has room, if `room` says how far it is from everything else there. It ends where that is touched, or at 1. */
+type Free = readonly [from: number, to: number];
+function touching(room: (share: number) => number): Free {
   let [free, widest, most] = [-1, 0, Number.NEGATIVE_INFINITY];
   for (let i = 0; i <= STEPS; i++) {
     const far = room(i / STEPS);
     if (far > most) [widest, most] = [i, far];
     if (far >= 0 && free < 0) free = i;
-    if (far < 0 && free >= 0) return edge(room, i - 1, i);
+    if (far < 0 && free >= 0) return [free / STEPS, edge(room, i - 1, i)];
   }
-  if (free < 0) return widest / STEPS;
+  if (free < 0) return [widest / STEPS, widest / STEPS];
+  if (free === 0) return [0, 1];
+  if (free > STEPS / 2 && room(0) > -SLIGHT) return [0, 0];
   // It may start behind a wall, or have to come from below an edge.
-  return free === 0 ? 1 : edge(room, free, free - 1);
+  const from = edge(room, free, free - 1);
+  return [from, from];
 }
 /** Where it still has room, between a step where it has some and the one beside it where it has none. */
 function edge(room: (share: number) => number, free: number, blocked: number): number {
@@ -147,8 +153,8 @@ class Digit {
     open.forEach((from, i) => (this.wanted[i] = from + (shut[i]! - from) * share));
   }
 
-  /** How far it can go from `open` to `shut` before it touches something, from 0 to 1. */
-  touches(open: readonly number[], shut: readonly number[], outside: Outside): number {
+  /** Between which shares of the way from `open` to `shut` it is outside of something. */
+  touches(open: readonly number[], shut: readonly number[], outside: Outside): Free {
     return touching((share) => {
       this.bend(open, shut, share);
       return this.room(outside);
@@ -277,17 +283,20 @@ export class Hand {
   /** Bends the fingers in this frame. If something is there, they close until they touch it. `closes` can also say it of the thumb and each of the fingers. */
   grasp(shape: Shape, closes: number | readonly number[] = 1, outside?: Outside): void {
     this.isAsked = true;
-    const ends = outside && closes !== 0 ? this.touches(shape, outside) : undefined;
-    this.digits.forEach((digit, i) => digit.bend(...this.wayOf(shape, i), (typeof closes === "number" ? closes : closes[i]!) * (ends?.[i] ?? 1)));
+    const free = outside && this.touches(shape, outside);
+    this.digits.forEach((digit, i) => {
+      const [from, to] = free?.[i] ?? [0, 1];
+      digit.bend(...this.wayOf(shape, i), Math.max(from, to * (typeof closes === "number" ? closes : closes[i]!)));
+    });
   }
 
-  /** How far the thumb and each of the fingers can close before they touch something, from 0 to 1. */
-  touches(shape: Shape, outside: Outside): number[] {
-    const ends = this.digits.map((digit, i) => digit.touches(...this.wayOf(shape, i), outside));
+  /** From where to where the thumb and each of the fingers can close without going into something. */
+  touches(shape: Shape, outside: Outside): Free[] {
+    const all = this.digits.map((digit, i) => digit.touches(...this.wayOf(shape, i), outside));
     // A finger that misses it stays with the others.
-    const touch = ends.slice(1).filter((end) => end < 1);
-    const others = touch.length > 0 ? touch.reduce((sum, end) => sum + end) / touch.length : MISSES;
-    return ends.map((end, i) => (i > 0 && end === 1 ? others : end));
+    const touch = all.slice(1).filter(([, to]) => to < 1);
+    const others = touch.length > 0 ? touch.reduce((sum, [, to]) => sum + to, 0) / touch.length : MISSES;
+    return all.map(([from, to], i) => [from, i > 0 && to === 1 ? others : to]);
   }
 
   private wayOf(shape: Shape, digit: number): readonly [open: readonly number[], shut: readonly number[]] {

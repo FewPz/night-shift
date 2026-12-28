@@ -76,7 +76,7 @@ export class Meal {
     const [at, ahead, up] = [FORK.at, FORK.way, FORK.up].map((point) => hands.R.spot(point, new Vector3())) as [Vector3, Vector3, Vector3];
     const right = new Vector3().crossVectors(ahead.normalize(), up).normalize();
     const turn = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(right, new Vector3().crossVectors(right, ahead), ahead.clone().negate()));
-    this.pinch = hands.R.touches("pinches", (spot) => way.copy(spot).sub(at).addScaledVector(ahead, clamp(-way.dot(ahead), -0.03, 0.04)).length() - 0.003);
+    this.pinch = hands.R.touches("pinches", (spot) => way.copy(spot).sub(at).addScaledVector(ahead, clamp(-way.dot(ahead), -0.03, 0.04)).length() - 0.003).map(([, to]) => to);
     this.held = { at, turn, end: ahead.clone().multiplyScalar(FORK.long).add(at) };
   }
 

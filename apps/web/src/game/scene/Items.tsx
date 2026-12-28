@@ -30,6 +30,8 @@ export function Items({ session, survives, boxes, loose, flames }: ItemsProps) {
     const all: Loose[] = [];
     for (const [id, { kind, x, y, z }] of things) {
       const box = boxes.get(id);
+      // It comes out in the hand of whoever has opened it, or when they do not want it.
+      if (box?.held) continue;
       all.push({ id, kind, x, y: y + (box ? INSIDE : 0), z, turn: turnOf(id), shines, over: box ? box.edge - INSIDE : 0 });
     }
     for (const [id, { x, y, z }] of traps) all.push({ id, kind: "snare", x, y, z, turn: turnOf(id), shines: shines * WARNS });

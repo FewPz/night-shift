@@ -1,5 +1,6 @@
-import { isWeapon, type Item } from "@night-shift/shared";
+import { isWeapon, type Item, type Part } from "@night-shift/shared";
 import { Color, Euler, Group, MathUtils, Quaternion, Vector3 } from "three";
+import type { RosterEntry } from "../match/match-session";
 import { Beams } from "./beams";
 import type { MakeThing } from "./load-things";
 import { type ThingKind, THINGS, type ThingView } from "./thing-view";
@@ -11,6 +12,9 @@ export function colorOf(kind: ThingKind): Color {
   if (kind === "trap" || kind === "snare" || kind === "firewall") return COLORS.waits;
   return isWeapon(kind as Item) ? COLORS.hits : COLORS.helps;
 }
+
+/** Whether somebody can take something like that as well. */
+export const hasRoom = (player: Pick<RosterEntry, Part | "item">, kind: Part | Item): boolean => (kind === "usb" || kind === "lan" ? !player[kind] : !player.item);
 
 /** How much of its beam falls on a thing itself. It glows by that where it is dark. */
 const LIT = 3;

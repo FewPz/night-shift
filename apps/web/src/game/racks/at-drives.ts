@@ -4,7 +4,7 @@ import { OUT, type Side } from "../figure/feet";
 import { aiming, TOUCHES } from "../figure/hand";
 
 /** Where the drives are that a hand gets to, in metres from the middle of the rack and above the floor, and where their front is. */
-const [ASIDE, HEIGHTS, FACE] = [[0.04, 0.16], [0.42, 0.63], 0.2575] as const;
+const [ASIDE, HEIGHTS, FACE] = [[0.075, 0.16], [0.47, 0.63], 0.2575] as const;
 /** That hand is turned like this. The tip of its middle finger touches the drives. */
 const PRESSES = { aims: [-4, -40, 60], touches: [0.182, 0.008, 0.049], closes: [0.9, 0.8, 1.05, 1, 0.9] } as const;
 /** From one drive to the next it goes so far back, for so many seconds. Two of them are at least so far from each other. */

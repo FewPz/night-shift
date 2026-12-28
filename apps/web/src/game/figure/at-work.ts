@@ -1,5 +1,6 @@
 import { type Bone, Euler, type Group, MathUtils, Matrix4, Quaternion, Vector3 } from "three";
 import { Sway } from "../scene/sway";
+import type { ThingKind } from "../things/thing-view";
 import { OUT, type Side, SIDES } from "./feet";
 import { aiming, type Hand, type Hands, type Outside, type Point, type Shape, TOUCHES } from "./hand";
 import { Limb, newPlace, placeOf } from "./limb";
@@ -47,15 +48,16 @@ export const STANDING: Posture = { goes: 0.45, returns: 0.45, lean: { spine: -0.
 export interface Hold {
   readonly at: Vector3;
   readonly turn: Quaternion;
-  /** Which way the elbow points, as the body sees it on the right side. */
+  /** Which way the elbow points, and from where the hand comes and where it goes, in metres, both as the body sees it on the right side. */
   readonly elbow: Vector3;
+  readonly from: Vector3;
   /** Which spot of the hand is at that place, see `Hand.spot`, if it is not the usual one of this shape. */
   touches: Point | undefined;
   shape: Shape;
   /** How far the hand is closed around it, from 0 to 1, or how far the thumb and each of the fingers are. */
   closes: number | readonly number[];
 }
-export const newHold = (): Hold => ({ at: new Vector3(), turn: new Quaternion(), elbow: new Vector3(), touches: undefined, shape: "flat", closes: 1 });
+export const newHold = (): Hold => ({ at: new Vector3(), turn: new Quaternion(), elbow: new Vector3(), from: new Vector3(), touches: undefined, shape: "flat", closes: 1 });
 /** How the rest of the body helps the arms. */
 export interface Effort {
   /** How far their weight is behind them, or in front of them when it is below 0, up to 1. */
@@ -79,10 +81,14 @@ export interface Workable {
   hold(side: Side, out: Hold): void;
   /** Metres from a place in the world to the outside of the thing, so that fingers can close around it. */
   outside?(at: Vector3): number;
+  /** What the right hand has just taken out of it. */
+  readonly finds?: ThingKind | undefined;
 }
 
-/** Elbows point to the side and down. */
-const ELBOW: Point = [0.75, -0.35, 0.45];
+/** Elbows point to the side and down. Hands come to a thing from above and from their side of it. */
+export const [ELBOW, FROM]: readonly [Point, Point] = [[0.75, -0.35, 0.45], [0, 0.05, 0.06]];
+/** How far a hand is away from its way to a thing, as a share of where it comes from. It is there last. */
+export const bow = (share: number) => 3 * share * share * (1 - share);
 /** Seconds after a slip in which hands jerk back, and hurt, and are fine again. */
 const PAIN = [0.23, 0.85, 1.4] as const;
 /** Where a hand is that hurts, as the chest sees it on the right side. */
@@ -140,7 +146,7 @@ export class AtWork {
       if (low) hips.position.lerpVectors(from, hips.position, share);
       this.moved.forEach((bone, i) => bone.quaternion.slerpQuaternions(this.before[i]!, turn.copy(bone.quaternion), share));
       // The body goes first.
-      for (const side of SIDES) this.hold(side, held, group, smootherstep(there, 0.1, 1));
+      for (const side of SIDES) this.hold(side, held, group, smoothstep(there, 0.05, 1));
     }
     if (pain > 0) for (const side of SIDES) this.shake(side, pain);
   }
@@ -188,12 +194,14 @@ export class AtWork {
     const hand = this.hands[side];
     [now.touches, now.closes] = [undefined, 1];
     now.elbow.set(...ELBOW);
+    now.from.set(...FROM);
     thing.hold(side, now);
     group.worldToLocal(now.at);
     hand.turnOf(now.turn.premultiply(turn.copy(group.quaternion).invert()), whole);
     now.at.sub(hand.spot(now.touches ?? TOUCHES[now.shape], way).applyQuaternion(whole));
     now.elbow.x *= OUT[side];
-    hand.reach(now.at, whole, now.elbow, share);
+    now.from.x *= OUT[side];
+    hand.reach(way.copy(now.at).addScaledVector(now.from, bow(share)), whole, now.elbow, smoothstep(share, 0, 1));
     if (share < 0.25) return;
     hand.grasp(now.shape, now.closes, thing.outside && this.outside(thing as Required<Workable>, group, now.at, whole));
   }

@@ -49,7 +49,7 @@ const MANNERS = {
   /** Flakes of rust that spring off, and lie there for a moment. */
   rust: { count: 4, lasts: [0.8, 1.6], speed: [0.3, 1], apart: 0.9, size: [0.0014, 0.0032], grows: 1, falls: 9.8, slows: 1.2, shines: 0, square: true, lit: true, over: 0.12, around: 0.03, colors: [[0.24, 0.11, 0.045], [0.16, 0.075, 0.035], [0.31, 0.16, 0.07]] },
   /** Dust that is thrown up by a knock. */
-  cloud: { count: 8, lasts: [1, 2.4], speed: [0.4, 1.9], apart: 0.6, size: [0.04, 0.085], grows: 3.8, falls: 0.05, slows: 3.2, shines: 0, lit: true, over: 0.06, around: 0.08, sways: 0.02, comes: 0.08, dense: 0.24, wisps: 1, colors: [[0.42, 0.33, 0.23], [0.34, 0.27, 0.2]] },
+  cloud: { count: 8, lasts: [0.8, 1.9], speed: [0.4, 1.9], apart: 0.6, size: [0.04, 0.085], grows: 3.6, falls: 0.05, slows: 3.2, shines: 0, lit: true, over: 0.06, around: 0.08, sways: 0.02, comes: 0.08, dense: 0.2, wisps: 1, colors: [[0.42, 0.33, 0.23], [0.34, 0.27, 0.2]] },
   /** Over hot soup, and what falls back into it. */
   steam: { count: 1, lasts: [1, 1.7], speed: [0.1, 0.18], apart: 0.35, size: [0.014, 0.028], grows: 3.6, falls: -0.12, slows: 1, shines: 0.2, lit: true, over: 0.05, around: 0.026, sways: 0.022, comes: 0.35, dense: 0.26, wisps: 1, colors: [[0.6, 0.6, 0.6]] },
   drops: { count: 3, lasts: [0.2, 0.35], speed: [0.02, 0.2], apart: 0.8, size: [0.0018, 0.003], grows: 1, falls: 9.8, slows: 0.5, shines: 0, lit: true, over: 0.14, around: 0.01, dense: 3, colors: [[0.62, 0.36, 0.12]] },

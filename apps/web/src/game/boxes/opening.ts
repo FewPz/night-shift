@@ -1,15 +1,16 @@
 import { OPENING_MS } from "@night-shift/shared";
 import type { BoxKind } from "@night-shift/shared/map";
 import { type Bone, CubicInterpolant, Euler, type Group, MathUtils, Matrix4, Object3D, Quaternion, Vector3 } from "three";
-import { type Hold, newEffort, type Workable } from "../figure/at-work";
+import { bow, ELBOW, FROM, type Hold, newEffort, type Workable } from "../figure/at-work";
 import type { Bursts } from "../figure/bursts";
 import { OUT, type Side } from "../figure/feet";
 import { aiming, aimsOf, type Point, type Shape, TOUCHES } from "../figure/hand";
 import { Sway } from "../scene/sway";
 import { type Cue, cue } from "../sound/cues";
+import type { ThingKind } from "../things/thing-view";
 import { type Block, BLOCKS, type Course, COURSES, type Grab, LOCK_FALLS, LOCK_LET_GO, LOCK_LIES, LOCK_OFF, LOCK_TAKEN, LOCK_WAY, type Rows } from "./course";
 
-const { clamp, degToRad, smootherstep, smoothstep } = MathUtils;
+const { clamp, degToRad, smoothstep } = MathUtils;
 
 /** Seconds until hands are there, for which the end of an opening goes on, and after which nothing trembles any more. */
 const [ARRIVES, AFTER, STILL] = [0.42, 2, 1.5];
@@ -25,8 +26,6 @@ const [HARD, SOFT] = [4.5, 0.5];
 const ECHO = 0.5;
 /** Longest step in which the lid moves, in seconds. */
 const STEP = 1 / 240;
-/** Hands go around edges and not through them, in metres. */
-const AROUND = 0.045;
 /** A slipped lid is not held for so many seconds. */
 const LOST = 1;
 /** How high what lies in it is thrown by a knock, and how far the box rocks, and tilts under a pull. */
@@ -67,6 +66,8 @@ export class Opening implements Workable {
   /** How far it is open, from 0 to 1, and whether somebody works on it right now. */
   worked = 0;
   held = false;
+  /** What is in it for whoever opens it, if they have room for that. */
+  found: ThingKind | undefined;
   /** Where its dust goes. */
   bursts: Bursts | undefined;
   readonly effort = newEffort();
@@ -134,6 +135,10 @@ export class Opening implements Workable {
     return this.slipped < 0.1;
   }
 
+  get finds(): ThingKind | undefined {
+    return this.open && this.held && this.clock >= this.course.finds ? this.found : undefined;
+  }
+
   protected move(delta: number): void {
     const before = this.clock;
     this.tick(delta);
@@ -192,7 +197,7 @@ export class Opening implements Workable {
     const { edge: [long, y, z], deep } = GAPS[this.kind];
     const { hard, bursts, group: { position, quaternion } } = this;
     for (const x of ALONG) {
-      bursts?.burst("cloud", this.spot("base", [x * long, y, isShut ? z : -z], heard), way.set(x * 0.5, isShut ? 0.12 : 0.5, isShut ? -1 : -0.35).applyQuaternion(quaternion).normalize(), position.y, hard);
+      bursts?.burst("cloud", this.spot("base", [x * long, y, isShut ? z : -z], heard), way.set(x * 0.5, isShut ? 0.12 : 0.5, isShut ? -1 : -0.35).applyQuaternion(quaternion).normalize(), position.y, hard * (isShut ? 1 : 0.5));
       // The dust that lay on the lid slides off it.
       if (!isShut) bursts?.burst("grit", this.spot("lid", [x * long, y, z], heard), DOWN, position.y, hard * 2);
     }
@@ -327,27 +332,32 @@ export class Opening implements Workable {
       const t = (clock - leaves) / (arrives - leaves);
       if (i > 0 && t < 1) {
         this.grab(ways[i - 1]![2], side, before);
-        const share = smootherstep(t, 0, 1);
+        const done = smoothstep(t, 0, 1);
+        const share = smoothstep(done, 0, 1);
         const between = (from: Point, to: Point) => from.map((one, k) => one + (to[k]! - one) * share) as unknown as Point;
-        const far = before.at.distanceTo(now.at);
-        const around = Math.min(AROUND, 0.25 * far) * Math.sin(Math.PI * share);
-        now.at.lerpVectors(before.at, now.at, share).addScaledVector(this.away(way), around);
+        // It lets go first, goes around edges, and does not close before it is there, unless it only moves what it holds.
+        const opens = before.shape === now.shape ? smoothstep(before.at.distanceTo(now.at), 0.025, 0.06) : 1;
+        this.facing(whole);
+        now.at.lerpVectors(before.at, now.at, share);
+        for (const [{ from }, far] of [[before, bow(1 - done)], [now, bow(done)]] as const) now.at.addScaledVector(way.set(from.x * OUT[side], from.y, from.z).applyQuaternion(whole), far * opens);
         now.elbow.lerpVectors(before.elbow, now.elbow, share);
+        now.from.lerpVectors(before.from, now.from, share);
         now.aims = between(before.aims, now.aims);
         now.touches = between(before.touches, now.touches);
-        // It lets go first, and does not close before it is there, unless it only moves what it holds.
-        const opens = smoothstep(far, 0.025, 0.06);
         if (t < 0.4) [now.shape, now.closes] = [before.shape, before.closes * (1 - opens * smoothstep(t, 0, 0.25))];
-        else now.closes *= 1 - opens * (1 - smoothstep(t, 0.75, 1));
+        // Fingers that go under an edge are bent already.
+        else if (now.shape !== "hooks") now.closes *= 1 - opens * (1 - smoothstep(t, 0.75, 1));
       }
-    } else now.closes = 0;
+    }
+    if (!this.held) now.closes = 0;
     for (const [name, undo] of Object.entries(this.undo)) {
       this.bones[name]!.updateWorldMatrix(true, false);
       undo.copy(this.bones[name]!.matrixWorld).invert().premultiply(moved.makeTranslation(this.rests[name]!));
     }
-    const { at, aims, elbow, touches, shape, closes } = now;
+    const { at, aims, elbow, from, touches, shape, closes } = now;
     out.at.copy(at);
     out.elbow.copy(elbow);
+    out.from.copy(from);
     aiming(side, ...aims, out.turn).premultiply(this.facing(whole));
     Object.assign(out, { touches, shape, closes });
   }
@@ -369,7 +379,7 @@ export class Opening implements Workable {
     return least;
   }
 
-  private grab({ on, turns, at: [aside, y, z], hand, shape, closes = 1, touches = TOUCHES[shape], elbow = [0.75, -0.35, 0.45] }: Grab, side: Side, out: Held): void {
+  private grab({ on, turns, at: [aside, y, z], hand, shape, closes = 1, touches = TOUCHES[shape], elbow = ELBOW, from = FROM }: Grab, side: Side, out: Held): void {
     // They look at each other, so its left is on their right.
     this.spot(on, [-OUT[side] * aside, y, z], out.at);
     const [pitch, yaw, roll] = read(hand, MathUtils.radToDeg(this.angle)) as [number, number, number];
@@ -380,6 +390,7 @@ export class Opening implements Workable {
       out.aims = aimsOf(side, turn.premultiply(this.facing(whole).invert()));
     }
     out.elbow.set(...elbow);
+    out.from.set(...from);
     Object.assign(out, { shape, closes, touches });
   }
 
@@ -412,12 +423,13 @@ const FLAT = new Quaternion().setFromEuler(new Euler(Math.PI / 2, 0.7, 0, "YXZ")
 interface Held {
   readonly at: Vector3;
   readonly elbow: Vector3;
+  readonly from: Vector3;
   aims: Point;
   touches: Point;
   shape: Shape;
   closes: number;
 }
-const newHeld = (): Held => ({ at: new Vector3(), elbow: new Vector3(), aims: [0, 0, 0], touches: TOUCHES.flat, shape: "flat", closes: 0 });
+const newHeld = (): Held => ({ at: new Vector3(), elbow: new Vector3(), from: new Vector3(), aims: [0, 0, 0], touches: TOUCHES.flat, shape: "flat", closes: 0 });
 const before = newHeld();
 const [heard, goal, way] = [new Vector3(), new Vector3(), new Vector3()];
 const [spin, whole, moved] = [new Quaternion(), new Quaternion(), new Matrix4()];
