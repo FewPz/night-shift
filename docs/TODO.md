@@ -4,7 +4,8 @@ What is done and what is left, phase by phase. [WORKFLOW.md](WORKFLOW.md) says h
 item: contract, game server, model, page. A phase ends with all tests passing and somebody having
 played it. Then it is looked at and approved before the next one begins.
 
-**Next:** phase 4. What is left of phase 2 can be done beside it.
+**Next:** phase 4 is built, and has to be played and approved. Then phase 5. What is left of phase 2
+can be done beside it.
 
 ## Start on another computer
 
@@ -73,18 +74,31 @@ cables and the lift in `tricks.ts`, speeds, stamina and blood seek in `movement/
 Nothing stuns the ghost yet. The server has the stun and its pause, the items of phase 5 use it. The
 lift can be used by everybody since then: it takes along whoever stands in front of it.
 
-## Phase 4: Restoring the servers
+## Phase 4: Restoring the servers · built, not approved yet
 
-- [ ] USB drives and LAN cables come out of the blue boxes and are carried, apart from the item slot
-- [ ] Order at a rack: plug in the USB drive, connect the LAN cable, then repair by holding a key
-- [ ] While repairing, a command appears every 6 to 10 s and has to be typed within 3 s
-- [ ] Very fast: +5 %. Wrong or too late: −10 %, a loud noise, and the ghost sees the place
-- [ ] First rack: short commands. Second: longer ones. Third: some letters are hidden
-- [ ] No walking while typing, Tab stops, and it works with a Thai keyboard (`event.code`)
-- [ ] Easy mode with 4 arrow keys instead of typing
-- [ ] The server draws the commands and judges them
-- [ ] Racks show how far they are
-- [ ] Tests: order, timing, levels, cheating pages
+- [x] USB drives and LAN cables come out of the blue boxes and are carried, apart from the item
+      slot. There are four of each, nobody can carry two of a kind, and whoever dies or leaves drops
+      them
+- [x] Order at a rack: plug in the USB drive, connect the LAN cable, then repair. E is pressed once
+      for each of them and not held, because nobody can hold a key and type
+- [x] Up to three people repair one rack together: one at the keys, and one at the drives on each
+      side. What stands beside a rack takes a place away, so there is room for three in the auditorium
+      and for two at the other racks. Their work adds up, everybody gets commands of their own, and
+      only whoever misses one has to let go
+- [x] While repairing, a command appears every 6 to 10 s and has to be typed within 3 s
+- [x] Very fast: +5 %. Wrong or too late: −10 %, sparks, and the ghost sees the place. What it sounds
+      like comes with phase 7
+- [x] First rack: short commands. Second: longer ones. Third: two letters are covered after 0.9 s
+- [x] No walking while typing, Tab stops, and it works with a Thai keyboard (`event.code`)
+- [x] Easy mode with 4 arrow keys instead of typing, in the menu
+- [x] The server draws the commands and judges them
+- [x] Racks show how far they are, and the HUD shows how many of them run
+- [x] Tests: order, timing, levels, three people at one rack, cheating pages
+- [ ] Play it and approve the phase
+
+All numbers are first guesses, in `packages/shared/src/repair.ts`. Nothing happens yet when three
+racks run: the finale comes with phase 5. What somebody carries is seen in the HUD, and in their hand
+only while they plug it in.
 
 ## Phase 5: Items, escape and fight
 
@@ -126,5 +140,6 @@ lift can be used by everybody since then: it takes along whoever stands in front
 
 - [ ] Who wins when the time is up? For now the match ends without a winner
 - [ ] Are the times for opening boxes right? Red 5 s, blue 14 s, 1.3 s pause after a miss
+- [ ] Is a repair too fast with three people? It takes 60 s alone, and 20 s with three
 - [ ] Does the ghost keep the blade of the paper cutter as its weapon?
 - [ ] Exact numbers for phase 3: damage and pause of an attack, time to revive, length of stamina
