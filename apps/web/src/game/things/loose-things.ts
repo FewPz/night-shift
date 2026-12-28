@@ -1,5 +1,5 @@
 import { isWeapon, type Item } from "@night-shift/shared";
-import { Color, Group, MathUtils } from "three";
+import { Color, Euler, Group, MathUtils, Quaternion, Vector3 } from "three";
 import { Beams } from "./beams";
 import type { MakeThing } from "./load-things";
 import { type ThingKind, THINGS, type ThingView } from "./thing-view";
@@ -12,14 +12,18 @@ export function colorOf(kind: ThingKind): Color {
   return isWeapon(kind as Item) ? COLORS.hits : COLORS.helps;
 }
 
-/** How much of its beam falls on a thing itself. */
-const LIT = 0.22;
-/** Metres above the floor where somebody lets go of a thing, and seconds until it lies still and until the beam over it is there. */
-const [LET_GO, LANDS, SHINES] = [0.8, 0.62, 1.1];
+/** How much of its beam falls on a thing itself. It glows by that where it is dark. */
+const LIT = 3;
+/** Metres above the floor where somebody lets go of a thing, up to its middle where it floats, and how far it goes up and down from there. */
+const [LET_GO, FLOATS, SWAYS] = [0.95, 0.38, 0.045];
+/** How fast it turns and goes up and down, in radians a second, and how far it leans over, in radians. */
+const [TURNS, BOBS, LEANS] = [1.5, 2.2, 0.2];
+/** Seconds after which the lid of a box is out of its way. */
+const LID_UP = 0.6;
 /** Whatever is there when somebody comes in has not just been dropped. */
 const [EARLY, LONG_AGO] = [0.5, -100];
 
-/** Something that lies somewhere, on the floor or in an open box. */
+/** Something that nobody carries, over the floor or over an open box. */
 export interface Loose {
   /** As long as this stays the same, it is the same thing. */
   id: string;
@@ -31,22 +35,17 @@ export interface Loose {
   turn: number;
   /** How bright the beam over it is, from 0 to 1. */
   shines: number;
-  /** Somebody has dropped it, so it comes from above. */
-  falls?: boolean;
-  /** It can be seen in its box already. Only its beam is missing. */
-  drawn?: boolean;
+  /** It floats and turns over the edge of a box, which is so many metres higher, or over the floor. Whatever waits for the ghost lies still. */
+  over?: number;
 }
 
-/** How high something still is that was dropped so many seconds ago. It hops once. */
-export function heightOf(since: number): number {
-  const first = Math.sqrt(LET_GO / 4.9);
-  if (since < first) return LET_GO - 4.9 * since ** 2;
-  const hop = since - first;
-  const long = LANDS - first;
-  return hop < long ? 4.9 * hop * (long - hop) : 0;
+/** How high the middle of something is so many seconds after it was let go, or after the box around it was opened. It goes a little too far first. */
+export function heightOf(since: number, over: number): number {
+  const [from, to, t] = over > 0 ? [0, over + FLOATS, Math.max(0, since - LID_UP)] : [LET_GO, FLOATS, since];
+  return to + (from - to) * Math.exp(-4 * t) * (Math.cos(7 * t) + (4 / 7) * Math.sin(7 * t));
 }
 
-/** Everything that lies around, with a beam over it, so that it can be found in the dark. */
+/** Everything that nobody carries, with a beam over it, so that it can be found in the dark. */
 export class LooseThings {
   readonly group = new Group();
   readonly beams = new Beams();
@@ -67,20 +66,22 @@ export class LooseThings {
     this.began = Math.min(this.began, seconds);
     const used = new Map<ThingKind, number>();
     const gone = new Set(this.since.keys());
-    for (const { id, kind, x, y, z, turn, shines, falls, drawn } of things) {
+    for (const { id, kind, x, y, z, turn, shines, over } of things) {
       gone.delete(id);
       if (!this.since.has(id)) this.since.set(id, seconds - this.began < EARLY ? LONG_AGO : seconds);
       const since = seconds - this.since.get(id)!;
       // It breathes slowly.
-      const bright = shines * MathUtils.smoothstep(since, LANDS / 2, SHINES) * (0.85 + 0.15 * Math.sin(seconds * 2.2 + x + z));
-      if (!drawn) {
-        const number = used.get(kind) ?? 0;
-        used.set(kind, number + 1);
-        const view = this.view(kind, number);
-        view.group.position.set(x, y + (THINGS[kind].low ?? 0) + (falls ? heightOf(since) : 0), z);
-        view.group.rotation.y = turn;
-        view.shine(undefined, lit.copy(colorOf(kind)).multiplyScalar(bright * LIT));
+      const bright = shines * MathUtils.smoothstep(since, 0.3, 1.1) * (0.85 + 0.15 * Math.sin(seconds * 2.2 + x + z));
+      const number = used.get(kind) ?? 0;
+      used.set(kind, number + 1);
+      const view = this.view(kind, number);
+      if (over === undefined) view.lay(x, y, z, turn);
+      else {
+        // Not all of them go up and down together.
+        at.set(x, y + heightOf(since, over) + SWAYS * Math.sin(seconds * BOBS + turn * 5), z);
+        view.show(at, way.setFromEuler(angles.set(LEANS, turn + seconds * TURNS, 0)));
       }
+      view.shine(undefined, lit.copy(colorOf(kind)).multiplyScalar(bright * LIT));
       if (bright > 0) beams.add({ x, y, z }, colorOf(kind), bright);
     }
     for (const id of gone) this.since.delete(id);
@@ -99,4 +100,4 @@ export class LooseThings {
   }
 }
 
-const lit = new Color();
+const [lit, at, way, angles] = [new Color(), new Vector3(), new Quaternion(), new Euler(0, 0, 0, "YXZ")];

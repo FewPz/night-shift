@@ -111,6 +111,11 @@ export class SearchBox {
     for (const { bone } of this.things) bone.scale.setScalar(names.includes(bone.name) ? 1 : 0);
   }
 
+  /** How high its edge is, in metres. */
+  get edge(): number {
+    return GRIPS[this.kind].rim.y;
+  }
+
   /** The lid falls shut again, with a bang. */
   slam(): void {
     this.slammed = 0;

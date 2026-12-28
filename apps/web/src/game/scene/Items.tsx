@@ -5,9 +5,8 @@ import type { SearchBox } from "../boxes/search-box";
 import type { MatchSession } from "../match/match-session";
 import type { Flames } from "../things/flames";
 import type { Loose, LooseThings } from "../things/loose-things";
-import { THINGS } from "../things/thing-view";
 
-/** Metres above the floor where the things in an open red box lie on everything else. */
+/** Metres above the floor of an open box where the light over what was in it begins. */
 const INSIDE = 0.2;
 /** How bright the light over a trap is for those whom it does not catch. */
 const WARNS = 0.4;
@@ -31,14 +30,7 @@ export function Items({ session, survives, boxes, loose, flames }: ItemsProps) {
     const all: Loose[] = [];
     for (const [id, { kind, x, y, z }] of things) {
       const box = boxes.get(id);
-      if (!box) all.push({ id, kind, x, y, z, turn: turnOf(id), shines, falls: true });
-      else if (box.kind === "general") all.push({ id, kind, x, y: y + INSIDE, z, turn: box.group.rotation.y, shines });
-      // Drives and cables are a part of the model of their box.
-      else all.push({ id, kind, x, y: y + INSIDE, z, turn: 0, shines, drawn: true });
-    }
-    for (const [id, box] of boxes) {
-      const kind = things.get(id)?.kind;
-      box.inside = kind && box.kind === "equipment" ? [THINGS[kind].bone] : [];
+      all.push({ id, kind, x, y: y + (box ? INSIDE : 0), z, turn: turnOf(id), shines, over: box ? box.edge - INSIDE : 0 });
     }
     for (const [id, { x, y, z }] of traps) all.push({ id, kind: "snare", x, y, z, turn: turnOf(id), shines: shines * WARNS });
     for (const [id, { x, y, z, alongX, alongZ }] of fires) all.push({ id, kind: "firewall", x, y, z, turn: Math.atan2(-alongZ, alongX), shines: 0 });
@@ -54,7 +46,7 @@ export function Items({ session, survives, boxes, loose, flames }: ItemsProps) {
   );
 }
 
-/** Which way something lies that somebody has dropped. It is the same for everybody. */
+/** Which way something is turned at first. It is the same for everybody. */
 function turnOf(id: string): number {
   let sum = 0;
   for (const letter of id) sum = (sum * 31 + letter.charCodeAt(0)) % 997;
