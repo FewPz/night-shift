@@ -1,4 +1,4 @@
-import type { MatchEnd, Role } from "@night-shift/shared";
+import type { Fate, MatchEnd, Role } from "@night-shift/shared";
 import type { MatchResult } from "@night-shift/shared/net";
 import { useEffect, useId, useState } from "react";
 import type { MatchSession } from "../game/match/match-session";
@@ -13,7 +13,7 @@ export const END_TEXT: Readonly<Record<MatchEnd, string>> = {
 };
 type Result = MatchResult["players"][number];
 /** What became of somebody. */
-const fateOf = ({ role, life }: Result, end: MatchEnd): string => {
+export const fateOf = ({ role, life }: Fate, end: MatchEnd): string => {
   if (role === "ghost") return end === "ghost-beaten" ? "ถูกกำจัด" : end === "ghost-left" ? "หายไป" : "ยังเข้าเวรอยู่";
   return { up: "ยังอยู่ในตึก", down: "ล้มอยู่ในตึก", dead: "ตาย", escaped: "หนีออกไปได้" }[life];
 };
@@ -46,7 +46,7 @@ export function MatchResults({ session, plays }: { session: MatchSession; plays:
   return (
     <dialog ref={showDialog} aria-labelledby={`${id}-title`} onCancel={close} className="form results paper">
       <h2 id={`${id}-title`} className="form-title">{END_TEXT[result.end]}</h2>
-      <table>
+      <table className="filled-in">
         <thead>
           <tr>
             <th scope="col">ชื่อ</th>
@@ -69,9 +69,13 @@ export function MatchResults({ session, plays }: { session: MatchSession; plays:
         </tbody>
       </table>
       <div className="form-actions">
-        <button type="button" onClick={close} autoFocus className="stamp">
+        {/* A dialog gives the focus to whatever comes first. */}
+        <button type="button" onClick={close} className="stamp order-1">
           <span className="stamp-ink">ตกลง</span>
         </button>
+        {/* In another tab, because whoever leaves this one loses their place in the room. */}
+        <a href="/profile" target="_blank" className="form-cancel">ประวัติของคุณ</a>
+        <a href="/leaderboard" target="_blank" className="form-cancel">ตารางอันดับ</a>
       </div>
     </dialog>
   );

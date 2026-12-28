@@ -1,4 +1,5 @@
-import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { LIVES, MATCH_ENDS, ROLES } from "@night-shift/shared";
+import { index, integer, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
 
@@ -32,3 +33,30 @@ export const rooms = pgTable("rooms", {
     .references(() => players.id, { onDelete: "cascade" }),
   createdAt: createdAt(),
 });
+
+/** Every match that is over, as the game server has sent it. Also those that were cancelled. */
+export const matches = pgTable("matches", {
+  /** Drawn by the game server. */
+  id: uuid().primaryKey(),
+  end: text({ enum: MATCH_ENDS }).notNull(),
+  beganAt: timestamp({ withTimezone: true }).notNull(),
+  endedAt: timestamp({ withTimezone: true }).notNull(),
+});
+
+/** What became of everybody in a match. Statistics are worked out from these rows, and kept nowhere. */
+export const matchPlayers = pgTable(
+  "match_players",
+  {
+    matchId: uuid()
+      .notNull()
+      .references(() => matches.id, { onDelete: "cascade" }),
+    playerId: uuid()
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    role: text({ enum: ROLES }).notNull(),
+    life: text({ enum: LIVES }).notNull(),
+    score: integer().notNull(),
+  },
+  // The key finds everybody in a match, and the index all matches of somebody.
+  (table) => [primaryKey({ columns: [table.matchId, table.playerId] }), index().on(table.playerId)],
+);

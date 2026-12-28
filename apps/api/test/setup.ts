@@ -9,6 +9,7 @@ import type { GameServer } from "../src/modules/game-server";
 
 export const WEB_ORIGIN = "http://localhost:3000";
 export const JOIN_TOKEN_SECRET = "test-join-token-secret-0123456789abcdef";
+export const SERVER_SECRET = "test-server-secret-0123456789abcdef0123";
 
 /** An in-process PostgreSQL with the real migrations applied. Slow to start, so share it. */
 export async function createTestDatabase() {
@@ -24,6 +25,7 @@ export function createTestApp(db: Database, gameServer: Partial<GameServer> = {}
     db,
     gameServer: { createRoom: async () => `game-room-${++roomCount}`, ...gameServer },
     joinTokenSecret: JOIN_TOKEN_SECRET,
+    serverSecret: SERVER_SECRET,
     webOrigin: WEB_ORIGIN,
     secureCookies: false,
   });
@@ -50,5 +52,11 @@ export function createTestApp(db: Database, gameServer: Partial<GameServer> = {}
     };
   }
 
-  return { app, createBrowser };
+  async function signIn(name = "ผู้เล่น") {
+    const send = createBrowser();
+    const { body } = await send("POST", "/guests", { name });
+    return { send, player: body as { id: string; name: string } };
+  }
+
+  return { app, createBrowser, signIn };
 }

@@ -127,11 +127,17 @@ export function Menu({ enterRoom }: { enterRoom: (code: string) => Promise<void>
         />
       </div>
 
-      <DutySlip
-        player={player}
-        loading={player === undefined && !loadError}
-        onClick={() => setDialog({ kind: "name" })}
-      />
+      <div className="slip">
+        <DutySlip
+          player={player}
+          loading={player === undefined && !loadError}
+          onClick={() => setDialog({ kind: "name" })}
+        />
+        <nav aria-label="แฟ้ม" className="slip-files">
+          <a href="/profile" className="lit paper">ประวัติของคุณ</a>
+          <a href="/leaderboard" className="lit paper">ตารางอันดับ</a>
+        </nav>
+      </div>
 
       {dialog?.kind === "name" && (
         <NameDialog

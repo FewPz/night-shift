@@ -1,6 +1,7 @@
 import { WebSocketTransport } from "@colyseus/ws-transport";
 import { MATCH_ROOM } from "@night-shift/shared/net";
 import { defineRoom, defineServer, matchMaker } from "colyseus";
+import { connectApi } from "./api";
 import { createJoinTokenVerifier } from "./auth/join-token";
 import { requireServerSecret } from "./auth/server-secret";
 import { healthHandler } from "./health";
@@ -8,6 +9,7 @@ import { createMatchRoom } from "./rooms/match-room";
 
 export interface GameServerOptions {
   webOrigin: string;
+  apiUrl: string;
   joinTokenSecret: string;
   serverSecret: string;
 }
@@ -23,7 +25,9 @@ export function createGameServer(options: GameServerOptions) {
   return defineServer({
     transport: new WebSocketTransport(),
     rooms: {
-      [MATCH_ROOM]: defineRoom(createMatchRoom(createJoinTokenVerifier(options.joinTokenSecret))),
+      [MATCH_ROOM]: defineRoom(
+        createMatchRoom(createJoinTokenVerifier(options.joinTokenSecret), connectApi(options.apiUrl, options.serverSecret)),
+      ),
     },
     express: (app) => {
       app.get("/health", healthHandler(options.webOrigin));
