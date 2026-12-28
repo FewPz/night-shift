@@ -90,7 +90,7 @@ export function MatchSounds({ session, roster, own, repair, racks, ghost, eyes }
     ];
     return () => {
       for (const stop of detach) stop();
-      speakers.mixer?.silence();
+      speakers.silence();
     };
   }, [session, own, ghost, now]);
 

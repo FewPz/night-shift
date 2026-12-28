@@ -51,6 +51,11 @@ class Speakers {
     this.settle();
   }
 
+  /** Ends every effect, even if nobody can hear them right now, or they would go on once somebody can. */
+  silence(): void {
+    this.opened?.mixer.silence();
+  }
+
   /** Goes over to other music. */
   play(mood: Mood): void {
     this.mood = mood;
@@ -79,10 +84,10 @@ class Speakers {
     // A browser that refuses is asked again with the next click.
     (isHeard ? this.context.resume() : this.context.suspend()).catch(() => {});
     if (!opened) return;
-    const { output, library, mixer, music } = opened;
+    const { output, library, music } = opened;
     for (const group of GROUPS) output[group].gain.setTargetAtTime(volumes[group] ** 2, this.context.currentTime, FOLLOWS);
     if (volumes.effects > 0) library.want(this.wanted);
-    else mixer.silence();
+    else this.silence();
     music.play(volumes.music > 0 ? this.mood : undefined);
   }
 }
