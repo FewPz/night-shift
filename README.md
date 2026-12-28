@@ -1,0 +1,71 @@
+# เวรดึก · Night Shift
+
+A 4v1 online horror game that runs in the browser. Four students are locked in a university IT building at night, together with someone who never finished their shift.
+
+> **ภาษาไทย:** เกมผีออนไลน์ 4 ต่อ 1 เล่นบนเบราว์เซอร์ นักศึกษา 4 คนติดอยู่ในตึกไอทีตอนกลางคืน ต้องหา USB กับสาย LAN ไปกู้เซิร์ฟเวอร์ให้กลับมาทำงาน แล้วหนีออกจากตึก หรือหันกลับไปสู้กับ "เวรดึก" ผีที่ยังเข้าเวรไม่เลิก ตอนนี้เกมยังทำไม่เสร็จ ดูหัวข้อ [Where it stands](#where-it-stands)
+
+## The game
+
+One player is the ghost, and the other four are students. A match lasts up to 15 minutes.
+
+1. **Search.** Boxes all over the building hold what the students need. The blue ones hold USB drives and LAN cables, but their lids jam: miss the key, and the ghost learns where you are.
+2. **Repair.** Bring a server back with a USB drive, then a LAN cable, then commands typed against the clock. Three of the four servers have to run again.
+3. **Get out, or fight back.** The lights turn red, the exits open and the ghost gets faster. Escaping is worth a little. Defeating the ghost is worth a lot, and the more servers run, the more it can be hurt.
+
+The ghost, **เวรดึก**, has a screen for a face, network cables growing out of it and the blade of a paper cutter in its hand. It hunts the students and turns the building against them.
+
+## Where it stands
+
+The game is in development. This is what it can do today:
+
+| | |
+| --- | --- |
+| Works | Rooms for five players with a code, choosing a role, the whole building in third person, the torch, searching boxes, the alarm that tells the ghost about a miss |
+| Still to come | Attacks and health, repairing servers, items and traps, escaping and winning, match history and leaderboard, sound |
+
+[docs/WORKFLOW.md](docs/WORKFLOW.md) has the plan for the next phases.
+
+## Controls
+
+| Key | |
+| --- | --- |
+| W A S D | Walk |
+| Shift | Run |
+| Mouse | Look around |
+| F | Torch |
+| E | Open a box |
+| E / Q | When the lid jams, press each key on its mark |
+| Tab | Stop searching |
+| - / = | Slower or faster mouse |
+| Esc | Menu |
+
+## Run it
+
+You need [Bun](https://bun.sh) 1.4+, [Node.js](https://nodejs.org) 22.12+ and [Docker](https://www.docker.com).
+
+```sh
+git clone https://github.com/FewPz/night-shift.git
+cd night-shift
+bun install
+bun run dev
+```
+
+Then open <http://localhost:3000>. To see several players on one computer, open the room in different browsers or in a private window. Everything else is in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+## How it is built
+
+| Folder | What it does | Made with |
+| --- | --- | --- |
+| `apps/web` | Menu and game in the browser | TanStack Start, React Three Fiber, Rapier, Tailwind |
+| `apps/game-server` | Decides everything that happens in a match | Colyseus on Node.js |
+| `apps/api` | Guests, rooms and join tokens | Elysia on Bun, PostgreSQL, Drizzle |
+| `packages/shared` | Rules, movement and the map, the same for server and page | TypeScript |
+| `art` | Tools that build the models, textures and light | TypeScript, WebGPU |
+
+Browsers only send what a player wants to do. The game server decides what really happens.
+
+## Credits
+
+The models, signs and stains are our own. The textures are made from CC0 scans by Poly Haven and ambientCG, and the typefaces are under the Open Font License. [CREDITS.md](CREDITS.md) lists all of them, and [MAP.md](MAP.md) describes the building.
+
+The ghost, the people, the notices and the events in the game are made up.
