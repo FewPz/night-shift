@@ -20,7 +20,6 @@ export function MatchHud({ session }: { session: MatchSession }) {
   const faces = useNumbers(roster);
   const plays = phase === "playing";
   const isIn = self !== undefined && !isOut(self.life);
-  const ghost = roster.find(({ role }) => role === "ghost");
   return (
     <>
       {plays && self && (
@@ -33,7 +32,6 @@ export function MatchHud({ session }: { session: MatchSession }) {
           )}
           <TimeLeft session={session} />
           <Servers needs={needs} finale={session.finale} />
-          {self.role === "survivor" && ghost && (session.finale || ghost.health < FULL_HEALTH.ghost) && <Foe health={ghost.health} />}
           <Team roster={roster} faces={faces} />
           <div className="hud-self">
             {isIn && <Self session={session} player={self} face={faces.get(self.id)!} />}
@@ -86,19 +84,6 @@ function Self({ session, player: { health, role, signal }, face }: { session: Ma
     <div className="hud-portrait" role="meter" aria-label="พลังชีวิต" aria-valuemin={0} aria-valuemax={full} aria-valuenow={health}>
       <Portrait role={role} face={face} lost={1 - health / full} signal={signal} />
       <Gauge session={session} role={role} />
-    </div>
-  );
-}
-
-/** How much is left of the ghost. */
-function Foe({ health }: { health: number }) {
-  const full = FULL_HEALTH.ghost;
-  return (
-    <div className="hud-foe" role="meter" aria-label="พลังชีวิตของเวรดึก" aria-valuemin={0} aria-valuemax={full} aria-valuenow={health}>
-      เวรดึก
-      <span className="hud-bar">
-        <span style={{ width: `${(health / full) * 100}%` }} />
-      </span>
     </div>
   );
 }

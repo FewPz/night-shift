@@ -894,25 +894,6 @@
     opacity: 0.45;
   }
 
-  /* What is left of the ghost. */
-  .hud-foe {
-    position: absolute;
-    top: 1.3em;
-    left: 50%;
-    width: min(24em, 34vw);
-    translate: -50% 0;
-    color: #ff8d80;
-    font-weight: 700;
-    text-align: center;
-  }
-  .hud-foe .hud-bar {
-    height: 0.55em;
-  }
-  .hud-foe .hud-bar > span {
-    background-color: #e02a35;
-    transition-duration: 0.4s;
-  }
-
   /* Black paint is under everything that has to be read. */
   .hud-time,
   .hud-message,
