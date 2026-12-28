@@ -53,10 +53,10 @@ function between(u: number, height: number): Hold {
 
 /** Narrower than hips are, so that no movement brings them through the skirt. */
 const shorts = loft([
-  aroundLeg(0.96, 0.02, 0.133, 0.1, 0.09, 0.098),
-  aroundLeg(0.93, 0.03, 0.131, 0.11, 0.089, 0.1),
-  aroundLeg(0.88, 0.05, 0.114, 0.11, 0.087, 0.1),
-  aroundLeg(0.835, 0.075, 0.087, 0.092, 0.085, 0.095),
+  aroundLeg(0.96, 0.02, 0.12, 0.1, 0.066, 0.08),
+  aroundLeg(0.93, 0.03, 0.122, 0.11, 0.07, 0.086),
+  aroundLeg(0.88, 0.05, 0.11, 0.11, 0.077, 0.092),
+  aroundLeg(0.835, 0.075, 0.086, 0.092, 0.082, 0.092),
   aroundLeg(0.795, 0.088, 0.075, 0.08, 0.082, 0.089),
   aroundLeg(0.75, 0.09, 0.072, 0.075, 0.078, 0.082),
   aroundLeg(0.66, 0.092, 0.069, 0.07, 0.072, 0.074),

@@ -6,7 +6,7 @@ import { newPlace, placeOf } from "./limb";
 const { clamp, lerp, smoothstep } = MathUtils;
 
 /** Longest step that is taken at once, in seconds, how far a leg can get in it, in metres, and how often the threads are pulled straight in each. */
-const [STEP, STRIDE, PULLS] = [1 / 100, 0.035, 4];
+const [STEP, STRIDE, PULLS] = [1 / 100, 0.025, 4];
 /** Steps in which it goes along to where the body is before anybody sees it, and in which it comes to rest there. */
 const [GOES, RESTS] = [60, 60];
 const GRAVITY = 9.8;
@@ -16,8 +16,10 @@ const [SHAPE, BENT] = [34, 0.12];
 const [CALM, AIR] = [3.4, 0.9];
 /** So much narrower it gets when its pleats are pushed together, and so much wider when they open, below the hips and at its hem. */
 const [SHUT, OPEN] = [0.72, [1.15, 1.55]] as const;
+/** Nothing of it comes nearer to the hips than this share of the cloth between them, at its sides, and so much more in front and less behind. Otherwise it would slide up over a raised knee. */
+const NEAR = [0.65, 0.1] as const;
 /** How much of its way it goes along with a leg that it lies on, and how much of its speed it loses on the floor. */
-const [CLINGS, RUBS] = [0.35, 0.6];
+const [CLINGS, RUBS] = [0.5, 0.6];
 /** The lowest that it gets. */
 const FLOOR = 0.012;
 
@@ -32,13 +34,15 @@ interface Plate {
 /** What is in it: hips, thighs and shins. Cloth hangs over both legs and not between them, so each pair is one plate. */
 const INSIDE: readonly Plate[] = [
   { from: "hips", at: [0.07, 0, 0.012], to: "hips", end: [0.07, -0.07, 0.03], thick: [0.094, 0.094] },
-  { from: "leg", at: [0, -0.01, 0.006], to: "knee", end: [0, 0.02, 0], thick: [0.098, 0.08] },
-  { from: "knee", at: [0, 0, 0.01], to: "foot", end: [0, 0.03, 0.004], thick: [0.08, 0.06] },
+  { from: "leg", at: [-0.014, -0.01, 0.006], to: "knee", end: [0, 0.02, 0.012], thick: [0.112, 0.095] },
+  { from: "knee", at: [0, 0, 0.022], to: "foot", end: [0, 0.03, 0.004], thick: [0.095, 0.08] },
 ];
 /** Between the legs it hangs through a little, so plates are thinner there. */
-const THIN = 0.5;
-/** What is on the wrong side of a plate, no further than so many metres, comes back through it, but only so many metres at once. */
-const [DEEP, BACK] = [0.2, 0.04];
+const THIN = 0.65;
+/** What is on the wrong side of a plate, no further than so many metres, comes back through it, but only so many metres at once, and less in this share of the plate at its edges. */
+const [DEEP, BACK, EDGE] = [0.2, 0.04, 0.2];
+/** Legs that are nearer than this to one another have no clear front, and none at all when they cross. In metres, times the width of the hips. */
+const CROSSED = 0.15 * 0.14;
 /** Numbers for a plate: its left upper corner, the ways from there to the right and down, and what has to be added to them for the last corner. */
 const PLATE = 12;
 
@@ -76,13 +80,14 @@ export class Skirt {
   private readonly plates = new Float64Array(INSIDE.length * PLATE);
   private readonly before = new Float64Array(INSIDE.length * PLATE);
   private readonly inside = new Float64Array(INSIDE.length * PLATE);
-  /** Metres to the next one around, to the one above, and to the hips. */
+  /** Metres to the next one around, to the one above, and to the hips, at least and at most. */
   private readonly wide: readonly number[];
   private readonly long: readonly number[];
+  private readonly near: readonly number[];
   private readonly whole: readonly number[];
   /** Where the knots of a ring belong: to the right of both legs or to the left, and in front of them or behind. Legs can be so fast that they would go through. */
   private readonly sides: readonly { side: number; front: number }[];
-  /** What a knot lies on, counted from 1 on, and where on it: to the right, and down. */
+  /** What a knot lies on, counted from 1 on, where on it, to the right and down, and how much it goes along with it. */
   private readonly lain: Uint8Array;
   private readonly spots: Float64Array;
   private hangs = false;
@@ -101,8 +106,9 @@ export class Skirt {
     this.long = made.map((at, i) => (i < around ? 0 : at.distanceTo(made[i - around]!)));
     this.whole = made.map((_, i) => this.long.reduce((sum, long, k) => (k <= i && (i - k) % around === 0 ? sum + long : sum), 0));
     this.sides = made.slice(0, around).map(({ x, z }) => (Math.abs(z) < 0.03 ? { side: Math.sign(x), front: 0 } : { side: 0, front: -Math.sign(z) }));
+    this.near = this.whole.map((far, i) => far * (NEAR[0] + NEAR[1] * this.sides[i % around]!.front));
     this.lain = new Uint8Array(length);
-    this.spots = new Float64Array(length * 2);
+    this.spots = new Float64Array(length * 3);
     this.carry(HOME);
   }
 
@@ -122,7 +128,9 @@ export class Skirt {
     const time = Math.min(delta, 0.1);
     const far = plates.reduce((most, now, i) => Math.max(most, Math.abs(now - before[i]!)), 0);
     const steps = time > 0 ? Math.ceil(Math.max(time / STEP, far / STRIDE)) : 0;
-    for (let k = 1; k <= steps; k++) this.swing(k / steps, time / steps, 1 / time);
+    // Who jumps into another pose would throw it off with a real step.
+    const step = Math.max(time / steps, 1 / 300);
+    for (let k = 1; k <= steps; k++) this.swing(k / steps, step, 1 / (step * steps));
     this.pose(ground);
   }
 
@@ -171,7 +179,7 @@ export class Skirt {
 
   /** Takes a step, which ends after a share of this frame. `rate` is one over the seconds that the frame takes, or 0 if nothing moves. */
   private swing(share: number, time: number, rate: number): void {
-    const { at, was, speed, wants, wanted, around, wide, long, whole, plates, before, inside, lain, spots } = this;
+    const { at, was, speed, wants, wanted, around, wide, long, near, whole, plates, before, inside, lain, spots } = this;
     const { length } = wide;
     for (let k = 0; k < inside.length; k++) inside[k] = lerp(before[k]!, plates[k]!, share);
     was.set(at);
@@ -200,7 +208,7 @@ export class Skirt {
       for (let i = around; i < length; i++) {
         const [above, next] = [i - around, this.beside(i, 1)];
         const [wideHere, longHere] = [wide[i]!, long[i]!];
-        this.hold(i % around, i, 0, whole[i]!, 1);
+        this.hold(i % around, i, near[i]!, whole[i]!, 1);
         this.hold(above, i, longHere * 0.75, longHere, 1);
         this.hold(i, next, wideHere * SHUT, wideHere * lerp(...OPEN, i / length), 1);
         const most = Math.hypot(wideHere * 1.25, longHere);
@@ -212,6 +220,7 @@ export class Skirt {
       }
     }
     for (let i = around; i < length; i++) this.clear(i, this.beside(i, 1), i - around, this.beside(i, 1) - around, 1);
+    for (let i = length - around; i < length; i++) this.clear(i, this.beside(i, 1), i, this.beside(i, 1), 1);
     for (let i = around; i < length; i++) this.clear(i, i, i, i, 0.5);
     for (let i = around; i < length; i++) {
       const plate = (lain[i]! - 1) * PLATE;
@@ -220,8 +229,8 @@ export class Skirt {
         let fast = (at[n]! - was[n]!) / time;
         if (plate >= 0) {
           const goes = (part: number) => (plates[plate + part + k]! - before[plate + part + k]!) * rate;
-          const [right, below] = [spots[i * 2]!, spots[i * 2 + 1]!];
-          fast = lerp(fast, goes(0) + goes(3) * right + (goes(6) + goes(9) * right) * below, CLINGS);
+          const [right, below] = [spots[i * 3]!, spots[i * 3 + 1]!];
+          fast = lerp(fast, goes(0) + goes(3) * right + (goes(6) + goes(9) * right) * below, spots[i * 3 + 2]!);
         }
         if (k !== 1 && at[i * 3 + 1]! <= FLOOR) fast *= 1 - RUBS;
         speed[n] = fast;
@@ -278,10 +287,14 @@ export class Skirt {
       const { side, front } = belongs;
       const nx = front ? (ry * dz - rz * dy) * front : rx * side, ny = front ? (rz * dx - rx * dz) * front : ry * side, nz = front ? (rx * dy - ry * dx) * front : rz * side;
       const long = Math.sqrt(nx * nx + ny * ny + nz * nz);
-      let wx = ox, wy = oy, wz = oz, by = least / Math.max(far, 1e-6) - 1;
+      let wx = ox, wy = oy, wz = oz, by = least / Math.max(far, 1e-6) - 1, clings = CLINGS;
       if (right > 0 && right < 1 && below > 0 && below < 1 && long > 1e-3 && (side || ox * nx + oy * ny + oz * nz < 0)) {
         [wx, wy, wz] = [nx, ny, nz];
-        by = Math.min(BACK, side ? thick[1] + long * (side > 0 ? 1 - right : right) : least + far) / long;
+        const inner = Math.min(below, 1 - below, side ? EDGE : Math.min(right, 1 - right)) / EDGE;
+        const apart = (rx * inside[3]! + ry * inside[4]! + rz * inside[5]!) / CROSSED;
+        by = Math.min(BACK * clamp(Math.min(inner, apart), 0, 1), side ? thick[1] + long * (side > 0 ? 1 - right : right) : least + far) / long;
+        // It moves with the leg then, and does not fly off.
+        clings = 1;
       }
       if (by <= 0) continue;
       px += wx * by;
@@ -289,8 +302,9 @@ export class Skirt {
       pz += wz * by;
       if (a === b && a === c) {
         this.lain[a] = k / PLATE + 1;
-        this.spots[a * 2] = right;
-        this.spots[a * 2 + 1] = below;
+        this.spots[a * 3] = right;
+        this.spots[a * 3 + 1] = below;
+        this.spots[a * 3 + 2] = clings;
       }
     }
     py = Math.max(py, FLOOR);

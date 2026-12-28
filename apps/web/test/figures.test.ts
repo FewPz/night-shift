@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import { gunzipSync } from "node:zlib";
 import { LOOKS } from "@night-shift/shared";
-import { Bone, Quaternion, Vector3 } from "three";
+import { Bone, Group, Quaternion, Vector3 } from "three";
 import { Ground } from "../src/game/figure/footing";
 import { type FigureInfo, VERTEX_BYTES } from "../src/game/figure/format";
+import { Gait } from "../src/game/figure/gait";
 import { Joints } from "../src/game/figure/joints";
 import { newPlace, placeOf } from "../src/game/figure/limb";
 import { Skirt } from "../src/game/figure/skirt";
@@ -64,7 +65,8 @@ test("what a student wears hangs on bones that this look has", async () => {
   }
 });
 
-test("a skirt covers the knees of whoever sits down at once, and stays off the floor", async () => {
+/** The student in a skirt, without anything to be seen. */
+async function inSkirt() {
   const { info } = await read("student");
   const list = info.bones.map(({ name }) => Object.assign(new Bone(), { name }));
   info.bones.forEach(({ parent, at }, i) => {
@@ -72,8 +74,11 @@ test("a skirt covers the knees of whoever sits down at once, and stays off the f
     list[parent]?.add(list[i]!);
   });
   const bones = Object.fromEntries(list.map((bone) => [bone.name, bone]));
-  const whereIs = (name: string) => placeOf(bones[name]!, newPlace()).at;
-  const [skirt, ground] = [new Skirt(bones), new Ground()];
+  return { list, bones, skirt: new Skirt(bones), ground: new Ground(), whereIs: (name: string) => placeOf(bones[name]!, newPlace()).at };
+}
+
+test("a skirt covers the knees of whoever sits down at once, and stays off the floor", async () => {
+  const { list, bones, skirt, ground, whereIs } = await inSkirt();
   skirt.update(ground, 1 / 60);
   bones["hips"]!.position.y = 0.55;
   for (const side of ["L", "R"]) {
@@ -88,4 +93,18 @@ test("a skirt covers the knees of whoever sits down at once, and stays off the f
   expect(front[3]!.z).toBeLessThan(knee.z);
   expect(front[3]!.y).toBeLessThan(knee.y);
   for (const bone of list) if (bone.name.startsWith("skirt")) expect(whereIs(bone.name).y).toBeGreaterThan(0);
+});
+
+test("a skirt does not slide up on whoever sneaks", async () => {
+  const { bones, skirt, ground, whereIs } = await inSkirt();
+  const [gait, group] = [new Gait(bones, 0), new Group()];
+  gait.crouches = true;
+  for (let frame = 0; frame < 600; frame++) {
+    group.position.z -= 1.2 / 60;
+    gait.update({ speed: 1.2, forward: 1.2, side: 0, turn: 0 }, group, undefined, frame / 60, 1 / 60);
+    ground.follow(group);
+    skirt.update(ground, 1 / 60);
+    // It is 60 cm long. If it lies on the thighs in folds, much less of that is left.
+    expect(whereIs("skirt5-12").distanceTo(whereIs("skirt0-12"))).toBeGreaterThan(0.4);
+  }
 });
