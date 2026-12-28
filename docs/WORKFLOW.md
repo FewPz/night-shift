@@ -91,7 +91,7 @@ The columns can be worked on at the same time, as soon as the contract of the ph
 | Phase | Design and contract | Models | Game server |
 | --- | --- | --- | --- |
 | 4 Servers | Order of a rescue: USB drive, then LAN cable, then repair by typing, up to three people at once; three levels | Drive and cable, racks that show how far they are | Both items, commands drawn and judged on the server, noise that the ghost hears |
-| 5 Items, escape and fight | Eight items with damage, stuns and traps; share of the damage for 0 to 3 servers; what an escape and a win are worth | All eight in the hand, in use and on the floor; the mark of the exits | Damage formula, stuns with a pause of 8 s, exits, how a match ends |
+| 5 Items, escape and fight | Eight items with damage, stuns and traps; share of the damage for 0 to 3 servers; what an escape and a win are worth | All eight on the back, in use and over the floor; the mark of the exits | Damage formula, stuns with a pause of 8 s, exits, how a match ends |
 | 6 Results | What players see of their matches | Nothing new | Sends every result to the api once, under its `matchId` |
 | 7 Mood and balance | Red light and sounds for the finale; new numbers after playing | Second student, last details | Only numbers in `packages/shared` change |
 | 8 Release | Texts and README | Smaller downloads, below 30 MB | Health checks, secrets and limits for real use |

@@ -93,12 +93,14 @@ The lift can be used by everybody since then: it takes along whoever stands in f
 - [x] No walking while typing, Tab stops, and it works with a Thai keyboard (`event.code`)
 - [x] Easy mode with 4 arrow keys instead of typing, in the menu
 - [x] The server draws the commands and judges them
-- [x] Racks show how far they are, and the HUD shows how many of them run
+- [x] Racks show how far they are. The HUD has a picture for each of them, the same for both sides: red
+      at first, a LAN cable once the drive is in, amber while only the repair is missing, and green when
+      it runs
 - [x] Tests: order, timing, levels, three people at one rack, cheating pages
 - [ ] Play it and approve the phase
 
 All numbers are first guesses, in `packages/shared/src/repair.ts`. The parts that somebody carries are
-seen in the HUD, and in their hand only while they plug them in.
+seen in the HUD and on their back, and in their hand only while they plug them in.
 
 ## Phase 5: Items, escape and fight · built, not approved yet
 
@@ -120,10 +122,13 @@ parts for the servers:
 - [x] Server: what is in which red box, carrying, using, and what each of them does to the ghost. Every
       kind of item comes once before one comes again, and a red box has something new 60 s after it was
       emptied
-- [x] Models of all eight, in the hand, in use and on the floor
-- [x] G drops the item. Its model lies on the floor with a thin beam of light over it, and anybody can
-      pick it up with E. The beam is white and blue over what hits the ghost, purple over what is laid
-      down, and green over what somebody eats or drinks. Whoever dies or leaves drops theirs as well
+- [x] Models of all eight, on the back, in use and over the floor
+- [x] Everybody sees what somebody carries: it is tied to their back, large, and only comes into the hand
+      when it is used
+- [x] G drops the item. Its model floats over the floor and turns, large and with a thin beam of light
+      over it, and anybody can pick it up with E. What is in an open box floats over that in the same
+      way. The beam is white and blue over what hits the ghost, purple over what is laid down, and green
+      over what somebody eats or drinks. Whoever dies or leaves drops theirs as well
 - [x] The item in the HUD, with a picture drawn with ink
 - [x] What the ghost sees of it: a blurred screen, skills that are blocked, and a picture that breaks up
       while it is stunned
