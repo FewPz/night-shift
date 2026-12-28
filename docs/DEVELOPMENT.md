@@ -32,8 +32,8 @@ Each app answers `GET /health`.
 - `bun run e2e`: plays the game with five browsers. Starts `bun run dev` if it is not running,
   and uses the installed Edge (`E2E_BROWSER=chrome` for Chrome). `E2E_URL` tests a game that runs
   somewhere else
-- `bun run textures`, `bun run figures`, `bun run light`, `bun run ink`: build what the
-  game shows, see below
+- `bun run textures`, `bun run figures`, `bun run light`, `bun run ink`, `bun run sounds`: build
+  what the game shows and plays, see below
 
 ## The building and its pictures
 
