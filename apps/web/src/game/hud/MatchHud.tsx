@@ -1,4 +1,4 @@
-import { bloodOf, FULL_HEALTH, LEAST_PLAYERS, type MatchEnd, PARTS, RACKS_NEEDED } from "@night-shift/shared";
+import { bloodOf, FULL_HEALTH, LEAST_PLAYERS, type MatchEnd, PARTS, type RackNeed, RACKS_NEEDED } from "@night-shift/shared";
 import { IT_BUILDING, roomAt, toVec3 } from "@night-shift/shared/map";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { END_TEXT } from "../../components/MatchResults";
@@ -15,7 +15,7 @@ const NEWS_MS = 6000;
 
 /** What a player has to know about themselves and the others during a match. */
 export function MatchHud({ session }: { session: MatchSession }) {
-  const { roster, phase, running } = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const { roster, phase, running, needs } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const self = roster.find(({ isSelf }) => isSelf);
   const faces = useNumbers(roster);
   const plays = phase === "playing";
@@ -23,7 +23,6 @@ export function MatchHud({ session }: { session: MatchSession }) {
   const ghost = roster.find(({ role }) => role === "ghost");
   return (
     <>
-      <News session={session} role={self?.role} plays={plays} running={running} count={roster.filter(({ connected }) => connected).length} />
       {plays && self && (
         <div className="hud" data-role={self.role}>
           {self.role === "ghost" ? <Hunt session={session} blurred={self.blurred} /> : (
@@ -33,9 +32,7 @@ export function MatchHud({ session }: { session: MatchSession }) {
             </>
           )}
           <TimeLeft session={session} />
-          <p className="hud-servers">
-            {session.finale ? "ประตูหนีเปิดแล้ว" : <>เซิร์ฟเวอร์ <b>{running.length} | {RACKS_NEEDED}</b></>}
-          </p>
+          <Servers needs={needs} finale={session.finale} />
           {self.role === "survivor" && ghost && (session.finale || ghost.health < FULL_HEALTH.ghost) && <Foe health={ghost.health} />}
           <Team roster={roster} faces={faces} />
           <div className="hud-self">
@@ -51,6 +48,7 @@ export function MatchHud({ session }: { session: MatchSession }) {
           <Connection session={session} />
         </div>
       )}
+      <News session={session} role={self?.role} plays={plays} running={running} count={roster.filter(({ connected }) => connected).length} />
     </>
   );
 }
@@ -65,6 +63,19 @@ function TimeLeft({ session }: { session: MatchSession }) {
     <p role="timer" className="hud-time">
       เหลือเวลา <b>{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</b>
     </p>
+  );
+}
+
+const NEED_TEXT: Readonly<Record<RackNeed, string>> = { usb: "ยังไม่มีใครเริ่ม", lan: "ขาดสาย LAN", repair: "รอซ่อม", nothing: "กลับมาแล้ว" };
+
+/** One picture for every server, which tells how far it is, and how many of them run. Everybody sees the same. */
+function Servers({ needs, finale }: { needs: ReadonlyMap<string, RackNeed>; finale: boolean }) {
+  const all = [...needs];
+  return (
+    <div className="hud-servers" data-over={finale || undefined}>
+      <ul>{all.map(([id, need]) => <li key={id} data-needs={need} aria-label={`เซิร์ฟเวอร์${NEED_TEXT[need]}`} />)}</ul>
+      <p>{finale ? "ประตูหนีเปิดแล้ว" : <>เซิร์ฟเวอร์ <b>{all.filter(([, need]) => need === "nothing").length} | {RACKS_NEEDED}</b></>}</p>
+    </div>
   );
 }
 

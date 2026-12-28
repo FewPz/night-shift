@@ -82,6 +82,8 @@ export interface MatchSnapshot {
   openBoxes: ReadonlySet<string>;
   /** Ids of the racks that run again, in the order in which that happened. */
   running: readonly string[];
+  /** What each rack needs next, by its id. */
+  needs: ReadonlyMap<string, RackNeed>;
 }
 
 export interface Pose {
@@ -103,7 +105,7 @@ export class MatchSession {
   private readonly input: InputHandle<MoveInput>;
   private readonly predict: Predict<MatchState>;
   private self: { player: PlayerState; reconciler: Reconciler } | null = null;
-  private snapshot: MatchSnapshot = { status: "online", phase: "waiting", roster: [], openBoxes: new Set(), running: [] };
+  private snapshot: MatchSnapshot = { status: "online", phase: "waiting", roster: [], openBoxes: new Set(), running: [], needs: new Map() };
   /** Which way the body of the player is turned, as their own screen shows it at once. The others see it later. */
   private facing = 0;
   /** Where the player looks. */
@@ -485,18 +487,21 @@ export class MatchSession {
       this.publish({ phase: this.room.state.phase, openBoxes });
     });
     const perRack = new Map<string, () => void>();
-    const noteRack = (id: string, runs: boolean) => {
-      const { running } = this.snapshot;
-      if (runs !== running.includes(id)) this.publish({ running: runs ? [...running, id] : running.filter((other) => other !== id) });
+    const noteRack = (id: string, need?: RackNeed) => {
+      const others = this.snapshot.running.filter((other) => other !== id);
+      const needs = new Map(this.snapshot.needs);
+      if (need) needs.set(id, need);
+      else needs.delete(id);
+      this.publish({ needs, running: need === "nothing" ? [...others, id] : others });
     };
     const watchRack = (rack: RackState, id: string) => {
-      perRack.set(id, callbacks.listen(rack, "needs", (needs: RackNeed) => noteRack(id, needs === "nothing")));
+      perRack.set(id, callbacks.listen(rack, "needs", (need: RackNeed) => noteRack(id, need)));
     };
     // They stand at other places in the next match.
     const forgetRack = (_rack: RackState, id: string) => {
       perRack.get(id)?.();
       perRack.delete(id);
-      noteRack(id, false);
+      noteRack(id);
     };
     const detachBoxes = [
       detachMatch,

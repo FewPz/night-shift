@@ -915,7 +915,6 @@
 
   /* Black paint is under everything that has to be read. */
   .hud-time,
-  .hud-servers,
   .hud-message,
   .hud-refused,
   .match-news,
@@ -923,7 +922,6 @@
     background: url("../assets/hud/strip.webp") center / 100% 100% no-repeat;
   }
   .hud-time,
-  .hud-servers,
   .hud-message,
   .hud-refused,
   .match-news,
@@ -932,20 +930,61 @@
     font-weight: 700;
   }
   /* The brush began outside of the screen. */
-  .hud-time,
-  .hud-servers {
+  .hud-time {
     position: absolute;
     top: 1em;
     left: -1em;
-  }
-  .hud-servers {
-    top: 4.6em;
   }
   .hud-time b,
   .hud-servers b {
     margin-left: 0.25em;
     font-size: 1.35em;
     font-variant-numeric: tabular-nums;
+  }
+  .hud-servers {
+    position: absolute;
+    top: 4.7em;
+    left: 1.5em;
+    font-weight: 700;
+  }
+  .hud-servers ul {
+    display: flex;
+    gap: 0.5em;
+  }
+  .hud-servers li {
+    --picture: url("../assets/hud/server.webp");
+    width: 3.1em;
+    aspect-ratio: 1;
+    background: var(--picture) center / 100% 100%, #f2403a;
+    background-blend-mode: multiply;
+    mask: var(--picture) center / 100% 100%;
+    transition: background-color 0.8s;
+  }
+  /* As amber as the light over the cable that it is missing. */
+  .hud-servers li:is([data-needs="lan"], [data-needs="repair"]) {
+    background-color: #ffb14a;
+  }
+  .hud-servers li[data-needs="lan"] {
+    --picture: url("../assets/hud/server-lan.webp");
+  }
+  .hud-servers li[data-needs="nothing"] {
+    background-color: #a9ffcb;
+  }
+  /* The last one is not needed any more. */
+  .hud-servers[data-over] li:not([data-needs="nothing"]) {
+    opacity: 0.35;
+  }
+  .hud-servers p {
+    display: flex;
+    align-items: center;
+    margin-top: 0.55em;
+  }
+  .hud-servers p::before {
+    content: "";
+    width: 1.9em;
+    aspect-ratio: 1;
+    margin-right: 0.7em;
+    background: url("../assets/hud/switch.webp") center / 100% 100%;
   }
   .hud-message {
     position: absolute;

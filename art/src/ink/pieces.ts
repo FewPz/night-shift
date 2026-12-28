@@ -31,6 +31,57 @@ function sweep(brush: CanvasRenderingContext2D, { width, height }: { width: numb
   }
 }
 
+/** Something on a square of paint, for the servers of a match. All of it is grey, and the page gives it a colour. */
+const onPatch = (paint: Piece["paint"]): Piece => ({
+  width: 320, height: 320, scale: 0.5,
+  paint: (brush) => {
+    // It is darker at the top, and the brush went from side to side.
+    const levelAt = (y: number): number => 34 + 138 * (y / 320) ** 1.8;
+    const down = brush.createLinearGradient(0, 0, 0, 320);
+    for (let i = 0; i <= 8; i++) down.addColorStop(i / 8, grey(levelAt(i * 40)));
+    brush.fillStyle = down;
+    brush.fillRect(12, 12, 296, 296);
+    for (let i = 0; i < 90; i++) {
+      const r = (k: number) => random(i * 7 + k);
+      const [x, y] = [40 + 240 * r(0), 24 + 3.05 * i];
+      const long = 60 + 120 * r(1);
+      stroke(brush, [[Math.max(18, x - long), y + 5 * r(2)], [x, y], [Math.min(302, x + long), y - 5 * r(3)]], 7 + 12 * r(4), grey(levelAt(y) * (0.86 + 0.26 * r(5))));
+    }
+    brush.strokeStyle = grey(190);
+    brush.lineWidth = 7;
+    brush.strokeRect(17, 17, 286, 286);
+    paint(brush);
+  },
+  wear: { eaten: 0.26, shift: 1.6, stains: 0.3 },
+});
+const grey = (level: number): string => css([level, level, level]);
+
+/** A server rack that lost some of what was in it. */
+function rack(brush: CanvasRenderingContext2D): void {
+  // Its front and one of its sides, seen from a little below. `u` goes to the right and `v` up, both from 0 to 1.
+  const front = (u: number, v: number): Point => [101 + 104 * u, 263 + 9 * u - v * (197 + 22 * u)];
+  const side = (u: number, v: number): Point => [205 + 34 * u, 272 - 19 * u - v * (219 - 34 * u)];
+  const part = (at: typeof front, [a, b]: Point, [low, high]: Point, color: string) => fill(brush, [at(a, low), at(b, low), at(b, high), at(a, high)], color);
+  part(front, [-0.08, 1.04], [-0.035, 1.035], css(INK));
+  part(side, [0, 1.16], [-0.035, 1.035], css(INK));
+  part(side, [0.1, 0.94], [0.01, 0.99], grey(116));
+  for (let i = 0; i < 9; i++) part(side, [0.3, 0.76], [0.14 + i * 0.08, 0.17 + i * 0.08], css(INK));
+  part(front, [0, 1], [0, 1], css(PAPER));
+  part(front, [0.08, 0.92], [0.03, 0.975], css(INK));
+  for (let unit = 0; unit < 8; unit++) {
+    const low = 0.055 + unit * 0.1145;
+    // One of them was pulled out.
+    if (unit === 3) continue;
+    part(front, [0.12, 0.88], [low, low + 0.088], unit % 3 === 1 ? grey(150) : css(PAPER));
+    for (const u of [0.17, 0.26]) part(front, [u, u + 0.055], [low + 0.03, low + 0.06], css(INK));
+    for (let k = 0; k < 5; k++) part(front, [0.42 + k * 0.086, 0.47 + k * 0.086], [low + 0.02, low + 0.068], css(INK));
+  }
+  for (const [wide, color] of [[15, css(INK)], [7, css(PAPER)]] as const) {
+    stroke(brush, [front(0.3, 0.45), front(0.2, 0.36), front(0.5, 0.24), front(0.42, 0.05), front(-0.2, -0.02)], wide, color);
+    stroke(brush, [front(0.62, 0.45), front(0.86, 0.34), front(0.7, 0.2), front(0.94, 0.02)], wide, color);
+  }
+}
+
 export const PIECES: Record<string, Piece> = {
   /** Of a skill, without a picture. */
   frame: { width: SIZE, height: SIZE, scale: 0.45, paint: (brush) => brush.drawImage(frame(1.25), 0, 0) },
@@ -155,6 +206,35 @@ export const PIECES: Record<string, Piece> = {
       for (let i = 0; i < 5; i++) brush.fillRect(-34, -18 + i * 8, 26, 4);
     },
     wear: { eaten: 0.16, shift: 1.6, stains: 0.2 },
+  },
+  /** A server, and the cable that it is missing once it has its drive. */
+  server: onPatch(rack),
+  "server-lan": onPatch((brush) => {
+    brush.translate(35, 14);
+    brush.scale(0.86, 0.86);
+    brush.filter = "grayscale(1) brightness(1.8)";
+    PIECES["lan"]!.paint(brush);
+  }),
+  /** The switch of a server, in front of how many of them run. */
+  switch: {
+    width: 220, height: 220, scale: 0.4,
+    paint: (brush) => {
+      const arc = (radius: number, wide: number, color: Color, open = 0) => {
+        brush.beginPath();
+        brush.arc(110, 110, radius, open - Math.PI / 2, 1.5 * Math.PI - open);
+        brush.strokeStyle = css(color);
+        brush.lineWidth = wide;
+        brush.stroke();
+      };
+      brush.fillStyle = css(INK, 0.92);
+      brush.beginPath();
+      brush.arc(110, 110, 104, 0, 7);
+      brush.fill();
+      arc(88, 13, PAPER);
+      arc(42, 14, PAPER, 0.62);
+      stroke(brush, [[110, 48], [110, 78], [110, 112]], 17, css(PAPER));
+    },
+    wear: { eaten: 0.2, shift: 1.4, stains: 0.25 },
   },
   /** Black paint under everything that has to be read. */
   strip: {
