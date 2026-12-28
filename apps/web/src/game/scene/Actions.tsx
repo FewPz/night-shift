@@ -14,6 +14,7 @@ import type { MatchSession, Pose, RosterEntry } from "../match/match-session";
 import type { OwnRepair } from "../match/own-repair";
 import { placeAtExit } from "../match/way-out";
 import type { RackView } from "../racks/rack-view";
+import { hasRoom } from "../things/loose-things";
 
 const STOPS = IT_BUILDING.data.elevator.stops.map(({ floor, at }) => ({ floor, at: toVec3(at) }));
 /** Milliseconds for which the page waits for an answer before somebody can walk again. */
@@ -116,8 +117,7 @@ export function Actions({ session, roster, controls, next, searches, boxes, rack
     const fallen = survives && roster.find(({ id, life }) => life === "down" && session.readPose(id, other) && canReach(self, other));
     const exit = survives && session.finale ? exitAt(IT_BUILDING.data, self) : undefined;
     const lying = survives ? [...session.things].filter(([, thing]) => canTake(self, thing)) : [];
-    const hasRoom = (kind: Part | Item) => (isPart(kind) ? !me[kind] : !me.item);
-    const free = lying.find(([, { kind }]) => hasRoom(kind));
+    const free = lying.find(([, { kind }]) => hasRoom(me, kind));
     const second = lying.find(([, { kind }]) => !isPart(kind)) ?? lying[0];
     // A box that is still shut may stand beside a rack. What they look at counts.
     const [id = "", thing] = (survives && inReach<RackView | SearchBox>([...racks, ...[...boxes].filter(([, box]) => !box.open)], eyes, camera.matrixWorld)) || [];

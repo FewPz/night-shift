@@ -1,26 +1,29 @@
 import { bloodOf, type Life, type Part } from "@night-shift/shared";
-import { type Group, Sphere, Vector3 } from "three";
+import { type Bone, Color, type Group, MathUtils, Sphere, Vector3 } from "three";
 import type { BuildingUniforms } from "../building/uniforms";
 import { AtWork, KNEELING, STANDING, type Workable } from "./at-work";
 import { Bleeding, type Blood } from "./blood";
 import type { Bursts } from "./bursts";
 import { Fall } from "./fall";
 import { Gait, type Look } from "./gait";
+import { Hand, type Hands } from "./hand";
 import { Hurt } from "./hurt";
 import { InHand } from "./in-hand";
 import type { LightAround } from "./light-around";
 import type { Figure } from "./load";
 import type { Motion } from "./motion";
 import { OnBack } from "./on-back";
+import { OnDoor, OnFriend } from "./palms";
 import { Puppet } from "./puppet";
 import type { MakeThing } from "../things/load-things";
+import type { ThingKind } from "../things/thing-view";
 
 /** Arms and legs reach further than the figure at rest, and most of all when it lies on the floor. */
 const REACH = new Sphere(new Vector3(0, 0.7, -0.3), 1.8);
-/** Where the hands press, seen from whoever helps a friend up, and from whoever pushes a door. */
-const [PRESS, PUSH] = [new Vector3(0.1, 0.24, -0.52), new Vector3(0.2, 1.24, -0.5)];
-/** How much further than at a keyboard a hand is turned that lies flat on a door, in radians. */
-const FLAT = [1.15, -1.5] as const;
+/** Somebody who feels better: seconds for which they look warm, for which something rises around them, and from one bit of it to the next. */
+const [GLOWS, RISES, STEP] = [2, 0.9, 0.1];
+/** The light on them then. */
+const WARM = new Color(0.9, 0.5, 0.17);
 
 /** Somebody who stands or walks in the building. Move the `group` to move them. */
 export class Person {
@@ -28,10 +31,10 @@ export class Person {
   /** What they have both hands on, on one knee or on their feet. */
   kneelsAt: Workable | undefined;
   standsAt: Workable | undefined;
-  /** They kneel at a friend on the floor. */
-  helps = false;
-  /** They push a door open that is right in front of them. */
-  pushes = false;
+  /** The friend on the floor whom they help up. */
+  helps: Person | undefined;
+  /** They push something open that is right in front of them. This moves a place in the world onto it. */
+  pushes: ((at: Vector3) => void) | undefined;
   life: Life = "up";
   crouches = false;
   /** Where they look, if somebody knows it. Otherwise they glance around by themselves. */
@@ -50,20 +53,14 @@ export class Person {
   private readonly back: OnBack;
   private readonly hurt: Hurt;
   private readonly bleeding: Bleeding | undefined;
-  private readonly friend: Workable = {
-    pulls: 0,
-    isSlammed: false,
-    grip: (hand, out) => this.group.localToWorld(out.set(hand === "R" ? PRESS.x : -PRESS.x, PRESS.y, PRESS.z)),
-  };
-  private readonly door: Workable = {
-    pulls: 0,
-    isSlammed: false,
-    grip: (hand, out) => this.group.localToWorld(out.set(hand === "R" ? PUSH.x : -PUSH.x, PUSH.y, PUSH.z)),
-    turns: () => FLAT,
-  };
+  private readonly friend: OnFriend;
+  private readonly door: OnDoor;
+  private readonly hands: Hands;
   /** For how many seconds they have been down there. */
   private knelt = 0;
   private wounds = 0;
+  /** Seconds since they felt better. */
+  private healed = GLOWS;
 
   constructor(
     figure: Figure,
@@ -75,18 +72,24 @@ export class Person {
     make: MakeThing,
     /** Where their blood goes, if they can lose any, and what flies out of what they use. */
     blood?: Blood,
-    bursts?: Bursts,
+    private readonly bursts?: Bursts,
   ) {
     this.puppet = new Puppet(figure, building, light, REACH);
     this.group = this.puppet.group;
+    [this.friend, this.door] = [new OnFriend(this.group), new OnDoor(this.group)];
     this.gait = new Gait(this.puppet.bones as never, number);
-    this.kneel = new AtWork(this.puppet.bones, KNEELING);
-    this.stand = new AtWork(this.puppet.bones, STANDING);
+    const hands = (this.hands = { L: new Hand(this.puppet.bones, "L"), R: new Hand(this.puppet.bones, "R") });
+    this.kneel = new AtWork(this.puppet.bones, hands, KNEELING);
+    this.stand = new AtWork(this.puppet.bones, hands, STANDING);
     this.fall = new Fall(this.puppet.bones);
-    this.hand = new InHand(this.puppet.bones, make, bursts);
+    this.hand = new InHand(this.puppet.bones, hands, make, bursts);
     this.back = new OnBack(this.puppet.bones, make);
     this.gait.hurt = this.hurt = new Hurt(this.puppet.bones);
     this.bleeding = blood && new Bleeding(blood, this.group, this.puppet.bones);
+  }
+
+  get head(): Bone {
+    return this.puppet.bones["head"]!;
   }
 
   set shown(value: boolean) {
@@ -104,6 +107,11 @@ export class Person {
     this.bleeding?.hit(from, this.hurt.lost);
   }
 
+  /** They feel better. */
+  heal(): void {
+    this.healed = 0;
+  }
+
   /** Something pulls them to a place in the world. */
   pull(to: Vector3): void {
     this.hurt.hit(to, this.group, -0.7);
@@ -111,14 +119,20 @@ export class Person {
 
   update(motion: Motion, seconds: number, delta: number): void {
     this.shown = true;
-    const kneelsAt = this.kneelsAt ?? (this.helps ? this.friend : undefined);
-    const standsAt = this.standsAt ?? (this.pushes ? this.door : undefined);
+    const { friend, door, helps, pushes } = this;
+    friend.seconds = door.seconds = seconds;
+    if (helps) friend.kneelAt(helps);
+    if (pushes) door.onto = pushes;
+    const kneelsAt: Workable | undefined = this.kneelsAt ?? (helps && friend);
+    const standsAt = this.standsAt ?? (pushes && door);
     this.gait.crouches = this.crouches || this.hand.low;
     this.gait.update(motion, this.group, this.looks, seconds, delta);
     this.hurt.update(seconds, delta, this.crouches);
     this.hand.update(!kneelsAt && !standsAt && this.life === "up", this.group, seconds, delta);
     this.kneel.update(kneelsAt, this.group, seconds, delta);
     this.stand.update(standsAt, this.group, seconds, delta);
+    this.hand.find(kneelsAt?.finds, this.group, delta);
+    for (const hand of Object.values(this.hands)) hand.update(delta);
     this.fall.update(this.life !== "up", this.life === "down", seconds, delta);
     // Once they are down on their knee, their feet wait below them for when they get up.
     this.knelt = kneelsAt || this.life !== "up" ? this.knelt + delta : 0;
@@ -129,9 +143,10 @@ export class Person {
     const soaked = lost > 0 ? Math.max(this.wounds, bloodOf(lost)) : 0;
     this.wounds += (soaked - this.wounds) * (1 - Math.exp(-3 * delta));
     this.puppet.wounds = this.wounds < 0.01 ? 0 : this.wounds;
-    this.puppet.shine();
+    this.warm(delta);
     const { carries, held } = this.hand;
-    this.back.carries = carries && carries !== held ? [carries, ...this.parts] : this.parts;
+    const all: readonly ThingKind[] = carries ? [carries, ...this.parts] : this.parts;
+    this.back.carries = all.filter((kind) => kind !== held);
     this.back.update(this.group.position, delta);
     const { x, y, z } = this.group.position;
     this.building.people.value[this.number]!.set(x, y, z, 0.8);
@@ -139,8 +154,24 @@ export class Person {
     this.puppet.hang(delta);
   }
 
+  /** Lets them glow while they begin to feel better. */
+  private warm(delta: number): void {
+    const step = Math.floor(this.healed / STEP);
+    this.healed += delta;
+    if (this.healed < RISES && Math.floor(this.healed / STEP) > step) {
+      const { x, y, z } = this.group.position;
+      this.bursts?.burst("glow", whither.set(x, y + 1, z), UP, y);
+      this.bursts?.burst("motes", whither.setY(y + 0.2 + Math.random()), UP, y);
+    }
+    const share = MathUtils.smoothstep(this.healed, 0, 0.5) * (1 - MathUtils.smoothstep(this.healed, 0.7, GLOWS));
+    this.puppet.shine(undefined, share > 0 ? shine.copy(WARM).multiplyScalar(share) : undefined);
+  }
+
   /** Takes their shadow off the floor. */
   leave(): void {
     this.building.people.value[this.number]!.w = 0;
   }
 }
+
+const [whither, shine] = [new Vector3(), new Color()];
+const UP = new Vector3(0, 1, 0);

@@ -25,7 +25,7 @@ export interface Actor {
 export class Cast {
   /** What they lose of it, and what flies when they use something or are hit. Both have to be in the scene with them. */
   readonly blood = new Blood();
-  readonly bursts = new Bursts();
+  readonly bursts: Bursts;
 
   constructor(
     private readonly uniforms: BuildingUniforms,
@@ -33,7 +33,9 @@ export class Cast {
     private readonly students: Readonly<Record<Look, Figure>>,
     private readonly nightShift: Figure,
     readonly make: MakeThing,
-  ) {}
+  ) {
+    this.bursts = new Bursts(light);
+  }
 
   survivor(look: Look, number: number): Person {
     return new Person(this.students[look], this.uniforms, this.light, number, this.make, this.blood, this.bursts);
