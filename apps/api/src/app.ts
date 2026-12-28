@@ -23,7 +23,8 @@ export interface AppDependencies {
 
 // Generous on purpose: normalizePlayerName applies the real limit.
 const nameBody = t.Object({ name: t.String({ maxLength: 200 }) });
-const sessionCookie = t.Cookie({ session: t.Optional(t.String({ maxLength: 200 })) });
+// The name is its own, because a browser keeps the cookies of every project on localhost together, whatever their ports.
+const sessionCookie = t.Cookie({ nightShiftSession: t.Optional(t.String({ maxLength: 200 })) });
 
 export function createApp(deps: AppDependencies) {
   const { db, gameServer, webOrigin, secureCookies } = deps;
@@ -43,7 +44,7 @@ export function createApp(deps: AppDependencies) {
       })
       .post(
         "/guests",
-        async ({ body, cookie: { session }, status }) => {
+        async ({ body, cookie: { nightShiftSession: session }, status }) => {
           const name = normalizePlayerName(body.name);
           if (!name) return status(422, { error: "invalid-name" });
 
@@ -62,7 +63,7 @@ export function createApp(deps: AppDependencies) {
       )
       // Every route below needs a signed-in player.
       .guard({ cookie: sessionCookie })
-      .resolve(async ({ cookie: { session }, status }) => {
+      .resolve(async ({ cookie: { nightShiftSession: session }, status }) => {
         const player = session.value ? await findPlayerBySession(db, session.value) : null;
         if (!player) return status(401, { error: "not-signed-in" });
         return { player };

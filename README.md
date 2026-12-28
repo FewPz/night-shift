@@ -20,8 +20,8 @@ The game is in development. This is what it can do today:
 
 | | |
 | --- | --- |
-| Works | Rooms for five players with a code, choosing a role, the whole building in third person, the torch, searching boxes, the alarm that tells the ghost about a miss |
-| Still to come | Attacks and health, repairing servers, items and traps, escaping and winning, match history and leaderboard, sound |
+| Works | Rooms for five players with a code, choosing a role, a comic that tells each side what to do, the whole building in third person, the torch, searching boxes, the alarm that tells the ghost about a miss, attacks and health, helping others up, the time limit, the lift, a ghost with skills of its own: blood seek, cables that catch people and close doors, cutting the power, and diving through the floor to a screen |
+| Still to come | Repairing servers, items and traps, escaping and winning, match history and leaderboard, sound |
 
 [docs/WORKFLOW.md](docs/WORKFLOW.md) has the plan for the next phases.
 
@@ -30,12 +30,17 @@ The game is in development. This is what it can do today:
 | Key | |
 | --- | --- |
 | W A S D | Walk |
-| Shift | Run |
+| Shift | Run. The ghost gets faster the longer it runs or sees somebody |
 | Mouse | Look around |
 | F | Torch |
-| E | Open a box |
+| C | Crouch (survivors) |
+| E | Open a box, help somebody up, use the lift |
 | E / Q | When the lid jams, press each key on its mark |
-| Tab | Stop searching |
+| Tab | Stop searching or helping |
+| Left mouse button | Strike (ghost) |
+| Right mouse button | Throw the cables: they pull somebody closer, or close the door in view (ghost) |
+| Q | Cut the power of the room and of the lift (ghost) |
+| R, then 1 to 9 | Dive through the floor, and come up in front of a screen (ghost) |
 | - / = | Slower or faster mouse |
 | Esc | Menu |
 

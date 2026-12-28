@@ -4,7 +4,7 @@ What is done and what is left, phase by phase. [WORKFLOW.md](WORKFLOW.md) says h
 item: contract, game server, model, page. A phase ends with all tests passing and somebody having
 played it. Then it is looked at and approved before the next one begins.
 
-**Next:** finish phase 2, then start phase 3 with health and attacks.
+**Next:** finish phase 2, play phase 3 and settle its numbers, then start phase 4.
 
 ## Start on another computer
 
@@ -35,26 +35,47 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 - [ ] Merge the branch `wip/building-details`: drawn whiteboards and floor plan, finer decay, trees
       and grass outside
 - [ ] Run `bun run light` after that, because the light has to fit the building
-- [ ] Bring the download below 30 MB. The files in `apps/web/src/assets` are about 36 MB: textures
-      21.5, light 8.3, figures 5.5
+- [ ] Bring the download below 30 MB. The files in `apps/web/src/assets` are about 37 MB: textures
+      21.5, light 8.3, figures 5.5, pictures 2
 - [ ] Remove the first figures and map view that nothing uses any more, in `apps/web/src/game/scene`
 - [ ] Measure the frame rate on an average laptop. The goal is 60 FPS
 - [ ] Play it once more and approve the phase
 
 ## Phase 3: Ghost and survivors
 
-- [ ] Health: survivors 100, ghost 300
-- [ ] Crouch with C, and stamina for running. No action on Ctrl
-- [ ] The ghost is slightly faster than survivors
-- [ ] Attack of the ghost: reach, pause, hits judged by the server with allowance for delay
-- [ ] Survivors go down at 0 health, and teammates can revive them
-- [ ] The ghost hacks the building: cuts lights, locks doors, calls lifts
-- [ ] The ghost comes out of a monitor of its choice. The monitor flickers first as a warning
-- [ ] After a stun, the ghost cannot be stunned for 8 seconds
-- [ ] Ghost gone for more than 30 s: the match is cancelled. Survivor gone as long: counts as dead
-- [ ] Nobody took the ghost: it is drawn by chance when the match starts
-- [ ] Motions for attack, hit, down and revive
-- [ ] Tests: hits, being down, reviving, pause between stuns
+- [x] Health: survivors 100, ghost 300
+- [x] Crouch with C, and stamina for running. No action on Ctrl
+- [x] The ghost is slightly faster than survivors
+- [x] Attack of the ghost: reach, pause, hits judged by the server with allowance for delay
+- [x] Four blows bring a survivor down, and teammates can revive them
+- [x] Whoever is hurt bends over and holds their belly. From the third blow on they bleed, and the
+      drops stay on the floor for a while, so the ghost can follow them
+- [x] A match lasts 15 minutes at most, and everybody sees how much is left (brought forward from
+      phase 5)
+- [x] During a match, neither side sees the names of the other one. Three lamps next to every
+      picture show how well somebody is connected
+- [x] Skills that belong to this ghost: blood seek makes it faster while it runs or sees somebody, its
+      cables catch somebody or close a door, and it cuts the power of a room and of the lift
+- [x] The ghost dives through the floor to a monitor of its choice. The monitor flickers first
+      as a warning
+- [x] HUD drawn with ink, with a face for every player (`bun run ink`)
+- [x] A comic at the start of a match shows each side what to do, and covers how everybody is taken
+      to their places. It also has servers, the way out and fighting back, which come with phases 4
+      and 5
+- [x] After a stun, the ghost cannot be stunned for 8 seconds
+- [x] Ghost gone for more than 30 s: the match is cancelled. Survivor gone as long: counts as dead
+- [x] Nobody took the ghost: it is drawn by chance when the match starts
+- [x] Motions for attack, hit, down and revive
+- [x] Tests: hits, being down, reviving, pause between stuns
+
+Still open before this phase ends:
+
+- [ ] Somebody has played it. All numbers are first guesses: attacks, how far the ghost sees, bleeding
+      out, reviving and stuns in `packages/shared/src/fight.ts`, tricks, cables and the lift in
+      `tricks.ts`, speeds, stamina and blood seek in `movement/movement-world.ts`
+- [ ] Nothing stuns the ghost yet. The server has the stun and its pause, the items of phase 5 use it
+
+The lift can be used by everybody since then: it takes along whoever stands in front of it.
 
 ## Phase 4: Restoring the servers
 
@@ -79,7 +100,7 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 - [ ] Share of the damage with 0, 1, 2 or 3 racks running: 1, 10, 50, 100 %
 - [ ] Finale at 3 racks: red light, ghost 10 % faster, exits open
 - [ ] Escaping: small but certain score. Defeating the ghost: large score
-- [ ] End when the ghost is dead, when every survivor has escaped or died, or after 15 minutes
+- [ ] End when the ghost is dead, or when every survivor has escaped or died
 - [ ] Results screen
 - [ ] Tests: damage formula and every way to end a match
 
@@ -107,6 +128,7 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Still to decide
 
+- [ ] Who wins when the time is up? For now the match ends without a winner
 - [ ] Are the times for opening boxes right? Red 5 s, blue 14 s, 1.3 s pause after a miss
 - [ ] Does the ghost keep the blade of the paper cutter as its weapon?
 - [ ] Exact numbers for phase 3: damage and pause of an attack, time to revive, length of stamina

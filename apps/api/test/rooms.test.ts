@@ -33,10 +33,18 @@ describe("guests", () => {
   test("stores only a hash of the session token", async () => {
     const send = createBrowser();
     const { headers } = await send("POST", "/guests", { name: "hash" });
-    const token = headers.get("set-cookie")?.match(/session=([^;]+)/)?.[1] ?? "";
+    const token = headers.get("set-cookie")?.match(/^nightShiftSession=([^;]+)/)?.[1] ?? "";
     expect(token.length).toBeGreaterThan(40);
     const hashes = (await db.select().from(sessions)).map((row) => row.tokenHash);
     expect(hashes).not.toContain(token);
+  });
+
+  test("is not disturbed by the cookies of another project on the same host", async () => {
+    const send = createBrowser(`session=${"x".repeat(300)}; theme={"dark":true}`);
+    expect((await send("GET", "/me")).status).toBe(401);
+    const created = await send("POST", "/guests", { name: "เพื่อนบ้าน" });
+    expect(created.status).toBe(200);
+    expect((await send("GET", "/me")).body).toEqual(created.body);
   });
 
   test("renames", async () => {

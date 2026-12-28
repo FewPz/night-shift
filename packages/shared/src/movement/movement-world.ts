@@ -5,6 +5,34 @@ export const PLAYER_RADIUS = 0.35;
 export const PLAYER_HEIGHT = 1.75;
 export const WALK_SPEED = 2.3;
 export const RUN_SPEED = 4.6;
+export const CROUCH_SPEED = 1.2;
+
+/** How somebody gets around. */
+export interface Gait {
+  walk: number;
+  run: number;
+  /** Runs only for as long as the breath lasts. */
+  tires: boolean;
+  /** Gets faster the longer it runs or sees somebody, see `SEEK`. */
+  seeks: boolean;
+  /** Locked doors do not stop them. */
+  passesDoors: boolean;
+}
+export const SURVIVOR_GAIT: Gait = { walk: WALK_SPEED, run: RUN_SPEED, tires: true, seeks: false, passesDoors: false };
+export const GHOST_GAIT: Gait = { walk: 2.5, run: 5, tires: false, seeks: true, passesDoors: true };
+/** Blood seek: by how many metres a second it makes the ghost faster, in how many seconds it comes while it runs or sees a survivor, and in how many it goes again. */
+export const SEEK = { faster: 1, fills: 10, fades: 6 } as const;
+
+/** Seconds that somebody can run at a stretch, and that they need to get their breath back. */
+export const [RUN_SECONDS, REST_SECONDS] = [6, 9];
+/** Whoever has run out of breath cannot run at all for so many seconds. */
+export const BREATHLESS_SECONDS = 2;
+
+/** Groups of the physics: which ones a thing belongs to, and in the lower half which ones it meets. */
+const ALL = 0xffff_ffff;
+const DOOR = 0x0002_ffff;
+const NOTHING = 0;
+const ALL_BUT_DOORS = 0xffff_fffd;
 
 /** Move axes travel as int8, so a full-speed axis is this value on the wire. */
 export const MOVE_AXIS_SCALE = 127;
@@ -29,6 +57,9 @@ const CLIMB_THRESHOLD = 0.3;
 
 const DOWN: Vec3 = { x: 0, y: -1, z: 0 };
 
+/** Starts the physics once. A second start, before the first one is over, breaks every world that was made in between. */
+let started: Promise<void> | undefined;
+
 /** Distance from the feet, which is what `MoveState` stores, to the capsule centre. */
 const CENTER_HEIGHT = PLAYER_HEIGHT / 2 + CONTACT_OFFSET;
 
@@ -40,13 +71,28 @@ export interface MoveState {
   vy: number;
   vz: number;
   grounded: boolean;
+  /** Breath for running, from 0 to 1. */
+  stamina: number;
+  /** Seconds for which they cannot run, and for which they cannot move at all. */
+  slow: number;
+  stun: number;
+  /** Blood seek of the ghost, from 0 to 1, and whether it sees a survivor. That is for the server to find out, and a step only reads it. */
+  seek: number;
+  sees: boolean;
 }
+
+/** Somebody who is well rested. */
+export const RESTED: Pick<MoveState, "stamina" | "slow" | "stun" | "seek" | "sees"> = { stamina: 1, slow: 0, stun: 0, seek: 0, sees: false };
+
+/** How fast somebody who cannot move has to be thrown to slide so many metres. */
+export const throwSpeed = (metres: number): number => Math.sqrt(2 * DECELERATION * metres);
 
 export interface MoveCommand {
   /** World-space direction, -127..127. The client has already applied the camera angle. */
   moveX: number;
   moveZ: number;
   run: boolean;
+  crouch?: boolean;
 }
 
 /**
@@ -58,7 +104,7 @@ export interface MoveCommand {
  */
 export class MovementWorld {
   static async create(layout: RoomLayout): Promise<MovementWorld> {
-    await RAPIER.init();
+    await (started ??= RAPIER.init());
     return new MovementWorld(layout);
   }
 
@@ -66,6 +112,8 @@ export class MovementWorld {
   private readonly controller = this.world.createCharacterController(CONTACT_OFFSET);
   /** One capsule is enough: it is moved to whichever player is being stepped. */
   private readonly capsule: RAPIER.Collider;
+
+  private readonly doors = new Map<string, RAPIER.Collider>();
 
   private constructor(layout: RoomLayout) {
     for (const { center, size } of layout.solids) {
@@ -88,6 +136,12 @@ export class MovementWorld {
       if (!wedge) throw new Error("A wedge's corners do not form a solid");
       this.world.createCollider(wedge);
     }
+    for (const { id, box: { center, size } } of layout.doors ?? []) {
+      const door = RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2)
+        .setTranslation(center.x, center.y, center.z)
+        .setCollisionGroups(NOTHING);
+      this.doors.set(id, this.world.createCollider(door));
+    }
     this.capsule = this.world.createCollider(
       RAPIER.ColliderDesc.capsule(PLAYER_HEIGHT / 2 - PLAYER_RADIUS, PLAYER_RADIUS),
     );
@@ -97,9 +151,17 @@ export class MovementWorld {
     this.world.step();
   }
 
-  step(state: MoveState, command: MoveCommand, dt: number, others: readonly Vec3[] = []): void {
+  /** Locks the door with this id, and opens all others. */
+  lockOnly(id: string): void {
+    for (const [other, door] of this.doors) {
+      const groups = other === id ? DOOR : NOTHING;
+      if (door.collisionGroups() !== groups) door.setCollisionGroups(groups);
+    }
+  }
+
+  step(state: MoveState, command: MoveCommand, dt: number, others: readonly Vec3[] = [], gait: Gait = SURVIVOR_GAIT): void {
     const wasGrounded = state.grounded;
-    this.accelerate(state, command, dt);
+    this.accelerate(state, command, dt, gait);
     // Snap-to-ground alone keeps a walking player on the floor. Also pushing down makes the
     // controller drop the horizontal movement of some steps.
     state.vy = state.grounded ? 0 : Math.max(state.vy - GRAVITY * dt, -MAX_FALL_SPEED);
@@ -109,11 +171,12 @@ export class MovementWorld {
     const wantedZ = state.vz * dt + push.z;
 
     this.capsule.setTranslation({ x: state.x, y: state.y + CENTER_HEIGHT, z: state.z });
-    this.controller.computeColliderMovement(this.capsule, {
-      x: wantedX,
-      y: state.vy * dt,
-      z: wantedZ,
-    });
+    this.controller.computeColliderMovement(
+      this.capsule,
+      { x: wantedX, y: state.vy * dt, z: wantedZ },
+      undefined,
+      gait.passesDoors ? ALL_BUT_DOORS : ALL,
+    );
     const movement = this.controller.computedMovement();
     state.x += movement.x;
     state.y += movement.y;
@@ -131,7 +194,7 @@ export class MovementWorld {
   }
 
   /** Moves the velocity towards what the player asks for, without reaching it at once. */
-  private accelerate(state: MoveState, command: MoveCommand, dt: number): void {
+  private accelerate(state: MoveState, command: MoveCommand, dt: number, gait: Gait): void {
     let directionX = command.moveX / MOVE_AXIS_SCALE;
     let directionZ = command.moveZ / MOVE_AXIS_SCALE;
     const length = Math.sqrt(directionX * directionX + directionZ * directionZ);
@@ -139,11 +202,11 @@ export class MovementWorld {
       directionX /= length;
       directionZ /= length;
     }
-    const speed = command.run ? RUN_SPEED : WALK_SPEED;
+    const speed = chooseSpeed(state, command, length > 0, dt, gait);
     const changeX = directionX * speed - state.vx;
     const changeZ = directionZ * speed - state.vz;
     const change = Math.sqrt(changeX * changeX + changeZ * changeZ);
-    const limit = (length > 0 ? ACCELERATION : DECELERATION) * dt;
+    const limit = (length > 0 && speed > 0 ? ACCELERATION : DECELERATION) * dt;
     const share = change > limit ? limit / change : 1;
     state.vx += changeX * share;
     state.vz += changeZ * share;
@@ -170,7 +233,7 @@ export class MovementWorld {
       maxDistance,
       true,
       undefined,
-      undefined,
+      ALL,
       this.capsule,
     );
     return hit ? hit.timeOfImpact : maxDistance;
@@ -184,7 +247,7 @@ export class MovementWorld {
       { x: 0, y: 0, z: 0, w: 1 },
       this.capsule.shape,
       undefined,
-      undefined,
+      ALL,
       this.capsule,
     );
     return hit === null;
@@ -193,6 +256,23 @@ export class MovementWorld {
   dispose(): void {
     this.world.free();
   }
+}
+
+/** Counts down what holds somebody back, changes their breath and blood seek, and says how fast they may go. */
+function chooseSpeed(state: MoveState, command: MoveCommand, wants: boolean, dt: number, gait: Gait): number {
+  state.slow = Math.max(0, state.slow - dt);
+  state.stun = Math.max(0, state.stun - dt);
+  const runs = command.run && !command.crouch && wants && state.slow === 0 && state.stun === 0;
+  if (runs && gait.tires) {
+    state.stamina = Math.max(0, state.stamina - dt / RUN_SECONDS);
+    if (state.stamina === 0) state.slow = BREATHLESS_SECONDS;
+  } else state.stamina = Math.min(1, state.stamina + dt / REST_SECONDS);
+  // Running against a wall does not count.
+  const hurries = runs && state.vx * state.vx + state.vz * state.vz > gait.walk * gait.walk;
+  state.seek = gait.seeks && (state.sees || hurries) ? Math.min(1, state.seek + dt / SEEK.fills) : Math.max(0, state.seek - dt / SEEK.fades);
+  if (state.stun > 0) return 0;
+  if (command.crouch) return CROUCH_SPEED;
+  return runs ? gait.run + state.seek * SEEK.faster : gait.walk;
 }
 
 /**

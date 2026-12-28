@@ -1,4 +1,5 @@
 import type { Box, RoomLayout, Vec3 } from "../movement/layout";
+import { doorsOf } from "./doors";
 import { FIXTURES } from "./fixtures";
 import type {
   BoxKind,
@@ -90,6 +91,7 @@ export function compileMap(data: MapData): CompiledMap {
       ],
       columns,
       wedges: [...slopes, ...data.curtains.flatMap(curtainCorners), ...hulls],
+      doors: doorsOf(data),
       spawns: [...data.survivorSpawns, data.ghostSpawn].map(toVec3),
     },
     opaque: { solids: masonry, columns, wedges: slopes, spawns: [] },

@@ -27,8 +27,8 @@ const WAYS: Record<string, readonly Act[]> = {
   "steps off to the left": [[0, 0, 0, 0], [0.4, -1, 0, WALK_SPEED], [1.4, 0, 0, 0]],
 };
 
-/** Lets the ghost go the way it does in a match, and shows its bones after every picture. */
-function go(acts: readonly Act[], see: (bone: (name: string) => Bone, prowl: Prowl) => void): void {
+/** Lets the ghost go the way it does in a match, and dive when it should, and shows its bones after every picture. */
+function go(acts: readonly Act[], see: (bone: (name: string) => Bone, prowl: Prowl, time: number) => void, dives = (_time: number) => false): void {
   const group = new Group();
   const bones = info.bones.map(({ name }) => Object.assign(new Bone(), { name }));
   info.bones.forEach(({ parent, at }, i) => {
@@ -51,9 +51,9 @@ function go(acts: readonly Act[], see: (bone: (name: string) => Bone, prowl: Pro
     measureMotion(motion, to, group.position, group.rotation.y, FRAME);
     group.position.set(to.x, 0, to.z);
     group.rotation.y = to.yaw;
-    prowl.update(motion, group, time, FRAME);
+    prowl.update(motion, group, time, FRAME, dives(time));
     group.updateMatrixWorld(true);
-    see((name) => named[name]!, prowl);
+    see((name) => named[name]!, prowl, time);
   }
 }
 
@@ -89,4 +89,24 @@ test("its cables lie on the floor from the beginning, and do not fly around in a
   };
   expect(highest([[0, 0, 0, 0]])).toBeLessThan(0.05);
   expect(highest(BACK(RUN_SPEED))).toBeLessThan(0.7);
+});
+
+test("it goes through the floor head first, leaves nothing above it, and stands there again", () => {
+  const POINT = new Vector3(0.034, -0.291, -0.487);
+  const seen: { time: number; head: number; feet: number; highest: number }[] = [];
+  let under = 0;
+  go([[0, 0, 0, 0]], (bone, prowl, time) => {
+    const high = (name: string) => bone(name).getWorldPosition(new Vector3()).y;
+    const feet = Math.max(high("footL"), high("footR"));
+    const blade = bone("weapon").localToWorld(POINT.clone()).y;
+    seen.push({ time, head: high("head"), feet, highest: Math.max(feet, blade, ...["hips", "chest", "head", "handL", "handR"].map(high)) });
+    under = prowl.under;
+  }, (time) => time > 0.4 && time < 1.4);
+  const at = (time: number) => seen.findLast((moment) => moment.time <= time)!;
+  expect(at(0.6).feet).toBeCloseTo(at(0.3).feet, 1);
+  expect(seen.find(({ head }) => head < 0)!.feet).toBeGreaterThan(0);
+  // It has turned around down there, to come up with its hands ahead.
+  for (const time of [1.35, 1.43]) expect(at(time).highest).toBeLessThan(0);
+  expect(under).toBe(0);
+  expect(at(2.3).head).toBeCloseTo(at(0.3).head, 0);
 });

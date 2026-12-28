@@ -40,6 +40,9 @@ const WEAVES: Record<MaterialName, Weave> = {
   glow: { layer: "plastic", finer: 1, color: 0, relief: 0, dirt: 0 },
 };
 
+/** Lower than anything in the building. */
+export const LOWEST = -1000;
+
 /** What is different for every figure: the light around it, and the room that it reflects. */
 export interface FigureUniforms {
   around: IUniform<Color[]>;
@@ -48,6 +51,10 @@ export interface FigureUniforms {
   viewLight: IUniform<Vector3>;
   /** How bright its screens and little lamps are. */
   glow: IUniform<number>;
+  /** Nothing is drawn below this height. */
+  lowest: IUniform<number>;
+  /** How bloody it is, from 0 to 1. */
+  wounds: IUniform<number>;
 }
 export const figureUniforms = (): FigureUniforms => ({
   around: { value: Array.from({ length: SIDES }, () => new Color(0, 0, 0)) },
@@ -55,6 +62,8 @@ export const figureUniforms = (): FigureUniforms => ({
   view: { value: 0 },
   viewLight: { value: new Vector3() },
   glow: { value: 0 },
+  lowest: { value: LOWEST },
+  wounds: { value: 0 },
 });
 
 const VERTEX_PARS = /* glsl */ `
@@ -64,6 +73,7 @@ attribute float aMaterial;
 varying vec2 vSpot;
 varying vec2 vPlace;
 varying vec3 vAt;
+varying vec3 vRest;
 varying vec3 vFacing;
 flat varying int vMaterial;
 `;
@@ -71,6 +81,7 @@ const VERTEX_MAIN = /* glsl */ `
 vSpot = aSpot;
 vPlace = aPlace;
 vMaterial = int(aMaterial + 0.5);
+vRest = position;
 vAt = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vFacing = mat3(modelMatrix) * objectNormal;
 `;
@@ -90,9 +101,12 @@ uniform float feet;
 uniform int view;
 uniform vec3 viewLight;
 uniform float glow;
+uniform float lowest;
+uniform float wounds;
 varying vec2 vSpot;
 varying vec2 vPlace;
 varying vec3 vAt;
+varying vec3 vRest;
 varying vec3 vFacing;
 flat varying int vMaterial;
 // Where the strands of hair run, and how light goes through skin, for the light of torches.
@@ -110,6 +124,43 @@ vec3 lightFrom(vec3 facing) {
   vec3 low = around[side.x] * share.x + around[side.y] * share.y + around[side.z] * share.z;
   vec3 top = around[side.x + 6] * share.x + around[side.y + 6] * share.y + around[side.z + 6] * share.z;
   return mix(low, top, high);
+}
+
+float speck(vec2 at) { return fract(sin(dot(at, vec2(127.1, 311.7))) * 43758.5453); }
+float cloud(vec2 at) {
+  vec2 cell = floor(at);
+  vec2 part = smoothstep(0.0, 1.0, at - cell);
+  return mix(mix(speck(cell), speck(cell + vec2(1, 0)), part.x), mix(speck(cell + vec2(0, 1)), speck(cell + vec2(1, 1)), part.x), part.y);
+}
+
+/** Blood around a cut from one place on the back to another, and what runs down from it. */
+float cut(vec2 at, vec2 from, vec2 to, float ragged) {
+  vec2 way = to - from;
+  float t = clamp(dot(at - from, way) / dot(way, way), 0.0, 1.0);
+  float soaked = 1.0 - length(at - from - way * t) / ((0.012 + 0.06 * ragged) * (0.4 + 2.4 * t * (1.0 - t)));
+  float x = clamp((at.x - from.x) / way.x, 0.0, 1.0);
+  float below = from.y + way.y * x - at.y;
+  float ends = 0.32 * pow(cloud(vec2(at.x * 70.0, from.y * 9.0)), 2.5);
+  float runs = step(0.0, below) * (1.0 - below / max(ends, 0.001)) * step(abs(at.x - from.x - way.x * x), 0.001);
+  return max(soaked, min(runs * 2.0, 0.55));
+}
+
+/** How thick blood lies on a place of the body at rest. Every blow leaves a cut on the back, and more where the hands are pressed. */
+float bloodAt(vec3 at) {
+  float ragged = 0.6 * cloud(at.xy * 38.0 + at.z * 9.0) + 0.4 * cloud(at.xy * 95.0);
+  float blood = 0.0;
+  if (at.z > 0.0) {
+    blood = cut(at.xy, vec2(-0.15, 1.38), vec2(0.07, 1.24), ragged) * smoothstep(0.05, 0.25, wounds);
+    blood = max(blood, cut(at.xy, vec2(0.14, 1.26), vec2(-0.05, 1.12), ragged) * smoothstep(0.3, 0.5, wounds));
+    blood = max(blood, cut(at.xy, vec2(-0.14, 1.2), vec2(0.0, 1.05), ragged) * smoothstep(0.55, 0.75, wounds));
+  } else {
+    // It soaks into shirt and trousers, further down than up.
+    vec2 off = (at.xy - vec2(0.02, 1.05)) / vec2(1.0, at.y < 1.05 ? 1.9 : 0.9);
+    blood = 1.0 - length(off) / ((0.05 + 0.12 * wounds) * (0.55 + 0.9 * ragged));
+  }
+  // Hands and cuffs, which have been there.
+  float hand = smoothstep(0.94, 0.86, at.y) * smoothstep(0.25, 0.28, abs(at.x));
+  return max(blood, hand * smoothstep(0.62 - 0.45 * wounds, 0.8 - 0.3 * wounds, ragged) * 0.8);
 }
 
 /** Scratches and worn edges show the metal, which is grey and bright. Paint, rust and blood are not. */
@@ -130,6 +181,7 @@ vec3 strandShine(vec3 light, vec3 viewer, vec3 color) {
 `;
 
 const SAMPLE = /* glsl */ `
+if (vAt.y < lowest) discard;
 int kind = vMaterial;
 vec4 painted = texture2D(figureColor, vSpot);
 vec4 leaning = texture2D(figureSlope, vSpot);
@@ -154,6 +206,11 @@ float rough = painted.a;
     surface *= mix(1.0, clamp(cloud, 0.3, 1.12), dirts[kind]);
   }
   if (kind == SKIN) softness = vec3(0.42, 0.14, 0.05);
+  if (wounds > 0.0) {
+    float blood = bloodAt(vRest);
+    surface = mix(surface, mix(vec3(0.15, 0.004, 0.005), vec3(0.03, 0.001, 0.001), smoothstep(0.35, 0.85, blood)), smoothstep(0.0, 0.22, blood) * 0.94);
+    rough = mix(rough, 0.32, smoothstep(0.1, 0.5, blood));
+  }
   // Dark glass is all that is left of a screen that is switched off.
   if (kind == GLOW) surface *= 0.04;
 #endif

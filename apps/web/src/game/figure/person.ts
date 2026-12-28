@@ -1,28 +1,46 @@
+import { bloodOf, type Life } from "@night-shift/shared";
 import { type Group, Sphere, Vector3 } from "three";
-import type { SearchBox } from "../boxes/search-box";
 import type { BuildingUniforms } from "../building/uniforms";
+import { Bleeding, type Blood } from "./blood";
+import { Fall } from "./fall";
 import { Gait, type Look } from "./gait";
-import { Kneel } from "./kneel";
+import { Hurt } from "./hurt";
+import { Kneel, type Kneelable } from "./kneel";
 import type { LightAround } from "./light-around";
 import type { Figure } from "./load";
 import type { Motion } from "./motion";
 import { Puppet } from "./puppet";
 
-/** Arms and legs reach further than the figure at rest. */
-const REACH = new Sphere(new Vector3(0, 0.9, 0), 1.3);
+/** Arms and legs reach further than the figure at rest, and most of all when it lies on the floor. */
+const REACH = new Sphere(new Vector3(0, 0.7, -0.3), 1.8);
+/** Where the hands press, seen from whoever helps a friend up. */
+const PRESS = new Vector3(0.1, 0.24, -0.52);
 
 /** Somebody who stands or walks in the building. Move the `group` to move them. */
 export class Person {
   readonly group: Group;
   /** The box that they kneel at, if they do. */
-  searches: SearchBox | undefined;
+  searches: Kneelable | undefined;
+  /** They kneel at a friend on the floor. */
+  helps = false;
+  life: Life = "up";
+  crouches = false;
   /** Where they look, if somebody knows it. Otherwise they glance around by themselves. */
   looks: Look | undefined;
   private readonly puppet: Puppet;
   private readonly gait: Gait;
   private readonly kneel: Kneel;
+  private readonly fall: Fall;
+  private readonly hurt: Hurt;
+  private readonly bleeding: Bleeding | undefined;
+  private readonly friend: Kneelable = {
+    pulls: 0,
+    isSlammed: false,
+    grip: (hand, out) => this.group.localToWorld(out.set(hand === "R" ? PRESS.x : -PRESS.x, PRESS.y, PRESS.z)),
+  };
   /** For how many seconds they have been at the box. */
   private searched = 0;
+  private wounds = 0;
 
   constructor(
     figure: Figure,
@@ -30,24 +48,55 @@ export class Person {
     light: LightAround,
     /** Which of the people in the building this is, for the shadow on the floor. */
     private readonly number: number,
+    /** Where their blood goes, if they can lose any. */
+    blood?: Blood,
   ) {
     this.puppet = new Puppet(figure, building, light, REACH);
     this.group = this.puppet.group;
     this.gait = new Gait(this.puppet.bones as never, number);
     this.kneel = new Kneel(this.puppet.bones);
+    this.fall = new Fall(this.puppet.bones);
+    this.gait.hurt = this.hurt = new Hurt(this.puppet.bones);
+    this.bleeding = blood && new Bleeding(blood, this.group, this.puppet.bones);
   }
 
   set shown(value: boolean) {
     this.puppet.shown = value;
   }
 
+  /** How much of their health is gone, from 0 to 1. */
+  set lost(value: number) {
+    this.hurt.lost = value;
+  }
+
+  /** A blow hits them that comes from a place in the world. `lost` has to be set before. */
+  hit(from: Vector3): void {
+    this.hurt.hit(from, this.group, 1);
+    this.bleeding?.hit(from, this.hurt.lost);
+  }
+
+  /** Something pulls them to a place in the world. */
+  pull(to: Vector3): void {
+    this.hurt.hit(to, this.group, -0.7);
+  }
+
   update(motion: Motion, seconds: number, delta: number): void {
     this.shown = true;
+    const kneelsAt = this.searches ?? (this.helps ? this.friend : undefined);
+    this.gait.crouches = this.crouches;
     this.gait.update(motion, this.group, this.looks, seconds, delta);
-    this.kneel.update(this.searches, this.group, seconds, delta);
+    this.hurt.update(seconds, delta, this.crouches);
+    this.kneel.update(kneelsAt, this.group, seconds, delta);
+    this.fall.update(this.life !== "up", this.life === "down", seconds, delta);
     // Once they are down on their knee, their feet wait below them for when they get up.
-    this.searched = this.searches ? this.searched + delta : 0;
+    this.searched = kneelsAt || this.life !== "up" ? this.searched + delta : 0;
     if (this.searched > 0.5) this.gait.settle(this.group);
+    const { lost } = this.hurt;
+    this.bleeding?.update(lost, this.life, delta);
+    // It takes a moment until the cloth is soaked, and it stays so after a friend has helped them up.
+    const soaked = lost > 0 ? Math.max(this.wounds, bloodOf(lost)) : 0;
+    this.wounds += (soaked - this.wounds) * (1 - Math.exp(-3 * delta));
+    this.puppet.wounds = this.wounds < 0.01 ? 0 : this.wounds;
     this.puppet.shine();
     const { x, y, z } = this.group.position;
     this.building.people.value[this.number]!.set(x, y, z, 0.8);

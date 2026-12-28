@@ -1,4 +1,4 @@
-import { MATCH_PLAYER_COUNT } from "@night-shift/shared";
+import { LEAST_PLAYERS, MATCH_PLAYER_COUNT, type Role } from "@night-shift/shared";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { MatchSession, RosterEntry } from "../game/match/match-session";
@@ -7,29 +7,46 @@ import { DoorSign, SignField, SlideSign } from "./signs";
 
 const KEYS = [
   ["W A S D", "เดิน"],
-  ["Shift", "วิ่ง"],
   ["เมาส์", "หันมอง"],
   ["F", "ไฟฉาย"],
-  ["E", "เปิดกล่อง"],
-  ["E / Q", "ตอนฝาติด กดให้ตรงช่อง"],
-  ["Tab", "เลิกเปิด"],
   ["- =", "เมาส์ช้า / ไว"],
   ["Esc", "เมนูนี้"],
 ] as const;
+/** What only one of the sides can do. */
+const ROLE_KEYS: Record<Role, readonly (readonly [key: string, does: string])[]> = {
+  survivor: [
+    ["Shift", "วิ่ง"],
+    ["C", "ย่อตัว"],
+    ["E", "เปิดกล่อง ช่วยเพื่อน เรียกลิฟต์"],
+    ["E / Q", "ตอนฝาติด กดให้ตรงช่อง"],
+    ["Tab", "เลิกเปิด เลิกช่วย"],
+  ],
+  ghost: [
+    ["Shift", "ไล่ล่า ยิ่งวิ่งหรือยิ่งเห็นเหยื่อ ยิ่งเร็ว"],
+    ["คลิกซ้าย", "ฟัน"],
+    ["คลิกขวา", "สายรัด จับคน หรือปิดประตู"],
+    ["Q", "ตัดไฟทั้งห้องและลิฟต์"],
+    ["R", "มุดพื้นไปโผล่หน้าจอ แล้วกดเลขเลือกจอ"],
+    ["E", "เรียกลิฟต์"],
+  ],
+};
 
 interface MatchMenuProps {
   session: MatchSession;
   roster: readonly RosterEntry[];
-  /** The mouse is caught, so nobody could click on anything here. */
+  /** A match is on. */
+  plays: boolean;
+  /** The mouse is caught, or something is in front of it, so nobody could click on anything here. */
   hidden: boolean;
   onPlay: () => void;
 }
 
 /** What is on the screen in a match for as long as the mouse is free. It looks like the launch page. */
-export function MatchMenu({ session, roster, hidden, onPlay }: MatchMenuProps) {
+export function MatchMenu({ session, roster, plays, hidden, onPlay }: MatchMenuProps) {
   const self = roster.find((player) => player.isSelf);
   const role = self?.role ?? "survivor";
   const taken = roster.some((player) => player.role === "ghost" && !player.isSelf);
+  const isAlone = roster.filter(({ connected }) => connected).length < LEAST_PLAYERS;
   return (
     <div data-role={role} data-hidden={hidden || undefined} inert={hidden} className="menu over-match">
       <nav className="directory">
@@ -37,6 +54,18 @@ export function MatchMenu({ session, roster, hidden, onPlay }: MatchMenuProps) {
           <DoorSign picture="door" className="sign-large" onClick={onPlay}>
             เข้าไปในตึก
           </DoorSign>
+          {!plays && (
+            <DoorSign
+              picture="uniform"
+              disabled={isAlone}
+              onClick={() => {
+                session.start();
+                onPlay();
+              }}
+            >
+              เริ่มเกม{isAlone && <span className="room-hint"> ต้องมี {LEAST_PLAYERS} คนขึ้นไป</span>}
+            </DoorSign>
+          )}
           <InviteSign code={session.code} />
           <Link to="/" className="lit sign">
             <SignField picture="leave" />
@@ -50,8 +79,8 @@ export function MatchMenu({ session, roster, hidden, onPlay }: MatchMenuProps) {
           caption="เล่นเป็น"
           words={[ROLE_TEXT.survivor, ROLE_TEXT.ghost]}
           shown={role === "survivor" ? 0 : 1}
-          action={taken ? "มีคนเป็นแล้ว" : "สลับบท"}
-          disabled={taken}
+          action={taken ? "มีคนเป็นแล้ว" : plays ? "เริ่มแล้ว" : "สลับบท"}
+          disabled={taken || plays}
           className="role-sign"
           onSlide={() => session.setRole(role === "ghost" ? "survivor" : "ghost")}
         />
@@ -65,9 +94,10 @@ export function MatchMenu({ session, roster, hidden, onPlay }: MatchMenuProps) {
           <ul>
             {roster.map((player) => (
               <li key={player.id} className="slip-name" data-away={!player.connected || undefined}>
-                {player.name}
+                {/* During a match, nobody gets to know who is on the other side. */}
+                {plays && player.role !== role ? ROLE_TEXT[player.role] : player.name}
                 {player.isSelf && " (คุณ)"}
-                {player.role === "ghost" && <span className="slip-ghost">{ROLE_TEXT.ghost}</span>}
+                {player.role === "ghost" && (!plays || player.isSelf) && <span className="slip-ghost">{ROLE_TEXT.ghost}</span>}
                 {!player.connected && " หลุด"}
               </li>
             ))}
@@ -76,7 +106,7 @@ export function MatchMenu({ session, roster, hidden, onPlay }: MatchMenuProps) {
       </section>
 
       <dl className="keys">
-        {KEYS.map(([key, does]) => (
+        {[...KEYS.slice(0, 3), ...ROLE_KEYS[role], ...KEYS.slice(3)].map(([key, does]) => (
           <div key={key}>
             <dt>{key}</dt>
             <dd>{does}</dd>

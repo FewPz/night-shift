@@ -11,6 +11,9 @@ import { type AlarmsHandle, BoxAlarms } from "../game/boxes/BoxAlarms";
 import { type BarHandle, OpeningBar } from "../game/boxes/OpeningBar";
 import { type PromptHandle, SearchPrompt } from "../game/boxes/SearchPrompt";
 import { type RingHandle, SkillRing } from "../game/boxes/SkillRing";
+import { type ActionHandle, ActionHint } from "../game/hud/ActionHint";
+import { Intro } from "../game/hud/Intro";
+import { MatchHud } from "../game/hud/MatchHud";
 import { connectToMatch } from "../game/match/connect";
 import { MatchSession } from "../game/match/match-session";
 import { Backdrop } from "../game/menu/Backdrop";
@@ -87,14 +90,16 @@ const onCatch = (changed: () => void) => {
 };
 
 function MatchView({ session }: { session: MatchSession }) {
-  const { status, roster } = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const { status, roster, phase } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const caught = useSyncExternalStore(onCatch, () => document.pointerLockElement !== null);
   const [ready, setReady] = useState(false);
   const show = useCallback(() => setReady(true), []);
   const [prompt, ring] = [useRef<PromptHandle>(null), useRef<RingHandle>(null)];
   const [bar, alarms] = [useRef<BarHandle>(null), useRef<AlarmsHandle>(null)];
-  const [page] = useState({ prompt, ring, bar, alarms });
+  const hint = useRef<ActionHandle>(null);
+  const [page] = useState({ prompt, ring, bar, alarms, hint });
   const surface = useRef<HTMLCanvasElement>(null);
+  const play = () => surface.current && void catchMouse(surface.current).catch(() => {});
 
   useEffect(() => {
     if (import.meta.env.DEV) window.__matchSession = session;
@@ -119,19 +124,23 @@ function MatchView({ session }: { session: MatchSession }) {
       <SkillRing ref={ring} />
       <OpeningBar ref={bar} />
       <BoxAlarms ref={alarms} />
+      <ActionHint ref={hint} />
       <CurrentRoom session={session} />
+      {ready && <MatchHud session={session} />}
       {ready ? (
         <MatchMenu
           session={session}
           roster={roster}
-          hidden={caught}
-          onPlay={() => surface.current && void catchMouse(surface.current).catch(() => {})}
+          plays={phase !== "waiting"}
+          hidden={caught || phase === "intro"}
+          onPlay={play}
         />
       ) : (
         <div className="absolute inset-0">
           <Notice text="กำลังเข้าไปในตึก…" waiting />
         </div>
       )}
+      <Intro role={roster.find(({ isSelf }) => isSelf)?.role ?? "survivor"} phase={phase} onPlay={play} />
       {status === "reconnecting" && (
         <p
           role="status"

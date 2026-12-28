@@ -3,6 +3,7 @@ import type { Group, WebGLRenderer } from "three";
 import { loadBuilding } from "../building/building-view";
 import type { BuildingUniforms } from "../building/uniforms";
 import type { Motion } from "./motion";
+import { Blood } from "./blood";
 import { LightAround } from "./light-around";
 import { type Figure, loadFigure } from "./load";
 import { NightShift } from "./night-shift";
@@ -20,6 +21,9 @@ export interface Actor {
 
 /** Everybody who can be in the building. `number` says which of the people there they are, from 0 on. */
 export class Cast {
+  /** What they lose of it. It has to be in the scene with them. */
+  readonly blood = new Blood();
+
   constructor(
     private readonly uniforms: BuildingUniforms,
     private readonly light: LightAround,
@@ -28,7 +32,7 @@ export class Cast {
 
   /** Until the second student is made, both looks are the same one. */
   survivor(_look: Look, number: number): Person {
-    return new Person(this.figures.student, this.uniforms, this.light, number);
+    return new Person(this.figures.student, this.uniforms, this.light, number, this.blood);
   }
 
   ghost(number: number): NightShift {

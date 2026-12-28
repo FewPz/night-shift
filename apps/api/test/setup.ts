@@ -28,8 +28,8 @@ export function createTestApp(db: Database, gameServer: Partial<GameServer> = {}
     secureCookies: false,
   });
 
-  /** Sends a request the way one browser would, keeping its cookie. */
-  function createBrowser() {
+  /** Sends a request the way one browser would, keeping its cookie. `others` are cookies that it has from somewhere else. */
+  function createBrowser(others = "") {
     let cookie = "";
     return async (method: string, path: string, body?: unknown) => {
       const response = await app.handle(
@@ -37,7 +37,7 @@ export function createTestApp(db: Database, gameServer: Partial<GameServer> = {}
           method,
           headers: {
             origin: WEB_ORIGIN,
-            ...(cookie && { cookie }),
+            cookie: [others, cookie].filter(Boolean).join("; "),
             ...(body !== undefined && { "content-type": "application/json" }),
           },
           body: body === undefined ? undefined : JSON.stringify(body),

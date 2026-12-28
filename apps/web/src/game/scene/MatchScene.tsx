@@ -1,6 +1,8 @@
+import { FULL_HEALTH } from "@night-shift/shared";
+import { SCREENS } from "@night-shift/shared/map";
 import { useFrame, useThree } from "@react-three/fiber";
-import { type RefObject, Suspense, use, useEffect, useRef, useState } from "react";
-import { type Group, MathUtils, type Object3D, type SpotLight, Vector3, type WebGLRenderer } from "three";
+import { type RefObject, Suspense, use, useCallback, useEffect, useRef, useState } from "react";
+import { type Camera, type Group, MathUtils, type Object3D, type SpotLight, Vector3, type WebGLRenderer } from "three";
 import type { AlarmsHandle } from "../boxes/BoxAlarms";
 import { loadBoxes } from "../boxes/load-boxes";
 import type { SearchBox } from "../boxes/search-box";
@@ -9,17 +11,22 @@ import { HAZE } from "../building/grade";
 import { type Actor, type Cast, loadCast } from "../figure/cast";
 import { measureMotion, newMotion } from "../figure/motion";
 import type { NightShift } from "../figure/night-shift";
+import type { ActionHandle } from "../hud/ActionHint";
+import { useNumbers } from "../match/numbers";
 import { Controls } from "../match/controls";
 import { wrapAngle } from "../match/facing";
 import type { MatchSession, Pose, RosterEntry } from "../match/match-session";
 import { OwnSearch } from "../match/own-search";
 import { useSharpness } from "../sharpness";
 import { Torch } from "../Torch";
-import { NameTag } from "./NameTag";
+import { Actions, type NextAction } from "./Actions";
 import { Alarms } from "./Alarms";
+import { Cables } from "./Cables";
+import { Haunted } from "./Haunted";
+import { NameTag } from "./NameTag";
 import { Searching, type SearchPage } from "./Searching";
 
-const { lerp } = MathUtils;
+const { lerp, smoothstep } = MathUtils;
 
 /** Where the camera is, seen from the feet of the player who stands, and who kneels: behind them, and over their right shoulder. */
 const CAMERA = { back: [2.9, 2.3], up: [1.55, 1.2], aside: [0.5, 0.75] } as const;
@@ -27,6 +34,10 @@ const CAMERA = { back: [2.9, 2.3], up: [1.55, 1.2], aside: [0.5, 0.75] } as cons
 const CAMERA_KNEELS = 4;
 /** From where it looks at somebody who kneels: so far around their side, and so far down. */
 const CAMERA_LOOKS_ON = { aside: 0.72, down: -0.34 };
+/** How much lower it is behind somebody who crouches, and who lies on the floor, and how far it follows the ghost under it. */
+const CAMERA_LOW = { crouched: 0.45, down: 0.8, under: 1.2 };
+/** Milliseconds for which the ghost turns to what it strikes or throws its cables at. */
+const AIMS = 700;
 /** Keeps the near plane out of the walls. */
 const CAMERA_MARGIN = 0.25;
 /** How fast the camera goes back to its place after a wall was in the way, in shares a second. */
@@ -75,6 +86,7 @@ function loadInside(renderer: WebGLRenderer): Promise<Inside> {
 /** What the scene shows on the page around the canvas. */
 export interface MatchPage extends SearchPage {
   alarms: RefObject<AlarmsHandle | null>;
+  hint: RefObject<ActionHandle | null>;
 }
 
 interface MatchSceneProps {
@@ -113,12 +125,22 @@ function Scene({ session, roster, page, onReady }: MatchSceneProps) {
   const [own] = useState(() => new OwnSearch(session, (id) => boxes.get(id)?.slam()));
   const controls = useRef<Controls>(null);
   const numbers = useNumbers(roster);
-  const role = roster.find((player) => player.isSelf)?.role ?? "survivor";
-  useFrame(({ clock }) => building.update(clock.elapsedTime));
+  const self = roster.find((player) => player.isSelf);
+  const role = self?.role ?? "survivor";
+  const [next] = useState<NextAction>(() => ({ busy: false }));
+  const isBusy = useCallback(() => next.busy, [next]);
+  const isSearching = useCallback(() => own.box !== "", [own]);
+  useFrame(({ clock }) => {
+    building.update(clock.elapsedTime);
+    cast.blood.update(clock.elapsedTime);
+  });
   return (
     <>
-      <MatchLoop session={session} controls={controls} role={role} own={own} sight={sight} building={building} />
+      <MatchLoop session={session} controls={controls} role={role} own={own} sight={sight} building={building} ghost={ghost} />
+      <Haunted session={session} building={building} ghost={ghost} />
+      <Cables session={session} ghost={ghost} />
       <primitive object={building.group as Object3D} />
+      <primitive object={cast.blood.group as Object3D} />
       <Searching
         session={session}
         roster={roster}
@@ -126,9 +148,11 @@ function Scene({ session, roster, page, onReady }: MatchSceneProps) {
         own={own}
         controls={controls}
         eyes={sight.eyes}
-        canSearch={role === "survivor"}
+        canSearch={role === "survivor" && self?.life === "up"}
+        isBusy={isBusy}
         page={page}
       />
+      <Actions session={session} roster={roster} controls={controls} next={next} searches={isSearching} hint={page.hint} />
       {role === "ghost" && <Alarms session={session} boxes={boxes} eyes={sight.eyes} alarms={page.alarms} />}
       <primitive object={ghost.group as Object3D} />
       {roster.map((player) => {
@@ -140,7 +164,9 @@ function Scene({ session, roster, page, onReady }: MatchSceneProps) {
           <Survivor
             key={player.id}
             cast={cast}
+            ghost={ghost}
             controls={controls}
+            named={role !== "ghost"}
             searched={() => boxes.get(player.isSelf ? (own.kneels ? own.box : "") : session.boxOf(player.id))}
             {...body}
           />
@@ -170,10 +196,26 @@ function Pictures({ onReady }: { onReady: () => void }) {
   // Whoever has a number above 0 here has to draw the scene, because the canvas then does not.
   useFrame(() => {
     if (drawn.current < 0) return;
+    if (drawn.current === 0) drawAll(gl, scene, camera);
     gl.render(scene, camera);
     if (drawn.current < UNSEEN && ++drawn.current === UNSEEN) onReady();
   }, 1);
   return null;
+}
+
+/**
+ * Draws everything once, also what is hidden or behind the camera. What the graphics card meets for the first time during a
+ * match holds that picture up, and the first cables of the ghost would have flown before anybody saw them.
+ */
+function drawAll(gl: WebGLRenderer, scene: Object3D, camera: Camera): void {
+  const usual: [object: Object3D, visible: boolean, frustumCulled: boolean][] = [];
+  scene.traverse((object) => {
+    usual.push([object, object.visible, object.frustumCulled]);
+    object.visible = true;
+    object.frustumCulled = false;
+  });
+  gl.render(scene, camera);
+  for (const [object, visible, frustumCulled] of usual) Object.assign(object, { visible, frustumCulled });
 }
 
 interface MatchLoopProps {
@@ -183,19 +225,26 @@ interface MatchLoopProps {
   own: OwnSearch;
   sight: Sight;
   building: BuildingView;
+  ghost: NightShift;
 }
 
 /** Runs the match before anything else reads poses, then places the camera. */
-function MatchLoop({ session, controls, role, own, sight, building: { air } }: MatchLoopProps) {
+function MatchLoop({ session, controls, role, own, sight, building: { air }, ghost }: MatchLoopProps) {
   const camera = useThree((state) => state.camera);
   const surface = useThree((state) => state.gl).domElement;
   const torch = useRef<SpotLight>(null);
+  /** Some people get sick when the camera moves by itself. */
+  const [calm] = useState(() => matchMedia("(prefers-reduced-motion: reduce)"));
   const [scratch] = useState(() => ({
     pose: { x: 0, y: 0, z: 0, yaw: 0 } satisfies Pose,
     direction: new Vector3(),
-    low: new Vector3(),
+    flat: new Vector3(),
     back: 0,
     kneels: 0,
+    /** How much lower the camera is, in metres. */
+    low: 0,
+    /** The ghost is coming out of the floor in front of a screen. */
+    emerges: false,
     knelt: false,
     /** The side of the body on which the camera looks on, and the torch is held. */
     side: 1,
@@ -210,6 +259,15 @@ function MatchLoop({ session, controls, role, own, sight, building: { air } }: M
     };
   }, [surface, controls]);
 
+  // The body turns to what the cables are thrown at.
+  useEffect(
+    () =>
+      session.onCables(() => {
+        if (role === "ghost" && controls.current) controls.current.aimsUntil = performance.now() + AIMS;
+      }),
+    [session, role, controls],
+  );
+
   // The haze shows the beam as well.
   useEffect(() => {
     const lamp = torch.current!;
@@ -222,9 +280,25 @@ function MatchLoop({ session, controls, role, own, sight, building: { air } }: M
     if (!active) return;
     session.update(performance.now(), Math.min(delta, 0.1), active);
 
-    const { pose, direction, low } = scratch;
+    if (active.takeStrike() && session.attack(performance.now())) {
+      ghost.strike();
+      active.aimsUntil = performance.now() + AIMS;
+    }
+    const { screen, emerges } = session.haunting;
+    if (emerges && !scratch.emerges && role === "ghost") {
+      // With its back to the screen it looks into the room.
+      active.turnTo((SCREENS.find(({ id }) => id === screen)!.turn * Math.PI) / 180 + Math.PI);
+    }
+    scratch.emerges = emerges;
+
+    const { pose, direction, flat: low } = scratch;
     const { eyes } = sight;
-    if (!session.readPose(session.selfId, pose)) return;
+    const { watched } = session;
+    if (!session.readPose(watched, pose)) return;
+    const body = session.bodyOf(watched);
+    const isLow = watched === session.selfId ? active.crouches : body?.crouched;
+    const sinks = body?.life === "up" ? (isLow ? CAMERA_LOW.crouched : 0) : CAMERA_LOW.down;
+    scratch.low += (sinks - scratch.low) * (1 - Math.exp(-CAMERA_KNEELS * delta));
     if (own.kneels && !scratch.knelt) {
       // To the side on which there is more room, so that hands and box can be seen.
       const room = (yaw: number) => session.world.raycast(eyes, direction.set(Math.sin(yaw), 0, Math.cos(yaw)), CAMERA.back[1]);
@@ -237,7 +311,8 @@ function MatchLoop({ session, controls, role, own, sight, building: { air } }: M
     camera.rotation.set(active.pitch, active.yaw, 0, "YXZ");
     scratch.kneels += (Number(own.kneels) - scratch.kneels) * (1 - Math.exp(-CAMERA_KNEELS * delta));
     const { kneels } = scratch;
-    eyes.set(pose.x, pose.y + lerp(...CAMERA.up, kneels), pose.z);
+    const under = role === "ghost" && !calm.matches ? smoothstep(ghost.under, 0.3, 1) : 0;
+    eyes.set(pose.x, pose.y + lerp(...CAMERA.up, kneels) - scratch.low - CAMERA_LOW.under * under, pose.z);
     direction.set(lerp(...CAMERA.aside, kneels), 0, lerp(...CAMERA.back, kneels)).applyEuler(camera.rotation);
     const wanted = direction.length();
     direction.divideScalar(wanted);
@@ -253,7 +328,7 @@ function MatchLoop({ session, controls, role, own, sight, building: { air } }: M
     // Held in front of the body, so that it does not light the player's own back, but not inside of a wall.
     camera.getWorldDirection(direction);
     low.set(direction.x, 0, direction.z).normalize();
-    lamp.position.set(pose.x, pose.y + HELD[role].height, pose.z);
+    lamp.position.set(pose.x, pose.y + HELD[role].height - scratch.low, pose.z);
     const space = session.world.raycast(lamp.position, low, TORCH_AHEAD + TORCH_MARGIN) - TORCH_MARGIN;
     lamp.position.addScaledVector(low, Math.min(TORCH_AHEAD, space));
     if (kneels > 0.001) {
@@ -272,20 +347,6 @@ function MatchLoop({ session, controls, role, own, sight, building: { air } }: M
   return <Torch light={torch} startsOn color={HELD[role].color} />;
 }
 
-/** Gives everybody a number from 0 on, which they keep for as long as they stay. */
-function useNumbers(roster: readonly RosterEntry[]): ReadonlyMap<string, number> {
-  const [numbers] = useState(() => new Map<string, number>());
-  for (const id of numbers.keys()) if (!roster.some((player) => player.id === id)) numbers.delete(id);
-  for (const { id } of roster) {
-    if (numbers.has(id)) continue;
-    const taken = new Set(numbers.values());
-    let free = 0;
-    while (taken.has(free)) free++;
-    numbers.set(id, free);
-  }
-  return numbers;
-}
-
 interface BodyProps {
   session: MatchSession;
   player: RosterEntry;
@@ -295,17 +356,32 @@ interface BodyProps {
 
 interface SurvivorProps extends BodyProps {
   cast: Cast;
+  /** Whoever hits and pulls them. */
+  ghost: NightShift;
   controls: RefObject<Controls | null>;
+  named: boolean;
   /** The box that they kneel at right now. */
   searched: () => SearchBox | undefined;
 }
 
-function Survivor({ cast, controls, searched, ...body }: SurvivorProps) {
+function Survivor({ cast, ghost, controls, named, searched, ...body }: SurvivorProps) {
   const [actor] = useState(() => cast.survivor(body.player.look, body.number));
   const [looks] = useState(() => ({ yaw: 0, pitch: 0 }));
+  const [last] = useState(() => ({ health: 0, stun: 0 }));
+  const { session, player } = body;
   useEffect(() => () => actor.leave(), [actor]);
   useFrame(() => {
     actor.searches = searched();
+    const state = session.bodyOf(player.id);
+    if (state) {
+      actor.lost = 1 - state.health / FULL_HEALTH.survivor;
+      if (state.health < last.health) actor.hit(ghost.group.position);
+      else if (state.stun > last.stun) actor.pull(ghost.group.position);
+      [last.health, last.stun] = [state.health, state.stun];
+      actor.life = state.life;
+      actor.helps = state.helping !== "";
+      actor.crouches = player.isSelf ? (controls.current?.crouches ?? false) : state.crouched;
+    }
     const view = body.player.isSelf ? controls.current : null;
     // The others only know where somebody walks, and not where they look.
     actor.looks = view ? looks : undefined;
@@ -317,7 +393,7 @@ function Survivor({ cast, controls, searched, ...body }: SurvivorProps) {
   return (
     <>
       <primitive object={actor.group as Object3D} />
-      <Name actor={actor} player={body.player} />
+      {named && <Name actor={actor} player={body.player} />}
     </>
   );
 }
@@ -327,8 +403,18 @@ function Ghost({ ghost, ...body }: BodyProps & { ghost: NightShift }) {
     ghost.number = body.number;
     return () => ghost.leave();
   }, [ghost, body.number]);
+  const [last] = useState(() => ({ blows: body.session.bodyOf(body.player.id)?.blows ?? 0 }));
+  useFrame(() => {
+    const blows = body.session.bodyOf(body.player.id)?.blows ?? last.blows;
+    // Its own player has seen the blow already. One that has begun is not begun again.
+    if (blows !== last.blows) ghost.strike();
+    last.blows = blows;
+    ghost.seek = body.session.seek;
+    const { screen, emerges } = body.session.haunting;
+    ghost.dives = screen !== "" && !emerges;
+  });
   useActor(ghost, body);
-  return <Name actor={ghost} player={body.player} />;
+  return null;
 }
 
 /** Moves somebody to where their player is in every frame. */
@@ -348,11 +434,11 @@ function useActor(actor: Actor, { session, player, sight }: BodyProps) {
     position.set(pose.x, pose.y, pose.z);
     rotation.y = pose.yaw;
     actor.update(motion, clock.elapsedTime, Math.min(delta, 0.1));
-    if (player.isSelf) actor.shown = !sight.tooClose;
+    if (player.id === session.watched) actor.shown = !sight.tooClose;
   });
 }
 
-/** Floats over everybody but the player. */
+/** Floats over every other survivor. The ghost has none, and does not see them either. */
 function Name({ actor, player }: { actor: Actor; player: RosterEntry }) {
   const tag = useRef<Group>(null);
   useFrame(() => void tag.current?.position.copy(actor.group.position));
