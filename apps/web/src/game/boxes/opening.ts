@@ -136,7 +136,7 @@ export class Opening implements Workable {
   }
 
   get finds(): ThingKind | undefined {
-    return this.open && this.held && this.clock >= this.course.finds ? this.found : undefined;
+    return this.open && this.held ? this.found : undefined;
   }
 
   protected move(delta: number): void {
@@ -158,10 +158,10 @@ export class Opening implements Workable {
     this.wasOpen = open;
     this.on = held ? this.on + delta : 0;
     this.slipped += delta;
-    const goal = this.worked * long;
-    if (open) this.clock = Math.min(Math.max(this.clock, long) + delta, long + AFTER);
-    else if (!held || Math.abs(goal - this.clock) > ASTRAY) this.clock = goal;
-    else this.clock = Math.min(this.clock + delta + (goal - this.clock) * (1 - Math.exp(-CATCHES_UP * delta)), long - 0.01);
+    const [goal, next] = [this.worked * long, this.clock + delta];
+    if (open) this.clock = Math.min(Math.max(next, long), long + AFTER);
+    else if (!held || Math.abs(goal - next) > ASTRAY) this.clock = goal;
+    else this.clock = Math.min(next + (goal - next) * (1 - Math.exp(-CATCHES_UP * delta)), long - 0.01);
   }
 
   /** Lets everybody hear and see what has just happened. */

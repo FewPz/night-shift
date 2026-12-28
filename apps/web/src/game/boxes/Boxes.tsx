@@ -39,7 +39,7 @@ export function Boxes({ open, prompt, eyes, isFree = () => true, onPress }: Boxe
     const isInSight = sightOf(camera);
     for (const box of boxes.values()) {
       box.group.visible = isInSight(box);
-      box.update(clock.elapsedTime, Math.min(delta, 0.1));
+      box.update(clock.elapsedTime, delta);
     }
 
     const [id, box] = inReach(boxes, eyes ?? camera.position, camera.matrixWorld) ?? [];

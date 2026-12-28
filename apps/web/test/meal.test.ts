@@ -33,7 +33,7 @@ function have(meal: Meal, see: (seen: Seen) => void, gives = DOING_MS.eats / 100
   for (let time = 0; time < 4; time += FRAME) {
     if (meal === "noodles") Object.assign(hand, { eats: time < gives, carries: time < DOING_MS.eats / 1000 ? "noodles" : "" });
     for (const bone of Object.values(bones)) bone.quaternion.identity();
-    hand.update(true, group, FRAME);
+    hand.update(true, group, time, FRAME);
     for (const side of SIDES) hands[side].update(FRAME);
     group.updateMatrixWorld(true);
     const [lips, nose, chin] = ([[0, -0.001, -0.099], [0, 0.029, -0.116], [0, -0.04, -0.09]] as const).map((at) => bones["head"]!.localToWorld(new Vector3(...at))) as [Vector3, Vector3, Vector3];

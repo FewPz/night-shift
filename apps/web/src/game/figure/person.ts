@@ -128,7 +128,7 @@ export class Person {
     this.gait.crouches = this.crouches || this.hand.low;
     this.gait.update(motion, this.group, this.looks, seconds, delta);
     this.hurt.update(seconds, delta, this.crouches);
-    this.hand.update(!kneelsAt && !standsAt && this.life === "up", this.group, delta);
+    this.hand.update(!kneelsAt && !standsAt && this.life === "up", this.group, seconds, delta);
     this.kneel.update(kneelsAt, this.group, seconds, delta);
     this.stand.update(standsAt, this.group, seconds, delta);
     this.hand.find(kneelsAt?.finds, this.group, delta);
