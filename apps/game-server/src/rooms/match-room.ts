@@ -4,25 +4,29 @@ import {
   isLook,
   isRole,
   LEAST_PLAYERS,
+  type MatchEnd,
   MATCH_PLAYER_COUNT,
   MATCH_TIME_LIMIT_SECONDS,
   RECONNECT_WINDOW_SECONDS,
   type Role,
+  scoreOf,
   SERVER_TICK_RATE,
   STATE_PATCH_RATE,
 } from "@night-shift/shared";
-import { IT_BUILDING, toVec3 } from "@night-shift/shared/map";
+import { exitAt, IT_BUILDING, toVec3 } from "@night-shift/shared/map";
 import type { Vec3 } from "@night-shift/shared/movement";
 import { MOVE_AXIS_SCALE, MovementWorld } from "@night-shift/shared/movement";
 import {
   ClientMessage,
+  firesFor,
   gaitOf,
   inTheWayOf,
   isBusy,
+  isFinale,
   isHeld,
   JoinError,
   type JoinOptions,
-  type MatchEnd,
+  type MatchResult,
   MatchState,
   MoveInput,
   PlayerState,
@@ -31,11 +35,13 @@ import {
 } from "@night-shift/shared/net";
 import { type AuthContext, type Client, type Delayed, Room, ServerError } from "colyseus";
 import type { JoinGrant, JoinTokenVerifier } from "../auth/join-token";
+import { Doings } from "./doings";
 import { Fights } from "./fights";
 import { InputBudget } from "./input-budget";
-import { Parts } from "./parts";
+import { Items } from "./items";
 import { Repairs } from "./repairs";
 import { Searches } from "./searches";
+import { Things } from "./things";
 import { move, Tricks } from "./tricks";
 
 const STAY = { moveX: 0, moveZ: 0, run: false };
@@ -77,7 +83,11 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
         this.searches.press(client.sessionId, press, performance.now()),
       [ClientMessage.StopSearch]: (client: Client, jammed: unknown) =>
         this.searches.quit(client.sessionId, jammed === true, performance.now()),
-      [ClientMessage.Take]: (client: Client, partId: unknown) => this.parts.take(client.sessionId, partId),
+      [ClientMessage.Take]: (client: Client, id: unknown) => this.things.take(client.sessionId, id, performance.now()),
+      [ClientMessage.Drop]: (client: Client) => this.things.layDown(client.sessionId),
+      [ClientMessage.Use]: (client: Client, wish: unknown) => this.items.use(client.sessionId, wish, performance.now()),
+      [ClientMessage.Escape]: (client: Client) => this.escape(client.sessionId),
+      [ClientMessage.StopDoing]: (client: Client) => this.doings.stop(client.sessionId),
       [ClientMessage.Repair]: (client: Client, wish: unknown) =>
         this.repairs.begin(client.sessionId, wish, performance.now()),
       [ClientMessage.RepairPress]: (client: Client, press: unknown) =>
@@ -102,10 +112,10 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
     private readonly searches = new Searches(this.state, {
       check: (sessionId, check) => this.clients.getById(sessionId)?.send(ServerMessage.SearchCheck, check),
       slam: (boxId) => this.broadcast(ServerMessage.BoxSlammed, boxId),
-      open: (boxId) => this.parts.show(boxId),
-      found: (sessionId, boxId) => this.parts.take(sessionId, boxId),
+      open: (boxId) => this.things.show(boxId),
+      found: (sessionId, boxId) => this.things.take(sessionId, boxId, performance.now()),
     });
-    private readonly parts = new Parts(this.state);
+    private readonly things = new Things(this.state, (boxId) => this.searches.shut(boxId));
     private readonly repairs = new Repairs(this.state, {
       command: (sessionId, command) => this.clients.getById(sessionId)?.send(ServerMessage.RepairCommand, command),
       spark: (spark) => this.broadcast(ServerMessage.RackSparked, spark),
@@ -117,8 +127,21 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
       interrupt: (sessionId) => {
         this.searches.stop(sessionId);
         this.repairs.stop(sessionId);
+        this.doings.stop(sessionId);
       },
-      bury: (sessionId) => this.parts.drop(sessionId),
+      bury: (sessionId) => this.things.drop(sessionId),
+    });
+    private readonly items = new Items(this.state, {
+      show: (use) => this.broadcast(ServerMessage.ItemUsed, use),
+      strike: (sessionId, weapon, yaw, delay, now) => this.fights.strike(sessionId, weapon, yaw, delay, now),
+      hurt: (damage, stuns, now) => this.fights.hurtGhost(damage, stuns, now),
+      eat: (sessionId, now) => this.doings.begin(sessionId, "eats", now),
+      reach: (from, way, most) => this.movement.raycast(from, way, most),
+    });
+    private readonly doings = new Doings(this.state, (sessionId, what) => {
+      if (what === "eats") return this.items.feed(sessionId);
+      this.state.players.get(sessionId)!.life = "escaped";
+      this.things.drop(sessionId);
     });
     private readonly tricks = new Tricks(this.state, {
       tell: (sessionId, pause) => this.clients.getById(sessionId)?.send(ServerMessage.TrickPause, pause),
@@ -134,6 +157,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
     private opening: Delayed | undefined;
     /** When the time of the match is up, in milliseconds. */
     private endsAt = 0;
+    /** Everybody who is in the match, and not only watching. Whoever has left stays in it, as they were then. */
+    private readonly cast = new Map<string, PlayerState>();
 
     static override async onAuth(
       token: string,
@@ -207,8 +232,11 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
     override onLeave(client: Client) {
       this.letGo(client.sessionId);
       this.fights.forget(client.sessionId);
-      this.parts.drop(client.sessionId);
+      this.things.drop(client.sessionId);
       this.seats.delete(client.sessionId);
+      // Nobody can be saved who is not there any more.
+      const player = this.cast.get(client.sessionId);
+      if (player && player.life !== "escaped") player.life = "dead";
       this.state.players.delete(client.sessionId);
       this.checkEnd();
     }
@@ -222,6 +250,14 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
     private letGo(sessionId: string) {
       this.searches.quit(sessionId, true, performance.now());
       this.repairs.quit(sessionId, true, performance.now());
+      this.doings.stop(sessionId);
+    }
+
+    /** Somebody at a way out begins to push it open. */
+    private escape(sessionId: string) {
+      const player = this.state.players.get(sessionId);
+      if (player?.role !== "survivor" || !isFinale(this.state) || isHeld(this.state, player) || isBusy(player)) return;
+      if (exitAt(IT_BUILDING.data, player)) this.doings.begin(sessionId, "escapes", performance.now());
     }
 
     private simulate(dt: number) {
@@ -229,6 +265,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
       this.searches.update(now);
       this.repairs.update(now);
       this.tricks.update(now);
+      this.things.update(now);
+      this.doings.update(now);
       this.movement.lockOnly(this.state.lockedDoor);
       this.movement.standOnly(this.state.racks);
       for (const [sessionId, seat] of this.seats) {
@@ -243,13 +281,14 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
         while (inputs.size > 0 && budget.trySpend()) {
           const input = inputs.next();
           if (!input) break;
-          this.movement.step(player, stays ? STAY : input, dt, others, gaitOf(player));
+          this.movement.step(player, stays ? STAY : input, dt, others, gaitOf(this.state, player), firesFor(this.state, player));
           if (player.life === "up") player.yaw = input.yaw;
           seat.view = input.view;
           player.crouched = !stays && input.crouch && player.role === "survivor";
         }
       }
       this.fights.update(now);
+      this.items.update(now);
       if (this.state.phase === "playing") this.state.secondsLeft = Math.max(0, Math.ceil((this.endsAt - now) / 1000));
       this.checkEnd();
     }
@@ -264,6 +303,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
       this.settle();
       // Everybody is taken to another place now. At any other time, a rack could come down on somebody.
       this.repairs.place();
+      this.cast.clear();
+      for (const [sessionId, player] of this.state.players) this.cast.set(sessionId, player);
       const { survivorSpawns, ghostSpawn } = IT_BUILDING.data;
       let next = 0;
       for (const player of this.state.players.values()) {
@@ -281,24 +322,34 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
     private checkEnd() {
       if (this.state.phase === "waiting") return;
       const players = [...this.state.players.values()];
-      if (!players.some(({ role }) => role === "ghost")) this.end("ghost-left");
-      else if (!players.some(({ role, life }) => role === "survivor" && life === "up")) this.end("all-dead");
-      else if (this.state.secondsLeft === 0) this.end("time-up");
+      const ghost = players.find(({ role }) => role === "ghost");
+      if (!ghost) this.end("ghost-left");
+      else if (ghost.health === 0) this.end("ghost-beaten");
+      else if (!players.some(({ role, life }) => role === "survivor" && life === "up")) {
+        this.end([...this.cast.values()].some(({ life }) => life === "escaped") ? "escaped" : "all-dead");
+      } else if (this.state.secondsLeft === 0) this.end("time-up");
     }
 
     /** Everybody can walk around again, until the next match. */
-    private end(reason: MatchEnd) {
+    private end(end: MatchEnd) {
       this.opening?.clear();
+      // Nobody is left who could help those on the floor.
+      if (end === "escaped" || end === "all-dead") for (const player of this.cast.values()) if (player.life === "down") player.life = "dead";
+      const all = [...this.cast.values()];
+      const players = [...this.cast].map(([id, player]) => ({ id, name: player.name, role: player.role, life: player.life, score: scoreOf(player, end, all) }));
+      this.cast.clear();
       this.state.phase = "waiting";
       this.settle();
-      this.broadcast(ServerMessage.MatchOver, reason);
+      this.broadcast(ServerMessage.MatchOver, { end, players } satisfies MatchResult);
     }
 
     /** Puts building and people back to how they were at first. */
     private settle() {
       this.searches.reset();
       this.repairs.reset();
-      this.parts.reset();
+      this.doings.reset();
+      this.things.reset();
+      this.items.reset();
       this.tricks.reset();
       this.fights.reset();
     }
@@ -316,7 +367,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
       if (role !== "ghost") return;
       this.searches.stop(sessionId);
       this.repairs.stop(sessionId);
-      this.parts.drop(sessionId);
+      this.doings.stop(sessionId);
+      this.things.drop(sessionId);
     }
   };
 }

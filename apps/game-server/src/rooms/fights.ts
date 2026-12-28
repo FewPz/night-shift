@@ -3,16 +3,20 @@ import {
   BLEED_OUT_MS,
   CABLES,
   canReach,
+  damageTo,
   FULL_HEALTH,
+  isBehindFire,
   isInBlow,
   isInCables,
   isInSight,
   MOST_ATTACK_DELAY_MS,
   REVIVE,
+  type Role,
   STUN_REST_MS,
+  type Weapon,
 } from "@night-shift/shared";
 import { throwSpeed, type Vec3 } from "@night-shift/shared/movement";
-import { isBusy, isHeld, type MatchState, type PlayerState } from "@night-shift/shared/net";
+import { isBusy, isHeld, type MatchState, type PlayerState, runningRacks } from "@night-shift/shared/net";
 
 /** What a fight needs from the rest of the match. */
 interface Surroundings {
@@ -72,7 +76,7 @@ export class Fights {
       player.helping = "";
       player.helped = 0;
       player.stamina = 1;
-      player.slow = player.stun = player.seek = 0;
+      player.slow = player.stun = player.haste = player.seek = 0;
       player.sees = false;
     }
   }
@@ -90,7 +94,7 @@ export class Fights {
   /** Pulls whoever the cables of a ghost hit first. Returns who that is, and where they were. `delay` can be anything. */
   catch(ghost: PlayerState, yaw: number, delay: unknown, now: number): { id: string; at: Vec3 } | undefined {
     const from = { x: ghost.x, y: ghost.y, z: ghost.z, yaw };
-    const hit = this.firstHit(ghost, now - believed(delay), (at) => isInCables(from, at));
+    const hit = this.firstHit(ghost, "survivor", now - believed(delay), (at) => isInCables(from, at));
     if (!hit) return undefined;
     const player = this.state.players.get(hit.id)!;
     this.letGo(hit.id);
@@ -112,6 +116,24 @@ export class Fights {
         other.role === "survivor" && other.life === "up" && isInSight({ x, y, z, yaw: view }, other) &&
         this.around.isVisible({ x, y: y + EYES, z }, { x: other.x, y: other.y + CHEST, z: other.z }),
     );
+  }
+
+  /** A survivor strikes at the ghost. Returns whether it was hit. `delay` comes from a client and can be anything. */
+  strike(sessionId: string, weapon: Weapon, yaw: number, delay: unknown, now: number): boolean {
+    const player = this.state.players.get(sessionId);
+    if (!player || this.state.phase !== "playing") return false;
+    const from = { x: player.x, y: player.y, z: player.z, yaw };
+    if (!this.firstHit(player, "ghost", now - believed(delay), (at) => isInBlow(from, at, weapon))) return false;
+    this.hurtGhost(weapon.damage, weapon.stuns ?? 0, now);
+    return true;
+  }
+
+  /** The more servers run, the more it hurts. A stun is for so many seconds. */
+  hurtGhost(damage: number, stuns: number, now: number): void {
+    const [id, ghost] = [...this.state.players].find(([, { role }]) => role === "ghost") ?? [];
+    if (!id || !ghost) return;
+    ghost.health = Math.max(0, ghost.health - damageTo(damage, runningRacks(this.state)));
+    if (stuns > 0) this.stun(id, stuns, now);
   }
 
   /** Returns whether it worked. The ghost cannot be stunned again until it had time to recover. */
@@ -178,21 +200,22 @@ export class Fights {
     this.blow = undefined;
     const ghost = this.state.players.get(by);
     if (!ghost) return;
-    const hit = this.firstHit(ghost, now - delay, (at) => isInBlow(ghost, at));
+    const hit = this.firstHit(ghost, "survivor", now - delay, (at) => isInBlow(ghost, at));
     ghost.slow = hit ? ATTACK.slowAfterHit : ATTACK.slowAfterMiss;
     if (hit) this.hurt(hit.id, ATTACK.damage);
   }
 
-  /** The nearest survivor who was hit at a moment, with nothing solid in between. */
-  private firstHit(ghost: PlayerState, time: number, isHit: (at: Vec3) => boolean): { id: string; at: Vec3 } | undefined {
+  /** The nearest one of a side who was hit at a moment, with nothing solid in between. The ghost does not reach through a fire. */
+  private firstHit(from: PlayerState, side: Role, time: number, isHit: (at: Vec3) => boolean): { id: string; at: Vec3 } | undefined {
+    const fires = from.role === "ghost" ? [...this.state.fires.values()] : [];
     const seen = this.placesAt(time);
     let hit: { id: string; at: Vec3 } | undefined;
     let least = Number.POSITIVE_INFINITY;
-    for (const [id, { role, life }] of this.state.players) {
+    for (const [id, other] of this.state.players) {
       const at = seen.get(id);
-      if (role !== "survivor" || life !== "up" || !at || !isHit(at)) continue;
-      const far = Math.hypot(at.x - ghost.x, at.z - ghost.z);
-      const isOpen = this.around.isOpen({ x: ghost.x, y: ghost.y + SHOULDER, z: ghost.z }, { ...at, y: at.y + CHEST });
+      if (other.role !== side || isHeld(this.state, other) || !at || !isHit(at) || fires.some((fire) => isBehindFire(fire, from, at))) continue;
+      const far = Math.hypot(at.x - from.x, at.z - from.z);
+      const isOpen = this.around.isOpen({ x: from.x, y: from.y + SHOULDER, z: from.z }, { ...at, y: at.y + CHEST });
       if (far < least && isOpen) [hit, least] = [{ id, at }, far];
     }
     return hit;

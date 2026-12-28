@@ -1,5 +1,5 @@
-import { ATTACK, BLEED_OUT_MS, CABLES, FULL_HEALTH, MOST_ATTACK_DELAY_MS, REVIVE, SIGHT, STUN_REST_MS } from "@night-shift/shared";
-import { MatchState, PlayerState } from "@night-shift/shared/net";
+import { ATTACK, BLEED_OUT_MS, CABLES, FULL_HEALTH, MOST_ATTACK_DELAY_MS, REVIVE, SIGHT, STUN_REST_MS, WEAPONS } from "@night-shift/shared";
+import { FireState, MatchState, PlayerState, RackState } from "@night-shift/shared/net";
 import { beforeEach, describe, expect, test } from "vitest";
 import { Fights } from "../src/rooms/fights";
 
@@ -182,6 +182,81 @@ describe("the cables", () => {
     expect(throwAt("late")).toBeUndefined();
     expect(throwAt(150)).toBe("near");
   });
+});
+
+describe("a survivor who strikes at the ghost", () => {
+  const { keyboard, mouse } = WEAPONS;
+  /** Straight ahead, which is towards -z. The ghost is behind `near`, so it has to go to the other side. */
+  const throwAt = (weapon = mouse, delay: unknown = 0) => fights.strike("near", weapon, 0, delay, now);
+  const run = (count: number) => {
+    for (let i = 0; i < count; i++) state.racks.set(`rack ${i}`, Object.assign(new RackState(), { needs: "nothing" }));
+  };
+  beforeEach(() => {
+    ghost.z = near.z - 1.5;
+    pass(100);
+  });
+
+  test("hurts it more, the more servers run", () => {
+    const lost = [0, 1, 1, 1, 1].map((more) => {
+      run(state.racks.size + more);
+      const { health } = ghost;
+      expect(throwAt()).toBe(true);
+      return health - ghost.health;
+    });
+    expect(lost).toEqual([1, 4, 20, 40, 40]);
+    expect(near.health).toBe(FULL_HEALTH.survivor);
+  });
+
+  test("holds it with a keyboard, however few servers run, but not again at once", () => {
+    throwAt(keyboard);
+    expect([ghost.stun, ghost.health]).toEqual([keyboard.stuns, 299]);
+    ghost.stun = 0;
+    throwAt(keyboard);
+    expect([ghost.stun, ghost.health]).toEqual([0, 298]);
+  });
+
+  test("misses behind a wall, when it is out of reach, on its way to a screen, or before the match", () => {
+    isOpen = false;
+    expect(throwAt()).toBe(false);
+    isOpen = true;
+    state.screen = "lobby";
+    expect(throwAt()).toBe(false);
+    state.screen = "";
+    state.phase = "waiting";
+    expect(throwAt()).toBe(false);
+    state.phase = "playing";
+    ghost.z = near.z - mouse.reach - 0.5;
+    pass(500);
+    expect(throwAt()).toBe(false);
+    expect(fights.strike("stranger", mouse, 0, 0, now)).toBe(false);
+    expect(ghost.health).toBe(FULL_HEALTH.ghost);
+  });
+
+  test("is judged by where the ghost was on their late screen", () => {
+    pass(400);
+    ghost.x = 5;
+    pass(100);
+    expect(throwAt(mouse, 0)).toBe(false);
+    expect(throwAt(mouse, 150)).toBe(true);
+  });
+
+  test("never brings its health below nothing", () => {
+    ghost.health = 1;
+    run(4);
+    throwAt();
+    expect(ghost.health).toBe(0);
+  });
+});
+
+test("the ghost reaches nobody behind a fire, and survivors reach through it", () => {
+  state.fires.set("fire", Object.assign(new FireState(), { z: -0.7, half: 2 }));
+  strike();
+  expect(near.health).toBe(100);
+  expect(fights.catch(ghost, 0, 0, now)).toBeUndefined();
+  expect(fights.strike("near", WEAPONS.mouse, Math.PI, 0, now)).toBe(true);
+  state.fires.clear();
+  strike();
+  expect(near.health).toBe(75);
 });
 
 describe("somebody without health", () => {

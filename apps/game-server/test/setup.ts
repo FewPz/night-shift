@@ -1,9 +1,10 @@
 import { createServer } from "node:net";
-import { JOIN_TOKEN_TTL_SECONDS } from "@night-shift/shared";
+import { JOIN_TOKEN_TTL_SECONDS, type MatchEnd } from "@night-shift/shared";
 import { JOIN_TOKEN_AUDIENCE, JOIN_TOKEN_ISSUER } from "@night-shift/shared/join-token";
-import { type JoinOptions, MatchState } from "@night-shift/shared/net";
+import { type JoinOptions, type MatchResult, MatchState, ServerMessage, type TrickPause } from "@night-shift/shared/net";
 import { Client } from "@colyseus/sdk";
 import { SignJWT } from "jose";
+import { expect } from "vitest";
 import { createGameServer } from "../src/server";
 
 export const WEB_ORIGIN = "http://localhost:3000";
@@ -84,4 +85,21 @@ export async function join(
   options?: JoinOptions,
 ) {
   return joinWithToken(url, roomId, await signToken(roomId, overrides), options);
+}
+
+/** A room with a ghost, if one is wanted, and survivors. Everybody knows everybody. */
+export async function gather(url: string, survivors: number, withGhost = true) {
+  const roomId = await openRoom(url);
+  const rooms: Awaited<ReturnType<typeof join>>[] = [];
+  if (withGhost) rooms.push(await join(url, roomId, {}, { preferredRole: "ghost" }));
+  for (let i = 0; i < survivors; i++) rooms.push(await join(url, roomId));
+  const ends: MatchEnd[] = [];
+  const results: MatchResult[] = [];
+  rooms[0]!.onMessage(ServerMessage.MatchOver, (result: MatchResult) => {
+    ends.push(result.end);
+    results.push(result);
+  });
+  for (const room of rooms) room.onMessage(ServerMessage.TrickPause, (_: TrickPause) => {});
+  await expect.poll(() => rooms.every(({ state }) => state.players?.size === rooms.length)).toBe(true);
+  return { rooms, ends, results, roomId };
 }

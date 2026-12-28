@@ -1,8 +1,10 @@
 import { IT_BUILDING, SCREENS } from "@night-shift/shared/map";
-import { ClientMessage, type MatchEnd, MoveInput, ServerMessage, type TrickPause } from "@night-shift/shared/net";
-import { SERVER_TICK_RATE, SCREEN_WARNS_MS } from "@night-shift/shared";
+import { ClientMessage, type MatchResult, MoveInput, ServerMessage } from "@night-shift/shared/net";
+import type { MovementWorld } from "@night-shift/shared/movement";
+import { type MatchEnd, RACKS_PER_MATCH, SERVER_TICK_RATE, SCREEN_WARNS_MS } from "@night-shift/shared";
+import { matchMaker } from "colyseus";
 import { afterAll, beforeAll, expect, onTestFinished, test, vi } from "vitest";
-import { join, openRoom, startGameServer } from "./setup";
+import { gather as gatherAt, join, startGameServer } from "./setup";
 
 const limit = vi.hoisted(() => ({ seconds: 900 }));
 vi.mock("@night-shift/shared", async (original) => ({
@@ -20,22 +22,9 @@ beforeAll(async () => {
 });
 afterAll(() => server.stop());
 
-type JoinedRoom = Awaited<ReturnType<typeof join>>;
+const gather = (survivors: number, withGhost?: boolean) => gatherAt(server.url, survivors, withGhost);
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const self = (room: JoinedRoom) => room.state.players.get(room.sessionId)!;
-
-/** A room with a ghost, if one is wanted, and survivors. Everybody knows everybody. */
-async function gather(survivors: number, withGhost = true) {
-  const roomId = await openRoom(server.url);
-  const rooms: JoinedRoom[] = [];
-  if (withGhost) rooms.push(await join(server.url, roomId, {}, { preferredRole: "ghost" }));
-  for (let i = 0; i < survivors; i++) rooms.push(await join(server.url, roomId));
-  const ends: MatchEnd[] = [];
-  rooms[0]!.onMessage(ServerMessage.MatchOver, (end: MatchEnd) => ends.push(end));
-  for (const room of rooms) room.onMessage(ServerMessage.TrickPause, (_: TrickPause) => {});
-  await expect.poll(() => rooms.every(({ state }) => state.players?.size === rooms.length)).toBe(true);
-  return { rooms, ends, roomId };
-}
+const self = (room: Awaited<ReturnType<typeof join>>) => room.state.players.get(room.sessionId)!;
 
 test("a match needs two players, and chance draws a ghost if nobody wants to be it", async () => {
   const { rooms: [first], roomId } = await gather(1, false);
@@ -75,7 +64,7 @@ test("a match needs two players, and chance draws a ghost if nobody wants to be 
 test("the match is cancelled when the ghost is gone, and goes on when a survivor is", async () => {
   const { rooms: [ghost, a, b], roomId } = await gather(2);
   const ends: MatchEnd[] = [];
-  b!.onMessage(ServerMessage.MatchOver, (end: MatchEnd) => ends.push(end));
+  b!.onMessage(ServerMessage.MatchOver, ({ end }: MatchResult) => ends.push(end));
   b!.send(ClientMessage.Start);
   await expect.poll(() => b!.state.phase).toBe("playing");
   await a!.leave();
@@ -98,6 +87,29 @@ test("a match that is cancelled during the intro does not begin after it", async
   await expect.poll(() => victim!.state.phase).toBe("waiting");
   await wait(600);
   expect(victim!.state.phase).toBe("waiting");
+});
+
+test("every match has its racks at other places, and they stay there when it is over", async () => {
+  limit.seconds = 1;
+  onTestFinished(() => void (limit.seconds = 900));
+  const { rooms: [ghost, survivor], ends, roomId } = await gather(1);
+  const { movement } = matchMaker.getLocalRoomById(roomId) as unknown as { movement: MovementWorld };
+  const racks = () => [...survivor!.state.racks.keys()].sort();
+  // Those of the waiting room are for practice.
+  const seen = new Set([racks().join()]);
+  for (let match = 1; match <= 3; match++) {
+    ghost!.send(ClientMessage.Start);
+    await expect.poll(() => survivor!.state.phase).toBe("playing");
+    const during = racks();
+    // Nobody walks through those that stand, and nothing is in the way where none does.
+    const solid = IT_BUILDING.data.racks.filter(({ at: [x, y, z] }) => !movement.isClear({ x, y: y + 0.04, z })).map(({ id }) => id);
+    expect([during.length, solid.sort()]).toEqual([RACKS_PER_MATCH, during]);
+    await expect.poll(() => ends.length, { timeout: 3000 }).toBe(match);
+    await expect.poll(() => survivor!.state.phase).toBe("waiting");
+    expect(racks()).toEqual(during);
+    seen.add(during.join());
+  }
+  expect(seen.size).toBeGreaterThan(2);
 });
 
 test("a match is over when its time is up", async () => {

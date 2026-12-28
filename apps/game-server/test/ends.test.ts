@@ -1,0 +1,99 @@
+import { DOING_MS, RACKS_NEEDED, SCORES } from "@night-shift/shared";
+import { IT_BUILDING } from "@night-shift/shared/map";
+import { ClientMessage, type MatchResult, type MatchState, type PlayerState } from "@night-shift/shared/net";
+import { matchMaker } from "colyseus";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { gather, startGameServer } from "./setup";
+
+vi.mock("@night-shift/shared", async (original) => ({
+  ...(await original<object>()),
+  INTRO_MS: 100,
+  DOING_MS: { eats: 600, escapes: 600 },
+}));
+
+let server: Awaited<ReturnType<typeof startGameServer>>;
+beforeAll(async () => {
+  server = await startGameServer();
+});
+afterAll(() => server.stop());
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A match that has begun, and its state on the server, where a test can change it. */
+async function play(survivors: number) {
+  const match = await gather(server.url, survivors);
+  match.rooms[0]!.send(ClientMessage.Start);
+  await expect.poll(() => match.rooms[0]!.state.phase).toBe("playing");
+  const state = matchMaker.getLocalRoomById(match.roomId).state as MatchState;
+  const everybody = match.rooms.map((room) => state.players.get(room.sessionId)!);
+  return { ...match, state, ghost: everybody[0]!, people: everybody.slice(1) };
+}
+const repair = (state: MatchState, count: number) => [...state.racks.values()].forEach((rack, i) => (rack.needs = i < count ? "nothing" : "usb"));
+const goTo = (player: PlayerState, [x, y, z]: readonly [number, number, number]) => Object.assign(player, { x, y, z });
+const outcome = (results: MatchResult[]) => results.map(({ end, players }) => [end, players.map(({ life, score }) => [life, score])]);
+
+test("whoever stands at a way out for long enough is out, once enough servers run", async () => {
+  const { rooms, results, state, people: [first, second] } = await play(2);
+  const [exit, other] = IT_BUILDING.data.exits;
+  goTo(first!, exit!.at);
+  first!.item = "coffee";
+  repair(state, RACKS_NEEDED - 1);
+  rooms[1]!.send(ClientMessage.Escape);
+  await wait(150);
+  expect(first!.doing).toBe("");
+  repair(state, RACKS_NEEDED);
+  // Not from somewhere else, and only for as long as they stay.
+  rooms[2]!.send(ClientMessage.Escape);
+  rooms[1]!.send(ClientMessage.Escape);
+  await expect.poll(() => first!.doing).toBe("escapes");
+  expect(second!.doing).toBe("");
+  rooms[1]!.send(ClientMessage.StopDoing);
+  await expect.poll(() => first!.doing).toBe("");
+  rooms[1]!.send(ClientMessage.Escape);
+  await expect.poll(() => first!.life, { timeout: DOING_MS.escapes + 1000 }).toBe("escaped");
+  // What they had is still there for the others.
+  expect([...state.things.values()].map(({ kind }) => kind)).toEqual(["coffee"]);
+  expect(state.phase).toBe("playing");
+
+  goTo(second!, other!.at);
+  rooms[2]!.send(ClientMessage.Escape);
+  await expect.poll(() => outcome(results), { timeout: DOING_MS.escapes + 1000 }).toEqual([["escaped", [["up", 0], ["escaped", SCORES.escape], ["escaped", SCORES.escape]]]]);
+  await expect.poll(() => rooms[1]!.state.phase).toBe("waiting");
+  expect(rooms[1]!.state.players.get(rooms[1]!.sessionId)!.life).toBe("up");
+});
+
+test("nobody is left to help when the others are out", async () => {
+  const { rooms, results, state, people: [first, second, third] } = await play(3);
+  repair(state, RACKS_NEEDED);
+  second!.life = "down";
+  await rooms[3]!.leave();
+  await expect.poll(() => third!.life).toBe("dead");
+  goTo(first!, IT_BUILDING.data.exits[0]!.at);
+  rooms[1]!.send(ClientMessage.Escape);
+  await expect.poll(() => outcome(results), { timeout: DOING_MS.escapes + 1000 }).toEqual([["escaped", [["up", 2 * SCORES.kill], ["escaped", SCORES.escape], ["dead", 0], ["dead", 0]]]]);
+});
+
+test("survivors who defeat the ghost with what they carry win the match", async () => {
+  const { rooms, results, state, ghost, people: [first, second] } = await play(2);
+  repair(state, RACKS_NEEDED);
+  goTo(ghost, [14, 0, 26]);
+  goTo(first!, [14, 0, 28]);
+  // It takes a moment until everybody has been seen there.
+  await wait(500);
+  const throwMouse = async () => {
+    first!.item = "mouse";
+    const { health } = ghost;
+    rooms[1]!.send(ClientMessage.Use, { yaw: 0, delay: 50 });
+    await expect.poll(() => ghost.health).toBeLessThan(health);
+    return health - ghost.health;
+  };
+  expect(await throwMouse()).toBe(40);
+  repair(state, 1);
+  expect(await throwMouse()).toBe(4);
+  repair(state, RACKS_NEEDED);
+  second!.life = "escaped";
+  ghost.health = 30;
+  await throwMouse().catch(() => {});
+  await expect.poll(() => outcome(results)).toEqual([["ghost-beaten", [["up", 0], ["up", SCORES.victory], ["escaped", SCORES.escape]]]]);
+  expect(ghost.health).toBe(300);
+});

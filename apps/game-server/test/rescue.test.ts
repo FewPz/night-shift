@@ -1,7 +1,7 @@
-import { type RepairCommand, SERVER_TICK_RATE } from "@night-shift/shared";
+import { RACKS_PER_MATCH, type RepairCommand } from "@night-shift/shared";
 import { IT_BUILDING, placeAtBox, placesAtRack } from "@night-shift/shared/map";
 import type { Vec3 } from "@night-shift/shared/movement";
-import { ClientMessage, type MatchState, MoveInput, type RackSpark, type RepairPress, ServerMessage } from "@night-shift/shared/net";
+import { ClientMessage, type MatchState, type RackSpark, type RepairPress, ServerMessage } from "@night-shift/shared/net";
 import { matchMaker } from "colyseus";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { join, openRoom, startGameServer } from "./setup";
@@ -16,14 +16,12 @@ vi.mock("@night-shift/shared", async (original) => ({
   drawPause: () => 500,
 }));
 
-const [box, rack] = [IT_BUILDING.data.boxes, IT_BUILDING.data.racks].map((all) => all.find(({ id }) => id === "lab-203")!) as [
-  (typeof IT_BUILDING.data.boxes)[0], (typeof IT_BUILDING.data.racks)[0],
-];
+const box = IT_BUILDING.data.boxes.find(({ id }) => id === "lab-203")!;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let server: Awaited<ReturnType<typeof startGameServer>>;
 beforeAll(async () => {
-  // Whoever comes first stands in front of a box that has a rack next to it.
+  // Whoever comes first stands in front of a box.
   (IT_BUILDING.layout.spawns as Vec3[])[0] = placeAtBox(box);
   server = await startGameServer();
 });
@@ -38,27 +36,18 @@ test("somebody finds a part, brings a rack back with commands that everybody can
   room.onMessage(ServerMessage.RepairCommand, (command: RepairCommand) => commands.push(command));
   await expect.poll(() => watcher.state.players?.size).toBe(2);
   const seen = () => watcher.state.players.get(room.sessionId)!;
+  const racks = IT_BUILDING.data.racks.filter(({ id }) => watcher.state.racks.has(id));
+  expect([racks.length, watcher.state.racks.size]).toEqual([RACKS_PER_MATCH, RACKS_PER_MATCH]);
+  const rack = racks[0]!;
   const isDown = () => watcher.state.racks.get(rack.id)!;
-  expect([...watcher.state.racks.keys()].sort()).toEqual(IT_BUILDING.data.racks.map(({ id }) => id).sort());
 
   room.send(ClientMessage.Search, box.id);
-  await expect.poll(() => watcher.state.parts.size).toBe(1);
+  await expect.poll(() => watcher.state.things.size).toBe(1);
   await expect.poll(() => Number(seen().usb) + Number(seen().lan), { timeout: 3000 }).toBe(1);
-  expect(watcher.state.parts.size).toBe(0);
+  expect(watcher.state.things.size).toBe(0);
 
-  Object.assign((matchMaker.getLocalRoomById(roomId).state as MatchState).players.get(room.sessionId)!, { usb: true, lan: true });
-  const [goal] = placesAtRack(rack);
-  const input = room.input({ type: MoveInput });
-  for (let i = 0; i < 100; i++) {
-    const [x, z] = [goal.x - seen().x, goal.z - seen().z];
-    const left = Math.hypot(x, z);
-    if (left < 0.2) break;
-    const speed = (127 * Math.min(1, left)) / left;
-    Object.assign(input.data, { moveX: x * speed, moveZ: z * speed });
-    input.send();
-    await wait(1000 / SERVER_TICK_RATE);
-  }
-
+  const [{ x, y, z }] = placesAtRack(rack);
+  Object.assign((matchMaker.getLocalRoomById(roomId).state as MatchState).players.get(room.sessionId)!, { usb: true, lan: true, x, y, z });
   const begin = () => room.send(ClientMessage.Repair, { rack: rack.id, place: 0, easy: false });
   const press = (key: string, at: number) => room.send(ClientMessage.RepairPress, { key, at } satisfies RepairPress);
   begin();
@@ -84,6 +73,6 @@ test("somebody finds a part, brings a rack back with commands that everybody can
 
   Object.assign((matchMaker.getLocalRoomById(roomId).state as MatchState).players.get(room.sessionId)!, { usb: true });
   await room.leave();
-  await expect.poll(() => [...watcher.state.parts.values()].map(({ kind }) => kind)).toEqual(["usb"]);
+  await expect.poll(() => [...watcher.state.things.values()].map(({ kind }) => kind)).toEqual(["usb"]);
   await watcher.leave();
 }, 30_000);
