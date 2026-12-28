@@ -3,6 +3,7 @@
 Requires Bun 1.4+, Node.js 22.12+ and Docker.
 
 [WORKFLOW.md](WORKFLOW.md) is the plan for how design, models and the game server stay together.
+[TODO.md](TODO.md) lists what is left in each phase.
 
 ```sh
 bun install
