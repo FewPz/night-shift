@@ -11,6 +11,9 @@ let state: MatchState;
 let searches: Searches;
 let checks: SearchCheck[];
 let slams: string[];
+/** Which boxes were opened, and who has seen what is in them. */
+let opened: string[];
+let found: string[];
 let now: number;
 /** When the last check was sent. */
 let sent: number;
@@ -55,7 +58,7 @@ function passCheck(): void {
 
 beforeEach(() => {
   state = new MatchState();
-  [checks, slams] = [[], []];
+  [checks, slams, opened, found] = [[], [], [], []];
   now = sent = 1000;
   const voice = {
     check: (_: string, check: SearchCheck) => {
@@ -63,6 +66,8 @@ beforeEach(() => {
       sent = now;
     },
     slam: (id: string) => slams.push(id),
+    open: (id: string) => opened.push(id),
+    found: (player: string, id: string) => found.push(`${player} ${id}`),
   };
   searches = new Searches(state, voice);
 });
@@ -79,12 +84,25 @@ describe("a red box", () => {
     expect(state.boxes.get(red.id)).toBe(100);
     expect(checks).toEqual([]);
     // They look into it for a moment.
-    expect(player.searching).toBe(red.id);
+    expect([player.searching, opened, found]).toEqual([red.id, [red.id], []]);
     pass(1200);
-    expect(player.searching).toBe("");
+    expect([player.searching, opened, found]).toEqual(["", [red.id], [`a ${red.id}`]]);
     // Nobody can open it again.
     searches.begin("a", red.id, now);
     expect(player.searching).toBe("");
+  });
+
+  test("gives what is in it to whoever opened it, also if they are in a hurry, but not if they are hit", () => {
+    for (const [leave, finds] of [[() => searches.quit("a", false, now), [`a ${red.id}`]], [() => searches.stop("a"), []]] as const) {
+      searches.reset();
+      found = [];
+      const player = addPlayer("a", red);
+      searches.begin("a", red.id, now);
+      pass(OPENING_MS.general + 40);
+      leave();
+      pass(1200);
+      expect([player.searching, found]).toEqual(["", finds]);
+    }
   });
 
   test("keeps what was done when somebody goes away, also for others", () => {

@@ -1,0 +1,172 @@
+import {
+  COMMAND_GAIN,
+  COMMAND_LOSS,
+  CommandRun,
+  drawCommand,
+  drawPause,
+  isCommandKey,
+  PLUG_MS,
+  RACKS_NEEDED,
+  REPAIR_MS,
+  type RepairCommand,
+} from "@night-shift/shared";
+import { hasRoom, IT_BUILDING, placesAtRack } from "@night-shift/shared/map";
+import type { Vec3 } from "@night-shift/shared/movement";
+import { isBusy, isHeld, isPlaceFree, type MatchState, missingPart, type PlayerState, type RackSpark, RackState, runningRacks } from "@night-shift/shared/net";
+import { believedTime, isAt, MOST_DELAY_MS } from "./trust";
+
+/** A repair does not go on before somebody has been there for so long. A command that is due comes then, and going away all the time gains nothing. */
+const SETTLE_MS = 1000;
+
+const RACKS = new Map(IT_BUILDING.data.racks.map((spot) => [spot.id, placesAtRack(spot)]));
+
+/** What was done at a rack by everybody who repaired it. It stays when they go away. */
+interface Work {
+  /** Milliseconds. */
+  done: number;
+  /** Milliseconds of work until the next command, for whoever has each of its places. */
+  next: number[];
+}
+
+interface Repair {
+  rackId: string;
+  place: number;
+  player: PlayerState;
+  rack: RackState;
+  work: Work;
+  /** Arrows instead of letters. */
+  easy: boolean;
+  /** Until when the work was counted. */
+  counted: number;
+  /** For how many milliseconds they have held the part that goes in now. */
+  plugs: number;
+  /** The command that runs now, and when it was sent. */
+  command?: { run: CommandRun; since: number };
+}
+
+interface Surroundings {
+  /** Asks a player to type something. */
+  command(sessionId: string, command: RepairCommand): void;
+  /** Lets everybody hear that a command was missed. */
+  spark(spark: RackSpark): void;
+  /** Whether a player fits there. */
+  isClear(feet: Vec3): boolean;
+}
+
+/** Everybody who works on a rack. `now` is always in milliseconds. */
+export class Repairs {
+  private readonly all = new Map<string, Repair>();
+  private readonly works = new Map<string, Work>();
+
+  constructor(
+    private readonly state: MatchState,
+    private readonly around: Surroundings,
+    private readonly random: () => number = Math.random,
+  ) {
+    for (const id of RACKS.keys()) state.racks.set(id, new RackState());
+    this.reset();
+  }
+
+  /** `wish` comes from a client and can be anything. */
+  begin(sessionId: string, wish: unknown, now: number): void {
+    const { rack: rackId, place, easy } = (wish ?? {}) as { rack?: unknown; place?: unknown; easy?: unknown };
+    if (typeof rackId !== "string" || typeof place !== "number") return;
+    const spot = RACKS.get(rackId)?.[place];
+    const player = this.state.players.get(sessionId);
+    if (!spot || player?.role !== "survivor" || isHeld(this.state, player) || isBusy(player) || !isAt(player, spot) || !hasRoom(this.around, spot)) return;
+    const rack = this.state.racks.get(rackId)!;
+    if (rack.needs === "nothing" || missingPart(rack, player) || runningRacks(this.state) >= RACKS_NEEDED || !isPlaceFree(this.state, rackId, place)) return;
+    [player.repairing, player.place] = [rackId, place];
+    const counted = rack.needs === "repair" ? now + SETTLE_MS : now;
+    this.all.set(sessionId, { rackId, place, player, rack, work: this.works.get(rackId)!, easy: easy === true, counted, plugs: 0 });
+  }
+
+  /** `press` comes from a client and can be anything. */
+  press(sessionId: string, press: unknown, now: number): void {
+    const repair = this.all.get(sessionId);
+    const { key, at } = (press ?? {}) as { key?: unknown; at?: unknown };
+    if (!repair?.command || !isCommandKey(key) || typeof at !== "number" || !Number.isFinite(at)) return;
+    const { run, since } = repair.command;
+    if (run.press(key, believedTime(at, now - since)) === "miss") this.miss(sessionId, repair);
+    if (!run.done) return;
+    repair.command = undefined;
+    if (run.fast) this.count(repair, COMMAND_GAIN * REPAIR_MS);
+  }
+
+  /**
+   * Somebody does not want to go on, or is gone. With a command on their screen that is as good as a miss. `typing` says
+   * whether there was one, and "no" is only believed for as long as a command can be on its way to them.
+   */
+  quit(sessionId: string, typing: boolean, now: number): void {
+    const repair = this.all.get(sessionId);
+    if (repair?.command && (typing || now - repair.command.since > MOST_DELAY_MS)) this.miss(sessionId, repair);
+    else this.stop(sessionId);
+  }
+
+  /** Lets go of a rack, and nobody hears it. */
+  stop(sessionId: string): void {
+    this.all.delete(sessionId);
+    const player = this.state.players.get(sessionId);
+    if (player) player.repairing = "";
+  }
+
+  /** All racks are down again, for a new match. */
+  reset(): void {
+    for (const sessionId of [...this.all.keys()]) this.stop(sessionId);
+    for (const [id, rack] of this.state.racks) {
+      rack.needs = "usb";
+      rack.done = 0;
+      this.works.set(id, { done: 0, next: RACKS.get(id)!.map(() => drawPause(this.random)) });
+    }
+  }
+
+  /** Called on every tick. */
+  update(now: number): void {
+    for (const [sessionId, repair] of this.all) {
+      const passed = Math.max(0, now - repair.counted);
+      repair.counted += passed;
+      const { rack, player, command } = repair;
+      if (missingPart(rack, player) || rack.needs === "nothing" || runningRacks(this.state) >= RACKS_NEEDED) this.stop(sessionId);
+      else if (command?.run.isLate(now - command.since - MOST_DELAY_MS)) this.miss(sessionId, repair);
+      else if (rack.needs === "repair") this.goOn(sessionId, repair, passed, now);
+      else {
+        repair.plugs += passed;
+        if (repair.plugs < PLUG_MS[rack.needs]) continue;
+        // On the next tick they go on with what it needs then, or let go if they do not have that.
+        player[rack.needs] = false;
+        rack.needs = rack.needs === "usb" ? "lan" : "repair";
+        repair.plugs = 0;
+      }
+    }
+  }
+
+  private goOn(sessionId: string, repair: Repair, passed: number, now: number): void {
+    const { rack, work, place, easy } = repair;
+    this.count(repair, passed);
+    // A command that is on the screen has to be finished as well.
+    if (repair.command) return;
+    if (work.done >= REPAIR_MS) {
+      rack.needs = "nothing";
+      rack.done = 100;
+      return this.stop(sessionId);
+    }
+    work.next[place]! -= passed;
+    if (work.next[place]! > 0) return;
+    work.next[place] = drawPause(this.random);
+    const command = drawCommand(runningRacks(this.state), easy, this.random);
+    repair.command = { run: new CommandRun(command), since: now };
+    this.around.command(sessionId, command);
+  }
+
+  /** Sparks fly, which can be heard, and they have to let go. Whoever else is there goes on. */
+  private miss(sessionId: string, repair: Repair): void {
+    this.count(repair, -COMMAND_LOSS * REPAIR_MS);
+    this.around.spark({ rack: repair.rackId, by: sessionId });
+    this.stop(sessionId);
+  }
+
+  private count({ rack, work }: Repair, milliseconds: number): void {
+    work.done = Math.max(0, work.done + milliseconds);
+    rack.done = Math.min(99, Math.floor((work.done / REPAIR_MS) * 100));
+  }
+}

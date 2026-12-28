@@ -8,15 +8,9 @@ import {
   SearchRun,
 } from "@night-shift/shared";
 import { IT_BUILDING, placeAtBox, type SearchSpot } from "@night-shift/shared/map";
-import { isHeld, type MatchState, type PlayerState } from "@night-shift/shared/net";
+import { isBusy, isHeld, type MatchState } from "@night-shift/shared/net";
+import { believedTime, isAt, MOST_DELAY_MS } from "./trust";
 
-/** Metres from the place in front of a box. The page leads the player much closer, and behind a wall nobody gets so close. */
-const REACH = 1.1;
-const HEIGHT = 1;
-/** So much delay is believed. It covers slow connections, and is too little to make a game of skill easy. */
-const MOST_DELAY_MS = 350;
-/** Two clocks never run quite the same. */
-const EARLY_MS = 40;
 /** Whoever opened a box looks into it for so long. */
 const LOOK_MS = 900;
 
@@ -42,11 +36,14 @@ interface Search {
   openedAt?: number;
 }
 
-/** What the players have to be told. */
+/** What the players have to be told, and what comes of a search. */
 interface Voice {
   check(sessionId: string, check: SearchCheck): void;
   /** The lid of a box has slipped out of somebody's hands. */
   slam(boxId: string): void;
+  open(boxId: string): void;
+  /** Whoever has opened a box has seen what is in it, and stands up. */
+  found(sessionId: string, boxId: string): void;
 }
 
 /** Everybody who kneels at a box. `now` is always in milliseconds. */
@@ -63,8 +60,8 @@ export class Searches {
   begin(sessionId: string, boxId: unknown, now: number): void {
     const player = this.state.players.get(sessionId);
     const spot = typeof boxId === "string" ? SPOTS.get(boxId) : undefined;
-    if (!player || !spot || player.role !== "survivor" || isHeld(this.state, player) || player.searching || player.helping) return;
-    if (this.state.boxes.get(spot.id) === 100 || !isInFront(player, spot)) return;
+    if (!player || !spot || player.role !== "survivor" || isHeld(this.state, player) || isBusy(player)) return;
+    if (this.state.boxes.get(spot.id) === 100 || !isAt(player, placeAtBox(spot))) return;
     if ([...this.state.players.values()].some(({ searching }) => searching === spot.id)) return;
     let work = this.works.get(spot.id);
     if (!work) this.works.set(spot.id, (work = { done: 0, passed: 0 }));
@@ -79,9 +76,7 @@ export class Searches {
     const { key, at } = (press ?? {}) as { key?: unknown; at?: unknown };
     if (!search?.check || !isSearchKey(key) || typeof at !== "number" || !Number.isFinite(at)) return;
     const { run, since } = search.check;
-    const passed = now - since;
-    const result = run.press(key, Math.max(passed - MOST_DELAY_MS, Math.min(passed + EARLY_MS, at)));
-    if (result === "miss") this.miss(sessionId, search);
+    if (run.press(key, believedTime(at, now - since)) === "miss") this.miss(sessionId, search);
     if (!run.done) return;
     search.work.passed++;
     search.check = undefined;
@@ -94,6 +89,7 @@ export class Searches {
   quit(sessionId: string, jammed: boolean, now: number): void {
     const search = this.all.get(sessionId);
     if (search?.check && (jammed || now - search.check.since > MOST_DELAY_MS)) this.miss(sessionId, search);
+    else if (search?.openedAt !== undefined) this.finish(sessionId, search);
     else this.stop(sessionId);
   }
 
@@ -116,7 +112,7 @@ export class Searches {
     for (const [sessionId, search] of this.all) {
       const { check, openedAt } = search;
       if (openedAt !== undefined) {
-        if (now - openedAt > LOOK_MS) this.stop(sessionId);
+        if (now - openedAt > LOOK_MS) this.finish(sessionId, search);
       } else if (check?.run.isLate(now - check.since - MOST_DELAY_MS)) this.miss(sessionId, search);
       else this.goOn(sessionId, search, now);
     }
@@ -134,8 +130,15 @@ export class Searches {
       this.voice.check(sessionId, next);
     }
     const isOpen = work.done >= all && work.passed === RINGS_MS[spot.kind].length;
-    if (isOpen) search.openedAt = now;
     this.state.boxes.set(spot.id, isOpen ? 100 : Math.min(99, Math.floor((work.done / all) * 100)));
+    if (!isOpen) return;
+    search.openedAt = now;
+    this.voice.open(spot.id);
+  }
+
+  private finish(sessionId: string, { spot }: Search): void {
+    this.stop(sessionId);
+    this.voice.found(sessionId, spot.id);
   }
 
   /** The lid slams shut, which can be heard, and they have to get up. */
@@ -143,9 +146,4 @@ export class Searches {
     this.voice.slam(spot.id);
     this.stop(sessionId);
   }
-}
-
-function isInFront({ x, y, z }: PlayerState, spot: SearchSpot): boolean {
-  const place = placeAtBox(spot);
-  return Math.hypot(x - place.x, z - place.z) < REACH && Math.abs(y - place.y) < HEIGHT;
 }
