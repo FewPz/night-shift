@@ -3,12 +3,15 @@ import { add, dot, subtract, type Vec3 } from "../../../apps/web/src/game/buildi
 import type { Bone } from "../../../apps/web/src/game/figure/format";
 import { beyondJoints, DIGITS, HAND, nearBall, nearDigits } from "./anatomy";
 import { ARM, JOINTS, mirror } from "./body";
-import { step } from "../noise";
+import { clamp, step } from "../noise";
 
 const DIGIT_NAMES = ["thumb", "index", "middle", "ring", "little"] as const;
 /** Three bones for every finger, of which the first one hangs on the hand: `index1R`, `index2R` and so on. */
 const fingersOf = (side: "R" | "L") => DIGIT_NAMES.flatMap((name, digit) => DIGITS[digit]!.map(({ a }, i): [string, string, Vec3] =>
   [`${name}${i + 1}${side}`, i === 0 ? `hand${side}` : `${name}${i}${side}`, side === "R" ? a : mirror(a)]));
+/** Cloth does not follow an arm as sharply as its bones. The game lets these go half of the way with it, or all of it but without turning around it. */
+const sleeveOf = (side: "R" | "L"): [string, string, Vec3][] => ([["armHalf", "chest", JOINTS.shoulder], ["armSwing", "chest", JOINTS.shoulder], ["elbowHalf", "arm", JOINTS.elbow], ["elbowSwing", "arm", JOINTS.elbow]] as const)
+  .map(([name, parent, at]) => [name + side, parent === "arm" ? parent + side : parent, side === "R" ? at : mirror(at)]);
 const HANGING: [name: string, parent: string, at: Vec3][] = [
   ["hips", "", JOINTS.hips], ["spine", "hips", JOINTS.spine], ["chest", "spine", JOINTS.chest], ["neck", "chest", JOINTS.neck], ["head", "neck", JOINTS.head],
   ["armR", "chest", JOINTS.shoulder], ["elbowR", "armR", JOINTS.elbow], ["handR", "elbowR", JOINTS.wrist],
@@ -16,7 +19,7 @@ const HANGING: [name: string, parent: string, at: Vec3][] = [
   ["armL", "chest", mirror(JOINTS.shoulder)], ["elbowL", "armL", mirror(JOINTS.elbow)], ["handL", "elbowL", mirror(JOINTS.wrist)],
   ["legL", "hips", mirror(JOINTS.hip)], ["kneeL", "legL", mirror(JOINTS.knee)], ["footL", "kneeL", mirror(JOINTS.ankle)],
   ["tie", "chest", [0.003, 1.408, -0.09]],
-  ...fingersOf("R"), ...fingersOf("L"),
+  ...fingersOf("R"), ...fingersOf("L"), ...sleeveOf("R"), ...sleeveOf("L"),
 ];
 /** Puts a list of bones in order: every bone comes after the one that it hangs on. */
 export function skeleton(hanging: readonly (readonly [name: string, parent: string, at: Vec3])[]): Bone[] {
@@ -32,23 +35,31 @@ export type Follow = (at: Vec3) => Hold;
 
 export const only = (bone: string): Follow => () => [[bone, 1]];
 
-/** How much the shoulder of the shirt goes along when the arm is raised. */
-const shoulderShare = ([x, y]: Vec3) => 0.5 * step(0.125, 0.2, x) * step(1.27, 1.37, y);
-
-export const trunk: Follow = (at) => {
-  const [x, y] = at;
-  const chest = step(1.08, 1.24, y);
-  const above = Math.max(chest, step(0.98, 1.09, y));
-  const arm = shoulderShare([Math.abs(x), y, at[2]]);
-  return [["hips", 1 - above], ["spine", above - chest], ["chest", chest - arm], [x < 0 ? "armL" : "armR", arm]];
-};
-
-export const arm: Follow = (at) => {
-  const down = dot(subtract(at, JOINTS.shoulder), ARM.upper);
-  const own = Math.max(shoulderShare(at), step(-0.03, 0.08, down));
-  const bent = step(-0.045, 0.045, dot(subtract(at, JOINTS.elbow), add(ARM.upper, ARM.fore)) / 2);
-  return [["chest", 1 - own], ["armR", own * (1 - bent)], ["elbowR", own * bent]];
-};
+/** What shirt and sleeve follow, which meet at a `seam` around the right arm. */
+export function sewnAt(seam: readonly Vec3[]): { trunk: Follow; arm: Follow } {
+  const toSeam = (at: Vec3) => Math.min(...seam.map((place) => Math.hypot(...subtract(at, place))));
+  // Below the arm the seam is far away from the joint, and would swing out too far.
+  const along = (y: number) => 0.7 + 0.25 * step(1.24, 1.37, y);
+  return {
+    trunk: ([x, y, z]) => {
+      const chest = step(1.08, 1.24, y);
+      const above = Math.max(chest, step(0.98, 1.09, y));
+      const pulled = along(y) * step(0.16 - 0.08 * step(1.22, 1.32, y), 0, toSeam([Math.abs(x), y, z]));
+      return [["hips", (1 - above) * (1 - pulled)], ["spine", (above - chest) * (1 - pulled)], ["chest", chest * (1 - pulled)], [x < 0 ? "armHalfL" : "armHalfR", pulled]];
+    },
+    arm: (at) => {
+      const free = step(0, 0.11, toSeam(at));
+      const turned = step(0.04, 0.2, dot(subtract(at, JOINTS.shoulder), ARM.upper));
+      const beyond = dot(subtract(at, JOINTS.elbow), add(ARM.upper, ARM.fore)) / 2;
+      const [half, bent] = [step(-0.09, 0.02, beyond), step(-0.02, 0.09, beyond)];
+      const twisted = clamp((dot(subtract(at, JOINTS.elbow), ARM.fore) - 0.02) / 0.17);
+      return [
+        ["chest", (1 - free) * (1 - along(at[1]))], ["armHalfR", (1 - free) * along(at[1])], ["armSwingR", free * (1 - turned)],
+        ["armR", free * turned * (1 - half)], ["elbowHalfR", half - bent], ["elbowSwingR", bent * (1 - twisted)], ["elbowR", bent * twisted],
+      ];
+    },
+  };
+}
 
 /** The hand, from the forearm to the tips of the fingers. Beside each other these are too close to tell whose skin it is, unless `digit` says so. */
 export const fingers = (at: Vec3, digit?: number): Hold => {

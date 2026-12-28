@@ -1,6 +1,7 @@
 // Triangles of a figure, with everything that the game needs to know about their corners.
 import { add, cross, scale, subtract, type Vec2, type Vec3 } from "../../../apps/web/src/game/building/mesh";
 import type { MaterialName } from "../../../apps/web/src/game/figure/format";
+import type { Bend } from "./bend";
 import type { Follow, Hold } from "./bones";
 import { along, type Tube } from "./cloth";
 
@@ -27,6 +28,7 @@ export interface Patch {
   metres: Vec2[];
   hold: Hold[];
   index: number[];
+  bend?: Bend;
 }
 
 export const newPatch = (name: string, material: MaterialName, mirrored = false): Patch => ({

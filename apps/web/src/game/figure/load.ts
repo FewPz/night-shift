@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, ClampToEdgeWrapping, NoColorSpace, type Texture, type WebGLRenderer } from "three";
 import { fetchPacked } from "../../lib/fetch-packed";
 import { loadTexture } from "../building/textures";
-import { type Bone, type FigureInfo, VERTEX_BYTES } from "./format";
+import { BEND_BYTES, type Bone, type FigureInfo, VERTEX_BYTES } from "./format";
 
 const files = import.meta.glob<string>("../../assets/figures/*", { query: "?url", import: "default", eager: true });
 const urlOf = (name: string) => {
@@ -15,6 +15,8 @@ export interface Figure {
   /** The body, and the hair, which needs a material that can be seen through at its ends. */
   body: BufferGeometry;
   hair: BufferGeometry;
+  /** Which joints change the shape of the body when they are bent, and by which angle for all of it, in the order of its morph targets. */
+  bends: { joint: string; angle: number }[];
   color: Texture;
   slope: Texture;
   relief: number;
@@ -46,15 +48,22 @@ async function load(name: string, renderer: WebGLRenderer): Promise<Figure> {
   const info = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, headLength))) as FigureInfo;
   const count = info.parts.reduce((sum, { vertices }) => sum + vertices[1], 0);
   const vertices = new DataView(file, 4 + headLength, count * VERTEX_BYTES);
-  const corners = new Uint16Array(file, 4 + headLength + count * VERTEX_BYTES);
-  return { bones: info.bones, body: geometryOf(info, vertices, corners, false), hair: geometryOf(info, vertices, corners, true), color, slope, relief: info.relief };
+  const cornerCount = info.parts.reduce((sum, { corners }) => sum + corners[1], 0);
+  const corners = new Uint16Array(file, 4 + headLength + count * VERTEX_BYTES, cornerCount);
+  const bent = new DataView(file, corners.byteOffset + corners.byteLength);
+  const [body, hair] = [false, true].map((isHair) => geometryOf(info, vertices, corners, bent, isHair)) as [BufferGeometry, BufferGeometry];
+  return { bones: info.bones, body, hair, bends: body.userData["bends"], color, slope, relief: info.relief };
 }
+
+const OTHER_SIDE = { L: "R", R: "L" } as const;
+/** The name of the bone or joint on the other side of the body. */
+const mirrored = (name: string) => name.replace(/[LR]$/, (side) => OTHER_SIDE[side as "L" | "R"]);
 
 /** How far the threads of the left side are from those of the right, so that their dirt differs. */
 const OTHER_CLOTH = [0.43, 0.29] as const;
 
 /** Everything that is hair, or everything that is not, with the mirror images added. */
-function geometryOf({ bones, parts, reach, cloth }: FigureInfo, vertices: DataView, corners: Uint16Array, isHair: boolean): BufferGeometry {
+function geometryOf({ bones, parts, reach, cloth }: FigureInfo, vertices: DataView, corners: Uint16Array, bent: DataView, isHair: boolean): BufferGeometry {
   const wanted = parts.filter(({ material }) => (material === "hair") === isHair).flatMap((part) => (part.mirrored ? [{ part, side: 1 }, { part, side: -1 }] : [{ part, side: 1 }]));
   const count = wanted.reduce((sum, { part }) => sum + part.vertices[1], 0);
   const total = wanted.reduce((sum, { part }) => sum + part.corners[1], 0);
@@ -68,12 +77,29 @@ function geometryOf({ bones, parts, reach, cloth }: FigureInfo, vertices: DataVi
   const index = count > 65535 ? new Uint32Array(total) : new Uint16Array(total);
   // The bones of the other side.
   const other = bones.map(({ name }) => {
-    const twin = bones.findIndex((candidate) => candidate.name !== name && candidate.name === name.replace(/[LR]$/, (side) => (side === "L" ? "R" : "L")));
+    const twin = bones.findIndex((candidate) => candidate.name === mirrored(name));
     return twin < 0 ? bones.findIndex((candidate) => candidate.name === name) : twin;
   });
 
+  const bends: Figure["bends"] = [];
+  const moves: BufferAttribute[] = [];
+  const turns: BufferAttribute[] = [];
+
   let [first, at] = [0, 0];
   for (const { part, side } of wanted) {
+    if (part.bend) {
+      const { joint, angle, first: from } = part.bend;
+      const [by, tilt] = [new Float32Array(count * 3), new Float32Array(count * 3)];
+      for (let i = 0; i < part.vertices[1] * 3; i++) {
+        const [byte, k] = [from + Math.floor(i / 3) * BEND_BYTES, i % 3];
+        const flip = k === 0 ? side : 1;
+        by[first * 3 + i] = (bent.getInt16(byte + k * 2, true) / 32767) * reach * flip;
+        tilt[first * 3 + i] = (bent.getInt8(byte + 6 + k) / 127) * 2 * flip;
+      }
+      moves.push(new BufferAttribute(by, 3));
+      turns.push(new BufferAttribute(tilt, 3));
+      bends.push({ joint: side < 0 ? mirrored(joint) : joint, angle });
+    }
     for (let i = 0; i < part.vertices[1]; i++) {
       const from = (part.vertices[0] + i) * VERTEX_BYTES;
       const to = first + i;
@@ -110,6 +136,12 @@ function geometryOf({ bones, parts, reach, cloth }: FigureInfo, vertices: DataVi
   geometry.setAttribute("skinIndex", new BufferAttribute(bone, 4));
   geometry.setAttribute("skinWeight", new BufferAttribute(share, 4, true));
   geometry.setIndex(new BufferAttribute(index, 1));
+  if (bends.length > 0) {
+    geometry.morphAttributes.position = moves;
+    geometry.morphAttributes.normal = turns;
+    geometry.morphTargetsRelative = true;
+  }
+  geometry.userData["bends"] = bends;
   geometry.computeBoundingSphere();
   return geometry;
 }

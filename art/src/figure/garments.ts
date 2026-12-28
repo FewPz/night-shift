@@ -1,8 +1,8 @@
 // The clothes of the students, as a tailor would cut them: a shirt body, a sleeve and a trouser
 // leg. The other sleeve and leg are mirror images.
 import { add, scale, subtract, unit, cross, type Vec2, type Vec3 } from "../../../apps/web/src/game/building/mesh";
-import { ARM, LEG, onArm, pusher, SLEEVE_ARM, TORSO } from "./body";
-import type { Cloth } from "./cloth";
+import { ARM, ELBOW, LEG, onArm, pusher, SLEEVE_ARM, TORSO } from "./body";
+import type { Bending, Cloth, Tube } from "./cloth";
 
 export type Ring = (u: number) => Vec3;
 
@@ -171,6 +171,16 @@ export const sleeve: Cloth = {
   levels: [[40, 64, 1100], [80, 128, 420], [120, 192, 170]],
   seed: 23,
 };
+
+/** The same sleeve after the elbow has bent. Its folds are no finer than the triangles that have to show them. */
+export const bentSleeve: Cloth = { ...sleeve, levels: [[56, 124, 1000]] };
+export const bendElbow = (from: Tube): Bending => ({
+  from,
+  body: (share) => {
+    const turn = ELBOW.turn(share * ELBOW.most);
+    return { touch: pusher(SLEEVE_ARM.map((cone, i) => (i < 3 ? cone : { ...cone, a: turn(cone.a), b: turn(cone.b) })), 0.003), hold: (at) => (at[1] < ELBOW.at[1] ? turn(at) : at) };
+  },
+});
 
 /** One half of the trousers: above the crotch it ends at the middle of the body. */
 const aroundLeg = (y: number, x: number, outer: number, inner: number, front: number, back: number, z = 0): Ring => evenly((turn) => {

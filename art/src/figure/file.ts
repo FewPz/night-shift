@@ -1,5 +1,5 @@
 // Writes a figure as the game reads it.
-import { ATLAS, type Bone, type FigureInfo, MATERIALS, type Part, VERTEX_BYTES } from "../../../apps/web/src/game/figure/format";
+import { ATLAS, BEND_BYTES, type Bone, type FigureInfo, MATERIALS, type Part, VERTEX_BYTES } from "../../../apps/web/src/game/figure/format";
 import type { Patch } from "./patch";
 
 /** Puts all patches into one file. Mirrored ones count twice, because the game draws them twice. */
@@ -12,11 +12,21 @@ export function packFigure(list: readonly Patch[], relief: number, bones: readon
   const vertices = new DataView(new ArrayBuffer(corners * VERTEX_BYTES));
   const index: number[] = [];
   const parts: Part[] = [];
+  const bends = new DataView(new ArrayBuffer(list.reduce((sum, { bend }) => sum + (bend?.at.length ?? 0), 0) * BEND_BYTES));
+  let bent = 0;
   let first = 0;
   let triangles = 0;
   for (const patch of list) {
     if (patch.at.length > 65535) throw new Error(`${patch.name} has too many corners: ${patch.at.length}`);
-    parts.push({ material: patch.material, mirrored: patch.mirrored, vertices: [first, patch.at.length], corners: [index.length, patch.index.length] });
+    parts.push({
+      material: patch.material, mirrored: patch.mirrored, vertices: [first, patch.at.length], corners: [index.length, patch.index.length],
+      ...(patch.bend && { bend: { joint: patch.bend.joint, angle: patch.bend.angle, first: bent } }),
+    });
+    patch.bend?.at.forEach((by, i) => {
+      by.forEach((value, k) => bends.setInt16(bent + k * 2, Math.round((value / reach) * 32767), true));
+      patch.bend!.facing[i]!.forEach((value, k) => bends.setInt8(bent + 6 + k, Math.round(Math.max(-1, Math.min(1, value / 2)) * 127)));
+      bent += BEND_BYTES;
+    });
     triangles += (patch.index.length / 3) * (patch.mirrored ? 2 : 1);
     patch.at.forEach((at, i) => {
       const to = (first + i) * VERTEX_BYTES;
@@ -43,10 +53,11 @@ export function packFigure(list: readonly Patch[], relief: number, bones: readon
   const info: FigureInfo = { bones: [...bones], parts, reach, cloth, relief };
   let head = JSON.stringify(info);
   head = head.padEnd(Math.ceil(head.length / 4) * 4);
-  const out = new Uint8Array(4 + head.length + vertices.byteLength + index.length * 2);
+  const out = new Uint8Array(4 + head.length + vertices.byteLength + index.length * 2 + bends.byteLength);
   new DataView(out.buffer).setUint32(0, head.length, true);
   out.set(new TextEncoder().encode(head), 4);
   out.set(new Uint8Array(vertices.buffer), 4 + head.length);
   out.set(new Uint8Array(Uint16Array.from(index).buffer), 4 + head.length + vertices.byteLength);
+  out.set(new Uint8Array(bends.buffer), out.length - bends.byteLength);
   return { file: out, triangles };
 }

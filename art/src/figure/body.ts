@@ -1,6 +1,6 @@
 // The body that the clothes hang on: where its joints are, and how thick it is there. It stands
 // on y = 0 and looks to -z, with its arms a little away from it.
-import { add, dot, scale, subtract, unit, type Vec3 } from "../../../apps/web/src/game/building/mesh";
+import { add, cross, dot, scale, subtract, unit, type Vec3 } from "../../../apps/web/src/game/building/mesh";
 
 /** A joint of the right side. The left one is its mirror image. */
 const shoulder: Vec3 = [0.172, 1.372, 0.012];
@@ -23,6 +23,16 @@ export const JOINTS = {
   toes: [0.106, 0.03, -0.09] as Vec3,
 };
 export const ARM = { upper: upperArm, fore: forearm };
+
+const hinge = unit(cross(upperArm, forearm));
+/** Turns a direction around the elbow, as somebody bends it. */
+export const bent = (v: Vec3, angle: number): Vec3 => add(add(scale(v, Math.cos(angle)), cross(hinge, v), Math.sin(angle)), hinge, dot(hinge, v) * (1 - Math.cos(angle)));
+export const ELBOW = {
+  at: elbow,
+  /** How far the arm is bent when its sleeve has all of its folds, in radians. */
+  most: 1.9,
+  turn: (angle: number) => (at: Vec3): Vec3 => add(elbow, bent(subtract(at, elbow), angle)),
+};
 
 /** Something round with a thickness at both of its ends. */
 export interface Cone {

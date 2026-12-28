@@ -14,7 +14,7 @@ const RECIPES = {
   solid: ["solid.ts", "body.ts", "anatomy.ts", "solid.worker.ts"],
 };
 
-async function make<T>(kind: keyof typeof RECIPES, name: string, quick: boolean, keep: (made: T) => Record<string, Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>>, read: (kept: Record<string, unknown>) => T): Promise<T> {
+async function make<T>(kind: keyof typeof RECIPES, name: string, quick: boolean, from: Tube | undefined, keep: (made: T) => Record<string, Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>>, read: (kept: Record<string, unknown>) => T): Promise<T> {
   const recipe = await Promise.all(RECIPES[kind].map((file) => Bun.file(join(import.meta.dir, file)).text()));
   const file = join(FOLDER, `${name}.${Bun.hash(`${recipe.join()} ${quick}`).toString(36)}.bin`);
   if (existsSync(file)) return read(unpack(await Bun.file(file).arrayBuffer()));
@@ -23,7 +23,7 @@ async function make<T>(kind: keyof typeof RECIPES, name: string, quick: boolean,
   const made = await new Promise<T>((resolve, reject) => {
     worker.onmessage = ({ data }) => resolve(data);
     worker.onerror = (event) => reject(new Error(`${name}: ${event.message}`));
-    worker.postMessage({ name, quick });
+    worker.postMessage({ name, quick, from });
   });
   worker.terminate();
   await Bun.write(file, pack(keep(made)));
@@ -38,11 +38,11 @@ export interface Grown extends Fallen {
 
 export async function grow(quick: boolean): Promise<Grown> {
   await mkdir(FOLDER, { recursive: true });
-  const cloth = (name: string) => make<Tube>("cloth", name, quick, ({ around, rows, at }) => ({ size: Uint32Array.of(around, rows), at: Float32Array.from(at) }), ({ size, at }) => {
+  const cloth = (name: string, from?: Tube) => make<Tube>("cloth", name, quick, from, ({ around, rows, at }) => ({ size: Uint32Array.of(around, rows), at: Float32Array.from(at) }), ({ size, at }) => {
     const [around, rows] = size as Uint32Array;
     return { around: around!, rows: rows!, at: at as Float32Array };
   });
-  const solid = (name: string) => make<Shaped>("solid", name, quick, ({ position, normal, index }) => ({ position: Float32Array.from(position), normal: Float32Array.from(normal), index: Uint32Array.from(index) }), (kept) => kept as unknown as Shaped);
+  const solid = (name: string) => make<Shaped>("solid", name, quick, undefined, ({ position, normal, index }) => ({ position: Float32Array.from(position), normal: Float32Array.from(normal), index: Uint32Array.from(index) }), (kept) => kept as unknown as Shaped);
   const [shirt, sleeve, leg, head, shoe] = await Promise.all([cloth("shirt"), cloth("sleeve"), cloth("leg"), solid("head"), solid("shoe")]);
-  return { shirt, sleeve, leg, head, shoe };
+  return { shirt, sleeve, bentSleeve: await cloth("bentSleeve", sleeve), leg, head, shoe };
 }
