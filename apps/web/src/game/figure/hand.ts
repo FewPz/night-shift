@@ -24,6 +24,10 @@ const GRIPS = {
   hooks: { open: [[0.4, 0.6, 0.4]], shut: [[0.8, 1, 0.65]], thumb: [[0.1, 0, 0.2, 0, 0], [-0.35, 0.5, 0.35, 0.15, 0.25]] },
   /** Around something thick, such as a cup. */
   grips: { open: [[0.1, 0.3, 0.2]], shut: [[1.35, 1.6, 1.1]], thumb: [[0.1, 1.5, 0.3, 0.1, 0.1], [0.1, 0.2, 0.3, 0.4, 0.5]] },
+  /** Around a can, with the thumb on top of it. */
+  sprays: { open: [[0.1, 0.3, 0.2]], shut: [[1.35, 1.6, 1.1]], thumb: [[0.85, 0.2, 0.5, -0.1, 0.2], [0.65, 0, 0.6, -0.1, 0.8]] },
+  /** At the edge of something as thick as a box, with the fingers flat below it and the thumb on top. */
+  holds: { open: [[-0.1, 0.05, 0.05]], shut: [[0.9, 0.9, 0.5]], thumb: [[0.8, 1, 1.2, 0, 0], [0.8, 0.75, 1.2, 0.8, 0.7]] },
   /** Something small between the thumb and two fingers. */
   pinches: { open: [[0.5, 0.45, 0.2], [0.55, 0.5, 0.25], [0.95, 1, 0.5], [1.05, 1.1, 0.5]], shut: [[1.2, 1, 0.6], [1.2, 1.05, 0.6], [1.2, 1.3, 0.7], [1.25, 1.35, 0.7]], thumb: [[0.05, 0, 0.3, 0, 0], [-0.3, 0.6, 0.4, 0.25, 0.3]] },
   /** Curved over keys. */
@@ -34,7 +38,7 @@ const GRIPS = {
 export type Shape = keyof typeof GRIPS;
 /** Where a hand of each shape touches, see `Hand.spot`. */
 export const TOUCHES: Readonly<Record<Shape, Point>> = {
-  flat: [0.085, 0, 0.014], clamps: [0.085, 0, 0.016], hooks: [0.139, 0.008, 0.069], grips: [0.085, 0, 0.052], pinches: [0.105, 0.02, 0.06], types: [0.15, 0.004, 0.066], open: [0.085, 0, 0.014],
+  flat: [0.085, 0, 0.014], clamps: [0.085, 0, 0.016], hooks: [0.139, 0.008, 0.069], grips: [0.085, 0, 0.052], sprays: [0.085, 0, 0.044], holds: [0.085, 0, 0.014], pinches: [0.105, 0.02, 0.06], types: [0.15, 0.004, 0.066], open: [0.085, 0, 0.014],
 };
 
 const FINGERS = ["index", "middle", "ring", "little"] as const;
@@ -218,33 +222,54 @@ export class Hand {
     return out.set(0, 0, 0).addScaledVector(this.fingers, along).addScaledVector(this.thumb, aside).addScaledVector(this.palm, over);
   }
 
-  /** Brings the wrist somewhere and turns the hand, both as the figure sees it, with the elbow on the side of `pole`. */
+  /**
+   * Brings the wrist somewhere and turns the hand, both as the figure sees it, with the elbow on the side of `pole`. With a `share`
+   * below 1 the wrist is only so far on a straight way there from where the body has it, because that is how people reach for things.
+   */
   reach(wrist: Vector3, turn: Quaternion, pole: Vector3, share = 1): void {
     const { bones, before, place } = this;
-    const [, elbow, hand] = bones;
+    const [arm, elbow, hand] = bones;
     bones.forEach((bone, i) => before[i]!.copy(bone.quaternion));
+    spot.copy(placeOf(hand, place).at);
+    // Where the elbow is now, seen from the middle between shoulder and hand.
+    joint.copy(spot).add(placeOf(arm, place).at).multiplyScalar(-0.5).add(placeOf(elbow, place).at).normalize();
+
+    // How the hand is turned on the forearm in the end. In between it is on its way there, because the other way around can become the shorter one.
     this.arm.reach(wrist, pole);
     placeOf(elbow, place);
-    hand.quaternion.copy(place.turn.invert()).multiply(turn);
-    const along = way.copy(hand.position).normalize();
-    const { x, y, z, w } = hand.quaternion;
-    const twist = 2 * Math.atan2(x * along.x + y * along.y + z * along.z, w);
+    turned.copy(place.turn.invert()).multiply(turn);
+    const along = fore.copy(hand.position).normalize();
+    const twist = 2 * Math.atan2(turned.x * along.x + turned.y * along.y + turned.z * along.z, turned.w);
     const taken = TWIST * Math.atan2(Math.sin(twist), Math.cos(twist));
-    elbow.quaternion.multiply(one.setFromAxisAngle(along, taken));
-    hand.quaternion.premultiply(one.setFromAxisAngle(along, -taken));
-    bones.forEach((bone, i) => bone.quaternion.slerpQuaternions(before[i]!, one.copy(bone.quaternion), share));
+    turned.premultiply(one.setFromAxisAngle(along, -taken));
+
+    if (share < 1) this.arm.reach(spot.lerp(wrist, share), joint.lerp(way.copy(pole).normalize(), share));
+    elbow.quaternion.multiply(one.setFromAxisAngle(along, taken * share));
+    hand.quaternion.copy(before[2]).slerp(turned, share);
+    // The body does not hold its elbows like that while it walks, so that this has to come little by little.
+    const own = MathUtils.smoothstep(share, 0, 0.3);
+    for (const i of [0, 1] as const) bones[i].quaternion.slerpQuaternions(before[i], one.copy(bones[i].quaternion), own);
   }
 
   /** Bends the fingers in this frame. If something is there, they close until they touch it. `closes` can also say it of the thumb and each of the fingers. */
   grasp(shape: Shape, closes: number | readonly number[] = 1, outside?: Outside): void {
-    const { open, shut, thumb }: Grip = GRIPS[shape];
     this.isAsked = true;
-    const ways = this.digits.map((_, i): readonly [readonly number[], readonly number[]] => (i === 0 ? thumb : [open[Math.min(i, open.length) - 1]!, shut[Math.min(i, shut.length) - 1]!]));
-    const ends = this.digits.map((digit, i) => (outside && closes !== 0 ? digit.touches(...ways[i]!, outside) : 1));
+    const ends = outside && closes !== 0 ? this.touches(shape, outside) : undefined;
+    this.digits.forEach((digit, i) => digit.bend(...this.wayOf(shape, i), (typeof closes === "number" ? closes : closes[i]!) * (ends?.[i] ?? 1)));
+  }
+
+  /** How far the thumb and each of the fingers can close before they touch something, from 0 to 1. */
+  touches(shape: Shape, outside: Outside): number[] {
+    const ends = this.digits.map((digit, i) => digit.touches(...this.wayOf(shape, i), outside));
     // A finger that misses it stays with the others.
     const touch = ends.slice(1).filter((end) => end < 1);
     const others = touch.length > 0 ? touch.reduce((sum, end) => sum + end) / touch.length : MISSES;
-    this.digits.forEach((digit, i) => digit.bend(...ways[i]!, (typeof closes === "number" ? closes : closes[i]!) * (outside && i > 0 && ends[i] === 1 ? others : ends[i]!)));
+    return ends.map((end, i) => (i > 0 && end === 1 ? others : end));
+  }
+
+  private wayOf(shape: Shape, digit: number): readonly [open: readonly number[], shut: readonly number[]] {
+    const { open, shut, thumb }: Grip = GRIPS[shape];
+    return digit === 0 ? thumb : [open[Math.min(digit, open.length) - 1]!, shut[Math.min(digit, shut.length) - 1]!];
   }
 
   /** Moves the fingers. If nobody has asked them for anything, they hang loosely again. */

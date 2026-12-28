@@ -82,7 +82,7 @@ export class Person {
     this.kneel = new AtWork(this.puppet.bones, hands, KNEELING);
     this.stand = new AtWork(this.puppet.bones, hands, STANDING);
     this.fall = new Fall(this.puppet.bones);
-    this.hand = new InHand(this.puppet.bones, make, bursts);
+    this.hand = new InHand(this.puppet.bones, hands, make, bursts);
     this.back = new OnBack(this.puppet.bones, make);
     this.gait.hurt = this.hurt = new Hurt(this.puppet.bones);
     this.bleeding = blood && new Bleeding(blood, this.group, this.puppet.bones);
@@ -116,7 +116,7 @@ export class Person {
     this.gait.crouches = this.crouches || this.hand.low;
     this.gait.update(motion, this.group, this.looks, seconds, delta);
     this.hurt.update(seconds, delta, this.crouches);
-    this.hand.update(!kneelsAt && !standsAt && this.life === "up", this.group, seconds, delta);
+    this.hand.update(!kneelsAt && !standsAt && this.life === "up", this.group, delta);
     this.kneel.update(kneelsAt, this.group, seconds, delta);
     this.stand.update(standsAt, this.group, seconds, delta);
     for (const hand of Object.values(this.hands)) hand.update(delta);

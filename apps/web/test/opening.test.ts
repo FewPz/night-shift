@@ -1,34 +1,17 @@
 import { expect, test } from "bun:test";
 import { OPENING_MS } from "@night-shift/shared";
 import { BOX_SIZES, type BoxKind } from "@night-shift/shared/map";
-import { Bone, Group, Vector3 } from "three";
+import { type Bone, type Group, Vector3 } from "three";
 import { COURSES } from "../src/game/boxes/course";
 import { Opening } from "../src/game/boxes/opening";
 import { AtWork, KNEELING } from "../src/game/figure/at-work";
-import type { FigureInfo } from "../src/game/figure/format";
 import { Hand } from "../src/game/figure/hand";
 import { type Cue, listen } from "../src/game/sound/cues";
+import { bonesOf, FASTEST, FINGERS, FRAME, SIDES } from "./bones";
 
-const SIDES = ["L", "R"] as const;
-const FINGERS = ["thumb", "index", "middle", "ring", "little"] as const;
-const FRAME = 1 / 60;
-/** Metres that a hand moves in one frame at most, even when it jerks back because it hurts, and from the last joint of a finger to what its tip touches. */
-const [FASTEST, TIP] = [0.09, 0.03];
+/** Metres from the last joint of a finger to what its tip touches. */
+const TIP = 0.03;
 
-async function bonesOf(name: string) {
-  const file = Bun.gunzipSync(await Bun.file(new URL(`../src/assets/figures/${name}.bin`, import.meta.url)).arrayBuffer()).buffer;
-  const info = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, new DataView(file).getUint32(0, true)))) as FigureInfo;
-  return () => {
-    const group = new Group();
-    const bones = info.bones.map(({ name }) => Object.assign(new Bone(), { name }));
-    info.bones.forEach(({ parent, at }, i) => {
-      const from = info.bones[parent]?.at ?? [0, 0, 0];
-      bones[i]!.position.set(at[0] - from[0], at[1] - from[1], at[2] - from[2]);
-      (bones[parent] ?? group).add(bones[i]!);
-    });
-    return { group, bones: Object.fromEntries(bones.map((bone) => [bone.name, bone])) as Record<string, Bone> };
-  };
-}
 const FIGURES = { student: await bonesOf("student"), general: await bonesOf("general-box"), equipment: await bonesOf("equipment-box") };
 
 class Box extends Opening {

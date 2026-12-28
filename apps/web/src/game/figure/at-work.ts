@@ -82,7 +82,7 @@ export interface Workable {
 /** Elbows point to the side and down. */
 const ELBOW: Point = [0.75, -0.35, 0.45];
 /** Seconds after a slip in which hands jerk back, and hurt, and are fine again. */
-const PAIN = [0.19, 0.85, 1.4] as const;
+const PAIN = [0.23, 0.85, 1.4] as const;
 /** Where a hand is that hurts, as the chest sees it on the right side. */
 const HURTS = { wrist: [0.085, -0.02, -0.29], aims: [30, 30, 40], elbow: [0.5, -1, 0.3] } as const;
 /** How far somebody looks to the side, down and up at most, and how far neck and head turn for that, in radians. */
