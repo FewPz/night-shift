@@ -1,0 +1,442 @@
+import { COMMAND_MS, PLUG_MS, REPAIR_MS, type RepairCommand } from "@night-shift/shared";
+import { IT_BUILDING, placesAtRack, type RackSpot } from "@night-shift/shared/map";
+import type { Vec3 } from "@night-shift/shared/movement";
+import { MatchState, PlayerState, type RackSpark, type RackState } from "@night-shift/shared/net";
+import { beforeEach, describe, expect, test } from "vitest";
+import { Repairs } from "../src/rooms/repairs";
+
+const [first, second, third, fourth] = IT_BUILDING.data.racks as readonly [RackSpot, RackSpot, RackSpot, RackSpot];
+
+let state: MatchState;
+let repairs: Repairs;
+let commands: RepairCommand[];
+let sparks: string[];
+let now: number;
+/** When the last command was sent. */
+let sent: number;
+let chance: () => number;
+/** Where nobody fits. */
+let blocked: Vec3 | undefined;
+
+function addPlayer(id: string, spot: RackSpot, { place = 0, ...change }: Partial<PlayerState> = {}): PlayerState {
+  const player = new PlayerState();
+  const { x, y, z } = placesAtRack(spot)[place]!;
+  Object.assign(player, { x, y, z }, change);
+  state.players.set(id, player);
+  return state.players.get(id)!;
+}
+const rackOf = ({ id }: RackSpot): RackState => state.racks.get(id)!;
+const begin = (id: string, { id: rack }: RackSpot, easy = false, place = 0) => repairs.begin(id, { rack, place, easy }, now);
+
+/** Lets time go by, tick by tick, until something is true or the time is over. */
+function pass(ms: number, until: () => boolean = () => false): void {
+  const end = now + ms;
+  while (now < end && !until()) {
+    now += 33;
+    repairs.update(now);
+  }
+}
+
+/** Works until the next command appears, and returns after how many milliseconds that was. */
+function untilCommand(): number {
+  const [before, from] = [commands.length, now];
+  pass(12_000, () => commands.length > before);
+  expect(commands).toHaveLength(before + 1);
+  return now - from;
+}
+
+/** Types the last command, with so many milliseconds between two keys. Each of them arrives after `delay`. */
+function type(between = 250, delay = 60): void {
+  [...commands.at(-1)!.text].forEach((key, i) => {
+    pass(sent + 500 + i * between + delay - now);
+    repairs.press("a", { key, at: now - sent - delay }, now);
+  });
+}
+
+/** Repairs until a rack runs. */
+function finish(spot: RackSpot): void {
+  for (let i = 0; i < 40 && rackOf(spot).needs !== "nothing"; i++) {
+    const before = commands.length;
+    pass(12_000, () => commands.length > before || rackOf(spot).needs === "nothing");
+    if (commands.length > before) type();
+  }
+  expect(rackOf(spot)).toMatchObject({ needs: "nothing", done: 100 });
+}
+
+/** A rack with both parts in it, and somebody who repairs it. */
+function repairing(spot = first): PlayerState {
+  const player = addPlayer("a", spot);
+  rackOf(spot).needs = "repair";
+  begin("a", spot);
+  expect(player.repairing).toBe(spot.id);
+  return player;
+}
+
+beforeEach(() => {
+  state = new MatchState();
+  [commands, sparks] = [[], []];
+  now = sent = 1000;
+  chance = Math.random;
+  blocked = undefined;
+  const around = {
+    command: (_: string, command: RepairCommand) => {
+      commands.push(command);
+      sent = now;
+    },
+    spark: ({ rack }: RackSpark) => sparks.push(rack),
+    isClear: ({ x, z }: Vec3) => x !== blocked?.x || z !== blocked.z,
+  };
+  repairs = new Repairs(state, around, () => chance());
+});
+
+describe("a rack", () => {
+  test("needs a USB drive, then a LAN cable and then a repair, and runs after that", () => {
+    const player = addPlayer("a", first, { usb: true, lan: true });
+    begin("a", first);
+    pass(PLUG_MS.usb - 100);
+    expect([rackOf(first).needs, player.usb]).toEqual(["usb", true]);
+    pass(200);
+    expect([rackOf(first).needs, player.usb, player.lan]).toEqual(["lan", false, true]);
+    pass(PLUG_MS.lan + 100);
+    expect([rackOf(first).needs, player.lan, player.repairing]).toEqual(["repair", false, first.id]);
+    pass(REPAIR_MS * 0.05);
+    // The repair goes on by itself, without another moment to settle down.
+    expect(rackOf(first).done).toBe(5);
+    finish(first);
+    expect(player.repairing).toBe("");
+    // Nothing is left to do.
+    begin("a", first);
+    expect(player.repairing).toBe("");
+  });
+
+  test("lets nobody begin without the part that is next", () => {
+    const player = addPlayer("a", first, { lan: true });
+    begin("a", first);
+    expect(player.repairing).toBe("");
+    player.usb = true;
+    player.lan = false;
+    begin("a", first);
+    pass(PLUG_MS.usb + 200);
+    // They let go, because they have no cable.
+    expect([player.repairing, rackOf(first).needs]).toEqual(["", "lan"]);
+    begin("a", first);
+    expect(player.repairing).toBe("");
+  });
+
+  test("forgets half a plug, but keeps what was repaired, also for others", () => {
+    const player = addPlayer("a", first, { usb: true });
+    begin("a", first);
+    pass(PLUG_MS.usb - 200);
+    repairs.quit("a", false, now);
+    begin("a", first);
+    pass(400);
+    expect([rackOf(first).needs, player.usb]).toEqual(["usb", true]);
+    repairs.stop("a");
+
+    rackOf(first).needs = "repair";
+    begin("a", first);
+    pass(4000);
+    repairs.quit("a", false, now);
+    const { done } = rackOf(first);
+    expect(done).toBeGreaterThan(4);
+    pass(9000);
+    expect([rackOf(first).done, sparks]).toEqual([done, []]);
+    const other = addPlayer("b", first);
+    begin("b", first);
+    pass(2000);
+    expect([other.repairing, rackOf(first).done > done]).toEqual([first.id, true]);
+  });
+});
+
+describe("a command", () => {
+  test("comes every six to ten seconds of work, and nobody gets around it by going away before", () => {
+    repairing();
+    pass(1000);
+    for (let i = 0; i < 3; i++) {
+      const after = untilCommand();
+      expect(after).toBeGreaterThanOrEqual(6000);
+      expect(after).toBeLessThan(10_050);
+      type(500);
+    }
+    const come = (stays: number) => {
+      const [before, { done }] = [commands.length, rackOf(first)];
+      for (let i = 0; i < 24 && commands.length === before; i++) {
+        repairs.quit("a", false, now);
+        begin("a", first);
+        pass(stays);
+      }
+      return [commands.length - before, rackOf(first).done > done];
+    };
+    // Whoever is gone at once again has not done anything.
+    expect(come(900)).toEqual([0, false]);
+    expect(come(1500)).toEqual([1, true]);
+  });
+
+  test("brings five percent when it is typed very fast, and nothing otherwise", () => {
+    for (const [between, gain] of [[120, 5], [600, 0]] as const) {
+      repairing();
+      untilCommand();
+      const { done } = rackOf(first);
+      const from = now;
+      type(between);
+      // The work goes on while they type.
+      expect(Math.abs(rackOf(first).done - done - gain - ((now - from) / REPAIR_MS) * 100)).toBeLessThan(1.1);
+      expect([between, sparks, state.players.get("a")!.repairing]).toEqual([between, [], first.id]);
+      repairs.reset();
+    }
+  });
+
+  test("throws the repair back when a key is wrong, everybody hears it, and they let go", () => {
+    const player = repairing();
+    untilCommand();
+    type();
+    untilCommand();
+    const { done } = rackOf(first);
+    now = sent + 800;
+    repairs.press("a", { key: commands.at(-1)!.text[0] === "z" ? "y" : "z", at: 760 }, now);
+    expect([done - rackOf(first).done, player.repairing, sparks]).toEqual([10, "", [first.id]]);
+    // Later keys do not count twice.
+    repairs.press("a", { key: "z", at: 900 }, now + 140);
+    expect(sparks).toHaveLength(1);
+  });
+
+  test("never throws it back below nothing", () => {
+    repairing();
+    untilCommand();
+    repairs.quit("a", true, now);
+    begin("a", first);
+    untilCommand();
+    repairs.quit("a", true, now);
+    expect(rackOf(first).done).toBeGreaterThanOrEqual(0);
+    expect(sparks).toHaveLength(2);
+  });
+
+  test("is missed when nobody has finished it in time, but slow connections get a little longer", () => {
+    const player = repairing();
+    untilCommand();
+    repairs.update(sent + COMMAND_MS + 300);
+    expect([player.repairing, sparks]).toEqual([first.id, []]);
+    repairs.update(sent + COMMAND_MS + 400);
+    expect([player.repairing, sparks]).toEqual(["", [first.id]]);
+  });
+
+  test("cannot be avoided by going away, unless it was still on its way", () => {
+    const player = repairing();
+    for (const [delay, typing, heard] of [[100, false, 0], [300, false, 0], [100, true, 1], [500, false, 2]] as const) {
+      if (!player.repairing) begin("a", first);
+      untilCommand();
+      now = sent + delay;
+      repairs.quit("a", typing, now);
+      expect([delay, player.repairing, sparks.length]).toEqual([delay, "", heard]);
+    }
+  });
+
+  test("is no miss when somebody is torn away from it", () => {
+    const player = repairing();
+    untilCommand();
+    repairs.stop("a");
+    pass(5000);
+    expect([player.repairing, sparks]).toEqual(["", []]);
+  });
+
+  test("has to be finished before the rack runs", () => {
+    chance = () => 0;
+    repairs.reset();
+    const player = repairing();
+    // Every one of them comes after 6 s, and takes 1.5 s, so the eighth one is on the screen when the minute is over.
+    for (let i = 0; i < 7; i++) {
+      untilCommand();
+      type(470);
+    }
+    untilCommand();
+    pass(2500);
+    expect([rackOf(first).needs, rackOf(first).done]).toEqual(["repair", 99]);
+    for (const key of commands.at(-1)!.text) repairs.press("a", { key, at: now - sent }, now);
+    pass(40);
+    expect([rackOf(first).needs, rackOf(first).done, player.repairing, sparks]).toEqual(["nothing", 100, "", []]);
+  });
+});
+
+describe("commands get harder", () => {
+  test("with every rack that runs, and nothing is left to repair after the third one", () => {
+    const longest: number[] = [];
+    for (const spot of [first, second, third]) {
+      addPlayer("a", spot);
+      rackOf(spot).needs = "repair";
+      begin("a", spot);
+      const from = commands.length;
+      finish(spot);
+      const own = commands.slice(from);
+      longest.push(Math.max(...own.map(({ text }) => text.length)));
+      expect(own.every(({ hidden }) => hidden.length === (spot === third ? 2 : 0))).toBe(true);
+    }
+    expect(longest[0]).toBeLessThanOrEqual(4);
+    expect(longest[1]).toBeGreaterThanOrEqual(5);
+    const player = addPlayer("a", fourth, { usb: true });
+    begin("a", fourth);
+    expect(player.repairing).toBe("");
+  });
+
+  test("and whoever works on the fourth one lets go when the third one runs", () => {
+    rackOf(first).needs = rackOf(second).needs = "nothing";
+    const player = addPlayer("a", fourth);
+    rackOf(fourth).needs = "repair";
+    begin("a", fourth);
+    pass(1000);
+    rackOf(third).needs = "nothing";
+    pass(40);
+    expect([player.repairing, rackOf(fourth).needs, sparks]).toEqual(["", "repair", []]);
+  });
+
+  test("and are arrows for whoever wants that", () => {
+    addPlayer("a", first);
+    rackOf(first).needs = "repair";
+    begin("a", first, true);
+    untilCommand();
+    expect(commands[0]!.text).toMatch(/^[↑↓←→]{3,4}$/);
+    type();
+    expect(sparks).toEqual([]);
+  });
+});
+
+test("only a survivor in front of a rack can begin, at a place that nobody else has", () => {
+  const { x, y, z } = placesAtRack(first)[0];
+  rackOf(first).needs = rackOf(second).needs = "repair";
+  const refused = {
+    ghost: { role: "ghost" as const },
+    far: { z: z - 2 },
+    behind: { z: 2 * first.at[2] - z },
+    storey: { y: y + 4.8 },
+    down: { life: "down" as const },
+    searching: { searching: "lobby" },
+    helping: { helping: "far" },
+  };
+  for (const [id, change] of Object.entries(refused)) {
+    const player = addPlayer(id, first, change);
+    begin(id, first);
+    expect([id, player.repairing]).toEqual([id, ""]);
+  }
+  const [one, two] = [addPlayer("one", first), addPlayer("two", first, { x: x + 0.7 })];
+  begin("one", first);
+  begin("two", first);
+  begin("one", second);
+  expect([one.repairing, two.repairing]).toEqual([first.id, ""]);
+  repairs.stop("one");
+  begin("two", first);
+  expect(two.repairing).toBe(first.id);
+});
+
+describe("three people at one rack", () => {
+  const all = ["a", "b", "c"] as const;
+  /** All of them begin at the same time. */
+  function together(): PlayerState[] {
+    rackOf(first).needs = "repair";
+    const players = all.map((id, place) => addPlayer(id, first, { place }));
+    all.forEach((id, place) => begin(id, first, false, place));
+    expect(players.map(({ repairing, place }) => [repairing, place])).toEqual([[first.id, 0], [first.id, 1], [first.id, 2]]);
+    return players;
+  }
+
+  test("are three times as fast, and each of them gets commands of their own", () => {
+    chance = () => 0;
+    repairs.reset();
+    const players = together();
+    pass(6900);
+    expect([rackOf(first).done, commands.length]).toEqual([29, 0]);
+    pass(200);
+    expect(commands).toHaveLength(3);
+    // Whoever misses theirs lets go, and nobody else does.
+    const before = rackOf(first).done;
+    repairs.quit("b", true, now);
+    expect([before - rackOf(first).done, players.map(({ repairing }) => repairing), sparks]).toEqual([10, [first.id, "", first.id], [first.id]]);
+    const [key] = commands[0]!.text;
+    now += 700;
+    repairs.press("a", { key, at: 650 }, now);
+    expect(players.map(({ repairing }) => repairing)).toEqual([first.id, "", first.id]);
+  });
+
+  test("all let go when it runs, whatever is on their screens", () => {
+    const players = together();
+    pass(12_000, () => commands.length > 0);
+    pass(100);
+    rackOf(first).needs = "nothing";
+    pass(40);
+    expect([players.map(({ repairing }) => repairing), sparks]).toEqual([["", "", ""], []]);
+  });
+
+  test("need three places, and a wall takes one away", () => {
+    rackOf(first).needs = "repair";
+    const [one, two, three] = all.map((id, place) => addPlayer(id, first, { place }));
+    blocked = placesAtRack(first)[2];
+    begin("a", first);
+    begin("b", first);
+    begin("c", first, false, 2);
+    expect([one!.repairing, two!.repairing, three!.repairing]).toEqual([first.id, "", ""]);
+    begin("b", first, false, 1);
+    begin("c", first, false, 1);
+    expect([two!.repairing, three!.repairing]).toEqual([first.id, ""]);
+  });
+
+  test("have to wait for the parts, which only go in from its keys", () => {
+    const [one, two] = [addPlayer("a", first, { usb: true, lan: true }), addPlayer("b", first, { place: 1, usb: true, lan: true })];
+    begin("b", first, false, 1);
+    expect(two.repairing).toBe("");
+    begin("a", first);
+    begin("b", first, false, 1);
+    pass(PLUG_MS.usb + PLUG_MS.lan + 200);
+    expect([one.usb, one.lan, one.repairing, two.repairing]).toEqual([false, false, first.id, ""]);
+    begin("b", first, false, 1);
+    expect(two.repairing).toBe(first.id);
+  });
+});
+
+test("nobody can claim to have typed at another time than they did", () => {
+  const player = repairing();
+  untilCommand();
+  const [key] = commands[0]!.text;
+  // Far too late, whatever the page says.
+  now = sent + COMMAND_MS + 380;
+  repairs.press("a", { key, at: 500 }, now);
+  expect([player.repairing, sparks]).toEqual(["", [first.id]]);
+
+  // A slow one does not become a very fast one.
+  begin("a", first);
+  untilCommand();
+  const { done } = rackOf(first);
+  for (const [i, letter] of [...commands.at(-1)!.text].entries()) {
+    now = sent + 1200 + i * 350;
+    repairs.press("a", { key: letter, at: 0 }, now);
+  }
+  expect([rackOf(first).done, sparks.length]).toEqual([done, 1]);
+});
+
+test("nonsense is ignored", () => {
+  const player = addPlayer("a", first);
+  rackOf(first).needs = "repair";
+  for (const wish of [undefined, null, 7, "", first.id, {}, { rack: 3, place: 0 }, { rack: "nowhere", place: 0 }, { rack: "__proto__", place: 0 }, [first.id], { rack: first.id }, ...["0", 3, -1, 0.5, Number.NaN, "length"].map((place) => ({ rack: first.id, place }))]) repairs.begin("a", wish, now);
+  expect(player.repairing).toBe("");
+  repairs.press("a", { key: "a", at: 0 }, now);
+  repairs.quit("a", true, now);
+  repairs.begin("a", { rack: first.id, place: 0, easy: "yes" }, now);
+  // There is no command yet.
+  repairs.press("a", { key: "a", at: 0 }, now);
+  untilCommand();
+  expect(commands[0]!.text).toMatch(/^[a-z]+$/);
+  now = sent + 800;
+  for (const press of [undefined, null, 3, "a", {}, { key: "ab", at: 9 }, { key: "A", at: 9 }, { key: "a" }, { key: "a", at: Number.NaN }, { key: "a", at: "9" }]) {
+    repairs.press("a", press, now);
+  }
+  expect([player.repairing, sparks]).toEqual([first.id, []]);
+  repairs.begin("stranger", { rack: second.id, place: 0, easy: false }, now);
+  repairs.quit("stranger", true, now);
+  repairs.stop("stranger");
+});
+
+test("a new match begins with all racks down", () => {
+  const player = repairing();
+  pass(5000);
+  rackOf(second).needs = "nothing";
+  repairs.reset();
+  expect([...state.racks.values()].map(({ needs, done }) => [needs, done])).toEqual(Array(4).fill(["usb", 0]));
+  expect(player.repairing).toBe("");
+});

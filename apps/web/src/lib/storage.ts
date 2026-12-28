@@ -3,6 +3,7 @@ import { isLook, isRole, type Look, type Role } from "@night-shift/shared";
 const ROLE_KEY = "night-shift:preferred-role";
 const LOOK_KEY = "night-shift:look";
 const SHARPNESS_KEY = "night-shift:sharpness";
+const EASY_KEY = "night-shift:easy";
 const reconnectKey = (code: string) => `night-shift:reconnect:${code}`;
 
 // Storage throws when the browser blocks it. Nothing kept here is worth failing for.
@@ -44,6 +45,11 @@ export function loadSharpness(): number {
 }
 
 export const saveSharpness = (share: number) => write(SHARPNESS_KEY, String(share));
+
+/** Whether commands are typed with arrows instead of letters. */
+export const loadEasy = (): boolean => read(EASY_KEY) === "yes";
+
+export const saveEasy = (easy: boolean) => write(EASY_KEY, easy ? "yes" : null);
 
 /** Lets a player who refreshed or closed the tab take their seat back. */
 export const loadReconnectionToken = (code: string) => read(reconnectKey(code));

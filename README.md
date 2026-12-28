@@ -9,7 +9,7 @@ A 4v1 online horror game that runs in the browser. Four students are locked in a
 One player is the ghost, and the other four are students. A match lasts up to 15 minutes.
 
 1. **Search.** Boxes all over the building hold what the students need. The blue ones hold USB drives and LAN cables, but their lids jam: miss the key, and the ghost learns where you are.
-2. **Repair.** Bring a server back with a USB drive, then a LAN cable, then commands typed against the clock. Three of the four servers have to run again.
+2. **Repair.** Bring a server back with a USB drive, then a LAN cable, then commands typed against the clock, alone or with up to two friends. Three of the four servers have to run again.
 3. **Get out, or fight back.** The lights turn red, the exits open and the ghost gets faster. Escaping is worth a little. Defeating the ghost is worth a lot, and the more servers run, the more it can be hurt.
 
 The ghost, **เวรดึก**, has a screen for a face, network cables growing out of it and the blade of a paper cutter in its hand. It hunts the students and turns the building against them.
@@ -20,8 +20,8 @@ The game is in development. This is what it can do today:
 
 | | |
 | --- | --- |
-| Works | Rooms for five players with a code, choosing a role, a comic that tells each side what to do, the whole building in third person, the torch, searching boxes, the alarm that tells the ghost about a miss, attacks and health, helping others up, the time limit, the lift, a ghost with skills of its own: blood seek, cables that catch people and close doors, cutting the power, and diving through the floor to a screen |
-| Still to come | Repairing servers, items and traps, escaping and winning, match history and leaderboard, sound |
+| Works | Rooms for five players with a code, choosing a role, a comic that tells each side what to do, the whole building in third person, the torch, searching boxes, repairing servers alone or together, the alarm that tells the ghost about a miss, attacks and health, helping others up, the time limit, the lift, a ghost with skills of its own: blood seek, cables that catch people and close doors, cutting the power, and diving through the floor to a screen |
+| Still to come | Items and traps, escaping and winning, match history and leaderboard, sound |
 
 [docs/WORKFLOW.md](docs/WORKFLOW.md) has the plan for the next phases.
 
@@ -34,9 +34,10 @@ The game is in development. This is what it can do today:
 | Mouse | Look around |
 | F | Torch |
 | C | Crouch (survivors) |
-| E | Open a box, help somebody up, use the lift |
+| E | Open a box, pick up a part, repair a server, help somebody up, use the lift |
 | E / Q | When the lid jams, press each key on its mark |
-| Tab | Stop searching or helping |
+| A to Z | Type the commands of a server. In the menu they can be changed to arrow keys, which is easier |
+| Tab | Stop searching, repairing or helping |
 | Left mouse button | Strike (ghost) |
 | Right mouse button | Throw the cables: they pull somebody closer, or close the door in view (ghost) |
 | Q | Cut the power of the room and of the lift (ghost) |

@@ -143,7 +143,9 @@ south.
 ### 3.3 Places of the game
 
 - **Server racks**, 4 of which 3 have to be restored: on the stage of the auditorium, in the Inter
-  Zone, in lab 203 and in M21. They stand far apart, on all three floors.
+  Zone, in lab 203 and in M21. They stand far apart, on all three floors. Up to three people can work
+  on one at the same time. That is so in the auditorium, and a wall beside each of the others leaves
+  room for two. The tests of `packages/shared` say which places are free.
 - **Exits**, 2: the front door in the lobby and the fire exit at the south end of the mezzanine.
 - **Boxes to search**, 20: 12 ordinary ones and 8 with server equipment. Their places are under
   `boxes` in the map file.

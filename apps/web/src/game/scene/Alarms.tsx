@@ -3,19 +3,22 @@ import { IT_BUILDING, roomAt } from "@night-shift/shared/map";
 import { useFrame } from "@react-three/fiber";
 import { type RefObject, useEffect, useState } from "react";
 import { Vector3 } from "three";
-import type { AlarmsHandle } from "../boxes/BoxAlarms";
+import type { AlarmsHandle, AlarmState } from "../boxes/BoxAlarms";
 import type { SearchBox } from "../boxes/search-box";
 import type { MatchSession } from "../match/match-session";
+import type { RackView } from "../racks/rack-view";
 
 /** Milliseconds for which the ghost sees where the noise came from. */
 const SHOWN = 8000;
-/** An alarm stays so many pixels away from the edge of the screen. */
-const EDGE = 84;
-/** Metres above the floor of a box. */
-const HEIGHT = 0.5;
+/** An alarm stays so many pixels away from the edge of the screen, and above the lowest share of it, where the tricks of the ghost are. */
+const [EDGE, LOWEST] = [84, 0.32];
+/** Metres above the floor where the middle of each of them is. */
+const HEIGHTS = { box: 0.5, rack: 1.2 } as const;
+const NEWS = { box: "มีคนเปิดกล่องพลาด", rack: "มีคนซ่อมเซิร์ฟเวอร์พลาด" } as const;
 
 interface Noise {
   id: string;
+  kind: AlarmState["kind"];
   at: Vector3;
   room: string;
   until: number;
@@ -24,35 +27,39 @@ interface Noise {
 interface AlarmsProps {
   session: MatchSession;
   boxes: ReadonlyMap<string, SearchBox>;
+  racks: ReadonlyMap<string, RackView>;
   /** Of the ghost. */
   eyes: Vector3;
   alarms: RefObject<AlarmsHandle | null>;
 }
 
-/** Shows the ghost where somebody has let the lid of a box slip, also through walls. */
-export function Alarms({ session, boxes, eyes, alarms }: AlarmsProps) {
+/** Shows the ghost where somebody has let the lid of a box slip, or missed a command at a rack, also through walls. */
+export function Alarms({ session, boxes, racks, eyes, alarms }: AlarmsProps) {
   const [noises] = useState<(Noise | undefined)[]>(() => Array.from({ length: SURVIVOR_COUNT }));
   const [seen] = useState(() => new Vector3());
 
   useEffect(() => {
     const page = alarms.current;
-    const detach = session.onBoxSlammed((id) => {
-      const box = boxes.get(id);
-      if (!box) return;
-      const at = box.group.position.clone();
+    // A box and a rack can have the same name.
+    const hear = (kind: Noise["kind"], name: string) => {
+      const thing = (kind === "box" ? boxes : racks).get(name);
+      if (!thing) return;
+      const id = `${kind} ${name}`;
+      const at = thing.group.position.clone();
       const room = roomAt(IT_BUILDING.data, at)?.name ?? "";
-      at.y += HEIGHT;
+      at.y += HEIGHTS[kind];
       const same = noises.findIndex((noise) => noise?.id === id);
       const free = noises.indexOf(undefined);
-      noises[Math.max(0, same >= 0 ? same : free)] = { id, at, room, until: performance.now() + SHOWN };
-      page?.tell(room);
-    });
+      noises[Math.max(0, same >= 0 ? same : free)] = { id, kind, at, room, until: performance.now() + SHOWN };
+      page?.tell(`${NEWS[kind]}${room && ` ที่${room}`}`);
+    };
+    const detach = [session.onBoxSlammed((id) => hear("box", id)), session.onRackSparked(({ rack }) => hear("rack", rack))];
     return () => {
-      detach();
+      for (const stop of detach) stop();
       noises.fill(undefined);
       for (let i = 0; i < noises.length; i++) page?.hide(i);
     };
-  }, [session, boxes, noises, alarms]);
+  }, [session, boxes, racks, noises, alarms]);
 
   useFrame(({ camera, size }) => {
     const [halfWide, halfHigh] = [size.width / 2, size.height / 2];
@@ -72,7 +79,7 @@ export function Alarms({ session, boxes, eyes, alarms }: AlarmsProps) {
         seen.applyMatrix4(camera.projectionMatrix);
         [right, up] = [seen.x * halfWide, seen.y * halfHigh];
       }
-      const [wide, high] = [halfWide - EDGE, halfHigh - EDGE];
+      const [wide, high] = [halfWide - EDGE, up > 0 ? halfHigh - EDGE : halfHigh - size.height * LOWEST];
       const inSight = isAhead && Math.abs(right) < wide && Math.abs(up) < high;
       let way: number | undefined;
       if (!inSight) {
@@ -81,7 +88,7 @@ export function Alarms({ session, boxes, eyes, alarms }: AlarmsProps) {
         right *= scale;
         up *= scale;
       }
-      alarms.current?.show(i, { x: halfWide + right, y: halfHigh - up, way, room: noise.room, far: Math.round(eyes.distanceTo(noise.at)) });
+      alarms.current?.show(i, { kind: noise.kind, x: halfWide + right, y: halfHigh - up, way, room: noise.room, far: Math.round(eyes.distanceTo(noise.at)) });
     });
   });
   return null;

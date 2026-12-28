@@ -5,6 +5,7 @@ export * from "./fight";
 export * from "./health";
 export * from "./look";
 export * from "./player-name";
+export * from "./repair";
 export * from "./role";
 export * from "./room-code";
 export * from "./search";

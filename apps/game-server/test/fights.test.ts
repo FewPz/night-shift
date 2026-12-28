@@ -9,6 +9,7 @@ let now: number;
 let isOpen: boolean;
 let isVisible: boolean;
 let interrupted: string[];
+let buried: string[];
 
 function add(id: string, change: Partial<PlayerState>): PlayerState {
   const player = Object.assign(new PlayerState(), change);
@@ -43,8 +44,8 @@ let near: PlayerState;
 beforeEach(() => {
   state = new MatchState();
   state.phase = "playing";
-  [now, isOpen, isVisible, interrupted] = [1000, true, true, []];
-  fights = new Fights(state, { isOpen: () => isOpen, isVisible: () => isVisible, interrupt: (id) => interrupted.push(id) });
+  [now, isOpen, isVisible, interrupted, buried] = [1000, true, true, [], []];
+  fights = new Fights(state, { isOpen: () => isOpen, isVisible: () => isVisible, interrupt: (id) => interrupted.push(id), bury: (id) => buried.push(id) });
   ghost = add("ghost", { role: "ghost" });
   near = add("near", { z: -1.5 });
 });
@@ -115,7 +116,7 @@ describe("a blow", () => {
     // Runs away at 5 m/s, and is out of reach 0.1 s before the blade is down.
     const flee = (delay: unknown) => {
       Object.assign(near, { z: -1.5, health: 100, life: "up" });
-      fights = new Fights(state, { isOpen: () => true, isVisible: () => true, interrupt: () => {} });
+      fights = new Fights(state, { isOpen: () => true, isVisible: () => true, interrupt: () => {}, bury: () => {} });
       pass(400);
       const begin = now;
       fights.attack("ghost", delay, now);
@@ -126,7 +127,7 @@ describe("a blow", () => {
     expect(flee(200)).toBe(75);
     for (const nonsense of ["200", Number.NaN, -500, null, undefined]) expect(flee(nonsense)).toBe(100);
     // Whoever left long ago is not hit, whatever a page says.
-    fights = new Fights(state, { isOpen: () => true, isVisible: () => true, interrupt: () => {} });
+    fights = new Fights(state, { isOpen: () => true, isVisible: () => true, interrupt: () => {}, bury: () => {} });
     Object.assign(near, { z: -1.5, health: 100 });
     pass(200);
     near.z = -9;
@@ -192,9 +193,9 @@ describe("somebody without health", () => {
     strike();
     expect([near.health, near.life]).toEqual([0, "down"]);
     strike();
-    expect(near.life).toBe("down");
+    expect([near.life, buried]).toEqual(["down", []]);
     pass(BLEED_OUT_MS);
-    expect(near.life).toBe("dead");
+    expect([near.life, buried]).toEqual(["dead", ["near"]]);
   });
 
   test("gets up again when somebody helps for long enough", () => {

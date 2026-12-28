@@ -97,6 +97,11 @@ export class BuildingView {
     this.haunted = { dark: numberOf(darkRoom), wavers: numberOf(waveringRoom) };
   }
 
+  /** The usual colour of the lamps of a zone, for whoever changes it. */
+  lampOf(zone: number): Vector3 {
+    return this.lamps[zone]!.full;
+  }
+
   /** Lets the lamps flicker. Called once for every frame. */
   update(seconds: number): void {
     const share = 1 - Math.exp(-LAMPS_FOLLOW * Math.max(0, Math.min(0.1, seconds - this.last)));

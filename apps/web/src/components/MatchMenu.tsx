@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { MatchSession, RosterEntry } from "../game/match/match-session";
 import { ROLE_TEXT } from "../lib/role-text";
+import { loadEasy, saveEasy } from "../lib/storage";
 import { DoorSign, SignField, SlideSign } from "./signs";
 
 const KEYS = [
@@ -17,9 +18,10 @@ const ROLE_KEYS: Record<Role, readonly (readonly [key: string, does: string])[]>
   survivor: [
     ["Shift", "วิ่ง"],
     ["C", "ย่อตัว"],
-    ["E", "เปิดกล่อง ช่วยเพื่อน เรียกลิฟต์"],
+    ["E", "เปิดกล่อง หยิบของ ซ่อม ช่วยเพื่อน เรียกลิฟต์"],
     ["E / Q", "ตอนฝาติด กดให้ตรงช่อง"],
-    ["Tab", "เลิกเปิด เลิกช่วย"],
+    ["A - Z", "ตอนซ่อม พิมพ์คำสั่งให้ทัน"],
+    ["Tab", "เลิกเปิด เลิกซ่อม เลิกช่วย"],
   ],
   ghost: [
     ["Shift", "ไล่ล่า ยิ่งวิ่งหรือยิ่งเห็นเหยื่อ ยิ่งเร็ว"],
@@ -47,6 +49,7 @@ export function MatchMenu({ session, roster, plays, hidden, onPlay }: MatchMenuP
   const role = self?.role ?? "survivor";
   const taken = roster.some((player) => player.role === "ghost" && !player.isSelf);
   const isAlone = roster.filter(({ connected }) => connected).length < LEAST_PLAYERS;
+  const [easy, setEasy] = useState(loadEasy);
   return (
     <div data-role={role} data-hidden={hidden || undefined} inert={hidden} className="menu over-match">
       <nav className="directory">
@@ -65,6 +68,18 @@ export function MatchMenu({ session, roster, plays, hidden, onPlay }: MatchMenuP
             >
               เริ่มเกม{isAlone && <span className="room-hint"> ต้องมี {LEAST_PLAYERS} คนขึ้นไป</span>}
             </DoorSign>
+          )}
+          {role === "survivor" && (
+            <SlideSign
+              caption="ตอนซ่อม พิมพ์"
+              words={["ตัวอักษร", "ลูกศร"]}
+              shown={easy ? 1 : 0}
+              action={easy ? "ยากขึ้น" : "ง่ายลง"}
+              onSlide={() => {
+                saveEasy(!easy);
+                setEasy(!easy);
+              }}
+            />
           )}
           <InviteSign code={session.code} />
           <Link to="/" className="lit sign">

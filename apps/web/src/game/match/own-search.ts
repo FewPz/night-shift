@@ -1,14 +1,10 @@
 import { type SearchCheck, type SearchKey, SearchRun } from "@night-shift/shared";
 import { IT_BUILDING, placeAtBox, type SearchSpot } from "@night-shift/shared/map";
-import type { Vec3 } from "@night-shift/shared/movement";
 import type { RingState } from "../boxes/SkillRing";
 import type { Controls } from "./controls";
+import { Errand } from "./errand";
 import type { MatchSession, Pose } from "./match-session";
 
-/** Metres from the place in front of a box within which somebody is there, and within which they may begin anyway. */
-const [THERE, CLOSE] = [0.05, 0.6];
-/** Milliseconds after which nobody tries any longer to get to a box, or waits for an answer. */
-const [WALK_MS, ANSWER_MS] = [1600, 2000];
 /**
  * Milliseconds for which the ring still shows a miss, and a check that was passed. After a miss nobody can begin again
  * for as long, because the same key opens boxes and answers checks, and must not do both.
@@ -21,14 +17,8 @@ const [MISS_SHOWN, DONE_SHOWN] = [1300, 450];
  * what it is going to say.
  */
 export class OwnSearch {
-  /** The player is on their knees. */
-  kneels = false;
   private spot: SearchSpot | undefined;
-  private place: Vec3 = { x: 0, y: 0, z: 0 };
-  /** When they set out, or knelt down. */
-  private since = 0;
-  /** The server has said that they may. */
-  private confirmed = false;
+  private errand: Errand | undefined;
   private check: { run: SearchRun; began: number } | undefined;
   /** The end of the last check, for as long as the ring shows it. */
   private last: { until: number; shown: RingState } | undefined;
@@ -48,6 +38,11 @@ export class OwnSearch {
     return this.spot?.id ?? "";
   }
 
+  /** The player is on their knees. */
+  get kneels(): boolean {
+    return this.errand?.there ?? false;
+  }
+
   /** Whether they could begin with a box now. */
   mayBegin(now: number): boolean {
     return !this.spot && now >= this.upAt;
@@ -57,32 +52,16 @@ export class OwnSearch {
     const spot = IT_BUILDING.data.boxes.find(({ id }) => id === boxId);
     if (!spot || !this.mayBegin(now)) return;
     this.spot = spot;
-    this.place = placeAtBox(spot);
-    this.since = now;
-    this.confirmed = false;
+    this.errand = new Errand(placeAtBox(spot), (spot.turn * Math.PI) / 180, now);
     this.last = undefined;
   }
 
   /** Called in every frame, with where the player is. */
   update(now: number, pose: Pose, controls: Controls): void {
-    const { spot, place } = this;
     controls.guide = undefined;
-    if (!spot) return;
-    const [x, z] = [place.x - pose.x, place.z - pose.z];
-    const facing = (spot.turn * Math.PI) / 180;
-    if (!this.kneels) {
-      controls.guide = { x, z, facing };
-      const left = Math.hypot(x, z);
-      if (left > THERE && now - this.since < WALK_MS) return;
-      if (left > CLOSE) return this.end();
-      this.kneels = true;
-      this.since = now;
-      this.session.search(spot.id);
-    }
-    controls.guide = { x: 0, z: 0, facing };
-    const isOn = this.session.boxOf(this.session.selfId) === spot.id;
-    this.confirmed ||= isOn;
-    if (this.confirmed ? !isOn : now - this.since > ANSWER_MS) return this.end();
+    const went = this.errand?.update(now, pose, controls, this.session.boxOf(this.session.selfId) === this.box);
+    if (went === "arrives") this.session.search(this.box);
+    if (went === "over") return this.end();
     if (this.check?.run.isLate(now - this.check.began)) this.slip(now);
   }
 
@@ -141,8 +120,7 @@ export class OwnSearch {
   /** Whoever was on their knees tells the server that they are not any more. It could hold them there otherwise. */
   private end(): void {
     if (this.kneels) this.session.stopSearch(this.check !== undefined);
-    this.spot = this.check = undefined;
-    this.kneels = false;
+    this.spot = this.errand = this.check = undefined;
   }
 }
 

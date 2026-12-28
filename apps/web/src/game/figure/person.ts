@@ -1,11 +1,11 @@
 import { bloodOf, type Life } from "@night-shift/shared";
 import { type Group, Sphere, Vector3 } from "three";
 import type { BuildingUniforms } from "../building/uniforms";
+import { AtWork, KNEELING, STANDING, type Workable } from "./at-work";
 import { Bleeding, type Blood } from "./blood";
 import { Fall } from "./fall";
 import { Gait, type Look } from "./gait";
 import { Hurt } from "./hurt";
-import { Kneel, type Kneelable } from "./kneel";
 import type { LightAround } from "./light-around";
 import type { Figure } from "./load";
 import type { Motion } from "./motion";
@@ -19,8 +19,9 @@ const PRESS = new Vector3(0.1, 0.24, -0.52);
 /** Somebody who stands or walks in the building. Move the `group` to move them. */
 export class Person {
   readonly group: Group;
-  /** The box that they kneel at, if they do. */
-  searches: Kneelable | undefined;
+  /** What they have both hands on, on one knee or on their feet. */
+  kneelsAt: Workable | undefined;
+  standsAt: Workable | undefined;
   /** They kneel at a friend on the floor. */
   helps = false;
   life: Life = "up";
@@ -29,17 +30,18 @@ export class Person {
   looks: Look | undefined;
   private readonly puppet: Puppet;
   private readonly gait: Gait;
-  private readonly kneel: Kneel;
+  private readonly kneel: AtWork;
+  private readonly stand: AtWork;
   private readonly fall: Fall;
   private readonly hurt: Hurt;
   private readonly bleeding: Bleeding | undefined;
-  private readonly friend: Kneelable = {
+  private readonly friend: Workable = {
     pulls: 0,
     isSlammed: false,
     grip: (hand, out) => this.group.localToWorld(out.set(hand === "R" ? PRESS.x : -PRESS.x, PRESS.y, PRESS.z)),
   };
-  /** For how many seconds they have been at the box. */
-  private searched = 0;
+  /** For how many seconds they have been down there. */
+  private knelt = 0;
   private wounds = 0;
 
   constructor(
@@ -54,7 +56,8 @@ export class Person {
     this.puppet = new Puppet(figure, building, light, REACH);
     this.group = this.puppet.group;
     this.gait = new Gait(this.puppet.bones as never, number);
-    this.kneel = new Kneel(this.puppet.bones);
+    this.kneel = new AtWork(this.puppet.bones, KNEELING);
+    this.stand = new AtWork(this.puppet.bones, STANDING);
     this.fall = new Fall(this.puppet.bones);
     this.gait.hurt = this.hurt = new Hurt(this.puppet.bones);
     this.bleeding = blood && new Bleeding(blood, this.group, this.puppet.bones);
@@ -82,15 +85,16 @@ export class Person {
 
   update(motion: Motion, seconds: number, delta: number): void {
     this.shown = true;
-    const kneelsAt = this.searches ?? (this.helps ? this.friend : undefined);
+    const kneelsAt = this.kneelsAt ?? (this.helps ? this.friend : undefined);
     this.gait.crouches = this.crouches;
     this.gait.update(motion, this.group, this.looks, seconds, delta);
     this.hurt.update(seconds, delta, this.crouches);
     this.kneel.update(kneelsAt, this.group, seconds, delta);
+    this.stand.update(this.standsAt, this.group, seconds, delta);
     this.fall.update(this.life !== "up", this.life === "down", seconds, delta);
     // Once they are down on their knee, their feet wait below them for when they get up.
-    this.searched = kneelsAt || this.life !== "up" ? this.searched + delta : 0;
-    if (this.searched > 0.5) this.gait.settle(this.group);
+    this.knelt = kneelsAt || this.life !== "up" ? this.knelt + delta : 0;
+    if (this.knelt > 0.5) this.gait.settle(this.group);
     const { lost } = this.hurt;
     this.bleeding?.update(lost, this.life, delta);
     // It takes a moment until the cloth is soaked, and it stays so after a friend has helped them up.

@@ -4,6 +4,7 @@ import { write } from "./SearchPrompt";
 
 /** Where a noise came from, as the screen shows it. */
 export interface AlarmState {
+  kind: "box" | "rack";
   /** On the screen, in pixels. */
   x: number;
   y: number;
@@ -19,19 +20,20 @@ export interface AlarmsHandle {
   show(number: number, alarm: AlarmState): void;
   hide(number: number): void;
   /** Tells it in words. */
-  tell(room: string): void;
+  tell(news: string): void;
 }
 
-/** What the ghost gets to see when the lid of a box slips out of somebody's hands: that it did, and where. */
+/** What the ghost gets to see when the lid of a box slips out of somebody's hands, or sparks fly out of a server: that they did, and where. */
 export function BoxAlarms({ ref }: { ref: Ref<AlarmsHandle> }) {
   const root = useRef<HTMLDivElement>(null);
   const news = useRef<HTMLParagraphElement>(null);
 
   useImperativeHandle(ref, () => ({
-    show(number, { x, y, way, room, far }) {
+    show(number, { kind, x, y, way, room, far }) {
       const element = root.current?.children[number] as HTMLElement | undefined;
       if (!element) return;
       write(element, "data-shown", "");
+      write(element, "data-kind", kind);
       write(element, "data-aside", String(way !== undefined));
       element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
       if (way !== undefined) element.querySelector<SVGElement>(".alarm-arrow")!.style.rotate = `${way.toFixed(1)}deg`;
@@ -42,10 +44,10 @@ export function BoxAlarms({ ref }: { ref: Ref<AlarmsHandle> }) {
     hide(number) {
       root.current?.children[number]?.removeAttribute("data-shown");
     },
-    tell(room) {
+    tell(words) {
       const element = news.current;
       if (!element) return;
-      element.textContent = `มีคนเปิดกล่องพลาด${room && ` ที่${room}`}`;
+      element.textContent = words;
       // Begins the animation again.
       element.classList.remove("alarm-news-shown");
       void element.offsetWidth;
@@ -63,6 +65,7 @@ export function BoxAlarms({ ref }: { ref: Ref<AlarmsHandle> }) {
               <circle r="30" className="alarm-wave" />
               <circle r="27" className="alarm-ground" />
               <path className="alarm-box" fillRule="evenodd" d="M-14 0H14V11A3 3 0 0 1 11 14H-11A3 3 0 0 1 -14 11ZM-3 3V7H3V3ZM-15.4 -3.4 11 -13.6 12.6 -9.4 -13.8 0.8Z" />
+              <path className="alarm-rack" fillRule="evenodd" d="M-12 -17H12V-7H-12ZM-12 -5H12V5H-12ZM-12 7H12V17H-12ZM-8 -14V-10H-4V-14ZM-8 -2V2H-4V-2ZM-8 10V14H-4V10Z" />
               <path className="alarm-arrow" d="M0 -48 9 -34H-9Z" />
             </svg>
             <p className="alarm-place" />

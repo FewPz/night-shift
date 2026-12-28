@@ -2,7 +2,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { type RefObject, use, useEffect, useRef, useState } from "react";
 import { type Object3D, Vector3 } from "three";
 import { loadBoxes } from "./load-boxes";
-import { boxInReach } from "./reach";
+import { inReach } from "./reach";
 import type { PromptHandle } from "./SearchPrompt";
 import { sightOf } from "./sight";
 
@@ -42,7 +42,7 @@ export function Boxes({ open, prompt, eyes, isFree = () => true, onPress }: Boxe
       box.update(clock.elapsedTime, Math.min(delta, 0.1));
     }
 
-    const [id, box] = boxInReach(boxes, eyes ?? camera.position, camera.matrixWorld) ?? [];
+    const [id, box] = inReach(boxes, eyes ?? camera.position, camera.matrixWorld) ?? [];
     const free = id !== undefined && isFree(id);
     if (pressed.current && free) onPress(id);
     pressed.current = false;

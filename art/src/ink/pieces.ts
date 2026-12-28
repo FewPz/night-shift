@@ -105,6 +105,57 @@ export const PIECES: Record<string, Piece> = {
     },
     wear: { eaten: 0.16, shift: 1.2, stains: 0.25 },
   },
+  /** A drive that somebody carries, with its plug up. */
+  usb: {
+    width: 220, height: 320, scale: 0.4,
+    paint: (brush) => {
+      brush.translate(110, 160);
+      brush.rotate(0.3);
+      const block = (x: number, y: number, w: number, h: number, round: number, color: Color) => {
+        brush.beginPath();
+        brush.roundRect(x, y, w, h, round);
+        brush.fillStyle = css(color);
+        brush.fill();
+      };
+      // Black behind all of it, so that it can be seen in front of anything.
+      block(-60, -40, 120, 176, 30, INK);
+      block(-45, -130, 90, 104, 12, INK);
+      block(-34, -119, 68, 90, 5, PAPER);
+      for (const x of [-21, 5]) block(x, -98, 16, 20, 2, INK);
+      block(-48, -28, 96, 152, 22, PAPER);
+      block(-24, 4, 48, 11, 5, INK);
+      for (const y of [44, 64, 84]) block(-30, y, 60, 7, 3, INK);
+    },
+    wear: { eaten: 0.14, shift: 1.2, stains: 0.2 },
+  },
+  /** A cable that somebody carries, wound up. */
+  lan: {
+    width: 300, height: 320, scale: 0.4,
+    paint: (brush) => {
+      const middle: Point = [150, 178];
+      const turn = (from: number, length: number, radius: number): Point[] =>
+        Array.from({ length: 13 }, (_, i) => {
+          const angle = from + (length * i) / 12;
+          const r = radius + 6 * Math.sin(i * 1.7 + from * 3);
+          return [middle[0] + Math.cos(angle) * r * 1.12, middle[1] + Math.sin(angle) * r * 0.92];
+        });
+      const turns = [turn(0.3, 5.4, 92), turn(2.4, 5.2, 78), turn(4.2, 5.4, 104)];
+      const end: Point[] = [[232, 128], [240, 96], [214, 74], [176, 62]];
+      for (const [wide, color] of [[42, INK], [21, CABLE]] as const) for (const way of [...turns, end]) stroke(brush, way, wide, css(color));
+      // Its plug, with the gold in it.
+      brush.translate(146, 54);
+      brush.rotate(-0.22);
+      for (const [by, color] of [[9, INK], [0, PAPER]] as const) {
+        brush.beginPath();
+        brush.roundRect(-42 - by, -25 - by, 84 + 2 * by, 50 + 2 * by, 7);
+        brush.fillStyle = css(color);
+        brush.fill();
+      }
+      brush.fillStyle = css(INK);
+      for (let i = 0; i < 5; i++) brush.fillRect(-34, -18 + i * 8, 26, 4);
+    },
+    wear: { eaten: 0.16, shift: 1.6, stains: 0.2 },
+  },
   /** Black paint under everything that has to be read. */
   strip: {
     width: 1400, height: 200, scale: 0.6,

@@ -3,11 +3,13 @@ import { SCREENS } from "@night-shift/shared/map";
 import { useFrame, useThree } from "@react-three/fiber";
 import { type RefObject, Suspense, use, useCallback, useEffect, useRef, useState } from "react";
 import { type Camera, type Group, MathUtils, type Object3D, type SpotLight, Vector3, type WebGLRenderer } from "three";
+import { loadEasy } from "../../lib/storage";
 import type { AlarmsHandle } from "../boxes/BoxAlarms";
 import { loadBoxes } from "../boxes/load-boxes";
 import type { SearchBox } from "../boxes/search-box";
 import { type BuildingView, loadBuilding } from "../building/building-view";
 import { HAZE } from "../building/grade";
+import type { Workable } from "../figure/at-work";
 import { type Actor, type Cast, loadCast } from "../figure/cast";
 import { measureMotion, newMotion } from "../figure/motion";
 import type { NightShift } from "../figure/night-shift";
@@ -16,7 +18,9 @@ import { useNumbers } from "../match/numbers";
 import { Controls } from "../match/controls";
 import { wrapAngle } from "../match/facing";
 import type { MatchSession, Pose, RosterEntry } from "../match/match-session";
+import { OwnRepair } from "../match/own-repair";
 import { OwnSearch } from "../match/own-search";
+import { loadServers, type Servers } from "../racks/load-racks";
 import { useSharpness } from "../sharpness";
 import { Torch } from "../Torch";
 import { Actions, type NextAction } from "./Actions";
@@ -24,16 +28,28 @@ import { Alarms } from "./Alarms";
 import { Cables } from "./Cables";
 import { Haunted } from "./Haunted";
 import { NameTag } from "./NameTag";
+import { Repairing, type RepairPage } from "./Repairing";
 import { Searching, type SearchPage } from "./Searching";
 
 const { lerp, smoothstep } = MathUtils;
 
-/** Where the camera is, seen from the feet of the player who stands, and who kneels: behind them, and over their right shoulder. */
-const CAMERA = { back: [2.9, 2.3], up: [1.55, 1.2], aside: [0.5, 0.75] } as const;
-/** How fast it goes from one to the other, in shares a second. */
-const CAMERA_KNEELS = 4;
-/** From where it looks at somebody who kneels: so far around their side, and so far down. */
-const CAMERA_LOOKS_ON = { aside: 0.72, down: -0.34 };
+/** Where the camera is, seen from the feet of the player: behind them, and over their right shoulder. */
+const CAMERA = { back: 2.9, up: 1.55, aside: 0.5 };
+/** The same for somebody who works on something in front of them, and where their torch is then: beside their head, where the camera is, and pointed at that. */
+interface WorkCamera {
+  back: number;
+  up: number;
+  aside: number;
+  /** From where the camera looks on: so far around their side, and so far down, in radians. */
+  around: number;
+  down: number;
+  /** The torch gets there over their head. Then it looks at a place so far ahead of them, and so much lower than itself. */
+  torch: { aside: number; height: number; ahead: number; over: number; to: number; lower: number };
+}
+const KNEELS: WorkCamera = { back: 2.3, up: 1.2, aside: 0.75, around: 0.72, down: -0.34, torch: { aside: 0.42, height: 1.15, ahead: 0.1, over: 0.4, to: 0.72, lower: 0.8 } };
+const STANDS: WorkCamera = { back: 1.75, up: 1.62, aside: 0.55, around: 0.66, down: -0.2, torch: { aside: 0.5, height: 1.72, ahead: -0.1, over: 0.2, to: 0.7, lower: 0.5 } };
+/** How fast the camera goes from one to the other, in shares a second. */
+const CAMERA_MOVES = 4;
 /** How much lower it is behind somebody who crouches, and who lies on the floor, and how far it follows the ghost under it. */
 const CAMERA_LOW = { crouched: 0.45, down: 0.8, under: 1.2 };
 /** Milliseconds for which the ghost turns to what it strikes or throws its cables at. */
@@ -49,8 +65,6 @@ const TOO_CLOSE = 0.75;
 const HELD = { survivor: { color: "#fff3df", height: 1.35 }, ghost: { color: "#a8caff", height: 1.62 } } as const;
 /** Metres from the middle of the body to the torch, and between the torch and a wall. */
 const [TORCH_AHEAD, TORCH_MARGIN] = [0.5, 0.1];
-/** The torch of somebody who kneels: beside their head, where the camera is, and pointed at the box. It gets there over their head. */
-const HELD_LOW = { aside: 0.42, height: 1.15, ahead: 0.1, box: 0.72, down: 0.8, over: 0.4 };
 
 /** Pictures that are drawn before the first one is shown, because the graphics card still gets ready during these. */
 const UNSEEN = 3;
@@ -65,6 +79,7 @@ interface Inside {
    */
   ghost: NightShift;
   boxes: ReadonlyMap<string, SearchBox>;
+  servers: Servers;
 }
 const insides = new WeakMap<WebGLRenderer, Promise<Inside>>();
 
@@ -72,11 +87,11 @@ const insides = new WeakMap<WebGLRenderer, Promise<Inside>>();
 function loadInside(renderer: WebGLRenderer): Promise<Inside> {
   let inside = insides.get(renderer);
   if (!inside) {
-    inside = Promise.all([loadBuilding(renderer), loadCast(renderer), loadBoxes(renderer)]).then(([building, cast, boxes]) => {
+    inside = Promise.all([loadBuilding(renderer), loadCast(renderer), loadBoxes(renderer), loadServers(renderer)]).then(([building, cast, boxes, servers]) => {
       const ghost = cast.ghost(0);
       ghost.leave();
       building.air.carried.add(ghost.light);
-      return { building, cast, ghost, boxes };
+      return { building, cast, ghost, boxes, servers };
     });
     insides.set(renderer, inside);
   }
@@ -84,7 +99,7 @@ function loadInside(renderer: WebGLRenderer): Promise<Inside> {
 }
 
 /** What the scene shows on the page around the canvas. */
-export interface MatchPage extends SearchPage {
+export interface MatchPage extends SearchPage, RepairPage {
   alarms: RefObject<AlarmsHandle | null>;
   hint: RefObject<ActionHandle | null>;
 }
@@ -96,6 +111,8 @@ interface MatchSceneProps {
   /** The building can be seen now. */
   onReady: () => void;
 }
+
+type Work = Record<"kneelsAt" | "standsAt", Workable | undefined>;
 
 /** What the camera tells the rest of the scene in every frame. */
 interface Sight {
@@ -120,9 +137,11 @@ export function MatchScene(props: MatchSceneProps) {
 }
 
 function Scene({ session, roster, page, onReady }: MatchSceneProps) {
-  const { building, cast, ghost, boxes } = use(loadInside(useThree((state) => state.gl)));
+  const { building, cast, ghost, boxes, servers } = use(loadInside(useThree((state) => state.gl)));
   const [sight] = useState<Sight>(() => ({ eyes: new Vector3(), tooClose: false }));
+  const { racks } = servers;
   const [own] = useState(() => new OwnSearch(session, (id) => boxes.get(id)?.slam()));
+  const [repair] = useState(() => new OwnRepair(session, loadEasy, (id) => racks.get(id)?.spark()));
   const controls = useRef<Controls>(null);
   const numbers = useNumbers(roster);
   const self = roster.find((player) => player.isSelf);
@@ -130,13 +149,20 @@ function Scene({ session, roster, page, onReady }: MatchSceneProps) {
   const [next] = useState<NextAction>(() => ({ busy: false }));
   const isBusy = useCallback(() => next.busy, [next]);
   const isSearching = useCallback(() => own.box !== "", [own]);
+  /** What somebody has their hands on. Whoever has the keys of a rack stands there, and everybody else kneels. */
+  const workOf = ({ id, isSelf }: RosterEntry): Work => {
+    const [rack, place] = isSelf ? [repair.works ? repair.rack : "", repair.place] : [session.rackOf(id), session.placeOf(id)];
+    const hands = racks.get(rack)?.hands[place];
+    if (place === 0 && hands) return { kneelsAt: undefined, standsAt: hands };
+    return { kneelsAt: hands ?? boxes.get(isSelf ? (own.kneels ? own.box : "") : session.boxOf(id)), standsAt: undefined };
+  };
   useFrame(({ clock }) => {
     building.update(clock.elapsedTime);
     cast.blood.update(clock.elapsedTime);
   });
   return (
     <>
-      <MatchLoop session={session} controls={controls} role={role} own={own} sight={sight} building={building} ghost={ghost} />
+      <MatchLoop session={session} controls={controls} role={role} own={own} repair={repair} sight={sight} building={building} ghost={ghost} />
       <Haunted session={session} building={building} ghost={ghost} />
       <Cables session={session} ghost={ghost} />
       <primitive object={building.group as Object3D} />
@@ -152,8 +178,9 @@ function Scene({ session, roster, page, onReady }: MatchSceneProps) {
         isBusy={isBusy}
         page={page}
       />
-      <Actions session={session} roster={roster} controls={controls} next={next} searches={isSearching} hint={page.hint} />
-      {role === "ghost" && <Alarms session={session} boxes={boxes} eyes={sight.eyes} alarms={page.alarms} />}
+      <Repairing session={session} roster={roster} servers={servers} boxes={boxes} own={repair} controls={controls} page={page} />
+      <Actions session={session} roster={roster} controls={controls} next={next} searches={isSearching} boxes={boxes} racks={racks} repair={repair} eyes={sight.eyes} hint={page.hint} />
+      {role === "ghost" && <Alarms session={session} boxes={boxes} racks={racks} eyes={sight.eyes} alarms={page.alarms} />}
       <primitive object={ghost.group as Object3D} />
       {roster.map((player) => {
         const number = numbers.get(player.id)!;
@@ -167,7 +194,7 @@ function Scene({ session, roster, page, onReady }: MatchSceneProps) {
             ghost={ghost}
             controls={controls}
             named={role !== "ghost"}
-            searched={() => boxes.get(player.isSelf ? (own.kneels ? own.box : "") : session.boxOf(player.id))}
+            workOf={workOf}
             {...body}
           />
         );
@@ -223,13 +250,14 @@ interface MatchLoopProps {
   controls: RefObject<Controls | null>;
   role: RosterEntry["role"];
   own: OwnSearch;
+  repair: OwnRepair;
   sight: Sight;
   building: BuildingView;
   ghost: NightShift;
 }
 
 /** Runs the match before anything else reads poses, then places the camera. */
-function MatchLoop({ session, controls, role, own, sight, building: { air }, ghost }: MatchLoopProps) {
+function MatchLoop({ session, controls, role, own, repair, sight, building: { air }, ghost }: MatchLoopProps) {
   const camera = useThree((state) => state.camera);
   const surface = useThree((state) => state.gl).domElement;
   const torch = useRef<SpotLight>(null);
@@ -240,12 +268,14 @@ function MatchLoop({ session, controls, role, own, sight, building: { air }, gho
     direction: new Vector3(),
     flat: new Vector3(),
     back: 0,
-    kneels: 0,
+    /** What they do with their hands, or did last, and how far the camera has gone there, from 0 to 1. */
+    work: KNEELS,
+    there: 0,
     /** How much lower the camera is, in metres. */
     low: 0,
     /** The ghost is coming out of the floor in front of a screen. */
     emerges: false,
-    knelt: false,
+    worked: false,
     /** The side of the body on which the camera looks on, and the torch is held. */
     side: 1,
   }));
@@ -298,22 +328,24 @@ function MatchLoop({ session, controls, role, own, sight, building: { air }, gho
     const body = session.bodyOf(watched);
     const isLow = watched === session.selfId ? active.crouches : body?.crouched;
     const sinks = body?.life === "up" ? (isLow ? CAMERA_LOW.crouched : 0) : CAMERA_LOW.down;
-    scratch.low += (sinks - scratch.low) * (1 - Math.exp(-CAMERA_KNEELS * delta));
-    if (own.kneels && !scratch.knelt) {
-      // To the side on which there is more room, so that hands and box can be seen.
-      const room = (yaw: number) => session.world.raycast(eyes, direction.set(Math.sin(yaw), 0, Math.cos(yaw)), CAMERA.back[1]);
-      const { aside, down } = CAMERA_LOOKS_ON;
-      const box = active.guide?.facing ?? active.facing.yaw;
-      scratch.side = room(box + aside) >= room(box - aside) ? 1 : -1;
-      active.lookTo(box + scratch.side * aside, down);
+    scratch.low += (sinks - scratch.low) * (1 - Math.exp(-CAMERA_MOVES * delta));
+    const works = own.kneels || repair.works;
+    if (works && !scratch.worked) {
+      const work = (scratch.work = own.kneels || repair.place > 0 ? KNEELS : STANDS);
+      // To the side on which there is more room, so that their hands can be seen. Beside a rack that is where its front is.
+      const room = (yaw: number) => session.world.raycast(eyes, direction.set(Math.sin(yaw), 0, Math.cos(yaw)), work.back);
+      const ahead = active.guide?.facing ?? active.facing.yaw;
+      const onRight = repair.place > 0 ? repair.place === 1 : room(ahead + work.around) >= room(ahead - work.around);
+      scratch.side = onRight ? 1 : -1;
+      active.lookTo(ahead + scratch.side * work.around, work.down);
     }
-    scratch.knelt = own.kneels;
+    scratch.worked = works;
     camera.rotation.set(active.pitch, active.yaw, 0, "YXZ");
-    scratch.kneels += (Number(own.kneels) - scratch.kneels) * (1 - Math.exp(-CAMERA_KNEELS * delta));
-    const { kneels } = scratch;
+    scratch.there += (Number(works) - scratch.there) * (1 - Math.exp(-CAMERA_MOVES * delta));
+    const { work, there } = scratch;
     const under = role === "ghost" && !calm.matches ? smoothstep(ghost.under, 0.3, 1) : 0;
-    eyes.set(pose.x, pose.y + lerp(...CAMERA.up, kneels) - scratch.low - CAMERA_LOW.under * under, pose.z);
-    direction.set(lerp(...CAMERA.aside, kneels), 0, lerp(...CAMERA.back, kneels)).applyEuler(camera.rotation);
+    eyes.set(pose.x, pose.y + lerp(CAMERA.up, work.up, there) - scratch.low - CAMERA_LOW.under * under, pose.z);
+    direction.set(lerp(CAMERA.aside, work.aside, there), 0, lerp(CAMERA.back, work.back, there)).applyEuler(camera.rotation);
     const wanted = direction.length();
     direction.divideScalar(wanted);
     const free = session.world.raycast(eyes, direction, wanted + CAMERA_MARGIN) - CAMERA_MARGIN;
@@ -331,14 +363,14 @@ function MatchLoop({ session, controls, role, own, sight, building: { air }, gho
     lamp.position.set(pose.x, pose.y + HELD[role].height - scratch.low, pose.z);
     const space = session.world.raycast(lamp.position, low, TORCH_AHEAD + TORCH_MARGIN) - TORCH_MARGIN;
     lamp.position.addScaledVector(low, Math.min(TORCH_AHEAD, space));
-    if (kneels > 0.001) {
-      const { height, ahead, box, down, over } = HELD_LOW;
+    if (there > 0.001) {
+      const { aside, height, ahead, over, to, lower } = work.torch;
       const [sin, cos] = [Math.sin(pose.yaw), Math.cos(pose.yaw)];
-      const side = scratch.side * HELD_LOW.aside;
-      lamp.position.lerp(low.set(pose.x + cos * side - sin * ahead, pose.y + height, pose.z - sin * side - cos * ahead), kneels);
-      lamp.position.y += over * Math.sin(Math.PI * kneels);
-      low.set(pose.x - sin * box - lamp.position.x, -down, pose.z - cos * box - lamp.position.z);
-      direction.lerp(low.normalize(), kneels).normalize();
+      const side = scratch.side * aside;
+      lamp.position.lerp(low.set(pose.x + cos * side - sin * ahead, pose.y + height, pose.z - sin * side - cos * ahead), there);
+      lamp.position.y += over * Math.sin(Math.PI * there);
+      low.set(pose.x - sin * to - lamp.position.x, -lower, pose.z - cos * to - lamp.position.z);
+      direction.lerp(low.normalize(), there).normalize();
     }
     lamp.target.position.copy(lamp.position).addScaledVector(direction, 5);
     lamp.target.updateMatrixWorld();
@@ -360,18 +392,17 @@ interface SurvivorProps extends BodyProps {
   ghost: NightShift;
   controls: RefObject<Controls | null>;
   named: boolean;
-  /** The box that they kneel at right now. */
-  searched: () => SearchBox | undefined;
+  workOf: (player: RosterEntry) => Work;
 }
 
-function Survivor({ cast, ghost, controls, named, searched, ...body }: SurvivorProps) {
+function Survivor({ cast, ghost, controls, named, workOf, ...body }: SurvivorProps) {
   const [actor] = useState(() => cast.survivor(body.player.look, body.number));
   const [looks] = useState(() => ({ yaw: 0, pitch: 0 }));
   const [last] = useState(() => ({ health: 0, stun: 0 }));
   const { session, player } = body;
   useEffect(() => () => actor.leave(), [actor]);
   useFrame(() => {
-    actor.searches = searched();
+    Object.assign(actor, workOf(player));
     const state = session.bodyOf(player.id);
     if (state) {
       actor.lost = 1 - state.health / FULL_HEALTH.survivor;

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { SERVER_TICK_RATE } from "../src";
-import { type Door, doorsOf, SCREENS, BOX_SIZES, compileMap, FIXTURES, IT_BUILDING, isDoor, type MapRoom, placeAtBox, type Point3, roomAt, type SearchSpot, toVec3 } from "../src/map";
-import { GHOST_GAIT, type MoveState, MovementWorld, RESTED, RUN_SPEED, SURVIVOR_GAIT, type Vec3 } from "../src/movement";
+import { type Door, doorsOf, SCREENS, BOX_SIZES, compileMap, FIXTURES, hasRoom, IT_BUILDING, isDoor, type MapRoom, placeAtBox, placesAtRack, type Point3, roomAt, type SearchSpot, toVec3 } from "../src/map";
+import { GHOST_GAIT, type MoveState, MovementWorld, PLAYER_RADIUS, RESTED, RUN_SPEED, SURVIVOR_GAIT, type Vec3 } from "../src/movement";
 
 const { data, layout } = IT_BUILDING;
 const doors = data.walls.flatMap((wall) =>
@@ -218,7 +218,7 @@ describe("the boxes that players search", () => {
   test("leave room in front of them", () => {
     const WAY = 1.2;
     expect(boxesWhere((box, [w, h, d]) =>
-      spread(w / 2).some((along) => [0.1, h, 1.2].some((up) => freeFrom(box, [along, up, d / 2], 1, WAY) < WAY)) || !world.isClear({ ...placeAtBox(box), y: box.at[1] + 0.04 }),
+      spread(w / 2).some((along) => [0.1, h, 1.2].some((up) => freeFrom(box, [along, up, d / 2], 1, WAY) < WAY)) || !hasRoom(world, placeAtBox(box)),
     )).toEqual([]);
   });
 
@@ -246,16 +246,34 @@ describe("the boxes that players search", () => {
   });
 });
 
+describe("the racks", () => {
+  test("have their own ids, and room for somebody at their keys", () => {
+    expect(new Set(data.racks.map(({ id }) => id)).size).toBe(data.racks.length);
+    expect(data.racks.filter((rack) => !hasRoom(world, placesAtRack(rack)[0])).map(({ id }) => id)).toEqual([]);
+  });
+
+  test("have as many places as the walls beside them leave", () => {
+    expect(data.racks.map((rack) => [rack.id, placesAtRack(rack).map((place) => hasRoom(world, place))])).toEqual([
+      ["auditorium", [true, true, true]],
+      ["inter", [true, true, false]],
+      ["lab-203", [true, true, false]],
+      ["m21", [true, false, true]],
+    ]);
+  });
+
+  test("have places far enough from each other that nobody is pushed out of theirs", () => {
+    const [keys, left, right] = placesAtRack(data.racks[0]!);
+    for (const [a, b] of [[keys, left], [keys, right], [left, right]] as const) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(2 * PLAYER_RADIUS);
+  });
+});
+
 describe("walking around", () => {
   test("every spawn, box, rack, exit and lift stop can be reached", () => {
-    const inFront = (box: SearchSpot): Point3 => {
-      const { x, y, z } = placeAtBox(box);
-      return [x, y, z];
-    };
+    const inFront = ({ x, y, z }: Vec3): Point3 => [x, y, z];
     const targets: [string, Point3, number][] = [
-      ...data.boxes.map((box): [string, Point3, number] => [`box ${box.id}`, inFront(box), 0.3]),
+      ...data.boxes.map((box): [string, Point3, number] => [`box ${box.id}`, inFront(placeAtBox(box)), 0.3]),
       ...[...data.survivorSpawns, data.ghostSpawn].map((at, i): [string, Point3, number] => [`spawn ${i}`, at, 0.3]),
-      ...data.racks.map(({ id, at }): [string, Point3, number] => [`rack ${id}`, at, 1.2]),
+      ...data.racks.flatMap((rack) => placesAtRack(rack).filter((place) => hasRoom(world, place)).map((place, i): [string, Point3, number] => [`rack ${rack.id} ${i}`, inFront(place), 0.3])),
       ...data.exits.map(({ id, at }): [string, Point3, number] => [id, at, 0.3]),
       ...data.elevator.stops.map(({ floor, at }): [string, Point3, number] => [`lift ${floor}`, at, 0.3]),
     ];

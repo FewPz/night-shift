@@ -12,7 +12,7 @@ import {
   STUN_REST_MS,
 } from "@night-shift/shared";
 import { throwSpeed, type Vec3 } from "@night-shift/shared/movement";
-import { isHeld, type MatchState, type PlayerState } from "@night-shift/shared/net";
+import { isBusy, isHeld, type MatchState, type PlayerState } from "@night-shift/shared/net";
 
 /** What a fight needs from the rest of the match. */
 interface Surroundings {
@@ -22,6 +22,8 @@ interface Surroundings {
   isVisible(from: Vec3, to: Vec3): boolean;
   /** Somebody was hit, and lets go of whatever they were doing. */
   interrupt(sessionId: string): void;
+  /** Nobody can save them any more. */
+  bury(sessionId: string): void;
 }
 
 /** Where a blow starts, where it hits, and where the ghost has its eyes, in metres above the feet. */
@@ -126,7 +128,7 @@ export class Fights {
     const helper = this.state.players.get(sessionId);
     const target = typeof targetId === "string" ? this.state.players.get(targetId) : undefined;
     if (!helper || !target || typeof targetId !== "string" || this.state.phase !== "playing") return;
-    if (helper.role !== "survivor" || helper.life !== "up" || helper.searching || helper.helping) return;
+    if (helper.role !== "survivor" || helper.life !== "up" || isBusy(helper)) return;
     if (target.life !== "down" || !canReach(helper, target)) return;
     if ([...this.helps.values()].some((help) => help.target === targetId)) return;
     helper.helping = targetId;
@@ -247,6 +249,7 @@ export class Fights {
     this.bleeding.delete(sessionId);
     const player = this.state.players.get(sessionId);
     if (player) player.life = "dead";
+    this.around.bury(sessionId);
   }
 }
 

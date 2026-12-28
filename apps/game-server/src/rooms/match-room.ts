@@ -18,6 +18,7 @@ import {
   ClientMessage,
   gaitOf,
   inTheWayOf,
+  isBusy,
   isHeld,
   JoinError,
   type JoinOptions,
@@ -32,6 +33,8 @@ import { type AuthContext, type Client, type Delayed, Room, ServerError } from "
 import type { JoinGrant, JoinTokenVerifier } from "../auth/join-token";
 import { Fights } from "./fights";
 import { InputBudget } from "./input-budget";
+import { Parts } from "./parts";
+import { Repairs } from "./repairs";
 import { Searches } from "./searches";
 import { move, Tricks } from "./tricks";
 
@@ -74,6 +77,13 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
         this.searches.press(client.sessionId, press, performance.now()),
       [ClientMessage.StopSearch]: (client: Client, jammed: unknown) =>
         this.searches.quit(client.sessionId, jammed === true, performance.now()),
+      [ClientMessage.Take]: (client: Client, partId: unknown) => this.parts.take(client.sessionId, partId),
+      [ClientMessage.Repair]: (client: Client, wish: unknown) =>
+        this.repairs.begin(client.sessionId, wish, performance.now()),
+      [ClientMessage.RepairPress]: (client: Client, press: unknown) =>
+        this.repairs.press(client.sessionId, press, performance.now()),
+      [ClientMessage.StopRepair]: (client: Client, typing: unknown) =>
+        this.repairs.quit(client.sessionId, typing === true, performance.now()),
       [ClientMessage.Start]: () => this.start(),
       [ClientMessage.Attack]: (client: Client, wish: unknown) =>
         this.fights.attack(client.sessionId, (wish as { delay?: unknown } | null)?.delay, performance.now()),
@@ -92,11 +102,23 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
     private readonly searches = new Searches(this.state, {
       check: (sessionId, check) => this.clients.getById(sessionId)?.send(ServerMessage.SearchCheck, check),
       slam: (boxId) => this.broadcast(ServerMessage.BoxSlammed, boxId),
+      open: (boxId) => this.parts.show(boxId),
+      found: (sessionId, boxId) => this.parts.take(sessionId, boxId),
+    });
+    private readonly parts = new Parts(this.state);
+    private readonly repairs = new Repairs(this.state, {
+      command: (sessionId, command) => this.clients.getById(sessionId)?.send(ServerMessage.RepairCommand, command),
+      spark: (spark) => this.broadcast(ServerMessage.RackSparked, spark),
+      isClear: (feet) => this.movement.isClear(feet),
     });
     private readonly fights = new Fights(this.state, {
       isOpen: (from, to) => isFree(this.movement, from, to),
       isVisible: (from, to) => isFree(this.sight, from, to),
-      interrupt: (sessionId) => this.searches.stop(sessionId),
+      interrupt: (sessionId) => {
+        this.searches.stop(sessionId);
+        this.repairs.stop(sessionId);
+      },
+      bury: (sessionId) => this.parts.drop(sessionId),
     });
     private readonly tricks = new Tricks(this.state, {
       tell: (sessionId, pause) => this.clients.getById(sessionId)?.send(ServerMessage.TrickPause, pause),
@@ -171,7 +193,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
     override onDrop(client: Client) {
       const player = this.state.players.get(client.sessionId);
       if (player) player.connected = false;
-      this.searches.quit(client.sessionId, true, performance.now());
+      this.letGo(client.sessionId);
       this.fights.stopHelp(client.sessionId);
       // onLeave follows when nobody comes back in time.
       this.allowReconnection(client, RECONNECT_WINDOW_SECONDS);
@@ -183,8 +205,9 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
     }
 
     override onLeave(client: Client) {
-      this.searches.quit(client.sessionId, true, performance.now());
+      this.letGo(client.sessionId);
       this.fights.forget(client.sessionId);
+      this.parts.drop(client.sessionId);
       this.seats.delete(client.sessionId);
       this.state.players.delete(client.sessionId);
       this.checkEnd();
@@ -195,9 +218,16 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
       this.sight.dispose();
     }
 
+    /** Somebody is gone in the middle of what they were doing. */
+    private letGo(sessionId: string) {
+      this.searches.quit(sessionId, true, performance.now());
+      this.repairs.quit(sessionId, true, performance.now());
+    }
+
     private simulate(dt: number) {
       const now = performance.now();
       this.searches.update(now);
+      this.repairs.update(now);
       this.tricks.update(now);
       this.movement.lockOnly(this.state.lockedDoor);
       for (const [sessionId, seat] of this.seats) {
@@ -207,7 +237,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
         player.sees = player.role === "ghost" && this.fights.sees(player, seat.view);
         const inputs = this.inputs.get(sessionId);
         const others = inTheWayOf(this.state, player);
-        const stays = isHeld(this.state, player) || player.searching !== "" || player.helping !== "";
+        const stays = isHeld(this.state, player) || isBusy(player);
         budget.startTick();
         while (inputs.size > 0 && budget.trySpend()) {
           const input = inputs.next();
@@ -264,6 +294,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
     /** Puts building and people back to how they were at first. */
     private settle() {
       this.searches.reset();
+      this.repairs.reset();
+      this.parts.reset();
       this.tricks.reset();
       this.fights.reset();
     }
@@ -278,7 +310,10 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
       if (role === "ghost" && ghostTaken) return;
       player.role = role;
       player.health = FULL_HEALTH[role];
-      if (role === "ghost") this.searches.stop(sessionId);
+      if (role !== "ghost") return;
+      this.searches.stop(sessionId);
+      this.repairs.stop(sessionId);
+      this.parts.drop(sessionId);
     }
   };
 }

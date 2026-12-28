@@ -31,7 +31,8 @@ const MOVE_KEYS: Record<string, readonly [right: number, forward: number]> = {
   ArrowRight: [1, 0],
 };
 
-const isTyping = (target: EventTarget | null) =>
+/** Whether somebody writes something, and does not play. */
+export const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement && target.closest("input, textarea, dialog") !== null;
 
 /**

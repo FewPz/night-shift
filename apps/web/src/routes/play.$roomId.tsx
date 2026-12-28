@@ -18,6 +18,7 @@ import { connectToMatch } from "../game/match/connect";
 import { MatchSession } from "../game/match/match-session";
 import { Backdrop } from "../game/menu/Backdrop";
 import { catchMouse } from "../game/mouse-look";
+import { type CardHandle, CommandCard } from "../game/racks/CommandCard";
 import { MatchScene } from "../game/scene/MatchScene";
 import { errorText } from "../lib/error-text";
 import { loadLook, loadPreferredRole } from "../lib/storage";
@@ -96,8 +97,8 @@ function MatchView({ session }: { session: MatchSession }) {
   const show = useCallback(() => setReady(true), []);
   const [prompt, ring] = [useRef<PromptHandle>(null), useRef<RingHandle>(null)];
   const [bar, alarms] = [useRef<BarHandle>(null), useRef<AlarmsHandle>(null)];
-  const hint = useRef<ActionHandle>(null);
-  const [page] = useState({ prompt, ring, bar, alarms, hint });
+  const [hint, card] = [useRef<ActionHandle>(null), useRef<CardHandle>(null)];
+  const [page] = useState({ prompt, ring, bar, alarms, hint, card });
   const surface = useRef<HTMLCanvasElement>(null);
   const play = () => surface.current && void catchMouse(surface.current).catch(() => {});
 
@@ -123,6 +124,7 @@ function MatchView({ session }: { session: MatchSession }) {
       <SearchPrompt ref={prompt} />
       <SkillRing ref={ring} />
       <OpeningBar ref={bar} />
+      <CommandCard ref={card} />
       <BoxAlarms ref={alarms} />
       <ActionHint ref={hint} />
       <CurrentRoom session={session} />
