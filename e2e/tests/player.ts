@@ -96,21 +96,39 @@ export class Player {
 
   /** Walks with one key until another player is closer than `gap` along one axis of the map. */
   async walkUpTo(id: string, key: string, axis: "x" | "z", gap: number): Promise<void> {
+    await this.holdUntil(
+      key,
+      ([self, other, along, least]) => {
+        const [from, to] = [self, other].map((player) => {
+          const pose = { x: 0, y: 0, z: 0, yaw: 0 };
+          window.__matchSession!.readPose(player, pose);
+          return pose[along];
+        });
+        return Math.abs(from! - to!) < least;
+      },
+      [await this.id(), id, axis, gap] as const,
+    );
+  }
+
+  /** Walks with one key until they are more than so many metres away from where they were. How long that takes depends on the computer. */
+  async walk(key: string, metres: number): Promise<void> {
+    const id = await this.id();
+    await this.holdUntil(
+      key,
+      ([self, from, least]) => {
+        const pose = { x: 0, y: 0, z: 0, yaw: 0 };
+        window.__matchSession!.readPose(self, pose);
+        return Math.hypot(pose.x - from.x, pose.z - from.z) > least;
+      },
+      [id, (await this.see(id))!, metres] as const,
+    );
+  }
+
+  /** Asks inside the page, because every question from here takes longer on a slow computer. */
+  private async holdUntil<T>(key: string, isDone: (about: T) => boolean, about: T): Promise<void> {
     await this.page.keyboard.down(key);
     try {
-      // Asked inside the page, because every question from here takes longer on a slow computer.
-      await this.page.waitForFunction(
-        ([self, other, along, least]) => {
-          const [from, to] = [self, other].map((player) => {
-            const pose = { x: 0, y: 0, z: 0, yaw: 0 };
-            window.__matchSession!.readPose(player, pose);
-            return pose[along];
-          });
-          return Math.abs(from! - to!) < least;
-        },
-        [await this.id(), id, axis, gap] as const,
-        { polling: "raf", timeout: 15_000 },
-      );
+      await this.page.waitForFunction(isDone as (about: unknown) => boolean, about, { polling: "raf", timeout: 15_000 });
     } finally {
       await this.page.keyboard.up(key);
     }

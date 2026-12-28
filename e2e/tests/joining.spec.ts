@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { distance, Player, type Pose } from "./player";
 
+// Whoever stays would keep on drawing the building, and slow down the next test.
+test.afterEach(({ browser }) => Promise.all(browser.contexts().map((context) => context.close())));
+
 test("five players join through a link and see each other move", async ({ browser }) => {
   // Five times the whole building, on one graphics card.
   test.setTimeout(300_000);
@@ -20,7 +23,7 @@ test("five players join through a link and see each other move", async ({ browse
   for (const walker of players) {
     const id = await walker.waitUntilJoined();
     const before = await walker.see(id);
-    await walker.hold(["KeyW"], 700);
+    await walker.walk("KeyW", 0.6);
     await expect(async () => {
       const seen = await Promise.all(players.map((player) => player.see(id)));
       const detail = `${walker.name} from ${JSON.stringify(before)}, seen at ${JSON.stringify(seen)}`;

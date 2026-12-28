@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { Player } from "./player";
 
+// Whoever stays would keep on drawing the building, and slow down the next test.
+test.afterEach(({ browser }) => Promise.all(browser.contexts().map((context) => context.close())));
+
 test("the ghost comes out of a screen and strikes somebody down, and a friend helps them up", async ({ browser }) => {
   test.setTimeout(240_000);
   // The friend has a slow connection.
