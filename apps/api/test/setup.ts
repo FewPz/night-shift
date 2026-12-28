@@ -50,5 +50,11 @@ export function createTestApp(db: Database, gameServer: Partial<GameServer> = {}
     };
   }
 
-  return { app, createBrowser };
+  async function signIn(name = "ผู้เล่น") {
+    const send = createBrowser();
+    const { body } = await send("POST", "/guests", { name });
+    return { send, player: body as { id: string; name: string } };
+  }
+
+  return { app, createBrowser, signIn };
 }

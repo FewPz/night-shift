@@ -1,7 +1,7 @@
 import { cors } from "@elysia/cors";
 import { type HealthReport, normalizePlayerName, parseRoomCode } from "@night-shift/shared";
 import { sql } from "drizzle-orm";
-import { Elysia, t } from "elysia";
+import { type Cookie, Elysia, t } from "elysia";
 import type { Database } from "./db/client";
 import type { GameServer } from "./modules/game-server";
 import { createJoinTokenSigner } from "./modules/join-token";
@@ -30,6 +30,21 @@ export function createApp(deps: AppDependencies) {
   const { db, gameServer, webOrigin, secureCookies } = deps;
   const signJoinToken = createJoinTokenSigner(deps.joinTokenSecret);
 
+  const giveCookie = (session: Cookie<unknown>, value: string) =>
+    session.set({
+      value,
+      httpOnly: true,
+      sameSite: "lax",
+      secure: secureCookies,
+      path: "/",
+      maxAge: SESSION_LIFETIME_SECONDS,
+    });
+  async function findPlayer(session: Cookie<string | undefined>) {
+    const found = session.value ? await findPlayerBySession(db, session.value) : null;
+    if (found?.renewed) giveCookie(session, session.value!);
+    return found?.player ?? null;
+  }
+
   return (
     new Elysia()
       .use(cors({ origin: webOrigin, credentials: true }))
@@ -49,14 +64,7 @@ export function createApp(deps: AppDependencies) {
           if (!name) return status(422, { error: "invalid-name" });
 
           const { player, sessionToken } = await createGuest(db, name);
-          session.set({
-            value: sessionToken,
-            httpOnly: true,
-            sameSite: "lax",
-            secure: secureCookies,
-            path: "/",
-            maxAge: SESSION_LIFETIME_SECONDS,
-          });
+          giveCookie(session, sessionToken);
           return player;
         },
         { body: nameBody, cookie: sessionCookie },
@@ -64,7 +72,7 @@ export function createApp(deps: AppDependencies) {
       // Every route below needs a signed-in player.
       .guard({ cookie: sessionCookie })
       .resolve(async ({ cookie: { nightShiftSession: session }, status }) => {
-        const player = session.value ? await findPlayerBySession(db, session.value) : null;
+        const player = await findPlayer(session);
         if (!player) return status(401, { error: "not-signed-in" });
         return { player };
       })
