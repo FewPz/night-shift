@@ -34,6 +34,8 @@ interface Model {
   box?: SearchBox;
   /** Can stand at a server rack. */
   person?: Person;
+  /** Has parts that can be moved, if it is a cup of noodles. */
+  thing?: ThingView;
   update(state: State, seconds: number, delta: number): void;
 }
 
@@ -54,7 +56,7 @@ const box = (kind: BoxKind) => (figure: Figure, uniforms: BuildingUniforms, ligh
 };
 const thing = (kind: ThingKind) => (figure: Figure, uniforms: BuildingUniforms, light: LightAround): Model => {
   const one = new ThingView(kind, figure, uniforms, light);
-  return { group: one.group, update: () => one.shine() };
+  return { group: one.group, thing: one, update: () => one.shine() };
 };
 /** What a player does from a moment on: which way they want to go, whether they run, and where they look, in radians to the left. */
 type Act = readonly [from: number, forward: number, right: number, runs?: boolean, view?: number];
