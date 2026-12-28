@@ -16,15 +16,15 @@ import { Told } from "./hearing";
 import { Heart } from "./heart";
 import { speakers } from "./speakers";
 import { Surroundings } from "./surroundings";
-import { type Sound, SOUNDS } from "./table";
+import { AFRAID, type Sound, SOUNDS } from "./table";
 
 const BOXES = new Map(IT_BUILDING.data.boxes.map(({ id, at }) => [id, new Vector3().copy(toVec3(at))]));
 /** Whoever hears a strength of this or more hears somebody run. */
 const RUNS = 0.7;
 /** Seconds that a lid needs to fall, and cables to get to somebody, and from the last blow to the end. */
 const [FALLS, FLIES, ENDS] = [0.14, 0.13, 1];
-/** Metres from which on a survivor is not afraid of the ghost any more, although they can see it, and the height of its chest. */
-const [AFRAID, CHEST] = [7, 1.2];
+/** The height of the chest of the ghost, in metres. */
+const CHEST = 1.2;
 
 /** What is heard of a cue. */
 function soundOf(cue: Cue, { x, y, z }: Vector3, strength: number): Sound | undefined {

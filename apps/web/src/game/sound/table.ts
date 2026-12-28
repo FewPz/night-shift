@@ -33,7 +33,6 @@ export const SOUNDS = {
   cloth: { reach: 5, loud: -15 },
   hit: { reach: 16, loud: 1 },
   fall: { reach: 14, loud: -2 },
-  /** Only for whoever sees the ghost, or whom the ghost sees. */
   heart: { loud: -12, steady: true },
 
   stomp: { reach: 14, loud: -2, own: -10 },
@@ -106,6 +105,9 @@ export const SOUNDS = {
   button: { loud: -20 },
   paper: { loud: -21 },
 } satisfies Record<string, Heard>;
+
+/** A survivor's heart beats while they see the ghost so many metres away or nearer. The ghost hears its own while it sees somebody. */
+export const AFRAID = 7;
 
 /** How loud the music is, in decibels beside how it is written. */
 export const MUSIC: Readonly<Record<Mood, number>> = { launch: 3, match: -8, finale: -2 };
