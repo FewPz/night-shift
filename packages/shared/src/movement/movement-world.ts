@@ -1,4 +1,5 @@
 import RAPIER from "@dimforge/rapier3d-compat";
+import { type Fire, FIREWALL } from "../items";
 import type { RoomLayout, Vec3 } from "./layout";
 
 export const PLAYER_RADIUS = 0.35;
@@ -20,6 +21,10 @@ export interface Gait {
 }
 export const SURVIVOR_GAIT: Gait = { walk: WALK_SPEED, run: RUN_SPEED, tires: true, seeks: false, passesDoors: false };
 export const GHOST_GAIT: Gait = { walk: 2.5, run: 5, tires: false, seeks: true, passesDoors: true };
+/** The same ghost once enough servers run again. */
+export const FINALE_GAIT: Gait = { ...GHOST_GAIT, walk: GHOST_GAIT.walk * 1.1, run: GHOST_GAIT.run * 1.1 };
+/** How much faster somebody runs who has just had a coffee. */
+export const HASTE = 1.25;
 /** Blood seek: by how many metres a second it makes the ghost faster, in how many seconds it comes while it runs or sees a survivor, and in how many it goes again. */
 export const SEEK = { faster: 1, fills: 10, fades: 6 } as const;
 
@@ -76,13 +81,15 @@ export interface MoveState {
   /** Seconds for which they cannot run, and for which they cannot move at all. */
   slow: number;
   stun: number;
+  /** Seconds for which they run faster, see `HASTE`. */
+  haste: number;
   /** Blood seek of the ghost, from 0 to 1, and whether it sees a survivor. That is for the server to find out, and a step only reads it. */
   seek: number;
   sees: boolean;
 }
 
 /** Somebody who is well rested. */
-export const RESTED: Pick<MoveState, "stamina" | "slow" | "stun" | "seek" | "sees"> = { stamina: 1, slow: 0, stun: 0, seek: 0, sees: false };
+export const RESTED: Pick<MoveState, "stamina" | "slow" | "stun" | "haste" | "seek" | "sees"> = { stamina: 1, slow: 0, stun: 0, haste: 0, seek: 0, sees: false };
 
 /** How fast somebody who cannot move has to be thrown to slide so many metres. */
 export const throwSpeed = (metres: number): number => Math.sqrt(2 * DECELERATION * metres);
@@ -98,8 +105,8 @@ export interface MoveCommand {
 /**
  * The one movement simulation, run by the game-server as the authority and by the client
  * for prediction. A step depends only on its arguments and the static layout, so replaying
- * the same commands gives the same result on both sides. Other players are arguments too: the
- * client knows them slightly late, and the server corrects the small difference. Avoid
+ * the same commands gives the same result on both sides. Other players and walls of fire are arguments too:
+ * the client knows them slightly late, and the server corrects the small difference. Avoid
  * Math.sin and friends here: their last digits differ between JavaScript engines.
  */
 export class MovementWorld {
@@ -113,7 +120,8 @@ export class MovementWorld {
   /** One capsule is enough: it is moved to whichever player is being stepped. */
   private readonly capsule: RAPIER.Collider;
 
-  private readonly doors = new Map<string, RAPIER.Collider>();
+  private readonly doors: ReadonlyMap<string, RAPIER.Collider>;
+  private readonly racks: ReadonlyMap<string, RAPIER.Collider>;
 
   private constructor(layout: RoomLayout) {
     for (const { center, size } of layout.solids) {
@@ -136,12 +144,14 @@ export class MovementWorld {
       if (!wedge) throw new Error("A wedge's corners do not form a solid");
       this.world.createCollider(wedge);
     }
-    for (const { id, box: { center, size } } of layout.doors ?? []) {
-      const door = RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2)
-        .setTranslation(center.x, center.y, center.z)
-        .setCollisionGroups(NOTHING);
-      this.doors.set(id, this.world.createCollider(door));
-    }
+    const comeAndGo = (things: RoomLayout["doors"] = []) =>
+      new Map(things.map(({ id, box: { center, size } }) => {
+        const thing = RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2)
+          .setTranslation(center.x, center.y, center.z)
+          .setCollisionGroups(NOTHING);
+        return [id, this.world.createCollider(thing)];
+      }));
+    [this.doors, this.racks] = [comeAndGo(layout.doors), comeAndGo(layout.racks)];
     this.capsule = this.world.createCollider(
       RAPIER.ColliderDesc.capsule(PLAYER_HEIGHT / 2 - PLAYER_RADIUS, PLAYER_RADIUS),
     );
@@ -153,13 +163,15 @@ export class MovementWorld {
 
   /** Locks the door with this id, and opens all others. */
   lockOnly(id: string): void {
-    for (const [other, door] of this.doors) {
-      const groups = other === id ? DOOR : NOTHING;
-      if (door.collisionGroups() !== groups) door.setCollisionGroups(groups);
-    }
+    put(this.doors, DOOR, (other) => other === id);
   }
 
-  step(state: MoveState, command: MoveCommand, dt: number, others: readonly Vec3[] = [], gait: Gait = SURVIVOR_GAIT): void {
+  /** Puts these racks where they stand, and takes all others away. */
+  standOnly(racks: { has(id: string): boolean }): void {
+    put(this.racks, ALL, (id) => racks.has(id));
+  }
+
+  step(state: MoveState, command: MoveCommand, dt: number, others: readonly Vec3[] = [], gait: Gait = SURVIVOR_GAIT, fires: Iterable<Fire> = []): void {
     const wasGrounded = state.grounded;
     this.accelerate(state, command, dt, gait);
     // Snap-to-ground alone keeps a walking player on the floor. Also pushing down makes the
@@ -167,6 +179,7 @@ export class MovementWorld {
     state.vy = state.grounded ? 0 : Math.max(state.vy - GRAVITY * dt, -MAX_FALL_SPEED);
 
     const push = collideWithPlayers(state, others, dt);
+    stopAtFires(state, fires, dt, push);
     const wantedX = state.vx * dt + push.x;
     const wantedZ = state.vz * dt + push.z;
 
@@ -258,10 +271,19 @@ export class MovementWorld {
   }
 }
 
+/** Those that are there get these groups. The others are in nobody's way. */
+function put(things: ReadonlyMap<string, RAPIER.Collider>, groups: number, isThere: (id: string) => boolean): void {
+  for (const [id, thing] of things) {
+    const wanted = isThere(id) ? groups : NOTHING;
+    if (thing.collisionGroups() !== wanted) thing.setCollisionGroups(wanted);
+  }
+}
+
 /** Counts down what holds somebody back, changes their breath and blood seek, and says how fast they may go. */
 function chooseSpeed(state: MoveState, command: MoveCommand, wants: boolean, dt: number, gait: Gait): number {
   state.slow = Math.max(0, state.slow - dt);
   state.stun = Math.max(0, state.stun - dt);
+  state.haste = Math.max(0, state.haste - dt);
   const runs = command.run && !command.crouch && wants && state.slow === 0 && state.stun === 0;
   if (runs && gait.tires) {
     state.stamina = Math.max(0, state.stamina - dt / RUN_SECONDS);
@@ -272,7 +294,7 @@ function chooseSpeed(state: MoveState, command: MoveCommand, wants: boolean, dt:
   state.seek = gait.seeks && (state.sees || hurries) ? Math.min(1, state.seek + dt / SEEK.fills) : Math.max(0, state.seek - dt / SEEK.fades);
   if (state.stun > 0) return 0;
   if (command.crouch) return CROUCH_SPEED;
-  return runs ? gait.run + state.seek * SEEK.faster : gait.walk;
+  return runs ? gait.run * (state.haste > 0 ? HASTE : 1) + state.seek * SEEK.faster : gait.walk;
 }
 
 /**
@@ -304,6 +326,27 @@ function collideWithPlayers(
     push.z += awayZ * amount;
   }
   return push;
+}
+
+/** The same for walls of fire. They are thicker than anybody can go in one step. */
+function stopAtFires(state: MoveState, fires: Iterable<Fire>, dt: number, push: { x: number; z: number }): void {
+  for (const { x, y, z, alongX, alongZ, half } of fires) {
+    const [fromX, fromZ] = [state.x - x, state.z - z];
+    if (Math.abs(state.y - y) >= PLAYER_HEIGHT || Math.abs(fromX * alongX + fromZ * alongZ) > half + PLAYER_RADIUS) continue;
+    const across = fromZ * alongX - fromX * alongZ;
+    const inside = PLAYER_RADIUS + FIREWALL.thick / 2 - Math.abs(across);
+    if (inside <= 0) continue;
+    const side = across < 0 ? -1 : 1;
+    const [awayX, awayZ] = [-alongZ * side, alongX * side];
+    const approach = state.vx * awayX + state.vz * awayZ;
+    if (approach < 0) {
+      state.vx -= approach * awayX;
+      state.vz -= approach * awayZ;
+    }
+    const amount = Math.min(inside, MAX_PUSH_SPEED * dt);
+    push.x += awayX * amount;
+    push.z += awayZ * amount;
+  }
 }
 
 /** How much of a wanted movement along one axis really happened, from 0 to 1. */

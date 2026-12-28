@@ -1,12 +1,12 @@
-import { COMMAND_MS, PLUG_MS, REPAIR_MS, type RepairCommand } from "@night-shift/shared";
-import { IT_BUILDING, placesAtRack, type RackSpot } from "@night-shift/shared/map";
+import { COMMAND_MS, PLUG_MS, RACKS_PER_MATCH, REPAIR_MS, type RepairCommand } from "@night-shift/shared";
+import { IT_BUILDING, placesAtRack, type RackSpot, storeyOf } from "@night-shift/shared/map";
 import type { Vec3 } from "@night-shift/shared/movement";
 import { MatchState, PlayerState, type RackSpark, type RackState } from "@night-shift/shared/net";
 import { beforeEach, describe, expect, test } from "vitest";
 import { Repairs } from "../src/rooms/repairs";
 
-const [first, second, third, fourth] = IT_BUILDING.data.racks as readonly [RackSpot, RackSpot, RackSpot, RackSpot];
-
+/** The racks that stand. They are the same ones for every test. */
+let first: RackSpot, second: RackSpot, third: RackSpot, fourth: RackSpot;
 let state: MatchState;
 let repairs: Repairs;
 let commands: RepairCommand[];
@@ -26,6 +26,7 @@ function addPlayer(id: string, spot: RackSpot, { place = 0, ...change }: Partial
   return state.players.get(id)!;
 }
 const rackOf = ({ id }: RackSpot): RackState => state.racks.get(id)!;
+const standing = () => IT_BUILDING.data.racks.filter(({ id }) => state.racks.has(id));
 const begin = (id: string, { id: rack }: RackSpot, easy = false, place = 0) => repairs.begin(id, { rack, place, easy }, now);
 
 /** Lets time go by, tick by tick, until something is true or the time is over. */
@@ -76,7 +77,7 @@ beforeEach(() => {
   state = new MatchState();
   [commands, sparks] = [[], []];
   now = sent = 1000;
-  chance = Math.random;
+  chance = () => 0;
   blocked = undefined;
   const around = {
     command: (_: string, command: RepairCommand) => {
@@ -87,6 +88,47 @@ beforeEach(() => {
     isClear: ({ x, z }: Vec3) => x !== blocked?.x || z !== blocked.z,
   };
   repairs = new Repairs(state, around, () => chance());
+  [first, second, third, fourth] = standing() as [RackSpot, RackSpot, RackSpot, RackSpot];
+  chance = Math.random;
+  repairs.reset();
+});
+
+describe("the racks of a match", () => {
+  test("are drawn from all places, with at least one on every storey and never two close together", () => {
+    const times = new Map(IT_BUILDING.data.racks.map(({ id }) => [id, 0]));
+    for (let i = 0; i < 600; i++) {
+      repairs.place();
+      const racks = standing();
+      expect([racks.length, state.racks.size]).toEqual([RACKS_PER_MATCH, RACKS_PER_MATCH]);
+      const storeys = [0, 1, 2].map((storey) => racks.filter(({ at }) => storeyOf(at[1]) === storey));
+      expect(storeys.every(({ length }) => length > 0)).toBe(true);
+      for (const [a, b] of storeys) if (a && b) expect(Math.hypot(a.at[0] - b.at[0], a.at[2] - b.at[2])).toBeGreaterThanOrEqual(12);
+      for (const { id } of racks) times.set(id, times.get(id)! + 1);
+    }
+    // No place is so rare that nobody has to look there. Without any rule, each of them had one 200 times.
+    expect(Math.min(...times.values())).toBeGreaterThan(90);
+  });
+
+  test("are all down when they come to other places, and nobody works on them any more", () => {
+    const player = repairing();
+    pass(5000);
+    rackOf(second).needs = "nothing";
+    repairs.place();
+    expect([player.repairing, [...state.racks.values()].map(({ needs, done }) => [needs, done])]).toEqual(["", standing().map(() => ["usb", 0])]);
+  });
+
+  test("stay where they are when a match is over", () => {
+    const before = standing();
+    repairs.reset();
+    expect(standing()).toEqual(before);
+  });
+
+  test("are the only ones that somebody can work on", () => {
+    const empty = IT_BUILDING.data.racks.find(({ id }) => !state.racks.has(id))!;
+    const player = addPlayer("a", empty, { usb: true });
+    begin("a", empty);
+    expect(player.repairing).toBe("");
+  });
 });
 
 describe("a rack", () => {

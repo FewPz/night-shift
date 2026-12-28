@@ -1,4 +1,4 @@
-import { FULL_HEALTH } from "@night-shift/shared";
+import { FULL_HEALTH, PARTS } from "@night-shift/shared";
 import { SCREENS } from "@night-shift/shared/map";
 import { useFrame, useThree } from "@react-three/fiber";
 import { type RefObject, Suspense, use, useCallback, useEffect, useRef, useState } from "react";
@@ -17,19 +17,23 @@ import type { ActionHandle } from "../hud/ActionHint";
 import { useNumbers } from "../match/numbers";
 import { Controls } from "../match/controls";
 import { wrapAngle } from "../match/facing";
-import type { MatchSession, Pose, RosterEntry } from "../match/match-session";
+import { isOut, type MatchSession, type Pose, type RosterEntry } from "../match/match-session";
 import { OwnRepair } from "../match/own-repair";
 import { OwnSearch } from "../match/own-search";
 import { loadServers, type Servers } from "../racks/load-racks";
 import { useSharpness } from "../sharpness";
+import { Flames } from "../things/flames";
+import { LooseThings } from "../things/loose-things";
 import { Torch } from "../Torch";
 import { Actions, type NextAction } from "./Actions";
 import { Alarms } from "./Alarms";
 import { Cables } from "./Cables";
 import { Haunted } from "./Haunted";
+import { Items } from "./Items";
 import { NameTag } from "./NameTag";
 import { Repairing, type RepairPage } from "./Repairing";
 import { Searching, type SearchPage } from "./Searching";
+import { WaysOut } from "./WaysOut";
 
 const { lerp, smoothstep } = MathUtils;
 
@@ -80,6 +84,8 @@ interface Inside {
   ghost: NightShift;
   boxes: ReadonlyMap<string, SearchBox>;
   servers: Servers;
+  loose: LooseThings;
+  flames: Flames;
 }
 const insides = new WeakMap<WebGLRenderer, Promise<Inside>>();
 
@@ -91,7 +97,7 @@ function loadInside(renderer: WebGLRenderer): Promise<Inside> {
       const ghost = cast.ghost(0);
       ghost.leave();
       building.air.carried.add(ghost.light);
-      return { building, cast, ghost, boxes, servers };
+      return { building, cast, ghost, boxes, servers, loose: new LooseThings(cast.make), flames: new Flames(cast.bursts) };
     });
     insides.set(renderer, inside);
   }
@@ -107,6 +113,8 @@ export interface MatchPage extends SearchPage, RepairPage {
 interface MatchSceneProps {
   session: MatchSession;
   roster: readonly RosterEntry[];
+  /** The ways out are open. */
+  finale: boolean;
   page: MatchPage;
   /** The building can be seen now. */
   onReady: () => void;
@@ -136,8 +144,8 @@ export function MatchScene(props: MatchSceneProps) {
   );
 }
 
-function Scene({ session, roster, page, onReady }: MatchSceneProps) {
-  const { building, cast, ghost, boxes, servers } = use(loadInside(useThree((state) => state.gl)));
+function Scene({ session, roster, finale, page, onReady }: MatchSceneProps) {
+  const { building, cast, ghost, boxes, servers, loose, flames } = use(loadInside(useThree((state) => state.gl)));
   const [sight] = useState<Sight>(() => ({ eyes: new Vector3(), tooClose: false }));
   const { racks } = servers;
   const [own] = useState(() => new OwnSearch(session, (id) => boxes.get(id)?.slam()));
@@ -157,8 +165,10 @@ function Scene({ session, roster, page, onReady }: MatchSceneProps) {
     return { kneelsAt: hands ?? boxes.get(isSelf ? (own.kneels ? own.box : "") : session.boxOf(id)), standsAt: undefined };
   };
   useFrame(({ clock }) => {
+    building.finale = finale;
     building.update(clock.elapsedTime);
     cast.blood.update(clock.elapsedTime);
+    cast.bursts.update(clock.elapsedTime);
   });
   return (
     <>
@@ -167,6 +177,7 @@ function Scene({ session, roster, page, onReady }: MatchSceneProps) {
       <Cables session={session} ghost={ghost} />
       <primitive object={building.group as Object3D} />
       <primitive object={cast.blood.group as Object3D} />
+      <primitive object={cast.bursts.mesh as Object3D} />
       <Searching
         session={session}
         roster={roster}
@@ -178,9 +189,11 @@ function Scene({ session, roster, page, onReady }: MatchSceneProps) {
         isBusy={isBusy}
         page={page}
       />
-      <Repairing session={session} roster={roster} servers={servers} boxes={boxes} own={repair} controls={controls} page={page} />
-      <Actions session={session} roster={roster} controls={controls} next={next} searches={isSearching} boxes={boxes} racks={racks} repair={repair} eyes={sight.eyes} hint={page.hint} />
+      <Items session={session} survives={role === "survivor"} boxes={boxes} loose={loose} flames={flames} />
+      <Repairing session={session} roster={roster} servers={servers} own={repair} controls={controls} page={page} />
+      <Actions session={session} roster={roster} controls={controls} next={next} searches={isSearching} boxes={boxes} racks={racks} repair={repair} eyes={sight.eyes} hint={page.hint} bar={page.bar} />
       {role === "ghost" && <Alarms session={session} boxes={boxes} racks={racks} eyes={sight.eyes} alarms={page.alarms} />}
+      {role === "survivor" && !isOut(self?.life) && finale && <WaysOut eyes={sight.eyes} marks={page.alarms} />}
       <primitive object={ghost.group as Object3D} />
       {roster.map((player) => {
         const number = numbers.get(player.id)!;
@@ -310,14 +323,16 @@ function MatchLoop({ session, controls, role, own, repair, sight, building: { ai
     if (!active) return;
     session.update(performance.now(), Math.min(delta, 0.1), active);
 
-    if (active.takeStrike() && session.attack(performance.now())) {
+    // Whoever survives uses their item with the same button.
+    if (role === "ghost" && active.takeStrike() && session.attack(performance.now())) {
       ghost.strike();
       active.aimsUntil = performance.now() + AIMS;
     }
     const { screen, emerges } = session.haunting;
     if (emerges && !scratch.emerges && role === "ghost") {
-      // With its back to the screen it looks into the room.
+      // With its back to the screen it looks into the room. There the camera has more space than where it was.
       active.turnTo((SCREENS.find(({ id }) => id === screen)!.turn * Math.PI) / 180 + Math.PI);
+      scratch.back = CAMERA.back;
     }
     scratch.emerges = emerges;
 
@@ -327,7 +342,7 @@ function MatchLoop({ session, controls, role, own, repair, sight, building: { ai
     if (!session.readPose(watched, pose)) return;
     const body = session.bodyOf(watched);
     const isLow = watched === session.selfId ? active.crouches : body?.crouched;
-    const sinks = body?.life === "up" ? (isLow ? CAMERA_LOW.crouched : 0) : CAMERA_LOW.down;
+    const sinks = body?.life === "down" || body?.life === "dead" ? CAMERA_LOW.down : isLow ? CAMERA_LOW.crouched : 0;
     scratch.low += (sinks - scratch.low) * (1 - Math.exp(-CAMERA_MOVES * delta));
     const works = own.kneels || repair.works;
     if (works && !scratch.worked) {
@@ -401,6 +416,8 @@ function Survivor({ cast, ghost, controls, named, workOf, ...body }: SurvivorPro
   const [last] = useState(() => ({ health: 0, stun: 0 }));
   const { session, player } = body;
   useEffect(() => () => actor.leave(), [actor]);
+  // Their own player has seen it already.
+  useEffect(() => session.onItemUsed(({ by, item }) => by === player.id && !player.isSelf && actor.hand.use(item)), [session, actor, player.id, player.isSelf]);
   useFrame(() => {
     Object.assign(actor, workOf(player));
     const state = session.bodyOf(player.id);
@@ -411,6 +428,10 @@ function Survivor({ cast, ghost, controls, named, workOf, ...body }: SurvivorPro
       [last.health, last.stun] = [state.health, state.stun];
       actor.life = state.life;
       actor.helps = state.helping !== "";
+      actor.pushes = state.doing === "escapes";
+      Object.assign(actor.hand, { carries: state.item, eats: state.doing === "eats" });
+      const plugs = session.rack(session.rackOf(player.id))?.needs;
+      actor.parts = PARTS.filter((part) => player[part] && part !== plugs);
       actor.crouches = player.isSelf ? (controls.current?.crouches ?? false) : state.crouched;
     }
     const view = body.player.isSelf ? controls.current : null;
@@ -419,12 +440,17 @@ function Survivor({ cast, ghost, controls, named, workOf, ...body }: SurvivorPro
     if (!view) return;
     looks.yaw = wrapAngle(view.yaw - view.facing.yaw);
     looks.pitch = view.pitch;
+    const item = view.takeStrike() && session.useItem();
+    if (!item) return;
+    actor.hand.use(item);
+    view.aimsUntil = performance.now() + AIMS;
   });
   useActor(actor, body);
   return (
     <>
       <primitive object={actor.group as Object3D} />
-      {named && <Name actor={actor} player={body.player} />}
+      <primitive object={actor.hand.cable.mesh as Object3D} />
+      {named && player.life !== "escaped" && <Name actor={actor} player={body.player} />}
     </>
   );
 }
@@ -434,9 +460,17 @@ function Ghost({ ghost, ...body }: BodyProps & { ghost: NightShift }) {
     ghost.number = body.number;
     return () => ghost.leave();
   }, [ghost, body.number]);
-  const [last] = useState(() => ({ blows: body.session.bodyOf(body.player.id)?.blows ?? 0 }));
+  const [last] = useState(() => ({ blows: body.session.bodyOf(body.player.id)?.blows ?? 0, health: 0 }));
   useFrame(() => {
-    const blows = body.session.bodyOf(body.player.id)?.blows ?? last.blows;
+    const state = body.session.bodyOf(body.player.id);
+    const blows = state?.blows ?? last.blows;
+    if (state) {
+      if (state.health < last.health) ghost.hit();
+      last.health = state.health;
+      ghost.stunned = state.stun > 0;
+      // It knows where it is itself.
+      ghost.exposed = state.exposed && !body.player.isSelf;
+    }
     // Its own player has seen the blow already. One that has begun is not begun again.
     if (blows !== last.blows) ghost.strike();
     last.blows = blows;
@@ -464,6 +498,12 @@ function useActor(actor: Actor, { session, player, sight }: BodyProps) {
     now.placed = true;
     position.set(pose.x, pose.y, pose.z);
     rotation.y = pose.yaw;
+    if (player.life === "escaped") {
+      // They are outside, and nobody sees them any more.
+      actor.shown = false;
+      actor.leave();
+      return;
+    }
     actor.update(motion, clock.elapsedTime, Math.min(delta, 0.1));
     if (player.id === session.watched) actor.shown = !sight.tooClose;
   });

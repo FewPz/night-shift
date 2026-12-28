@@ -4,9 +4,9 @@ Everything in this project is either our own work or free to use. A new source n
 
 ## Our own work
 
-- All models: the student, the ghost, both kinds of boxes, the building and its furniture. The code in `art/src/figure` and `apps/web/src/game` shapes them.
+- All models: the student, the ghost, both kinds of boxes, the items, the server racks, the building and its furniture. The code in `art/src/figure` and `apps/web/src/game` shapes them.
 - All signs, notices, posters, screens, blood stains and drawings (`art/src/signs`, `art/src/blood.ts`, `art/src/decay.ts`). People, notices and events on them are made up.
-- The drawings of the HUD in `apps/web/src/assets/hud`: faces, skills, parts, frames and paint, and the comic before a match in `apps/web/src/assets/intro`. `art/src/ink` draws them, most of them after our own models.
+- The drawings of the HUD in `apps/web/src/assets/hud`: faces, skills, parts, items, servers, frames and paint, and the comic before a match in `apps/web/src/assets/intro`. `art/src/ink` draws them, most of them after our own models.
 - The stored light in `apps/web/src/assets/light` and the still pictures in `apps/web/src/assets/menu`, both calculated from our own building and models.
 
 The layout of the building follows a public virtual tour, see [MAP.md](MAP.md). No picture, logo or face from the tour is used.

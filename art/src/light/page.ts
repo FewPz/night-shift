@@ -1,3 +1,4 @@
+import { RACKS_PER_MATCH } from "@night-shift/shared";
 import { IT_BUILDING } from "@night-shift/shared/map";
 import { markOf } from "../../../apps/web/src/game/building/prepare";
 import { zoneColors, zonesOf } from "../../../apps/web/src/game/building/spaces";
@@ -25,7 +26,8 @@ async function main(): Promise<void> {
   const pointEnd = places.count;
   say(`${chartCount} surfaces with ${firstPoint} texels, ${pointEnd - firstPoint} points on ${things} things, ${lamps.length} lamps, ${world.solid.infos.length / 4} triangles`);
 
-  const gpu = await Gpu.open({ charts: chartCount, lamps: lamps.length, zones });
+  const racks = building.meshes.filter(({ rack }) => rack !== undefined).map(({ owner }) => chartCount + owner[0]!);
+  const gpu = await Gpu.open({ charts: chartCount, lamps: lamps.length, zones, firstRack: Math.min(...racks), racks: racks.length });
   const photons = quick ? 1 << 15 : 1 << 17;
   const lampData = new Float32Array(lamps.length * 16);
   lamps.forEach(({ at, facing, u, v, candela, focus, zone }, i) => {
@@ -66,8 +68,10 @@ async function main(): Promise<void> {
   // First of all: which lamps matter where? Things that are flat count here too.
   const all = put(world.all);
   const counters = gpu.buffer(ownerCount * zones * 4);
-  for (let lamp = 0; lamp < lamps.length; lamp++) await run("photons", { ...all, marks: counters }, { count: photons, portion: 1 << 17, item: lamp, seed: lamp });
+  for (let lamp = 0; lamp < lamps.length; lamp++) await run("photons", { ...all, marks: counters }, { count: photons, portion: 1 << 17, item: lamp, seed: lamp, racks: 0 });
   const flux = new Uint32Array(await gpu.read(counters));
+  // A rack stands at each of its places in some matches only, so other lamps come before its light.
+  const often = Array.from({ length: zones }, (_, zone) => (zone >= zonesOf(data).racks && zone < zonesOf(data).racks + racks.length ? RACKS_PER_MATCH / racks.length : 1));
   const chosen = new Uint32Array(ownerCount);
   let [kept, lost] = [0, 0];
   const rooms = new Uint8Array(ownerCount);
@@ -85,7 +89,7 @@ async function main(): Promise<void> {
     });
   });
   for (let owner = 0; owner < ownerCount; owner++) {
-    const ranked = Array.from(flux.subarray(owner * zones, (owner + 1) * zones), (value, zone) => [value, zone] as const).sort((a, b) => b[0] - a[0]);
+    const ranked = Array.from(flux.subarray(owner * zones, (owner + 1) * zones), (value, zone) => [value * often[zone]!, zone] as const).sort((a, b) => b[0] - a[0]);
     if (owner < thingEnd) kept += ranked.slice(0, 3).reduce((sum, [value]) => sum + value, 0);
     if (owner < thingEnd) lost += ranked.slice(3).reduce((sum, [value]) => sum + value, 0);
     const best = ranked.slice(0, 3).map(([value, zone]) => (value > 0 ? zone : rooms[owner]!));

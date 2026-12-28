@@ -6,6 +6,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExtern
 import { CustomToneMapping } from "three";
 import { NameDialog } from "../components/FormDialog";
 import { MatchMenu } from "../components/MatchMenu";
+import { MatchResults } from "../components/MatchResults";
 import { Phrases } from "../components/Phrases";
 import { type AlarmsHandle, BoxAlarms } from "../game/boxes/BoxAlarms";
 import { type BarHandle, OpeningBar } from "../game/boxes/OpeningBar";
@@ -118,8 +119,10 @@ function MatchView({ session }: { session: MatchSession }) {
         dpr={1}
         camera={{ fov: 60, near: 0.08, far: 140 }}
         gl={{ toneMapping: CustomToneMapping }}
+        className="scene"
+        data-blurred={roster.some(({ isSelf, blurred }) => isSelf && blurred) || undefined}
       >
-        <MatchScene session={session} roster={roster} page={page} onReady={show} />
+        <MatchScene session={session} roster={roster} finale={session.finale} page={page} onReady={show} />
       </Canvas>
       <SearchPrompt ref={prompt} />
       <SkillRing ref={ring} />
@@ -142,6 +145,7 @@ function MatchView({ session }: { session: MatchSession }) {
           <Notice text="กำลังเข้าไปในตึก…" waiting />
         </div>
       )}
+      {ready && <MatchResults session={session} plays={phase !== "waiting"} />}
       <Intro role={roster.find(({ isSelf }) => isSelf)?.role ?? "survivor"} phase={phase} onPlay={play} />
       {status === "reconnecting" && (
         <p

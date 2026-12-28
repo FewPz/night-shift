@@ -16,6 +16,17 @@ export interface Task {
   seed?: number;
   /** In place of the number of zones, for passes that need another number. */
   zones?: number;
+  /** Set to 0, light also hits the server racks that not every match has. */
+  racks?: number;
+}
+
+/** How much there is of everything, and which owner the first server rack is. */
+interface Sizes {
+  charts: number;
+  lamps: number;
+  zones: number;
+  firstRack: number;
+  racks: number;
 }
 
 export class Gpu {
@@ -25,12 +36,12 @@ export class Gpu {
   private constructor(
     readonly device: GPUDevice,
     private readonly layout: GPUBindGroupLayout,
-    private readonly sizes: { charts: number; lamps: number; zones: number },
+    private readonly sizes: Sizes,
   ) {
     this.params = device.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   }
 
-  static async open(sizes: { charts: number; lamps: number; zones: number }): Promise<Gpu> {
+  static async open(sizes: Sizes): Promise<Gpu> {
     const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
     if (!adapter) throw new Error("this computer cannot use its graphics card for calculations");
     const { maxStorageBufferBindingSize, maxBufferSize } = adapter.limits;
@@ -70,7 +81,7 @@ export class Gpu {
     return buffer;
   }
 
-  async run(pass: PassName, bound: Bound, { count, portion, start = 0, rays = 0, item = 0, seed = 1, zones = this.sizes.zones }: Task): Promise<void> {
+  async run(pass: PassName, bound: Bound, { count, portion, start = 0, rays = 0, item = 0, seed = 1, zones = this.sizes.zones, racks = this.sizes.racks }: Task): Promise<void> {
     const { device, params, sizes } = this;
     const group = device.createBindGroup({
       layout: this.layout,
@@ -78,7 +89,7 @@ export class Gpu {
     });
     for (let from = 0, turn = 0; from < count; from += portion, turn++) {
       const size = Math.min(portion, count - from);
-      device.queue.writeBuffer(params, 0, new Uint32Array([start + from, size, rays, seed, item, sizes.charts, sizes.lamps, zones, 0, 0, 0, 0]));
+      device.queue.writeBuffer(params, 0, new Uint32Array([start + from, size, rays, seed, item, sizes.charts, sizes.lamps, zones, sizes.firstRack, racks, 0, 0]));
       const encoder = device.createCommandEncoder();
       const compute = encoder.beginComputePass();
       compute.setPipeline(this.pipelines.get(pass)!);

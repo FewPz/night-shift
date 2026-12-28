@@ -100,6 +100,12 @@ export class Searches {
     if (player) player.searching = "";
   }
 
+  /** A box is as if nobody had ever touched it. */
+  shut(boxId: string): void {
+    this.works.delete(boxId);
+    this.state.boxes.delete(boxId);
+  }
+
   /** All boxes are shut again, for a new match. */
   reset(): void {
     for (const sessionId of [...this.all.keys()]) this.stop(sessionId);

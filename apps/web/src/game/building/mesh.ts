@@ -67,6 +67,8 @@ export interface MeshData {
   room: number;
   /** Charted parts read their light from the light map. The others carry it in every vertex. */
   charted: boolean;
+  /** The number of the server rack that this is. A match only has some of them, so nothing else is in it. */
+  rack?: number | undefined;
   position: Float32Array;
   normal: Int16Array;
   /** Position on the texture in metres. */
@@ -96,14 +98,16 @@ class Part {
   constructor(
     readonly room: number,
     readonly charted: boolean,
+    readonly rack?: number,
   ) {}
 
   done(): MeshData {
-    const { room, charted } = this;
+    const { room, charted, rack } = this;
     const copy = <T extends NumberArray>(numbers: Numbers<T>) => numbers.values.slice() as T;
     return {
       room,
       charted,
+      rack,
       position: copy(this.position),
       normal: copy(this.normal),
       uv: copy(this.uv),
@@ -260,7 +264,7 @@ export class MeshWriter {
   }
 
   /** Puts a copy of a model there. */
-  stamp(model: Model, room: number, placement: Placement, flat = false): void {
+  stamp(model: Model, room: number, placement: Placement, flat = false, rack?: number): void {
     const { x, y, z, at } = placement;
     if (flat) this.flat.add(this.things);
     this.within(placement, () => {
@@ -269,7 +273,7 @@ export class MeshWriter {
         else this.pane(look, origin, u, v);
       }
     });
-    const part = this.part(room, false);
+    const part = this.part(room, false, rack);
     const count = model.position.length / 3;
     const start = part.position.reserve(count * 3);
     const normals = part.normal.reserve(count * 4);
@@ -312,11 +316,11 @@ export class MeshWriter {
     return this.charts.length - 1;
   }
 
-  private part(room: number, charted: boolean): Part {
-    const key = `${charted ? "map" : "own"} ${room}`;
+  private part(room: number, charted: boolean, rack?: number): Part {
+    const key = `${charted ? "map" : "own"} ${room} ${rack ?? ""}`;
     let part = this.parts.get(key);
     if (!part) {
-      part = new Part(room, charted);
+      part = new Part(room, charted, rack);
       this.parts.set(key, part);
     }
     return part;

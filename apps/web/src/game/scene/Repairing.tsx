@@ -1,21 +1,16 @@
-import type { Part } from "@night-shift/shared";
 import { useFrame } from "@react-three/fiber";
 import { type RefObject, useEffect, useState } from "react";
 import type { Object3D } from "three";
-import { PART_TEXT } from "../../lib/part-text";
+import { behindThai, THING_TEXT } from "../../lib/thing-text";
 import type { BarHandle } from "../boxes/OpeningBar";
-import type { SearchBox } from "../boxes/search-box";
 import { type Controls, isTyping } from "../match/controls";
 import type { MatchSession, Pose, RosterEntry } from "../match/match-session";
 import type { OwnRepair } from "../match/own-repair";
 import type { CardHandle } from "../racks/CommandCard";
 import type { Servers } from "../racks/load-racks";
-import type { Dropped } from "../racks/parts";
 
 /** The bar follows what the server says, which comes in steps, in shares a second. */
 const BAR_FOLLOWS = 5;
-/** What is seen in an equipment box with a part in it, and in one without. */
-const SEEN: Record<Part | "nothing", readonly string[]> = { usb: ["usb1"], lan: ["lan"], nothing: [] };
 
 /** What a repair shows on the page around the canvas. */
 export interface RepairPage {
@@ -27,15 +22,15 @@ interface RepairingProps {
   session: MatchSession;
   roster: readonly RosterEntry[];
   servers: Servers;
-  boxes: ReadonlyMap<string, SearchBox>;
   /** What the player does. */
   own: OwnRepair;
   controls: RefObject<Controls | null>;
   page: RepairPage;
 }
 
-/** All server racks with everybody who works on one, and the parts for them. It has to run after the boxes, which let go of the player in every frame. */
-export function Repairing({ session, roster, servers: { racks, loose }, boxes, own, controls, page: { card, bar } }: RepairingProps) {
+/** The server racks of the match with everybody who works on one. It has to run after the boxes, which let go of the player in every frame. */
+export function Repairing({ session, roster, servers, own, controls, page: { card, bar } }: RepairingProps) {
+  const { racks, views } = servers;
   const [now] = useState(() => ({ pose: { x: 0, y: 0, z: 0, yaw: 0 } satisfies Pose, bar: -1, needs: "", carded: false }));
 
   useEffect(() => {
@@ -60,8 +55,10 @@ export function Repairing({ session, roster, servers: { racks, loose }, boxes, o
     };
   }, [session, own, racks]);
 
-  useFrame(({ clock, camera }, delta) => {
+  useFrame(({ clock }, delta) => {
     const time = performance.now();
+    const standing = [...session.racks.keys()];
+    if (standing.length !== racks.size || !standing.every((id) => racks.has(id))) servers.stand(standing);
     const others = roster.filter(({ isSelf }) => !isSelf).map(({ id }) => ({ at: session.rackOf(id), place: session.placeOf(id) }));
     if (controls.current && session.readPose(session.selfId, now.pose)) {
       const { rack, place } = own;
@@ -82,13 +79,6 @@ export function Repairing({ session, roster, servers: { racks, loose }, boxes, o
       rack.update(clock.elapsedTime, Math.min(delta, 0.1));
     }
 
-    const dropped: Dropped[] = [];
-    for (const [id, part] of session.parts) if (!boxes.has(id)) dropped.push(part);
-    loose.update(dropped, camera.position, clock.elapsedTime);
-    for (const [id, box] of boxes) {
-      if (box.kind === "equipment") box.inside = SEEN[session.parts.get(id)?.kind ?? "nothing"];
-    }
-
     const shown = own.card(time);
     if (shown) card.current?.show(shown);
     else if (now.carded) card.current?.hide();
@@ -102,7 +92,7 @@ export function Repairing({ session, roster, servers: { racks, loose }, boxes, o
     const { needs } = rack;
     if (needs === "usb" || needs === "lan") {
       now.bar = rack.plugShare;
-      bar.current?.show(`กำลังเสียบ${PART_TEXT[needs]}`, now.bar);
+      bar.current?.show(`กำลังเสียบ${behindThai(THING_TEXT[needs])}`, now.bar);
     } else {
       const share = rack.done / 100;
       // It begins where somebody has left it, and not where the part before it was.
@@ -115,13 +105,12 @@ export function Repairing({ session, roster, servers: { racks, loose }, boxes, o
 
   return (
     <>
-      {[...racks].map(([id, { group, plugs }]) => (
-        <group key={id}>
+      {views.map(({ group, plugs }) => (
+        <group key={group.id}>
           <primitive object={group as Object3D} />
           <primitive object={plugs as Object3D} />
         </group>
       ))}
-      <primitive object={loose.group as Object3D} />
     </>
   );
 }

@@ -3,13 +3,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
+import { ITEM_PICTURES } from "./ink/items";
 import { PANELS } from "./ink/panels";
 import { PICTURES } from "./ink/pictures";
 import { PIECES } from "./ink/pieces";
 
 const WEB = join(import.meta.dir, "../../apps/web");
 const OUTPUT = join(WEB, "src/assets");
-const NAMES = [PICTURES, PIECES, PANELS].flatMap(Object.keys);
+const NAMES = [PICTURES, PIECES, PANELS, ITEM_PICTURES].flatMap(Object.keys);
 
 const words = process.argv.slice(2);
 const unknown = words.filter((name) => !NAMES.includes(name));

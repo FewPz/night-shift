@@ -65,7 +65,7 @@ export class Tricks {
     const { trick, yaw, delay, screen } = (wish ?? {}) as Partial<Record<keyof TrickWish, unknown>>;
     const ghost = this.state.players.get(sessionId);
     if (!isTrick(trick) || ghost?.role !== "ghost" || this.state.phase !== "playing") return;
-    if (ghost.stun > 0 || isHeld(this.state, ghost)) return;
+    if (ghost.stun > 0 || ghost.blocked || isHeld(this.state, ghost)) return;
     const wait = (this.readyAt.get(trick) ?? 0) - now;
     if (wait > 0) return this.around.tell(sessionId, { trick, left: wait });
 

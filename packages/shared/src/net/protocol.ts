@@ -1,5 +1,8 @@
+import type { Life } from "../fight";
+import type { Item } from "../items";
 import type { Look } from "../look";
 import type { Role } from "../role";
+import type { MatchEnd } from "../score";
 import type { SearchKey } from "../search";
 import type { Trick } from "../tricks";
 
@@ -25,8 +28,16 @@ export const ClientMessage = {
   SearchPress: "search-press",
   /** With `true` if a check is on the screen of the player. */
   StopSearch: "stop-search",
-  /** Picks up the part with this id. */
+  /** Picks up the thing with this id. */
   Take: "take",
+  /** Lays down the item that they carry, or one of the parts. */
+  Drop: "drop",
+  /** A `UseWish`: uses the item that they carry. */
+  Use: "use",
+  /** Pushes the way out open that they stand at. */
+  Escape: "escape",
+  /** Does not want to eat or to push any more. */
+  StopDoing: "stop-doing",
   /** A `RepairWish`. */
   Repair: "repair",
   RepairPress: "repair-press",
@@ -55,6 +66,12 @@ export interface AttackWish {
   delay: number;
 }
 
+export interface UseWish {
+  /** Where they look, in radians, and by how many milliseconds the ghost was late on their screen. */
+  yaw: number;
+  delay: number;
+}
+
 export interface TrickWish {
   trick: Trick;
   /** Where the ghost looks, for the cables, and by how many milliseconds the others were late on its screen. */
@@ -80,8 +97,18 @@ export interface CableThrow {
   caught: string;
 }
 
-/** Why a match is over. */
-export type MatchEnd = "ghost-left" | "all-dead" | "time-up";
+/** Somebody uses an item, and which way they look. Whether it hits is seen on the ghost. */
+export interface ItemUse {
+  by: string;
+  item: Item;
+  yaw: number;
+}
+
+/** How a match was for everybody who was in it until the end. */
+export interface MatchResult {
+  end: MatchEnd;
+  players: readonly { id: string; name: string; role: Role; life: Life; score: number }[];
+}
 
 export interface SearchPress {
   key: SearchKey;
@@ -124,6 +151,8 @@ export const ServerMessage = {
   TrickPause: "trick-pause",
   /** A `CableThrow`, for everybody. */
   Cables: "cables",
-  /** A `MatchEnd`, for everybody. */
+  /** An `ItemUse`, for everybody. */
+  ItemUsed: "item-used",
+  /** A `MatchResult`, for everybody. */
   MatchOver: "match-over",
 } as const;

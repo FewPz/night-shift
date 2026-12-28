@@ -1,6 +1,7 @@
 import { type Part, PLUG_MS, type RackNeed } from "@night-shift/shared";
-import { type RackSpot, TURNS } from "@night-shift/shared/map";
+import { RACK_GAP, type RackSpot, TURNS } from "@night-shift/shared/map";
 import { Color, Group, MathUtils, Vector3 } from "three";
+import { floorShadow, wallShadow } from "../boxes/floor-shadow";
 import { RACK } from "../building/furniture/rack";
 import { RACK_COLORS } from "../building/spaces";
 import type { BuildingUniforms } from "../building/uniforms";
@@ -28,8 +29,13 @@ const [ASIDE, LIFTED, FALLS] = [0.085, 0.03, 9];
 const PLUGS = { hand: { usb: "L", lan: "R" }, aside: -0.04, below: 0.105, behind: { usb: 0.022, lan: 0.055 }, turned: [-0.47, -1.62], tray: [0.215, 1.03, 0.44] } as const;
 /** How fast hands go from one place to the next, in shares a second. */
 const HANDS_FOLLOW = 9;
+/** The cabinet, and where its middle and its back are, seen from its front. */
+const [CABINET, MIDDLE, BACK] = [[0.8, 2.1, 0.75], -0.075, -0.45] as const;
 
-/** A server rack, which stands in the building already. This is what changes on it: its lights, its screen, and what is plugged in. */
+/**
+ * One of the server racks of a match. The building has a cabinet at every place where one can stand. This is what changes on
+ * it, wherever that is: its lights, its screen, what is plugged in, and the light that it takes from the floor and the wall.
+ */
 export class RackView implements Workable {
   /** It looks to -z, like the front of every figure. */
   readonly group = new Group();
@@ -49,7 +55,9 @@ export class RackView implements Workable {
   private readonly sparks = new Sparks();
   private readonly drives = [new AtDrives(this.front, -1, this), new AtDrives(this.front, 1, this)] as const;
   private readonly plugged: Plugged;
-  private readonly ahead: Vector3;
+  private readonly ahead = new Vector3();
+  /** The colour of its lamps in the building. */
+  private lamp = new Vector3();
   private readonly color = WAITS.clone();
   private readonly goal = new Color();
   private readonly wanted = new Vector3();
@@ -66,23 +74,31 @@ export class RackView implements Workable {
   private hand: "L" | "R" = "L";
   private types = 0;
 
-  constructor(
-    { at, facing }: RackSpot,
-    /** The colour of its lamps in the building. */
-    private readonly lamp: Vector3,
-    box: Figure,
-    building: BuildingUniforms,
-    light: LightAround,
-  ) {
+  constructor(box: Figure, building: BuildingUniforms, light: LightAround) {
     this.hands = [this, ...this.drives];
-    this.group.position.set(...at);
-    this.group.rotation.y = (TURNS[facing] * Math.PI) / 180 + Math.PI;
     this.front.rotation.y = Math.PI;
-    this.front.add(this.face.mesh, this.sparks.mesh);
+    const [floor, wall] = [floorShadow(CABINET), wallShadow(CABINET, RACK_GAP)];
+    floor.position.z = MIDDLE;
+    wall.position.z += BACK - RACK_GAP;
+    this.front.add(this.face.mesh, this.sparks.mesh, floor, wall);
     this.group.add(this.front);
     this.plugged = new Plugged(this.front, box, building, light);
     this.plugs.add(...this.plugged.groups);
-    this.ahead = this.group.localToWorld(new Vector3(0, 0, -AHEAD));
+    this.group.visible = this.plugs.visible = false;
+  }
+
+  /** From now on it is the one at this place, as nobody has touched it yet. */
+  moveTo({ at, facing }: RackSpot, lamp: Vector3): void {
+    this.lamp = lamp;
+    this.group.position.set(...at);
+    this.group.rotation.y = (TURNS[facing] * Math.PI) / 180 + Math.PI;
+    this.group.updateMatrixWorld();
+    this.group.localToWorld(this.ahead.set(0, 0, -AHEAD));
+    this.plugged.place();
+    this.color.copy(WAITS);
+    this.sparked = Number.POSITIVE_INFINITY;
+    this.workers.fill(false);
+    this.group.visible = this.plugs.visible = true;
   }
 
   /** A command was missed. */

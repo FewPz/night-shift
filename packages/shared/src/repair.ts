@@ -11,13 +11,13 @@ export type Part = (typeof PARTS)[number];
 /** What a rack needs next. One that needs `nothing` runs. */
 export type RackNeed = Part | "repair" | "nothing";
 
-/** So many racks have to run. */
-export const RACKS_NEEDED = 3;
+/** So many racks stand in the building, at other places in every match, and so many of them have to run. */
+export const [RACKS_PER_MATCH, RACKS_NEEDED] = [4, 3];
 /** Milliseconds for plugging in a part, and for the repair after that when one person does it alone. */
 export const PLUG_MS: Readonly<Record<Part, number>> = { usb: 2000, lan: 3000 };
 export const REPAIR_MS = 60_000;
 
-/** How far away somebody can pick a part up, in metres, and how much higher or lower it may lie. */
+/** How far away somebody can pick something up, in metres, and how much higher or lower it may lie. */
 const TAKING = { reach: 1.3, height: 1 };
 
 /** Milliseconds for typing a command. */
@@ -65,8 +65,8 @@ interface Place {
   z: number;
 }
 
-export function canTake(player: Place, part: Place): boolean {
-  return Math.hypot(part.x - player.x, part.z - player.z) < TAKING.reach && Math.abs(part.y - player.y) < TAKING.height;
+export function canTake(player: Place, thing: Place): boolean {
+  return Math.hypot(thing.x - player.x, thing.z - player.z) < TAKING.reach && Math.abs(thing.y - player.y) < TAKING.height;
 }
 
 /** `running` is how many racks run already, and `random` returns numbers from 0 to 1. */

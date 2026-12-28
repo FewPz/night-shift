@@ -7,10 +7,11 @@ import {
   isCommandKey,
   PLUG_MS,
   RACKS_NEEDED,
+  RACKS_PER_MATCH,
   REPAIR_MS,
   type RepairCommand,
 } from "@night-shift/shared";
-import { hasRoom, IT_BUILDING, placesAtRack } from "@night-shift/shared/map";
+import { hasRoom, IT_BUILDING, placesAtRack, type RackSpot, storeyOf } from "@night-shift/shared/map";
 import type { Vec3 } from "@night-shift/shared/movement";
 import { isBusy, isHeld, isPlaceFree, type MatchState, missingPart, type PlayerState, type RackSpark, RackState, runningRacks } from "@night-shift/shared/net";
 import { believedTime, isAt, MOST_DELAY_MS } from "./trust";
@@ -18,6 +19,10 @@ import { believedTime, isAt, MOST_DELAY_MS } from "./trust";
 /** A repair does not go on before somebody has been there for so long. A command that is due comes then, and going away all the time gains nothing. */
 const SETTLE_MS = 1000;
 
+/** Metres between two racks on the same storey. Nobody comes across both of them at once. */
+const APART = 12;
+
+/** Every place for a rack, and where people can work there. */
 const RACKS = new Map(IT_BUILDING.data.racks.map((spot) => [spot.id, placesAtRack(spot)]));
 
 /** What was done at a rack by everybody who repaired it. It stays when they go away. */
@@ -63,7 +68,21 @@ export class Repairs {
     private readonly around: Surroundings,
     private readonly random: () => number = Math.random,
   ) {
-    for (const id of RACKS.keys()) state.racks.set(id, new RackState());
+    this.place();
+  }
+
+  /** Racks stand at other places, for a new match. Every storey has at least one. */
+  place(): void {
+    const chosen: RackSpot[] = [];
+    while (chosen.length < RACKS_PER_MATCH) {
+      const free = IT_BUILDING.data.racks.filter((spot) => canJoin(spot, chosen));
+      chosen.push(free[Math.floor(this.random() * free.length)]!);
+    }
+    const { racks } = this.state;
+    for (const id of RACKS.keys()) {
+      if (!chosen.some((spot) => spot.id === id)) racks.delete(id);
+      else if (!racks.has(id)) racks.set(id, new RackState());
+    }
     this.reset();
   }
 
@@ -74,8 +93,8 @@ export class Repairs {
     const spot = RACKS.get(rackId)?.[place];
     const player = this.state.players.get(sessionId);
     if (!spot || player?.role !== "survivor" || isHeld(this.state, player) || isBusy(player) || !isAt(player, spot) || !hasRoom(this.around, spot)) return;
-    const rack = this.state.racks.get(rackId)!;
-    if (rack.needs === "nothing" || missingPart(rack, player) || runningRacks(this.state) >= RACKS_NEEDED || !isPlaceFree(this.state, rackId, place)) return;
+    const rack = this.state.racks.get(rackId);
+    if (!rack || rack.needs === "nothing" || missingPart(rack, player) || runningRacks(this.state) >= RACKS_NEEDED || !isPlaceFree(this.state, rackId, place)) return;
     [player.repairing, player.place] = [rackId, place];
     const counted = rack.needs === "repair" ? now + SETTLE_MS : now;
     this.all.set(sessionId, { rackId, place, player, rack, work: this.works.get(rackId)!, easy: easy === true, counted, plugs: 0 });
@@ -110,7 +129,7 @@ export class Repairs {
     if (player) player.repairing = "";
   }
 
-  /** All racks are down again, for a new match. */
+  /** All racks are down again, where they are. */
   reset(): void {
     for (const sessionId of [...this.all.keys()]) this.stop(sessionId);
     for (const [id, rack] of this.state.racks) {
@@ -169,4 +188,11 @@ export class Repairs {
     work.done = Math.max(0, work.done + milliseconds);
     rack.done = Math.min(99, Math.floor((work.done / REPAIR_MS) * 100));
   }
+}
+
+/** Whether a rack can stand there together with those that were chosen already. */
+function canJoin(spot: RackSpot, chosen: readonly RackSpot[]): boolean {
+  const beside = chosen.filter(({ at }) => storeyOf(at[1]) === storeyOf(spot.at[1]));
+  if (new Set(chosen.map(({ at }) => storeyOf(at[1]))).size < 3) return beside.length === 0;
+  return beside.every(({ at }) => Math.hypot(at[0] - spot.at[0], at[2] - spot.at[2]) >= APART);
 }

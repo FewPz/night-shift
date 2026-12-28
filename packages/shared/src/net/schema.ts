@@ -1,5 +1,6 @@
 import { type SchemaType, schema, t } from "@colyseus/schema";
 import type { Life } from "../fight";
+import type { Doing, Item } from "../items";
 import type { Look } from "../look";
 import type { Part, RackNeed } from "../repair";
 import type { Role } from "../role";
@@ -35,10 +36,15 @@ export const PlayerState = schema(
     stamina: t.float32().default(1),
     slow: t.float32().default(0),
     stun: t.float32().default(0),
+    haste: t.float32().default(0),
     seek: t.float32().default(0),
     sees: t.boolean().default(false),
     /** Counts the attacks, and starts again after 255. A new number is a new blow. */
     blows: t.uint8().default(0),
+    /** What items have done to the ghost: its screen is blurred, it cannot use its tricks, and everybody sees where it is. */
+    blurred: t.boolean().default(false),
+    blocked: t.boolean().default(false),
+    exposed: t.boolean().default(false),
     /** The session id of whom they help up. */
     helping: t.string().default(""),
     /** How far somebody on the floor has been helped up, in percent. */
@@ -46,6 +52,10 @@ export const PlayerState = schema(
     /** The parts that they carry. */
     usb: t.boolean().default(false),
     lan: t.boolean().default(false),
+    /** What they carry apart from that, or nothing. */
+    item: t.string<Item | "">().default(""),
+    /** Nobody walks as long as they do that. */
+    doing: t.string<Doing>().default(""),
     /** The id of the rack that they work on, and which of the places at it they have. Nobody walks as long as they do that. */
     repairing: t.string().default(""),
     place: t.uint8().default(0),
@@ -64,27 +74,47 @@ export const RackState = schema(
 );
 export type RackState = SchemaType<typeof RackState>;
 
-/** A part that nobody carries. It lies in an open box, or where somebody lost it. */
-export const PartState = schema(
+/** Something that nobody carries. It lies in an open box, or where somebody left it. */
+export const ThingState = schema(
   {
-    kind: t.string<Part>().default("usb"),
+    kind: t.string<Part | Item>().default("usb"),
     x: t.float32().default(0),
     y: t.float32().default(0),
     z: t.float32().default(0),
   },
-  "PartState",
+  "ThingState",
 );
-export type PartState = SchemaType<typeof PartState>;
+export type ThingState = SchemaType<typeof ThingState>;
+
+/** A cable trap that waits for the ghost. */
+export const TrapState = schema({ x: t.float32().default(0), y: t.float32().default(0), z: t.float32().default(0) }, "TrapState");
+export type TrapState = SchemaType<typeof TrapState>;
+
+/** See `Fire`. */
+export const FireState = schema(
+  {
+    x: t.float32().default(0),
+    y: t.float32().default(0),
+    z: t.float32().default(0),
+    alongX: t.float32().default(1),
+    alongZ: t.float32().default(0),
+    half: t.float32().default(0),
+  },
+  "FireState",
+);
+export type FireState = SchemaType<typeof FireState>;
 
 export const MatchState = schema(
   {
     players: t.map(PlayerState),
     /** How far every box is open that somebody has worked on, in percent. At 100 its lid is up. */
     boxes: t.map("uint8"),
-    /** All of them, by their id on the map. */
+    /** Those that stand there in this match, by the id of their place on the map. */
     racks: t.map(RackState),
     /** Those in a box have its id. What is in a box that is still shut, nobody gets to know. */
-    parts: t.map(PartState),
+    things: t.map(ThingState),
+    traps: t.map(TrapState),
+    fires: t.map(FireState),
     phase: t.string<Phase>().default("waiting"),
     /** Until the match is over, whatever has happened by then. */
     secondsLeft: t.uint16().default(0),
@@ -118,4 +148,4 @@ export const MoveInput = schema(
 export type MoveInput = SchemaType<typeof MoveInput>;
 
 /** The fields `MovementWorld.step` reads and writes, mirrored by client prediction. */
-export const PREDICTED_FIELDS = ["x", "y", "z", "vx", "vy", "vz", "grounded", "stamina", "slow", "stun", "seek", "sees"] as const;
+export const PREDICTED_FIELDS = ["x", "y", "z", "vx", "vy", "vz", "grounded", "stamina", "slow", "stun", "haste", "seek", "sees"] as const;

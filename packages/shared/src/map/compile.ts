@@ -23,6 +23,8 @@ export const WALL_THICKNESS = 0.2;
 export const GLASS_THICKNESS = 0.06;
 /** Server racks, which stand in the way like any other furniture. */
 export const RACK_SIZE = { width: 0.8, height: 2.1, depth: 0.9 };
+/** Metres between a rack and the wall behind it. */
+export const RACK_GAP = 0.2;
 /** Width, height and depth of the boxes that players search, with their lids closed. */
 export const BOX_SIZES: Record<BoxKind, readonly [w: number, h: number, d: number]> = {
   general: [0.9, 0.42, 0.46],
@@ -73,13 +75,10 @@ export function compileMap(data: MapData): CompiledMap {
     height: h,
   }));
 
-  const racks = data.racks.map(({ at, facing }) =>
-    turnedBox(at, [RACK_SIZE.width, RACK_SIZE.height, RACK_SIZE.depth], TURNS[facing]),
-  );
   const searched = data.boxes.map(({ kind, at, turn }) => turnedBox(at, BOX_SIZES[kind], turn));
   const boxes: Box[] = [];
   const hulls: Vec3[][] = [];
-  for (const solid of [...data.fixtures.flatMap(fixtureSolids), ...racks, ...searched]) {
+  for (const solid of [...data.fixtures.flatMap(fixtureSolids), ...searched]) {
     if (Array.isArray(solid)) hulls.push(solid);
     else boxes.push(solid);
   }
@@ -94,6 +93,7 @@ export function compileMap(data: MapData): CompiledMap {
       columns,
       wedges: [...slopes, ...data.curtains.flatMap(curtainCorners), ...hulls],
       doors: doorsOf(data),
+      racks: data.racks.map(({ id, at, facing }) => ({ id, box: turnedBox(at, [RACK_SIZE.width, RACK_SIZE.height, RACK_SIZE.depth], TURNS[facing]) as Box })),
       spawns: [...data.survivorSpawns, data.ghostSpawn].map(toVec3),
     },
     opaque: { solids: masonry, columns, wedges: slopes, spawns: [] },
@@ -276,6 +276,9 @@ function inFrontOf([x, y, z]: Point3, turn: number, far: number, right = 0): Vec
   const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
   return { x: x + sin * far + cos * right, y, z: z + cos * far - sin * right };
 }
+
+/** The storey of a floor at this height: 0 at the front of the building, 1 for the mezzanine and 2 upstairs. The foyer and the auditorium lie a little higher than the rest of the ground floor. */
+export const storeyOf = (y: number): 0 | 1 | 2 => (y < 1 ? 0 : y < 3 ? 1 : 2);
 
 /** The room a player with their feet at `point` is in: the highest floor that is not above them. */
 export function roomAt(data: MapData, { x, y, z }: Vec3): MapRoom | undefined {

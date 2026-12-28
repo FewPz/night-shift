@@ -1,4 +1,4 @@
-import type { BoxKind } from "@night-shift/shared/map";
+import { BOX_SIZES, type BoxKind } from "@night-shift/shared/map";
 import { type Bone, type Group, MathUtils, Sphere, Vector3 } from "three";
 import type { BuildingUniforms } from "../building/uniforms";
 import type { LightAround } from "../figure/light-around";
@@ -98,7 +98,7 @@ export class SearchBox {
     this.puppet.glow = LAMPS;
     this.loose = MANNERS[kind].fastenings.map(() => new Sway(900, 26, -0.1, 1.2));
     this.group = this.puppet.group;
-    this.group.add(floorShadow(kind));
+    this.group.add(floorShadow(BOX_SIZES[kind]));
     addLampGlow(figure, this.puppet.bones);
     this.things = CONTENTS[kind].flatMap((name) => {
       const bone = this.puppet.bones[name];
@@ -109,6 +109,11 @@ export class SearchBox {
   /** The things that nobody has taken yet. All of them at first. */
   set inside(names: readonly string[]) {
     for (const { bone } of this.things) bone.scale.setScalar(names.includes(bone.name) ? 1 : 0);
+  }
+
+  /** How high its edge is, in metres. */
+  get edge(): number {
+    return GRIPS[this.kind].rim.y;
   }
 
   /** The lid falls shut again, with a bang. */

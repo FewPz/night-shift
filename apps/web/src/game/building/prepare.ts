@@ -12,10 +12,11 @@ import { spill } from "./stains";
 
 // Turns the building and its light into the numbers that the graphics card reads.
 
-/** One draw call: everything of one room that is lit in the same way. */
+/** One draw call: everything of one room that is lit in the same way, or a server rack. */
 export interface DrawData {
   room: number;
   charted: boolean;
+  rack?: number | undefined;
   position: Float32Array;
   /** Direction, and how much the vertex is in a corner. */
   normal: Int16Array;
@@ -120,7 +121,7 @@ export function prepare(map: CompiledMap, light: StoredLight, cells: readonly Ce
 
   let vertex = 0;
   const meshes = building.meshes.map((mesh): DrawData => {
-    const { room, charted, position, normal, uv, tint, look, owner, place, index } = mesh;
+    const { room, charted, rack, position, normal, uv, tint, look, owner, place, index } = mesh;
     const count = owner.length;
     const zones = new Uint8Array(count * 4);
     const from = charted ? light.charts : light.things;
@@ -156,14 +157,15 @@ export function prepare(map: CompiledMap, light: StoredLight, cells: readonly Ce
       vertex += count;
     }
     return {
-      room, charted, position, normal, uv, tint, look, zones, light: stored,
+      room, charted, rack, position, normal, uv, tint, look, zones, light: stored,
       index: count < 65536 ? Uint16Array.from(index) : index,
     };
   });
   return {
     meshes,
     glass: prepareGlass(map, building.panes, cells),
-    stains: spill([...damage(map.data), ...STAINS], meshes, building.panes),
+    // Nothing is spilled on a rack, because it would hang in the air whenever that is not there.
+    stains: spill([...damage(map.data), ...STAINS], meshes.filter(({ rack }) => rack === undefined), building.panes),
     air: airOf(map, building.lamps, building.panes),
   };
 }

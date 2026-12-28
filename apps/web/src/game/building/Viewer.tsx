@@ -7,6 +7,7 @@ import { loadFigure } from "../figure/load";
 import { Person } from "../figure/person";
 import { catchMouse, MouseLook } from "../mouse-look";
 import { useSharpness } from "../sharpness";
+import { loadThings } from "../things/load-things";
 import { Torch } from "../Torch";
 import { loadBuilding } from "./building-view";
 import { HAZE } from "./grade";
@@ -183,9 +184,9 @@ function loadStudents(renderer: WebGLRenderer): Promise<Person[]> {
   let found = students.get(renderer);
   if (!found) {
     found = (async () => {
-      const [view, figure] = await Promise.all([loadBuilding(renderer), loadFigure("student", renderer)]);
+      const [view, figure, make] = await Promise.all([loadBuilding(renderer), loadFigure("student", renderer), loadThings(renderer)]);
       const light = await LightAround.load(view.uniforms);
-      return [0, 1].map((number) => new Person(figure, view.uniforms, light, number));
+      return [0, 1].map((number) => new Person(figure, view.uniforms, light, number, make));
     })();
     students.set(renderer, found);
   }

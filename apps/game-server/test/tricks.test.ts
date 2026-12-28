@@ -62,6 +62,17 @@ describe("the tricks of the ghost", () => {
     expect(state.darkRoom).toBe("207");
   });
 
+  test("none of them work after it was hit with keycaps", () => {
+    ghost.blocked = true;
+    use("power");
+    use("cables", { yaw: 0 });
+    use("screen", { screen: "lobby" });
+    expect([state.darkRoom, state.screen, shown, told]).toEqual(["", "", [], []]);
+    ghost.blocked = false;
+    use("power");
+    expect(state.darkRoom).toBe("207");
+  });
+
   test("outside there is no power to cut, and trying costs nothing", () => {
     ghost.x = -60;
     use("power");

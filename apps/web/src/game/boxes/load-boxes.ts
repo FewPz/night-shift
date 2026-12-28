@@ -29,6 +29,8 @@ async function load(renderer: WebGLRenderer): Promise<ReadonlyMap<string, Search
   return new Map(
     IT_BUILDING.data.boxes.map(({ id, kind, at, turn }) => {
       const box = new SearchBox(kind, figures[kind], uniforms, light);
+      // What somebody finds in it floats over it, see `LooseThings`.
+      box.inside = [];
       box.group.position.set(...at);
       // On the map a thing that is not turned looks to the south, but models look to the north.
       box.group.rotation.y = (turn * Math.PI) / 180 + Math.PI;

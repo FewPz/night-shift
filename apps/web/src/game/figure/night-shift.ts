@@ -1,6 +1,8 @@
-import { type Group, Sphere, SpotLight, Vector3 } from "three";
+import { type Group, MathUtils, Sphere, SpotLight, Vector3 } from "three";
 import type { BuildingUniforms } from "../building/uniforms";
+import { Sway } from "../scene/sway";
 import { BurningEyes } from "./burning-eyes";
+import type { Bursts } from "./bursts";
 import type { Motion } from "./motion";
 import type { LightAround } from "./light-around";
 import type { Figure } from "./load";
@@ -19,6 +21,11 @@ const FALL_OFF = 1.2;
 /** The light starts a little in front of the screen, and looks further down, so that chest and hands get some of it. */
 const AHEAD = 0.1;
 const AIM = new Vector3(0, -0.87, -0.5);
+
+/** Metres above the floor where things hit it. */
+const CHEST = 1.15;
+/** How far it is bent as long as it cannot move, in radians, and how much is left of its light then. */
+const [BENT, DIMMED] = [0.95, 0.35];
 
 /** Seconds in which the light drops once or twice. */
 const SLOT = 2.6;
@@ -52,6 +59,14 @@ export class NightShift {
   seek = 0;
   /** It dives through the floor, and stays below until this is over. */
   dives = false;
+  /** Something has hit it so hard that it cannot move. */
+  stunned = false;
+  private bent = 0;
+  /** How far a blow throws its upper body back. */
+  private readonly flinch = new Sway(150, 13, -0.3, 0.7);
+  private flinches = 0;
+  /** The same once more, through every wall. */
+  private readonly ghostly: Group;
 
   constructor(
     figure: Figure,
@@ -59,9 +74,13 @@ export class NightShift {
     light: LightAround,
     /** Which of the people in the building this is, for the shadow on the floor. */
     public number: number,
+    /** What flies out of it when something hits it. */
+    private readonly bursts?: Bursts,
   ) {
     this.puppet = new Puppet(figure, building, light, REACH);
     this.group = this.puppet.group;
+    this.ghostly = this.puppet.through("#ff2a1e");
+    this.ghostly.visible = false;
     this.group.add(this.eyes.group);
     this.prowl = new Prowl(this.puppet.bones);
     this.light.position.copy(SCREEN.at).addScaledVector(SCREEN.way, AHEAD);
@@ -78,6 +97,7 @@ export class NightShift {
   update(motion: Motion, seconds: number, delta: number): void {
     this.shown = true;
     this.prowl.update(motion, this.group, seconds, delta, this.dives);
+    this.suffer(seconds, delta);
     this.puppet.shine();
     const { x, y, z } = this.group.position;
     // In the room below nobody sees what sticks out of their ceiling.
@@ -88,14 +108,42 @@ export class NightShift {
     const isBelow = head.matrixWorld.elements[13]! < y;
     if (isBelow) this.eyes.putOut();
     else this.eyes.update(head, this.seek, seconds, delta);
-    this.puppet.glow = GLOW * level;
-    this.light.intensity = isBelow ? 0 : LIGHT * level;
+    const left = MathUtils.lerp(level, DIMMED, this.bent);
+    this.puppet.glow = GLOW * left;
+    this.light.intensity = isBelow ? 0 : LIGHT * left;
     this.building.people.value[this.number]!.set(x, y, z, 0.8 * (1 - this.under));
+  }
+
+  /** Whether it can be seen through walls. */
+  set exposed(value: boolean) {
+    this.ghostly.visible = value;
+  }
+
+  /** Something hits it, from ahead. */
+  hit(): void {
+    this.flinches = 0.12;
+    const { group: { position, rotation }, bursts } = this;
+    from.copy(position).y += CHEST;
+    bursts?.burst("shock", from, way.set(-Math.sin(rotation.y), 0.35, -Math.cos(rotation.y)), position.y);
+  }
+
+  /** What a blow does to a body that already walks or stands. */
+  private suffer(seconds: number, delta: number): void {
+    this.bent += (Number(this.stunned) - this.bent) * (1 - Math.exp(-9 * delta));
+    this.flinches = Math.max(0, this.flinches - delta);
+    const back = this.flinch.update(this.flinches > 0 ? 0.6 : 0, delta) - this.bent * BENT;
+    if (Math.abs(back) < 0.001) return;
+    const shakes = Math.sin(seconds * 37) * 0.018 * this.bent;
+    for (const [name, share] of [["spine", 0.36], ["chest", 0.36], ["neck", 0.1], ["head", 0.18]] as const) {
+      const bone = this.puppet.bones[name]!;
+      bone.rotation.x += back * share;
+      bone.rotation.z += shakes;
+    }
   }
 
   /** Nobody sees it until it is updated again. */
   leave(): void {
-    this.shown = this.dives = false;
+    this.shown = this.dives = this.stunned = this.exposed = false;
     this.seek = 0;
     this.eyes.putOut();
     this.light.intensity = 0;
@@ -137,3 +185,5 @@ export class NightShift {
     return seen;
   }
 }
+
+const [from, way] = [new Vector3(), new Vector3()];

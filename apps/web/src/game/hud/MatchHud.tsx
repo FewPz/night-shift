@@ -1,54 +1,52 @@
-import { bloodOf, FULL_HEALTH, LEAST_PLAYERS, PARTS, RACKS_NEEDED } from "@night-shift/shared";
+import { bloodOf, FULL_HEALTH, LEAST_PLAYERS, type MatchEnd, PARTS, type RackNeed, RACKS_NEEDED } from "@night-shift/shared";
 import { IT_BUILDING, roomAt, toVec3 } from "@night-shift/shared/map";
-import type { MatchEnd } from "@night-shift/shared/net";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import lan from "../../assets/hud/lan.webp";
-import usb from "../../assets/hud/usb.webp";
-import { PART_TEXT } from "../../lib/part-text";
-import type { MatchSession, RosterEntry } from "../match/match-session";
+import { END_TEXT } from "../../components/MatchResults";
+import { behindThai } from "../../lib/thing-text";
+import { isOut, type MatchSession, type RosterEntry } from "../match/match-session";
 import { useNumbers } from "../match/numbers";
 import { GhostTricks } from "./GhostTricks";
+import { Held, ThingPicture } from "./Held";
 import { Hunt } from "./Hunt";
 import { Portrait } from "./Portrait";
 
-const END_TEXT: Record<MatchEnd, string> = {
-  "ghost-left": "เวรดึกหายไป เกมนี้ถูกยกเลิก",
-  "all-dead": "ไม่มีใครรอด เวรดึกชนะ",
-  "time-up": "หมดเวลา จบรอบนี้",
-};
-const PART_PICTURES = { usb, lan } as const;
 /** Milliseconds for which news stay on the screen. */
 const NEWS_MS = 6000;
 
 /** What a player has to know about themselves and the others during a match. */
 export function MatchHud({ session }: { session: MatchSession }) {
-  const { roster, phase, running } = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const { roster, phase, running, needs } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const self = roster.find(({ isSelf }) => isSelf);
   const faces = useNumbers(roster);
   const plays = phase === "playing";
+  const isIn = self !== undefined && !isOut(self.life);
   return (
     <>
-      <News session={session} role={self?.role} plays={plays} running={running} count={roster.filter(({ connected }) => connected).length} />
       {plays && self && (
         <div className="hud" data-role={self.role}>
-          {self.role === "ghost" ? <Hunt session={session} /> : (
+          {self.role === "ghost" ? <Hunt session={session} blurred={self.blurred} /> : (
             <>
               <div className="hud-dark" style={{ opacity: 1 - self.health / FULL_HEALTH.survivor }} />
               <Fallen session={session} self={self} roster={roster} />
             </>
           )}
           <TimeLeft session={session} />
-          <p className="hud-servers">
-            เซิร์ฟเวอร์ <b>{running.length} | {RACKS_NEEDED}</b>
-          </p>
+          <Servers needs={needs} finale={session.finale} />
           <Team roster={roster} faces={faces} />
           <div className="hud-self">
-            {self.life !== "dead" && <Self session={session} player={self} face={faces.get(self.id)!} />}
-            {self.role === "ghost" ? <GhostTricks session={session} /> : self.life !== "dead" && <Parts of={self} />}
+            {isIn && <Self session={session} player={self} face={faces.get(self.id)!} />}
+            {self.role === "ghost" && <GhostTricks session={session} blocked={self.blocked} />}
+            {self.role === "survivor" && isIn && (
+              <>
+                <Held item={self.item} />
+                <Parts of={self} />
+              </>
+            )}
           </div>
           <Connection session={session} />
         </div>
       )}
+      <News session={session} role={self?.role} plays={plays} running={running} count={roster.filter(({ connected }) => connected).length} />
     </>
   );
 }
@@ -66,6 +64,19 @@ function TimeLeft({ session }: { session: MatchSession }) {
   );
 }
 
+const NEED_TEXT: Readonly<Record<RackNeed, string>> = { usb: "ยังไม่มีใครเริ่ม", lan: "ขาดสาย LAN", repair: "รอซ่อม", nothing: "กลับมาแล้ว" };
+
+/** One picture for every server, which tells how far it is, and how many of them run. Everybody sees the same. */
+function Servers({ needs, finale }: { needs: ReadonlyMap<string, RackNeed>; finale: boolean }) {
+  const all = [...needs];
+  return (
+    <div className="hud-servers" data-over={finale || undefined}>
+      <ul>{all.map(([id, need]) => <li key={id} data-needs={need} aria-label={`เซิร์ฟเวอร์${NEED_TEXT[need]}`} />)}</ul>
+      <p>{finale ? "ประตูหนีเปิดแล้ว" : <>เซิร์ฟเวอร์ <b>{all.filter(([, need]) => need === "nothing").length} | {RACKS_NEEDED}</b></>}</p>
+    </div>
+  );
+}
+
 /** Who the player is and how badly they are hurt, and around it how fast the ghost has become, or how much breath somebody has left. */
 function Self({ session, player: { health, role, signal }, face }: { session: MatchSession; player: RosterEntry; face: number }) {
   const full = FULL_HEALTH[role];
@@ -77,14 +88,16 @@ function Self({ session, player: { health, role, signal }, face }: { session: Ma
   );
 }
 
-/** What somebody carries for the servers. Their own place for a part can also be seen while it is empty. */
+/** What somebody carries for the servers. Their own place for a part can also be seen while it is empty. The item of a friend is among it. */
 function Parts({ of: player }: { of: RosterEntry }) {
   const shown = PARTS.filter((part) => player.isSelf || player[part]);
-  return shown.length > 0 && (
+  const item = !player.isSelf && player.item;
+  return (shown.length > 0 || item) && (
     <ul className="hud-parts">
+      {item && <li><ThingPicture kind={item} /></li>}
       {shown.map((part) => (
         <li key={part} data-empty={!player[part] || undefined}>
-          <img src={PART_PICTURES[part]} alt={player[part] ? PART_TEXT[part] : `ยังไม่มี${PART_TEXT[part]}`} />
+          <ThingPicture kind={part} missing={!player[part]} />
         </li>
       ))}
     </ul>
@@ -129,7 +142,7 @@ function Connection({ session }: { session: MatchSession }) {
   return <small className="hud-connection">{text}</small>;
 }
 
-const LIFE_TEXT = { up: "", down: "ล้มอยู่", dead: "ตายแล้ว" } as const;
+const LIFE_TEXT = { up: "", down: "ล้มอยู่", dead: "ตายแล้ว", escaped: "หนีแล้ว" } as const;
 
 /** The survivors, as those see each other. The ghost only sees who bleeds, and does not get to know their names. */
 function Team({ roster, faces }: { roster: readonly RosterEntry[]; faces: ReadonlyMap<string, number> }) {
@@ -154,9 +167,10 @@ function Team({ roster, faces }: { roster: readonly RosterEntry[]; faces: Readon
 
 /** For whoever lies on the floor, helps somebody, or only watches. */
 function Fallen({ session, self, roster }: { session: MatchSession; self: RosterEntry; roster: readonly RosterEntry[] }) {
-  if (self.life === "dead") {
+  if (isOut(self.life)) {
     const seen = roster.find(({ id }) => id === session.watched);
-    return <Message>{seen && !seen.isSelf ? `คุณตายแล้ว กำลังดู ${seen.name}` : "คุณกำลังดูอยู่ รอเกมถัดไป"}</Message>;
+    if (!seen || seen.isSelf) return <Message>คุณกำลังดูอยู่ รอเกมถัดไป</Message>;
+    return <Message>{self.life === "dead" ? "คุณตายแล้ว" : "คุณหนีออกมาได้แล้ว"} กำลังดู {seen.name}</Message>;
   }
   if (self.life === "down") {
     return <Message share={self.helped / 100}>{self.helped > 0 ? "เพื่อนกำลังช่วยคุณ" : "คุณล้มแล้ว รอเพื่อนมาช่วย"}</Message>;
@@ -191,7 +205,7 @@ interface NewsProps {
 function News({ session, role, plays, running, count }: NewsProps) {
   const [end, setEnd] = useState<MatchEnd>();
   const [old, setOld] = useState(true);
-  useEffect(() => session.onMatchOver(setEnd), [session]);
+  useEffect(() => session.onMatchOver((result) => setEnd(result.end)), [session]);
   useEffect(() => {
     if (!plays && !end) return;
     setOld(false);
@@ -203,7 +217,7 @@ function News({ session, role, plays, running, count }: NewsProps) {
   }, [plays]);
 
   const text = plays
-    ? serverNews(running) ?? (role === "ghost" ? "คุณคือเวรดึก อย่าให้ใครออกไปได้" : "เกมเริ่มแล้ว ระวังเวรดึก")
+    ? serverNews(running, role) ?? (role === "ghost" ? "คุณคือเวรดึก อย่าให้ใครออกไปได้" : "เกมเริ่มแล้ว ระวังเวรดึก")
     : end && END_TEXT[end];
   if (text && !old) return <p role="status" className="match-news">{text}</p>;
   if (plays) return null;
@@ -211,9 +225,9 @@ function News({ session, role, plays, running, count }: NewsProps) {
 }
 
 /** What everybody hears about the last server that was brought back, if there is one. */
-function serverNews(running: readonly string[]): string | undefined {
+function serverNews(running: readonly string[], role: RosterEntry["role"] | undefined): string | undefined {
   const last = IT_BUILDING.data.racks.find(({ id }) => id === running.at(-1));
   if (!last) return undefined;
-  if (running.length >= RACKS_NEEDED) return `เซิร์ฟเวอร์กลับมาครบ ${RACKS_NEEDED} เครื่องแล้ว`;
-  return `เซิร์ฟเวอร์ที่${roomAt(IT_BUILDING.data, toVec3(last.at))?.name ?? ""} กลับมาแล้ว เหลืออีก ${RACKS_NEEDED - running.length} เครื่อง`;
+  if (running.length >= RACKS_NEEDED) return `เซิร์ฟเวอร์กลับมาครบแล้ว ${role === "ghost" ? "ประตูหนีเปิด อย่าให้ใครออกไป" : "หนีออกไป หรือกำจัดเวรดึก"}`;
+  return `เซิร์ฟเวอร์ที่${behindThai(roomAt(IT_BUILDING.data, toVec3(last.at))?.name ?? "")} กลับมาแล้ว เหลืออีก ${RACKS_NEEDED - running.length} เครื่อง`;
 }

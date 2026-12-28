@@ -1,4 +1,5 @@
-// Every picture of the HUD: how a model stands for it and where the lamp is, and what is painted behind and over it.
+// Every picture of the HUD in a frame: how a model stands for it and where the lamp is, and what is painted behind and over it.
+import type { Item } from "@night-shift/shared";
 import { BLOOD, type Color, css, type Ink, PAPER } from "./plate";
 import { fill, hair, type Point, random, stroke } from "./strokes";
 
@@ -6,7 +7,7 @@ import { fill, hair, type Point, random, stroke } from "./strokes";
 type Place = readonly [aside: number, up: number, ahead: number];
 
 export interface Pose {
-  model: "student" | "night-shift";
+  model: "student" | "night-shift" | Item;
   /** What the studio lets it do, and for how many seconds. */
   state: Record<string, number>;
   camera: Place;
