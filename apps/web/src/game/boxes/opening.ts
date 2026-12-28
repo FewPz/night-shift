@@ -194,8 +194,9 @@ export class Opening implements Workable {
 
   /** A knock throws up the dust that lies around: behind the lid when it hits its stop, and out of the gap when it falls shut. */
   private puff(isShut: boolean): void {
-    const { edge: [long, y, z], deep } = GAPS[this.kind];
-    const { hard, bursts, group: { position, quaternion } } = this;
+    const { edge: [long, y, z], deep, dust } = GAPS[this.kind];
+    const { bursts, group: { position, quaternion } } = this;
+    const hard = this.hard * dust;
     for (const x of ALONG) {
       bursts?.burst("cloud", this.spot("base", [x * long, y, isShut ? z : -z], heard), way.set(x * 0.5, isShut ? 0.12 : 0.5, isShut ? -1 : -0.35).applyQuaternion(quaternion).normalize(), position.y, hard * (isShut ? 1 : 0.5));
       // The dust that lay on the lid slides off it.
@@ -413,10 +414,10 @@ export class Opening implements Workable {
 
 /** Where the front of the lid is. */
 const FRONT: Record<BoxKind, number> = { general: -0.221, equipment: -0.173 };
-/** From where the dust comes, along the edge of the lid: how far it goes to the sides, how high and where it is, and where the edge at the sides is. The one of plastic has little rust. */
+/** From where the dust comes, along the edge of the lid: how far it goes to the sides, how high and where it is, and where the edge at the sides is. The one of plastic is smaller and has little rust. */
 const ALONG = [-0.8, -0.4, 0, 0.4, 0.8] as const;
-const GAPS: Record<BoxKind, { edge: Point; deep: number; rust: number }> = {
-  general: { edge: [0.42, 0.309, -0.224], deep: 0.442, rust: 1 }, equipment: { edge: [0.16, 0.471, -0.174], deep: 0.188, rust: 0.4 },
+const GAPS: Record<BoxKind, { edge: Point; deep: number; dust: number; rust: number }> = {
+  general: { edge: [0.42, 0.309, -0.224], deep: 0.442, dust: 1, rust: 1 }, equipment: { edge: [0.16, 0.471, -0.174], deep: 0.188, dust: 0.5, rust: 0.4 },
 };
 const FLAT = new Quaternion().setFromEuler(new Euler(Math.PI / 2, 0.7, 0, "YXZ"));
 /** Where a hand is, and how it is turned there, see `aiming`. */

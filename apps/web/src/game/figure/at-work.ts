@@ -91,8 +91,8 @@ export const [ELBOW, FROM]: readonly [Point, Point] = [[0.75, -0.35, 0.45], [0, 
 export const bow = (share: number) => 3 * share * share * (1 - share);
 /** Seconds after a slip in which hands jerk back, and hurt, and are fine again. */
 const PAIN = [0.23, 0.85, 1.4] as const;
-/** Where a hand is that hurts, as the chest sees it on the right side. */
-const HURTS = { wrist: [0.085, -0.02, -0.29], aims: [30, 30, 40], elbow: [0.5, -1, 0.3] } as const;
+/** Where a hand is that hurts, as the chest sees it on the right side, and how far they bend over it, in radians. */
+const HURTS = { wrist: [0.085, -0.02, -0.29], aims: [30, 30, 40], elbow: [0.5, -1, 0.3], bends: { spine: 0.12, chest: 0.16, neck: 0.2, head: 0.24 } } as const;
 /** How far somebody looks to the side, down and up at most, and how far neck and head turn for that, in radians. */
 const [ASIDE, DOWN, UP, TURNS] = [1.15, 1.1, 0.4, 1.35];
 
@@ -148,7 +148,9 @@ export class AtWork {
       // The body goes first.
       for (const side of SIDES) this.hold(side, held, group, smoothstep(there, 0.05, 1));
     }
-    if (pain > 0) for (const side of SIDES) this.shake(side, pain);
+    if (pain === 0) return;
+    for (const [name, by] of Object.entries(HURTS.bends)) bones[name]!.rotateX(-by * pain);
+    for (const side of SIDES) this.shake(side, pain);
   }
 
   private bend({ back, bow, turn: aside, steps, sees }: Effort, group: Group, seconds: number, delta: number): void {
