@@ -230,6 +230,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
       this.repairs.update(now);
       this.tricks.update(now);
       this.movement.lockOnly(this.state.lockedDoor);
+      this.movement.standOnly(this.state.racks);
       for (const [sessionId, seat] of this.seats) {
         const player = this.state.players.get(sessionId);
         if (!player) continue;
@@ -261,6 +262,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
         this.setRole(players[Math.floor(Math.random() * players.length)]![0], "ghost");
       }
       this.settle();
+      // Everybody is taken to another place now. At any other time, a rack could come down on somebody.
+      this.repairs.place();
       const { survivorSpawns, ghostSpawn } = IT_BUILDING.data;
       let next = 0;
       for (const player of this.state.players.values()) {
