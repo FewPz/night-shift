@@ -1,7 +1,7 @@
 // The skin of the hand: rings of corners around the wrist, the palm and every finger, so that it can bend at every joint. If it
 // were cut out of space like the head, fingers that hang side by side would stick together.
 import { add, cross, dot, scale, subtract, unit, type Vec2, type Vec3 } from "../../../apps/web/src/game/building/mesh";
-import { BACKS, DIGITS, type FingerBone, hand, HAND, inHand, withDigit } from "./anatomy";
+import { backOf, DIGITS, type FingerBone, hand, HAND, inHand, withDigit } from "./anatomy";
 import { fingers } from "./bones";
 import { newPatch, onSheet, type Patch } from "./patch";
 import { REGIONS } from "./regions";
@@ -80,7 +80,7 @@ export function handSkin(): Patch {
   const around = (digit: number, metres: number, tilt = 0): Vec3[] => {
     const shape = withDigit(digit);
     const { middle, way } = onFinger(DIGITS[digit]!, metres);
-    const up = unit(add(BACKS[digit]!, way, -dot(BACKS[digit]!, way)));
+    const up = backOf(digit, way);
     const side = cross(up, way);
     return Array.from({ length: AROUND }, (_, k) => {
       const out = add(scale(up, Math.cos(turnOf(k))), side, -Math.sin(turnOf(k)));

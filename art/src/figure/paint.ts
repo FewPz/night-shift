@@ -2,7 +2,7 @@
 // painted by where it is on the body, so that dirt sits where people really get dirty.
 import { dot, subtract, type Vec3 } from "../../../apps/web/src/game/building/mesh";
 import { clamp, noise, rough, step } from "../noise";
-import { BACKS, beyondJoints, CUFF_EDGE, DIGITS, EYE, FACE, HAND, head, hand, inShoe, lids, mouth, nail, nearDigits, shoe } from "./anatomy";
+import { backAt, beyondJoints, CUFF_EDGE, DIGITS, EYE, FACE, HAND, head, hand, inShoe, lids, mouth, nail, nearDigits, shoe } from "./anatomy";
 import { JOINTS } from "./body";
 import { base, color, creased, drops, layer, line, over, peak, seam, tideMark, times, truth, wipe } from "./brushes";
 import { SEWN_ON, SLEEVE_COLUMNS, SLEEVE_SEAM, TUCK } from "./clothes";
@@ -489,7 +489,7 @@ const handPainter: Painter = ({ at, facing }, dab) => {
   const [along, thumb] = [dot(from, HAND.down), dot(from, HAND.thumb)];
   const digit = digitAt(at);
   const joints = beyondJoints(at, digit);
-  const palm = step(-0.1, 0.5, -dot(BACKS[digit]!, facing));
+  const palm = step(-0.1, 0.5, -dot(backAt(digit, joints), facing));
   flushed(dab, palm * 0.7);
   times(dab, 1 + palm * 0.08);
   /** A line in the skin, so many metres away and so many wide. */

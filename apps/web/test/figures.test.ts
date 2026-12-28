@@ -33,6 +33,24 @@ test("every finger of the student bends at three joints", async () => {
   }
 });
 
+test("the skin of a finger is not twisted around its joints", async () => {
+  const { info: { bones, parts }, vertices } = await read("student");
+  const corners = parts.reduce((sum, part) => sum + part.vertices[1], 0) * VERTEX_BYTES;
+  const isFinger = (at: number) => [0, 1, 2, 3].some((k) => vertices.getUint8(at + 24 + k) > 127 && /^(index|middle|ring|little)[23]/.test(bones[vertices.getUint8(at + 20 + k)]!.name));
+  const facing: number[] = [];
+  for (const part of parts) {
+    for (let i = part.corners[0]; i < part.corners[0] + part.corners[1]; i += 3) {
+      const triangle = [0, 1, 2].map((k) => (part.vertices[0] + vertices.getUint16(corners + (i + k) * 2, true)) * VERTEX_BYTES);
+      if (!triangle.every(isFinger)) continue;
+      const [a, b, c] = triangle.map((at) => new Vector3(vertices.getInt16(at, true), vertices.getInt16(at + 2, true), vertices.getInt16(at + 4, true))) as [Vector3, Vector3, Vector3];
+      const out = b.sub(a).cross(c.sub(a)).normalize();
+      facing.push(...triangle.map((at) => new Vector3(vertices.getInt8(at + 8), vertices.getInt8(at + 9), vertices.getInt8(at + 10)).normalize().dot(out)));
+    }
+  }
+  expect(facing.length).toBeGreaterThan(1000);
+  expect(Math.min(...facing)).toBeGreaterThan(0.7);
+});
+
 test("the fork leaves the cup of noodles with what hangs on it", async () => {
   const parentOf = await parentsIn("items");
   expect(["fork", "bite", "lid"].map(parentOf)).toEqual(["noodles", "fork", "noodles"]);
