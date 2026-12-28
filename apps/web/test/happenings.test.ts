@@ -25,7 +25,8 @@ function newMatch() {
     finale: false,
   };
   const roster = [["ghost", "ghost"], ["one", "survivor"], ["two", "survivor"]].map(([id, role]) => ({ id, role, look: id === "two" ? "skirt" : "trousers", isSelf: id === "one" })) as unknown as RosterEntry[];
-  const happenings = new Happenings(session as never);
+  const pushed = new Set<string>();
+  const happenings = new Happenings(session as never, (rack) => pushed.has(rack));
   let heard: Sound[] = [];
   const mixer = { play: (sound: Sound) => void heard.push(sound), hold: (_: string, sound: Sound) => void heard.push(sound) };
   let now = 100;
@@ -36,7 +37,7 @@ function newMatch() {
     return heard.filter((sound) => sound !== "breath-ghost").sort();
   };
   return {
-    bodies, session,
+    bodies, session, pushed,
     /** What is heard in the next picture. */
     next: (phase: Phase = "playing", pause = 0.02) => tell(() => happenings.hear(mixer, roster, phase, (now += pause))),
     end: (life: string) => tell(() => happenings.end(mixer, roster, { end: "all-dead", players: [{ id: "one", life }] } as never)),
@@ -96,6 +97,26 @@ describe("what has happened", () => {
     expect(next()).toEqual([]);
     session.set.traps.clear();
     expect(next()).toEqual(["snare"]);
+  });
+
+  test("a part goes in once, whether the picture or the server is the first to know", () => {
+    const { session, pushed, next } = newMatch();
+    const { id } = IT_BUILDING.data.racks[0]!;
+    const needs = (part: string) => void session.racks.set(id, { needs: part });
+    needs("usb");
+    expect(next()).toEqual([]);
+    pushed.add(id);
+    expect(next()).toEqual(["part-in"]);
+    needs("lan");
+    expect(next()).toEqual([]);
+    pushed.clear();
+    expect(next()).toEqual([]);
+    needs("repair");
+    expect(next()).toEqual(["part-in"]);
+    expect(next()).toEqual([]);
+    // It is put back when a match is over.
+    needs("usb");
+    expect(next("waiting")).toEqual([]);
   });
 
   test("the lift, a door, a server and the finale", () => {

@@ -22,10 +22,9 @@ export type Cue =
   | "slurp"
   | "sip"
   | "swallow"
-  /** At a rack: somebody types, pulls at a drive or pushes a part in, and sparks fly. */
+  /** At a rack: somebody types or pulls at a drive, and sparks fly. */
   | "key"
   | "drive"
-  | "part-in"
   | "spark"
   /** Somebody uses an item. */
   | Item;

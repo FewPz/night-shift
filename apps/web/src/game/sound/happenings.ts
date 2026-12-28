@@ -54,14 +54,20 @@ export class Happenings {
   private now = Number.NEGATIVE_INFINITY;
   /** Nothing is new for whoever has just come in, and everything is put back when a match begins or ends. */
   private isFresh = true;
+  /** When that was, in seconds. */
+  putBackAt = Number.NEGATIVE_INFINITY;
 
-  constructor(private readonly session: Session) {}
+  /** `isPushed` tells whether the part that somebody plugs into a rack is in, as the picture shows it. */
+  constructor(
+    private readonly session: Session,
+    private readonly isPushed: (rack: string) => boolean,
+  ) {}
 
   /** Called for every picture. `now` is in seconds. */
   hear(mixer: Pick<Mixer, "play" | "hold">, roster: readonly RosterEntry[], phase: Phase, now: number): void {
     this.isFresh = now - this.now > AWAY;
     this.now = now;
-    if (this.was("phase", phase) !== undefined) this.isFresh = true;
+    if (this.was("phase", phase) !== undefined) [this.isFresh, this.putBackAt] = [true, now];
     for (const player of roster) this.hearBody(mixer, player);
     this.hearThings(mixer);
     this.hearTricks(mixer);
@@ -166,6 +172,9 @@ export class Happenings {
     for (const [id, { needs }] of this.session.racks) {
       const at = RACKS.get(id);
       const before = this.was(`${id} needs`, needs);
+      // Where pictures come slowly, the server is the first one that knows.
+      const isIn = this.isPushed(id) || (before === "usb" && needs === "lan") || (before === "lan" && needs === "repair");
+      if (this.was(`${id} is in`, isIn) === false) mixer.play("part-in", { at });
       if (needs !== "nothing") continue;
       if (before) {
         mixer.play("server-starts", { at });

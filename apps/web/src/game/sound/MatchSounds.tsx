@@ -21,8 +21,8 @@ import { AFRAID, type Sound, SOUNDS } from "./table";
 const BOXES = new Map(IT_BUILDING.data.boxes.map(({ id, at }) => [id, new Vector3().copy(toVec3(at))]));
 /** Whoever hears a strength of this or more hears somebody run. */
 const RUNS = 0.7;
-/** Seconds that a lid needs to fall, and cables to get to somebody, and from the last blow to the end. */
-const [FALLS, FLIES, ENDS] = [0.14, 0.13, 1];
+/** Seconds that a lid needs to fall, and cables to get to somebody, from the last blow to the end, and until everything is where it was before a match. */
+const [FALLS, FLIES, ENDS, SETTLES] = [0.14, 0.13, 1, 1.5];
 /** The height of the chest of the ghost, in metres. */
 const CHEST = 1.2;
 
@@ -54,9 +54,10 @@ export function MatchSounds({ session, roster, own, repair, racks, ghost, eyes }
     return () => speakers.play("launch");
   }, [finale]);
   const [now] = useState(() => ({
-    happenings: new Happenings(session), surroundings: new Surroundings(), heart: new Heart(), told: new Told(),
-    /** How the last command ended, and how far each part was in. */
-    end: "", pushed: new Map<string, number>(),
+    happenings: new Happenings(session, (rack) => (racks.get(rack)?.plugShare ?? 0) >= PUSHES[1]),
+    surroundings: new Surroundings(), heart: new Heart(), told: new Told(),
+    /** How the last command ended. */
+    end: "",
   }));
 
   useEffect(() => {
@@ -66,6 +67,8 @@ export function MatchSounds({ session, roster, own, repair, racks, ghost, eyes }
     };
     const detach = [
       listen((cue, at, strength) => {
+        // When a match begins or ends, all lids fall shut at once, and nobody has done that.
+        if (cue === "lid-shut" && performance.now() / 1000 - now.happenings.putBackAt < SETTLES) return;
         const sound = soundOf(cue, at, strength);
         if (sound) hear(sound, at, strength, sound === "slam" ? FALLS : 0);
       }),
@@ -102,10 +105,6 @@ export function MatchSounds({ session, roster, own, repair, racks, ghost, eyes }
     const end = repair.card(performance.now())?.end ?? "";
     if (end !== now.end && end) mixer.play(end === "missed" ? "wrong" : "right");
     now.end = end;
-    for (const [id, { group, plugShare }] of racks) {
-      if ((now.pushed.get(id) ?? 0) < PUSHES[1] && plugShare >= PUSHES[1]) mixer.play("part-in", { at: group.position.clone() });
-      now.pushed.set(id, plugShare);
-    }
 
     const self = roster.find(({ isSelf }) => isSelf);
     const hunts = self?.role === "ghost" && session.sees;
