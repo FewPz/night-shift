@@ -4,7 +4,8 @@ import type { Role } from "./role";
 // at once what it can know. Every number is a first guess until enough matches were played.
 
 /** `down`: on the floor until somebody helps. `dead` and `escaped`: out of this match, and only watching. */
-export type Life = "up" | "down" | "dead" | "escaped";
+export const LIVES = ["up", "down", "dead", "escaped"] as const;
+export type Life = (typeof LIVES)[number];
 
 export const FULL_HEALTH: Readonly<Record<Role, number>> = { survivor: 100, ghost: 300 };
 
