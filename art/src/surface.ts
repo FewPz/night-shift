@@ -1,7 +1,7 @@
 import { readPicture, type Rgb, brightness, toByte, toLinear } from "./image";
 import { sourcePath } from "./sources";
 
-/** Width and height of every texture, in pixels. */
+/** Width and height of every texture, in pixels. The relief is stored half as wide. */
 export const SIZE = 1024;
 const TEXELS = SIZE * SIZE;
 
@@ -104,18 +104,21 @@ export class Surface {
    * those two apart best.
    */
   slopeBytes(): { bytes: Uint8Array; relief: number } {
-    const steepest = new Float32Array(TEXELS);
-    for (let i = 0; i < TEXELS; i++) {
+    // Half as wide as the colours: nobody sees the difference, and it is a quarter of the download.
+    const { data, size } = this.half();
+    const texels = size * size;
+    const steepest = new Float32Array(texels);
+    for (let i = 0; i < texels; i++) {
       const at = i * CHANNELS;
-      steepest[i] = Math.max(Math.abs(this.data[at + 3]!), Math.abs(this.data[at + 4]!));
+      steepest[i] = Math.max(Math.abs(data[at + 3]!), Math.abs(data[at + 4]!));
     }
     // The few steepest points are cut off, so that they do not use up the range.
-    const relief = Math.max(0.02, steepest.sort()[Math.floor(TEXELS * 0.997)]!);
-    const bytes = new Uint8Array(TEXELS * 4);
+    const relief = Math.max(0.02, steepest.sort()[Math.floor(texels * 0.997)]!);
+    const bytes = new Uint8Array(texels * 4);
     const pack = (slope: number) => Math.round(Math.max(0, Math.min(255, (slope / relief) * 127.5 + 127.5)));
-    for (let i = 0; i < TEXELS; i++) {
-      bytes.fill(pack(this.data[i * CHANNELS + 3]!), i * 4, i * 4 + 3);
-      bytes[i * 4 + 3] = pack(this.data[i * CHANNELS + 4]!);
+    for (let i = 0; i < texels; i++) {
+      bytes.fill(pack(data[i * CHANNELS + 3]!), i * 4, i * 4 + 3);
+      bytes[i * 4 + 3] = pack(data[i * CHANNELS + 4]!);
     }
     return { bytes, relief };
   }

@@ -12,7 +12,7 @@
     ],
     "rough": 0.1951,
     "relief": 1,
-    "bytes": 821662
+    "bytes": 459207
   },
   {
     "name": "granite",
@@ -30,8 +30,8 @@
       0.2154
     ],
     "rough": 0.2132,
-    "relief": 0.1464,
-    "bytes": 373877
+    "relief": 0.074,
+    "bytes": 272388
   },
   {
     "name": "blackGranite",
@@ -49,8 +49,8 @@
       0.0268
     ],
     "rough": 0.1734,
-    "relief": 0.1464,
-    "bytes": 335788
+    "relief": 0.0739,
+    "bytes": 270841
   },
   {
     "name": "cladding",
@@ -68,8 +68,8 @@
       0.2381
     ],
     "rough": 0.3495,
-    "relief": 0.12,
-    "bytes": 410603
+    "relief": 0.0735,
+    "bytes": 271772
   },
   {
     "name": "tile",
@@ -87,8 +87,8 @@
       0.6129
     ],
     "rough": 0.3651,
-    "relief": 0.1954,
-    "bytes": 302803
+    "relief": 0.1372,
+    "bytes": 229489
   },
   {
     "name": "wallTile",
@@ -106,8 +106,8 @@
       0.5488
     ],
     "rough": 0.3072,
-    "relief": 0.257,
-    "bytes": 336373
+    "relief": 0.2096,
+    "bytes": 244349
   },
   {
     "name": "stone",
@@ -125,8 +125,8 @@
       0.5614
     ],
     "rough": 0.5023,
-    "relief": 0.0396,
-    "bytes": 472135
+    "relief": 0.0366,
+    "bytes": 251146
   },
   {
     "name": "chevron",
@@ -140,8 +140,8 @@
       0.3301
     ],
     "rough": 0.6449,
-    "relief": 0.0597,
-    "bytes": 661410
+    "relief": 0.0574,
+    "bytes": 332408
   },
   {
     "name": "concrete",
@@ -155,8 +155,8 @@
       0.305
     ],
     "rough": 0.82,
-    "relief": 0.18,
-    "bytes": 612761
+    "relief": 0.1291,
+    "bytes": 305601
   },
   {
     "name": "screed",
@@ -170,8 +170,8 @@
       0.2462
     ],
     "rough": 0.72,
-    "relief": 0.2291,
-    "bytes": 757999
+    "relief": 0.1871,
+    "bytes": 417930
   },
   {
     "name": "paint",
@@ -185,8 +185,8 @@
       0.7011
     ],
     "rough": 0.6,
-    "relief": 0.1145,
-    "bytes": 556498
+    "relief": 0.0741,
+    "bytes": 252841
   },
   {
     "name": "ceilingPanel",
@@ -204,8 +204,8 @@
       0.7106
     ],
     "rough": 0.8818,
-    "relief": 0.3046,
-    "bytes": 437754
+    "relief": 0.1791,
+    "bytes": 203301
   },
   {
     "name": "plank",
@@ -219,8 +219,8 @@
       0.4125
     ],
     "rough": 0.4,
-    "relief": 0.1377,
-    "bytes": 631176
+    "relief": 0.0939,
+    "bytes": 335390
   },
   {
     "name": "wainscot",
@@ -234,8 +234,8 @@
       0.0426
     ],
     "rough": 0.4313,
-    "relief": 0.6964,
-    "bytes": 338877
+    "relief": 0.4863,
+    "bytes": 245601
   },
   {
     "name": "veneer",
@@ -249,8 +249,8 @@
       0.1714
     ],
     "rough": 0.45,
-    "relief": 0.0659,
-    "bytes": 776865
+    "relief": 0.0529,
+    "bytes": 439656
   },
   {
     "name": "walnut",
@@ -264,8 +264,8 @@
       0.0382
     ],
     "rough": 0.4,
-    "relief": 0.0471,
-    "bytes": 724745
+    "relief": 0.0381,
+    "bytes": 392017
   },
   {
     "name": "paintedMetal",
@@ -280,7 +280,7 @@
     ],
     "rough": 0.3993,
     "relief": 0.02,
-    "bytes": 316750
+    "bytes": 132322
   },
   {
     "name": "steel",
@@ -295,7 +295,7 @@
     ],
     "rough": 0.3557,
     "relief": 0.02,
-    "bytes": 244070
+    "bytes": 169590
   },
   {
     "name": "plastic",
@@ -309,8 +309,8 @@
       0.6269
     ],
     "rough": 0.5,
-    "relief": 0.0254,
-    "bytes": 544571
+    "relief": 0.02,
+    "bytes": 250540
   },
   {
     "name": "linen",
@@ -324,8 +324,8 @@
       0.4735
     ],
     "rough": 0.9,
-    "relief": 0.1534,
-    "bytes": 700950
+    "relief": 0.0806,
+    "bytes": 374980
   },
   {
     "name": "leather",
@@ -339,8 +339,8 @@
       0.4072
     ],
     "rough": 0.42,
-    "relief": 0.1502,
-    "bytes": 685393
+    "relief": 0.106,
+    "bytes": 367542
   },
   {
     "name": "velvet",
@@ -354,8 +354,8 @@
       0.402
     ],
     "rough": 0.95,
-    "relief": 0.1309,
-    "bytes": 732989
+    "relief": 0.1129,
+    "bytes": 383096
   },
   {
     "name": "rubber",
@@ -369,8 +369,8 @@
       0.0262
     ],
     "rough": 0.7,
-    "relief": 1.065,
-    "bytes": 436796
+    "relief": 1.0086,
+    "bytes": 263211
   },
   {
     "name": "poplin",
@@ -384,8 +384,8 @@
       0.807
     ],
     "rough": 0.85,
-    "relief": 0.0513,
-    "bytes": 556632
+    "relief": 0.024,
+    "bytes": 239499
   },
   {
     "name": "twill",
@@ -399,8 +399,8 @@
       0.2789
     ],
     "rough": 0.85,
-    "relief": 0.1528,
-    "bytes": 641016
+    "relief": 0.0631,
+    "bytes": 333360
   },
   {
     "name": "grass",
@@ -414,8 +414,8 @@
       0.0343
     ],
     "rough": 0.9499,
-    "relief": 2.1014,
-    "bytes": 789071
+    "relief": 1.2274,
+    "bytes": 442161
   },
   {
     "name": "asphalt",
@@ -429,8 +429,8 @@
       0.0844
     ],
     "rough": 0.8797,
-    "relief": 0.7688,
-    "bytes": 775821
+    "relief": 0.5102,
+    "bytes": 439373
   },
   {
     "name": "bark",
@@ -444,8 +444,8 @@
       0.0578
     ],
     "rough": 0.9487,
-    "relief": 2.1068,
-    "bytes": 801394
+    "relief": 1.8165,
+    "bytes": 461671
   },
   {
     "name": "blood1",
@@ -459,8 +459,8 @@
       1
     ],
     "rough": 0.0975,
-    "relief": 0.106,
-    "bytes": 157187
+    "relief": 0.0838,
+    "bytes": 96972
   },
   {
     "name": "blood2",
@@ -474,8 +474,8 @@
       1
     ],
     "rough": 0.1871,
-    "relief": 0.0731,
-    "bytes": 254376
+    "relief": 0.06,
+    "bytes": 165245
   },
   {
     "name": "blood3",
@@ -489,8 +489,8 @@
       1
     ],
     "rough": 0.1098,
-    "relief": 0.0506,
-    "bytes": 209701
+    "relief": 0.0436,
+    "bytes": 131946
   },
   {
     "name": "peel",
@@ -504,8 +504,8 @@
       1
     ],
     "rough": 0.4985,
-    "relief": 0.485,
-    "bytes": 737259
+    "relief": 0.4151,
+    "bytes": 462199
   },
   {
     "name": "mould",
@@ -519,8 +519,8 @@
       1
     ],
     "rough": 0.3993,
-    "relief": 0.5593,
-    "bytes": 889389
+    "relief": 0.5147,
+    "bytes": 609297
   },
   {
     "name": "moss",
@@ -534,8 +534,8 @@
       1
     ],
     "rough": 0.493,
-    "relief": 0.2414,
-    "bytes": 909997
+    "relief": 0.1605,
+    "bytes": 627941
   },
   {
     "name": "chips",
@@ -549,8 +549,8 @@
       1
     ],
     "rough": 0.4996,
-    "relief": 1.7692,
-    "bytes": 830712
+    "relief": 1.2528,
+    "bytes": 584185
   },
   {
     "name": "ruin1",
@@ -564,8 +564,8 @@
       1
     ],
     "rough": 0.3235,
-    "relief": 1.5421,
-    "bytes": 376644
+    "relief": 1.4212,
+    "bytes": 232168
   },
   {
     "name": "ruin2",
@@ -579,8 +579,8 @@
       1
     ],
     "rough": 0.2276,
-    "relief": 1.4196,
-    "bytes": 656528
+    "relief": 1.0656,
+    "bytes": 356209
   },
   {
     "name": "signs1",
@@ -594,8 +594,8 @@
       1
     ],
     "rough": 0.4425,
-    "relief": 0.0241,
-    "bytes": 142082
+    "relief": 0.025,
+    "bytes": 106189
   },
   {
     "name": "signs2",
@@ -609,8 +609,8 @@
       1
     ],
     "rough": 0.6639,
-    "relief": 0.0855,
-    "bytes": 333594
+    "relief": 0.0797,
+    "bytes": 171416
   },
   {
     "name": "signs3",
@@ -624,8 +624,8 @@
       1
     ],
     "rough": 0.6463,
-    "relief": 0.1659,
-    "bytes": 299961
+    "relief": 0.1039,
+    "bytes": 173415
   },
   {
     "name": "signs4",
@@ -639,7 +639,7 @@
       1
     ],
     "rough": 0.4707,
-    "relief": 0.0457,
-    "bytes": 124333
+    "relief": 0.0443,
+    "bytes": 78545
   }
 ]
