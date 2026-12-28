@@ -1,3 +1,4 @@
+import type { Look } from "@night-shift/shared";
 import { BufferAttribute, BufferGeometry, ClampToEdgeWrapping, NoColorSpace, type Texture, type WebGLRenderer } from "three";
 import { fetchPacked } from "../../lib/fetch-packed";
 import { loadTexture } from "../building/textures";
@@ -22,19 +23,32 @@ export interface Figure {
   relief: number;
 }
 
+/** A model as it was downloaded. */
+interface Model extends Pick<Figure, "color" | "slope"> {
+  info: FigureInfo;
+  vertices: DataView;
+  corners: Uint16Array;
+  bent: DataView;
+}
+const models = new Map<string, Promise<Model>>();
 const figures = new Map<string, Promise<Figure>>();
 
-/** Loads a model once. Every canvas can use it. */
-export function loadFigure(name: string, renderer: WebGLRenderer): Promise<Figure> {
-  let figure = figures.get(name);
-  if (!figure) {
-    figure = load(name, renderer);
-    figures.set(name, figure);
-  }
-  return figure;
+/** Loads a model once. Every canvas can use it. Students of both looks are one model, of which each of them wears its own parts. */
+export async function loadFigure(name: string, renderer: WebGLRenderer, look: Look = "trousers"): Promise<Figure> {
+  const key = `${name} ${look}`;
+  if (!models.has(name)) models.set(name, load(name, renderer));
+  if (!figures.has(key)) figures.set(key, models.get(name)!.then((model) => dressed(model, look)));
+  return figures.get(key)!;
 }
 
-async function load(name: string, renderer: WebGLRenderer): Promise<Figure> {
+function dressed({ info, vertices, corners, bent, color, slope }: Model, look: Look): Figure {
+  const worn = <Thing extends { look?: Look }>(things: readonly Thing[]) => things.filter((thing) => (thing.look ?? look) === look);
+  const own = { ...info, bones: worn(info.bones), parts: worn(info.parts) };
+  const [body, hair] = [false, true].map((isHair) => geometryOf(own, vertices, corners, bent, isHair)) as [BufferGeometry, BufferGeometry];
+  return { bones: own.bones, body, hair, bends: body.userData["bends"], color, slope, relief: info.relief };
+}
+
+async function load(name: string, renderer: WebGLRenderer): Promise<Model> {
   const [file, color, slope] = await Promise.all([
     fetchPacked(urlOf(`${name}.bin`)), loadTexture(urlOf(`${name}.color.ktx2`), renderer), loadTexture(urlOf(`${name}.slope.ktx2`), renderer),
   ]);
@@ -51,8 +65,7 @@ async function load(name: string, renderer: WebGLRenderer): Promise<Figure> {
   const cornerCount = info.parts.reduce((sum, { corners }) => sum + corners[1], 0);
   const corners = new Uint16Array(file, 4 + headLength + count * VERTEX_BYTES, cornerCount);
   const bent = new DataView(file, corners.byteOffset + corners.byteLength);
-  const [body, hair] = [false, true].map((isHair) => geometryOf(info, vertices, corners, bent, isHair)) as [BufferGeometry, BufferGeometry];
-  return { bones: info.bones, body, hair, bends: body.userData["bends"], color, slope, relief: info.relief };
+  return { info, vertices, corners, bent, color, slope };
 }
 
 const OTHER_SIDE = { L: "R", R: "L" } as const;

@@ -30,17 +30,17 @@ export class Cast {
   constructor(
     private readonly uniforms: BuildingUniforms,
     private readonly light: LightAround,
-    private readonly figures: Record<"student" | "nightShift", Figure>,
+    private readonly students: Readonly<Record<Look, Figure>>,
+    private readonly nightShift: Figure,
     readonly make: MakeThing,
   ) {}
 
-  /** Until the second student is made, both looks are the same one. */
-  survivor(_look: Look, number: number): Person {
-    return new Person(this.figures.student, this.uniforms, this.light, number, this.make, this.blood, this.bursts);
+  survivor(look: Look, number: number): Person {
+    return new Person(this.students[look], this.uniforms, this.light, number, this.make, this.blood, this.bursts);
   }
 
   ghost(number: number): NightShift {
-    return new NightShift(this.figures.nightShift, this.uniforms, this.light, number, this.bursts);
+    return new NightShift(this.nightShift, this.uniforms, this.light, number, this.bursts);
   }
 }
 
@@ -50,8 +50,8 @@ const casts = new WeakMap<WebGLRenderer, Promise<Cast>>();
 export function loadCast(renderer: WebGLRenderer): Promise<Cast> {
   let cast = casts.get(renderer);
   if (!cast) {
-    cast = Promise.all([loadBuilding(renderer), loadFigure("student", renderer), loadFigure("night-shift", renderer), loadThings(renderer)]).then(
-      async ([{ uniforms }, student, nightShift, make]) => new Cast(uniforms, await LightAround.load(uniforms), { student, nightShift }, make),
+    cast = Promise.all([loadBuilding(renderer), loadFigure("student", renderer, "trousers"), loadFigure("student", renderer, "skirt"), loadFigure("night-shift", renderer), loadThings(renderer)]).then(
+      async ([{ uniforms }, trousers, skirt, nightShift, make]) => new Cast(uniforms, await LightAround.load(uniforms), { trousers, skirt }, nightShift, make),
     );
     casts.set(renderer, cast);
   }

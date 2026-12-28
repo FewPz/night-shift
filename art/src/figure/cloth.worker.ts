@@ -4,7 +4,7 @@ import * as garments from "./garments";
 
 declare const self: Worker;
 export interface Job {
-  name: "shirt" | "sleeve" | "leg" | "bentSleeve";
+  name: "shirt" | "sleeve" | "leg" | "skirt" | "bentSleeve";
   quick: boolean;
   /** The sleeve that was there before the elbow bent. */
   from?: Tube;
