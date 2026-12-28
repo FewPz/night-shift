@@ -1,0 +1,121 @@
+/** How something can be heard. Every sound is stored equally loud, and this says how loud it is in the game. */
+interface Heard {
+  /** Metres from which nothing of it is left. Without it, it is heard everywhere, and comes from nowhere. */
+  reach?: number;
+  /** Decibels beside it. */
+  loud: number;
+  /** So many decibels less for whoever does it, because they hear it all the time. */
+  own?: number;
+  /** How many of it can be heard at the same time. */
+  most?: number;
+  /** It always has the same pitch. The others vary a little, so that nobody hears the same sound twice. */
+  steady?: true;
+}
+
+// Whoever sneaks has a strength of 0.15, whoever walks one of 0.5, and whoever runs one of 1. It shortens the reach as well: 14 m at a run
+// are 7 m at a walk.
+const STEP: Heard = { reach: 14, loud: -5, own: -9, most: 8 };
+const VOICE: Heard = { reach: 16, loud: -3 };
+
+/** What can be heard, from how far away, and how loud. All of it is a first guess. */
+export const SOUNDS = {
+  "walk-tile": STEP, "walk-stone": STEP, "walk-wood": STEP, "run-tile": STEP, "run-stone": STEP, "run-wood": STEP,
+  "hurt-man": VOICE, "hurt-woman": VOICE, "groan-man": VOICE, "groan-woman": VOICE, "dies-man": VOICE, "dies-woman": VOICE,
+  "effort-man": { reach: 9, loud: -9 },
+  "effort-woman": { reach: 9, loud: -9 },
+  /** Of whoever is out of breath. */
+  "breath-man": { reach: 5, loud: -13, own: -4 },
+  "breath-woman": { reach: 5, loud: -13, own: -4 },
+  cloth: { reach: 5, loud: -15 },
+  hit: { reach: 16, loud: 1 },
+  fall: { reach: 14, loud: -2 },
+  /** Only for whoever sees the ghost, or whom the ghost sees. */
+  heart: { loud: -7, steady: true },
+
+  stomp: { reach: 14, loud: -2, own: -10 },
+  drag: { reach: 12, loud: -8, own: -10 },
+  "breath-ghost": { reach: 6, loud: -9, own: -14 },
+  growl: { reach: 14, loud: -3, own: -6 },
+  swing: { reach: 10, loud: -7 },
+  cables: { reach: 16, loud: -3 },
+  caught: { reach: 16, loud: -1 },
+  shock: { reach: 16, loud: -1 },
+  /** Through a screen: it goes into the floor, the screen flickers, and it comes out in front of it. */
+  dives: { reach: 14, loud: -3 },
+  static: { reach: 10, loud: -12 },
+  emerges: { reach: 18, loud: 1 },
+  /** The lights of a room go out and come back, cables shut a door and let go of it. */
+  "lamps-out": { reach: 24, loud: 0 },
+  "lamps-on": { reach: 14, loud: -9 },
+  "door-shuts": { reach: 20, loud: 1 },
+  "cables-grow": { reach: 12, loud: -6 },
+  "lift-moves": { reach: 12, loud: -11 },
+  "lift-doors": { reach: 12, loud: -9 },
+  "lift-rings": { reach: 16, loud: -13, steady: true },
+
+  padlock: { reach: 6, loud: -12 },
+  latch: { reach: 8, loud: -9 },
+  strain: { reach: 8, loud: -11 },
+  "lid-open": { reach: 10, loud: -6 },
+  "lid-shut": { reach: 12, loud: -3 },
+  rummage: { reach: 5, loud: -15 },
+  /** Everybody hears these two, and the ghost knows where they were. */
+  slam: { reach: 45, loud: 4 },
+  spark: { reach: 45, loud: 2 },
+
+  take: { reach: 5, loud: -13 },
+  drop: { reach: 8, loud: -9 },
+  duster: { reach: 10, loud: -8 },
+  keycaps: { reach: 12, loud: -6 },
+  keyboard: { reach: 14, loud: -1 },
+  mouse: { reach: 14, loud: -1 },
+  trap: { reach: 5, loud: -13 },
+  snare: { reach: 20, loud: 1 },
+  fire: { reach: 14, loud: -3 },
+  slurp: { reach: 8, loud: -9 },
+  sip: { reach: 6, loud: -13 },
+  swallow: { reach: 4, loud: -15 },
+
+  key: { reach: 8, loud: -15, most: 5 },
+  drive: { reach: 8, loud: -15 },
+  "part-in": { reach: 7, loud: -9 },
+  /** Only for whoever gets a command. */
+  asks: { loud: -15, steady: true },
+  right: { loud: -14, steady: true },
+  wrong: { loud: -11, steady: true },
+  refused: { loud: -15, steady: true },
+  "server-starts": { reach: 30, loud: -3, steady: true },
+  "server-runs": { reach: 9, loud: -15 },
+
+  /** The building: its empty rooms, the wind at the windows, lamps that flicker, water in the toilets, and metal somewhere. */
+  room: { loud: -29 },
+  wind: { reach: 13, loud: -18 },
+  lamp: { reach: 6, loud: -21 },
+  drip: { reach: 13, loud: -15 },
+  metal: { reach: 60, loud: -7 },
+  "exit-opens": { reach: 40, loud: -1 },
+  /** In the finale, until everybody has heard it. Then it is `CALMS` decibels less. */
+  alarm: { reach: 70, loud: -8, steady: true },
+
+  won: { loud: -4, steady: true },
+  lost: { loud: -3, steady: true },
+  button: { loud: -20 },
+  paper: { loud: -21 },
+} satisfies Record<string, Heard>;
+
+export type Sound = keyof typeof SOUNDS;
+export const heardOf = (sound: Sound): Heard => SOUNDS[sound];
+
+/** What is left of a sound behind so many walls or floors: only what is below that pitch, and that share of its loudness. */
+export const WALLS = [
+  { below: 20_000, left: 1 },
+  { below: 1000, left: 0.6 },
+  { below: 480, left: 0.4 },
+  { below: 280, left: 0.25 },
+] as const;
+
+/** Seconds in which the red lights of the finale get brighter and darker once. The alarm wails in the same time, and six beats of the music are as long. */
+export const BREATHES = (2 * Math.PI) / 2.1;
+
+/** So many sounds at the same time, besides what goes on for longer. */
+export const VOICES = 24;

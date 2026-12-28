@@ -1,20 +1,34 @@
+import type { Item } from "@night-shift/shared";
 import type { Vector3 } from "three";
 
 /** What can be heard where somebody does something. */
 export type Cue =
   /** A foot comes down on the floor. */
   | "step"
-  /** At a box: its padlock or a latch comes off, its lid creaks under a pull, knocks against its stop or falls shut, and hands go through what lies in it. */
+  /** The left foot of the ghost comes down, and its right one is dragged along. It begins to strike, and its blade comes down. */
+  | "stomp"
+  | "drag"
+  | "growl"
+  | "swing"
+  /** At a box: its padlock or a latch comes off, its lid creaks under a pull, knocks against its stop, falls shut or is slammed, and hands go through what lies in it. */
   | "padlock"
   | "latch"
   | "strain"
   | "lid-open"
   | "lid-shut"
+  | "slam"
   | "rummage"
   /** Somebody eats noodles, drinks through a straw, or swallows. */
   | "slurp"
   | "sip"
-  | "swallow";
+  | "swallow"
+  /** At a rack: somebody types, pulls at a drive or pushes a part in, and sparks fly. */
+  | "key"
+  | "drive"
+  | "part-in"
+  | "spark"
+  /** Somebody uses an item. */
+  | Item;
 
 type Listener = (cue: Cue, at: Vector3, strength: number) => void;
 
