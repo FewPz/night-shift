@@ -30,7 +30,7 @@ SurfaceImperfections004, SurfaceImperfections005, SurfaceImperfections009, Surfa
 
 ## Sounds
 
-The files in `apps/web/src/assets/sounds` are cut from these recordings, cleaned and brought to the same loudness. Some of them are slower, or sound as if they came out of a broken screen or from the other end of the building. The recordings themselves are not in this repository.
+`art/src/sounds.ts` cuts the files in `apps/web/src/assets/sounds` from these recordings, cleans them and brings them to the same loudness. Some of them are slower, or sound as if they came out of a broken screen or from the other end of the building. The recordings themselves are not in this repository.
 
 ### Nox Sound, CC0 1.0
 
