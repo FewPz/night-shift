@@ -97,6 +97,7 @@ function loadInside(renderer: WebGLRenderer): Promise<Inside> {
       const ghost = cast.ghost(0);
       ghost.leave();
       building.air.carried.add(ghost.light);
+      for (const box of boxes.values()) box.bursts = cast.bursts;
       return { building, cast, ghost, boxes, servers, loose: new LooseThings(cast.make), flames: new Flames(cast.bursts) };
     });
     insides.set(renderer, inside);
@@ -413,7 +414,8 @@ interface SurvivorProps extends BodyProps {
 function Survivor({ cast, ghost, controls, named, workOf, ...body }: SurvivorProps) {
   const [actor] = useState(() => cast.survivor(body.player.look, body.number));
   const [looks] = useState(() => ({ yaw: 0, pitch: 0 }));
-  const [last] = useState(() => ({ health: 0, stun: 0 }));
+  // Nothing is more or less than this, so that nothing happens in the first frame.
+  const [last] = useState(() => ({ health: Number.NaN, stun: 0 }));
   const { session, player } = body;
   useEffect(() => () => actor.leave(), [actor]);
   // Their own player has seen it already.
@@ -425,6 +427,8 @@ function Survivor({ cast, ghost, controls, named, workOf, ...body }: SurvivorPro
       actor.lost = 1 - state.health / FULL_HEALTH.survivor;
       if (state.health < last.health) actor.hit(ghost.group.position);
       else if (state.stun > last.stun) actor.pull(ghost.group.position);
+      // Everybody is healthy again for the next match, but that is not worth a look.
+      if (state.health > last.health && session.getSnapshot().phase === "playing") actor.heal();
       [last.health, last.stun] = [state.health, state.stun];
       actor.life = state.life;
       actor.helps = state.helping !== "";

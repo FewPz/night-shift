@@ -1,6 +1,7 @@
 import { type Bone, MathUtils, Matrix4, type Object3D, Quaternion, Vector3 } from "three";
 import type { Cue } from "../sound/cues";
 import type { ThingView } from "../things/thing-view";
+import type { BurstKind } from "./bursts";
 import { OUT, type Side } from "./feet";
 import { aiming, type Hands, type Point } from "./hand";
 import { newPlace, placeOf } from "./limb";
@@ -41,6 +42,17 @@ export const DRINKS = 1.7;
 export const HEARD: Readonly<Record<"noodles" | "coffee", readonly (readonly [at: number, what: Cue, strength: number])[]>> = {
   noodles: Array.from({ length: BITES }, (_, i) => TAKES + i * BITE).flatMap((from) => [[from + RAISED * BITE, "slurp", 1], [from + 1.1 * BITE, "swallow", 0.7]] as const),
   coffee: SIPS.flatMap((at) => [[at, "sip", 0.9], [at + SIP, "swallow", 0.6]] as const),
+};
+
+/** What rises or sinks from it, once in so many seconds. */
+const every = (seconds: number, from: number, to: number, kind: BurstKind) => Array.from({ length: Math.ceil((to - from) / seconds) }, (_, i) => [from + i * seconds, kind, 1] as const);
+/** The same for what can be seen, and how much of it there is. The noodles drip while they are over the cup. */
+export const FLIES: Readonly<Record<"noodles" | "coffee", readonly (readonly [at: number, kind: BurstKind, share: number])[]>> = {
+  noodles: [
+    ...every(0.08, OPENS - 0.12, DONE + 1, "steam"),
+    ...Array.from({ length: BITES }, (_, i) => [0.42, 0.46, 0.5].map((share) => [TAKES + (i + share) * BITE, "drops", 1] as const)).flat(),
+  ],
+  coffee: every(0.06, 0.2, DRINKS, "vapour"),
 };
 
 /** How far somebody has got with the bite that they are at, from 0 to 1. */

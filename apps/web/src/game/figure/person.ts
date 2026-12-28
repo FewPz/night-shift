@@ -1,5 +1,5 @@
 import { bloodOf, type Life, type Part } from "@night-shift/shared";
-import { type Group, Quaternion, Sphere, Vector3 } from "three";
+import { Color, type Group, MathUtils, Quaternion, Sphere, Vector3 } from "three";
 import type { BuildingUniforms } from "../building/uniforms";
 import { AtWork, KNEELING, newEffort, STANDING, type Workable } from "./at-work";
 import { Bleeding, type Blood } from "./blood";
@@ -28,6 +28,11 @@ interface Palms {
 }
 const FRIEND: Palms = { at: [0.1, 0.2, -0.5], aims: [-32, 24, 0], weight: 0.1, pushes: [0.3, 5] };
 const DOOR: Palms = { at: [0.19, 1.24, -0.5], aims: [72, 12, 0], weight: -0.6, pushes: [0.35, 4.2] };
+
+/** Somebody who feels better: seconds for which they look warm, for which something rises around them, and from one bit of it to the next. */
+const [GLOWS, RISES, STEP] = [2, 0.9, 0.1];
+/** The light on them then. */
+const WARM = new Color(0.9, 0.5, 0.17);
 
 /** Somebody who stands or walks in the building. Move the `group` to move them. */
 export class Person {
@@ -62,6 +67,8 @@ export class Person {
   /** For how many seconds they have been down there. */
   private knelt = 0;
   private wounds = 0;
+  /** Seconds since they felt better. */
+  private healed = GLOWS;
 
   constructor(
     figure: Figure,
@@ -73,7 +80,7 @@ export class Person {
     make: MakeThing,
     /** Where their blood goes, if they can lose any, and what flies out of what they use. */
     blood?: Blood,
-    bursts?: Bursts,
+    private readonly bursts?: Bursts,
   ) {
     this.puppet = new Puppet(figure, building, light, REACH);
     this.group = this.puppet.group;
@@ -103,6 +110,11 @@ export class Person {
     this.bleeding?.hit(from, this.hurt.lost);
   }
 
+  /** They feel better. */
+  heal(): void {
+    this.healed = 0;
+  }
+
   /** Something pulls them to a place in the world. */
   pull(to: Vector3): void {
     this.hurt.hit(to, this.group, -0.7);
@@ -130,12 +142,25 @@ export class Person {
     const soaked = lost > 0 ? Math.max(this.wounds, bloodOf(lost)) : 0;
     this.wounds += (soaked - this.wounds) * (1 - Math.exp(-3 * delta));
     this.puppet.wounds = this.wounds < 0.01 ? 0 : this.wounds;
-    this.puppet.shine();
+    this.warm(delta);
     const { carries, held } = this.hand;
     this.back.carries = carries && carries !== held ? [carries, ...this.parts] : this.parts;
     this.back.update(this.group.position, delta);
     const { x, y, z } = this.group.position;
     this.building.people.value[this.number]!.set(x, y, z, 0.8);
+  }
+
+  /** Lets them glow while they begin to feel better. */
+  private warm(delta: number): void {
+    const step = Math.floor(this.healed / STEP);
+    this.healed += delta;
+    if (this.healed < RISES && Math.floor(this.healed / STEP) > step) {
+      const { x, y, z } = this.group.position;
+      this.bursts?.burst("glow", whither.set(x, y + 1, z), UP, y);
+      this.bursts?.burst("motes", whither.setY(y + 0.2 + Math.random()), UP, y);
+    }
+    const share = MathUtils.smoothstep(this.healed, 0, 0.5) * (1 - MathUtils.smoothstep(this.healed, 0.7, GLOWS));
+    this.puppet.shine(undefined, share > 0 ? shine.copy(WARM).multiplyScalar(share) : undefined);
   }
 
   /** Both palms on something in front of them, which they push. */
@@ -161,4 +186,5 @@ export class Person {
   }
 }
 
-const whole = new Quaternion();
+const [whole, whither, shine] = [new Quaternion(), new Vector3(), new Color()];
+const UP = new Vector3(0, 1, 0);

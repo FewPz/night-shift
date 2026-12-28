@@ -25,14 +25,16 @@ export interface Actor {
 export class Cast {
   /** What they lose of it, and what flies when they use something or are hit. Both have to be in the scene with them. */
   readonly blood = new Blood();
-  readonly bursts = new Bursts();
+  readonly bursts: Bursts;
 
   constructor(
     private readonly uniforms: BuildingUniforms,
     private readonly light: LightAround,
     private readonly figures: Record<"student" | "nightShift", Figure>,
     readonly make: MakeThing,
-  ) {}
+  ) {
+    this.bursts = new Bursts(light);
+  }
 
   /** Until the second student is made, both looks are the same one. */
   survivor(_look: Look, number: number): Person {

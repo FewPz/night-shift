@@ -161,8 +161,40 @@ export class Opening implements Workable {
   private tell(before: number): void {
     const { clock, course: { cues, pulls } } = this;
     const comes = (at: number) => before < at && at <= clock;
-    for (const [at, what, strength, bone] of cues) if (comes(at)) this.say(what, strength, bone);
-    for (const [at, strength] of pulls) if (comes(at + 0.06)) this.say("strain", strength, "lid");
+    for (const [at, what, strength, bone] of cues) {
+      if (!comes(at)) continue;
+      this.say(what, strength, bone);
+      if (what === "latch" || what === "padlock") this.bursts?.burst("rust", heard, this.away(way), this.group.position.y, strength);
+      if (what === "strain") this.sprinkle(strength);
+      if (what === "rummage") this.bursts?.burst("dust", heard, UP, this.group.position.y);
+    }
+    for (const [at, strength] of pulls) {
+      if (!comes(at + 0.06)) continue;
+      this.say("strain", strength, "lid");
+      this.sprinkle(strength);
+    }
+  }
+
+  /** Dust and rust come out of the gap when the lid moves. */
+  private sprinkle(much: number): void {
+    const { edge, rust } = GAPS[this.kind];
+    this.away(way).setY(-0.3);
+    for (const x of ALONG) {
+      this.spot("lid", [x * edge[0], edge[1], edge[2]], heard);
+      for (const [kind, share] of [["grit", 1], ["dust", 1], ["rust", rust]] as const) this.bursts?.burst(kind, heard, way, this.group.position.y, share * much);
+    }
+  }
+
+  /** A knock throws up the dust that lies around: behind the lid when it hits its stop, and out of the gap when it falls shut. */
+  private puff(isShut: boolean): void {
+    const { edge: [long, y, z], deep } = GAPS[this.kind];
+    const { hard, bursts, group: { position, quaternion } } = this;
+    for (const x of ALONG) {
+      bursts?.burst("cloud", this.spot("base", [x * long, y, isShut ? z : -z], heard), way.set(x * 0.5, isShut ? 0.12 : 0.5, isShut ? -1 : -0.35).applyQuaternion(quaternion).normalize(), position.y, hard);
+      // The dust that lay on the lid slides off it.
+      if (!isShut) bursts?.burst("grit", this.spot("lid", [x * long, y, z], heard), DOWN, position.y, hard * 2);
+    }
+    if (isShut) for (const side of [-1, 1]) bursts?.burst("cloud", this.spot("base", [side * deep, y, 0], heard), way.set(side, 0.12, 0).applyQuaternion(quaternion), position.y, hard);
   }
 
   private say(what: Cue, strength: number, bone: string): void {
@@ -197,6 +229,7 @@ export class Opening implements Workable {
     this.hard = slipped < 0.6 ? 1 : Math.min(1, speed / HARD);
     this.knocked = 0;
     this.say(this.angle > 1 ? "lid-open" : "lid-shut", this.hard, "lid");
+    this.puff(this.angle < 1);
   }
 
   /** How hard somebody pulls at the lid right now. */
@@ -365,6 +398,11 @@ export class Opening implements Workable {
 
 /** Where the front of the lid is. */
 const FRONT: Record<BoxKind, number> = { general: -0.221, equipment: -0.173 };
+/** From where the dust comes, along the edge of the lid: how far it goes to the sides, how high and where it is, and where the edge at the sides is. The one of plastic has little rust. */
+const ALONG = [-0.8, -0.4, 0, 0.4, 0.8] as const;
+const GAPS: Record<BoxKind, { edge: Point; deep: number; rust: number }> = {
+  general: { edge: [0.42, 0.309, -0.224], deep: 0.442, rust: 1 }, equipment: { edge: [0.16, 0.471, -0.174], deep: 0.188, rust: 0.4 },
+};
 const FLAT = new Quaternion().setFromEuler(new Euler(Math.PI / 2, 0.7, 0, "YXZ"));
 /** Where a hand is, and how it is turned there, see `aiming`. */
 interface Held {
@@ -379,3 +417,4 @@ const newHeld = (): Held => ({ at: new Vector3(), elbow: new Vector3(), aims: [0
 const before = newHeld();
 const [heard, goal, way] = [new Vector3(), new Vector3(), new Vector3()];
 const [spin, whole, moved] = [new Quaternion(), new Quaternion(), new Matrix4()];
+const [UP, DOWN] = [new Vector3(0, 1, 0), new Vector3(0, -1, 0)];

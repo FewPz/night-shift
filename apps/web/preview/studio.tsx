@@ -84,7 +84,9 @@ const PATHS: Record<number, readonly Act[]> = {
 };
 let floor: MovementWorld;
 let make: MakeThing;
-const [blood, bursts] = [new Blood(), new Bursts()];
+let light: Promise<LightAround> | undefined;
+const blood = new Blood();
+let bursts: Bursts;
 
 /** Moves a figure the way the match moves a player. */
 class Walker {
@@ -196,6 +198,8 @@ const NEEDS: readonly RackNeed[] = ["usb", "lan", "repair", "nothing"];
 function Studio() {
   const { gl, scene, camera } = useThree();
   const view = use(loadBuilding(gl));
+  const around = use((light ??= LightAround.load(view.uniforms)));
+  bursts ??= new Bursts(around);
   const torch = useRef<SpotLight>(null);
   const [stage] = useState(() => ({
     shown: undefined as { model: Model; state: State } | undefined, person: undefined as Person | undefined, servers: undefined as Servers | undefined, turn: 0, steady: true, seconds: 0, frames: 0, torch: 0,
@@ -204,7 +208,6 @@ function Studio() {
   }));
 
   useEffect(() => {
-    let light: Promise<LightAround> | undefined;
     /** What `add` and `shine` brought. */
     const more: Object3D[] = [];
     /** A place that is measured from the model: to the right for somebody in front of it, up, and forward. */
@@ -217,11 +220,10 @@ function Studio() {
     const bring = async (name: string, at: Point, turn: number) => {
       floor ??= await MovementWorld.create(EMPTY_ROOM);
       make ??= await loadThings(gl);
-      const [figure, around] = await Promise.all([loadFigure(THINGS[name as ThingKind]?.figure ?? name, gl), (light ??= LightAround.load(view.uniforms))]);
-      const model = MODELS[name]!(figure, view.uniforms, around);
+      const model = MODELS[name]!(await loadFigure(THINGS[name as ThingKind]?.figure ?? name, gl), view.uniforms, around);
       model.group.position.set(...at);
       model.group.rotation.y = (turn * Math.PI) / 180;
-      return { model, around };
+      return model;
     };
     /** Lets the server racks with these numbers stand, which count from 1. All of them need the same. */
     const stand = async (racks: readonly number[], needs = 0) => {
@@ -244,7 +246,7 @@ function Studio() {
       show: async (name: string, at: Point, turn: number, state: State) => {
         const spot = IT_BUILDING.data.racks[(state["rack"] ?? 0) - 1];
         const { x, y, z, turn: turned } = spot ? placesAtRack(spot)[0] : { x: at[0], y: at[1], z: at[2], turn };
-        const { model, around } = await bring(name, [x, y, z], turned);
+        const model = await bring(name, [x, y, z], turned);
         studio.clear();
         scene.add(model.group);
         if (model.person) scene.add(model.person.hand.cable.mesh);
@@ -293,7 +295,7 @@ function Studio() {
       },
       /** Puts one more model beside whatever is there, and turns some of its bones by hand after what it does. It does not move any more. */
       add: async (name: string, at: Point, turn: number, state: State, turns: Record<string, Point> = {}) => {
-        const { model } = await bring(name, at, turn);
+        const model = await bring(name, at, turn);
         scene.add(model.group);
         for (let time = 0; time < (state["seconds"] ?? 2) - 1e-6; time += FRAME) model.update(state, time, FRAME);
         model.group.position.set(...at);
@@ -337,7 +339,7 @@ function Studio() {
       },
     };
     Object.assign(window, { studio });
-  }, [gl, scene, camera, view, stage]);
+  }, [gl, scene, camera, view, around, stage]);
 
   useFrame(({ clock }) => {
     // Lamps burn steadily, unless flicker is what is looked at.

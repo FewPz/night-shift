@@ -6,7 +6,7 @@ import type { BurstKind, Bursts } from "./bursts";
 import type { Side } from "./feet";
 import { type Hands, type Outside, type Point, pointing, type Shape } from "./hand";
 import { newPlace, placeOf } from "./limb";
-import { DRINKS, HEARD, Meal } from "./meal";
+import { DRINKS, FLIES, HEARD, Meal } from "./meal";
 import { Ribbons } from "./ribbons";
 
 const { clamp, smoothstep } = MathUtils;
@@ -148,8 +148,13 @@ const SWUNG: readonly (readonly [at: number, ...Point])[] = [
 ];
 /** Seconds to lift a hand with something in it, or to strike with it, and to lower it again. */
 const [LIFTS, STRIKES, LOWERS] = [0.46, 0.2, 0.52];
-/** Where air comes out of a can. */
-const NOZZLE: Point = [0, 0.1885, -0.134];
+/** Where on an item something comes out, and which way it goes, as the body sees it. Whatever is not here flies ahead from its middle. */
+const OUTLETS: Partial<Record<BurstKind, { at: Point; way?: Point; of?: "fork" }>> = {
+  mist: { at: [0, 0.1885, -0.134] }, steam: { at: [0, 0.098, 0], way: [0, 1, 0] }, drops: { at: [0, 0, -0.092], way: [0, -1, 0], of: "fork" }, vapour: { at: [0, 0.13, 0], way: [0, -1, 0] },
+};
+
+/** How high the soup is in its cup, in metres. */
+const SOUP = 0.0865;
 
 /** So many numbers say how the arm is at one moment: where the wrist is, how the hand is turned, where the elbow is, and what the body does. */
 const SIZE = 12;
@@ -265,17 +270,17 @@ export class InHand {
   /** Lets everybody hear and see what has just happened. */
   private tell(item: Item, before: number, since: number, view: ThingView, group: Group): void {
     const comes = (at: number) => before <= at && at < since;
-    if (item === "noodles" || item === "coffee") {
-      for (const [at, what, strength] of HEARD[item]) if (comes(at)) cue(what, group.localToWorld(goal.copy(this.meal.lips)), strength);
-      return;
-    }
-    for (const [at, kind, share] of USES[item].flies ?? []) {
+    const isMeal = item === "noodles" || item === "coffee";
+    if (isMeal) for (const [at, what, strength] of HEARD[item]) if (comes(at)) cue(what, group.localToWorld(goal.copy(this.meal.lips)), strength);
+    for (const [at, kind, share] of (isMeal ? FLIES[item] : USES[item].flies) ?? []) {
       if (!comes(at) || !this.bursts) continue;
+      const outlet = OUTLETS[kind];
       // A little upwards in any case, because everything falls.
-      pole.set(0, 0.08, -1).applyQuaternion(group.quaternion).normalize();
-      if (kind === "mist") view.group.localToWorld(goal.set(...NOZZLE));
+      pole.set(...(outlet?.way ?? [0, 0.08, -1])).applyQuaternion(group.quaternion).normalize();
+      if (outlet) (outlet.of ? view.fork! : view.group).localToWorld(goal.set(...outlet.at));
       else this.read(goal);
-      this.bursts.burst(kind, goal, pole, group.position.y, share);
+      // Drops fall back into the soup.
+      this.bursts.burst(kind, goal, pole, kind === "drops" ? view.group.localToWorld(grip.set(0, SOUP, 0)).y : group.position.y, share);
     }
   }
 
