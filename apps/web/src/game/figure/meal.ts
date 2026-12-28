@@ -52,7 +52,8 @@ export const FLIES: Readonly<Record<"noodles" | "coffee", readonly (readonly [at
     ...every(0.08, OPENS - 0.12, DONE + 1, "steam"),
     ...Array.from({ length: BITES }, (_, i) => [0.42, 0.46, 0.5].map((share) => [TAKES + (i + share) * BITE, "drops", 1] as const)).flat(),
   ],
-  coffee: every(0.06, 0.2, DRINKS, "vapour"),
+  // It sinks past the hand before the cup does.
+  coffee: every(0.05, COMES - 0.1, LEAVES - 0.1, "vapour"),
 };
 
 /** How far somebody has got with the bite that they are at, from 0 to 1. */

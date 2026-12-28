@@ -51,10 +51,10 @@ const MANNERS = {
   /** Dust that is thrown up by a knock. */
   cloud: { count: 8, lasts: [0.8, 1.9], speed: [0.4, 1.9], apart: 0.6, size: [0.04, 0.085], grows: 3.6, falls: 0.05, slows: 3.2, shines: 0, lit: true, over: 0.06, around: 0.08, sways: 0.02, comes: 0.08, dense: 0.2, wisps: 1, colors: [[0.42, 0.33, 0.23], [0.34, 0.27, 0.2]] },
   /** Over hot soup, and what falls back into it. */
-  steam: { count: 1, lasts: [1, 1.7], speed: [0.1, 0.18], apart: 0.35, size: [0.014, 0.028], grows: 3.6, falls: -0.12, slows: 1, shines: 0.2, lit: true, over: 0.05, around: 0.026, sways: 0.022, comes: 0.35, dense: 0.26, wisps: 1, colors: [[0.6, 0.6, 0.6]] },
+  steam: { count: 1, lasts: [1, 1.7], speed: [0.1, 0.18], apart: 0.35, size: [0.014, 0.028], grows: 3.6, falls: -0.12, slows: 1, shines: 0, lit: true, over: 0.05, around: 0.026, sways: 0.022, comes: 0.35, dense: 0.3, wisps: 1, colors: [[0.55, 0.55, 0.55]] },
   drops: { count: 3, lasts: [0.2, 0.35], speed: [0.02, 0.2], apart: 0.8, size: [0.0018, 0.003], grows: 1, falls: 9.8, slows: 0.5, shines: 0, lit: true, over: 0.14, around: 0.01, dense: 3, colors: [[0.62, 0.36, 0.12]] },
   /** Cold air that sinks from ice. */
-  vapour: { count: 1, lasts: [0.8, 1.3], speed: [0.03, 0.1], apart: 1, size: [0.018, 0.03], grows: 3, falls: 0.16, slows: 1.5, shines: 0.3, lit: true, over: 0.05, around: 0.06, sways: 0.012, comes: 0.3, dense: 0.28, wisps: 1, colors: [[0.62, 0.73, 0.84]] },
+  vapour: { count: 1, lasts: [0.8, 1.2], speed: [0.05, 0.14], apart: 0.9, size: [0.018, 0.03], grows: 2.8, falls: 0.4, slows: 1.2, shines: 0, lit: true, over: 0.05, around: 0.055, sways: 0.012, comes: 0.2, dense: 0.42, wisps: 1, colors: [[0.4, 0.49, 0.58]] },
   /** Somebody feels better: something warm is around them, and rises. */
   glow: { count: 1, lasts: [0.9, 1.1], speed: [0.05, 0.05], apart: 0, size: [0.75, 0.9], grows: 1.15, falls: 0, slows: 1, shines: 1, comes: 0.5, dense: 0.09, colors: [[1, 0.56, 0.2]] },
   motes: { count: 4, lasts: [0.9, 1.9], speed: [0.15, 0.5], apart: 0.25, size: [0.008, 0.017], grows: 0.5, falls: -0.12, slows: 0.6, shines: 1, over: 0.1, around: 0.36, sways: 0.04, comes: 0.25, dense: 1.6, colors: [[1, 0.6, 0.2], [1, 0.74, 0.36]] },
