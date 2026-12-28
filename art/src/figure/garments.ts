@@ -246,7 +246,7 @@ export const skirt: Cloth = {
     return add(at, facing, out * (0.002 + 0.013 * step(SEWN_DOWN, 0.45, at[1])));
   },
   loose: () => [0.004, 0.004],
-  held: (u, v) => skirtShape(u, v)[1] > SEWN_DOWN,
+  held: (u, v) => skirtShape(u, v)[1] > 0.99,
   touch: pusher(both(LEG), 0.008),
   stiff: 0.4,
   levels: [[80, 60, 700], [160, 120, 260]],

@@ -37,8 +37,6 @@ export interface Course {
   /** How far the lid stays up by itself, and how much further a pull gets it. */
   gives: Rows;
   lifts: Rows;
-  /** When the right hand has closed around what is in it. */
-  finds: number;
   /** What holds the lid: how far it is moved by hand, and when it flies open, if it does. */
   fastenings: Readonly<Record<string, { moves: Rows; snaps?: number; turn: number }>>;
   /** What is heard besides that, how loud, and at which bone. */
@@ -103,7 +101,6 @@ export const COURSES: Readonly<Record<BoxKind, Course>> = {
     pulls: [[2.56, 0.5, 0.12], [3.14, 0.75, 0.16], [3.8, 1, 0.2]],
     gives: [[2.5, 0], [2.8, 1.2], [3.1, 1.4], [3.5, 3.5], [3.7, 3.8], [4.1, 7.5], [4.35, 8], [4.72, 36], [5, 61]],
     lifts: [[2.5, 4], [4, 6]],
-    finds: 5.6,
     fastenings: { hasp: { turn: 155, moves: [[1.7, 0], [1.78, 30], [1.94, 155]] } },
     cues: [[1.45, "padlock", 1, "padlock"], [4.42, "strain", 0.8, "lid"], [5.4, "rummage", 1, "base"]],
   },
@@ -131,7 +128,6 @@ export const COURSES: Readonly<Record<BoxKind, Course>> = {
     ],
     gives: [[2.9, 0], [4.05, 0.2], [4.6, 0.5], [7.2, 0.9], [10.2, 1.2], [10.7, 1.9], [12.4, 2.3], [12.8, 3], [13.2, 3.4], [13.32, 9], [14, 46]],
     lifts: [[3, 0.6], [4.5, 1.6], [7, 2], [10.5, 3], [12.5, 4]],
-    finds: 14.48,
     fastenings: {
       latchL: { turn: -126, moves: [[0.6, 0], [0.97, -12]], snaps: 1 },
       latchR: { turn: -126, moves: [[1.15, 0], [1.45, -11], [1.5, 0], [1.78, 0], [2.17, -12]], snaps: 2.2 },

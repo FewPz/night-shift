@@ -1,12 +1,14 @@
 import { expect, test } from "bun:test";
 import { OPENING_MS } from "@night-shift/shared";
 import { BOX_SIZES, type BoxKind } from "@night-shift/shared/map";
-import { type Bone, type Group, Vector3 } from "three";
+import { type Bone, Group, Vector3 } from "three";
 import { COURSES } from "../src/game/boxes/course";
 import { Opening } from "../src/game/boxes/opening";
 import { AtWork, KNEELING } from "../src/game/figure/at-work";
 import { Hand } from "../src/game/figure/hand";
+import { InHand } from "../src/game/figure/in-hand";
 import { type Cue, listen } from "../src/game/sound/cues";
+import type { ThingView } from "../src/game/things/thing-view";
 import { bonesOf, FASTEST, FINGERS, FRAME, SIDES, watchTips } from "./bones";
 
 /** Metres from the last joint of a finger to what its tip touches. */
@@ -15,8 +17,8 @@ const TIP = 0.03;
 const FIGURES = { student: await bonesOf("student"), general: await bonesOf("general-box"), equipment: await bonesOf("equipment-box") };
 
 class Box extends Opening {
-  step(): void {
-    this.move(FRAME);
+  step(delta: number): void {
+    this.move(delta);
   }
 }
 
@@ -24,9 +26,11 @@ interface Ends {
   /** Seconds after which they let go, and after which the lid slips out of their hands. */
   gives?: number;
   slams?: number;
+  /** Seconds from one picture to the next. */
+  frame?: number;
 }
 /** Somebody kneels in front of a box and opens it. Afterwards they stay there for a moment, and stand up. */
-function open(kind: BoxKind, see: (box: Box, bones: Record<string, Bone>, time: number) => void, { gives = Infinity, slams = Infinity }: Ends = {}): void {
+function open(kind: BoxKind, see: (box: Box, bones: Record<string, Bone>, time: number) => void, { gives = Infinity, slams = Infinity, frame = FRAME }: Ends = {}): void {
   const box = new Box(kind, ...(Object.values(FIGURES[kind]()) as [Group, Record<string, Bone>]), []);
   const { group, bones } = FIGURES.student();
   group.position.z = -BOX_SIZES[kind][2] / 2 - 0.5;
@@ -35,17 +39,17 @@ function open(kind: BoxKind, see: (box: Box, bones: Record<string, Bone>, time: 
   const work = new AtWork(bones, hands, KNEELING);
   const long = OPENING_MS[kind] / 1000;
   const stops = Math.min(gives, slams);
-  for (let frame = 0; frame * FRAME < Math.min(long + 1.6, stops + 1.6); frame++) {
-    const time = frame * FRAME;
+  for (let i = 0; i * frame < Math.min(long + 1.6, stops + 1.6); i++) {
+    const time = i * frame;
     const works = time < Math.min(long + 0.9, stops);
-    if (Math.abs(time - slams) < FRAME / 2) box.slam();
+    if (Math.abs(time - slams) < frame / 2) box.slam();
     // The server says it in whole percents.
     Object.assign(box, { held: works, open: time >= long && stops === Infinity, worked: Math.min(1, Math.floor((Math.min(time, stops) / long) * 100) / 100) });
-    box.step();
+    box.step(frame);
     for (const bone of Object.values(bones)) bone.quaternion.identity();
     bones["hips"]!.position.set(0, 0.95, 0);
-    work.update(works ? box : undefined, group, time, FRAME);
-    for (const side of SIDES) hands[side].update(FRAME);
+    work.update(works ? box : undefined, group, time, frame);
+    for (const side of SIDES) hands[side].update(frame);
     group.updateMatrixWorld(true);
     see(box, bones, time);
   }
@@ -82,22 +86,31 @@ for (const kind of ["general", "equipment"] as const) {
     }
   });
 
-  test(`the right hand comes out of a ${kind} box with what is in it, if there is anything for them`, () => {
-    const { finds, hands: { R } } = COURSES[kind];
-    // It is in there when it takes that.
-    const [leaves] = R.at(-1)!;
-    expect(finds).toBeWithin(R.at(-2)![0], leaves);
-    for (const found of ["coffee", undefined] as const) {
-      open(kind, (box, _, time) => {
+  test(`the right hand comes out of a ${kind} box with what is in it, also when the picture stands still`, () => {
+    /** Between which moments it can be seen in the hand. */
+    const seen = (found: "coffee" | undefined, ends: Ends): [from: number, to: number] | undefined => {
+      const thing = new Group();
+      const times: number[] = [];
+      let hand: InHand | undefined;
+      open(kind, (box, bones, time) => {
+        hand ??= new InHand(bones, { L: new Hand(bones, "L"), R: new Hand(bones, "R") }, () => ({ group: thing, shine: () => undefined }) as unknown as ThingView, undefined);
         box.found = found;
-        const isThere = time > finds + 0.05 && box.held;
-        if (Math.abs(time - finds) > 0.05) expect(box.finds).toBe(isThere ? found : undefined);
-      });
-    }
-    open(kind, (box) => {
-      box.found = "coffee";
-      expect(box.finds).toBeUndefined();
-    }, { gives: OPENING_MS[kind] / 1000 - 0.1 });
+        thing.visible = false;
+        hand.find(box.finds, new Group(), Math.min(ends.frame ?? FRAME, 0.1));
+        if (thing.visible) times.push(time);
+      }, ends);
+      return times.length > 0 ? [times[0]!, times.at(-1)!] : undefined;
+    };
+    const long = OPENING_MS[kind] / 1000;
+    // It is in there when it takes that.
+    const { cues, hands: { R } } = COURSES[kind];
+    const [digs] = cues.find(([, cue]) => cue === "rummage")!;
+    const [from, to] = seen("coffee", {})!;
+    expect(from).toBeWithin(digs, R.at(-1)![0]);
+    expect(to).toBeGreaterThan(long + 1.3);
+    expect(seen("coffee", { frame: 0.4 })).toBeDefined();
+    expect(seen(undefined, {})).toBeUndefined();
+    expect(seen("coffee", { gives: long - 0.1 })).toBeUndefined();
   });
 
   test(`everybody hears once what happens at a ${kind} box`, () => {

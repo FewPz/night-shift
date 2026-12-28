@@ -59,8 +59,8 @@ const FOUND: Readonly<Partial<Record<ThingKind, Held>>> = {
   keycaps: { of: [0, 0.012, 0], at: [0.092, 0.01, 0.032], front: [0, 1, 0], up: [0, 0, 1], shape: "grips", closes: 0.58, size: 0.6 },
   noodles: { ...HELD.noodles, side: "R" },
 };
-/** Seconds in which such a thing is there, for which it stays in the hand of somebody who gets up, and in which it is gone then. */
-const [COMES, STAYS, GOES] = [0.12, 0.45, 0.2];
+/** Seconds until a hand has closed around such a thing, in which that is there, for which it stays in the hand of somebody who gets up, and in which it is gone then. */
+const [CLOSES, COMES, STAYS, GOES] = [0.5, 0.12, 0.45, 0.2];
 
 /**
  * The right arm at one moment, as the chest sees it: the wrist from the shoulder, which way the fingers and the thumb point,
@@ -185,10 +185,12 @@ export class InHand {
   private readonly closes = new Map<Held, number | readonly number[]>();
   private readonly motions = new Map<Item, CubicInterpolant>();
   private used: { item: Item; since: number } | undefined;
+  /** When they began to eat. */
+  private began = 0;
   /** What they used last, and for how long. The hand goes down slowly. */
   private last: { readonly item: Item; readonly since: number } = { item: "coffee", since: 0 };
   private there = 0;
-  /** What they have taken out of a box, for how many seconds, and since when nobody says so any more. */
+  /** What they take out of a box, for how many seconds they have had it, and since when nobody says so any more. */
   private found: { readonly kind: ThingKind; since: number; left: number } | undefined;
   private readonly meal: Meal;
   private readonly place = newPlace();
@@ -243,13 +245,14 @@ export class InHand {
   }
 
   /** `free` says whether both hands have nothing else to do. */
-  update(free: boolean, group: Group, delta: number): void {
+  update(free: boolean, group: Group, seconds: number, delta: number): void {
     const eats = this.eats && this.carries === "noodles";
-    if (eats && free && this.used?.item !== "noodles") this.used = { item: "noodles", since: 0 };
+    if (eats && free && this.used?.item !== "noodles") [this.used, this.began] = [{ item: "noodles", since: 0 }, seconds];
     const { used } = this;
     const before = used?.since ?? 0;
     if (used) {
-      used.since += delta;
+      // The server says for how long somebody eats, also while the picture stands still.
+      used.since = used.item === "noodles" ? seconds - this.began : used.since + delta;
       this.last = used;
       if (!free || used.since > longOf(used.item) || (used.item === "noodles" && !eats)) this.used = undefined;
     }
@@ -284,12 +287,14 @@ export class InHand {
 
   /** Puts what they find into their right hand, which has to be in its place already. It stays there for a moment when they get up. */
   find(kind: ThingKind | undefined, group: Group, delta: number): void {
-    if (kind && this.found?.kind !== kind) this.found = { kind, since: 0, left: 0 };
+    if (kind && this.found?.kind !== kind) this.found = { kind, since: -CLOSES, left: 0 };
     const { found } = this;
     if (!found) return;
-    found.since += delta;
+    // Whoever gets up has it, however few pictures there were until then.
+    found.since = (kind ? found.since : Math.max(found.since, 0)) + delta;
     found.left = kind ? 0 : found.left + delta;
     if (this.used || found.left > STAYS + GOES) return void (this.found = undefined);
+    if (found.since < 0) return;
     const held = FOUND[found.kind] ?? HELD[found.kind as Item];
     const { group: thing } = this.viewOf(found.kind, held);
     this.hands.R.grasp(held.shape, this.closes.get(held));

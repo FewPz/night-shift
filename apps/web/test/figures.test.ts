@@ -1,9 +1,12 @@
 import { expect, test } from "bun:test";
 import { gunzipSync } from "node:zlib";
 import { LOOKS } from "@night-shift/shared";
-import { Bone, Quaternion, Vector3 } from "three";
+import { Bone, Group, Quaternion, Ray, Vector3 } from "three";
+import { AtWork, KNEELING, newEffort } from "../src/game/figure/at-work";
 import { Ground } from "../src/game/figure/footing";
 import { type FigureInfo, VERTEX_BYTES } from "../src/game/figure/format";
+import { Gait } from "../src/game/figure/gait";
+import { Hand } from "../src/game/figure/hand";
 import { Joints } from "../src/game/figure/joints";
 import { newPlace, placeOf } from "../src/game/figure/limb";
 import { Skirt } from "../src/game/figure/skirt";
@@ -28,6 +31,24 @@ test("every finger of the student bends at three joints", async () => {
       expect([1, 2, 3].map((joint) => parentOf(`${finger}${joint}${side}`))).toEqual([`hand${side}`, `${finger}1${side}`, `${finger}2${side}`]);
     }
   }
+});
+
+test("the skin of a finger is not twisted around its joints", async () => {
+  const { info: { bones, parts }, vertices } = await read("student");
+  const corners = parts.reduce((sum, part) => sum + part.vertices[1], 0) * VERTEX_BYTES;
+  const isFinger = (at: number) => [0, 1, 2, 3].some((k) => vertices.getUint8(at + 24 + k) > 127 && /^(index|middle|ring|little)[23]/.test(bones[vertices.getUint8(at + 20 + k)]!.name));
+  const facing: number[] = [];
+  for (const part of parts) {
+    for (let i = part.corners[0]; i < part.corners[0] + part.corners[1]; i += 3) {
+      const triangle = [0, 1, 2].map((k) => (part.vertices[0] + vertices.getUint16(corners + (i + k) * 2, true)) * VERTEX_BYTES);
+      if (!triangle.every(isFinger)) continue;
+      const [a, b, c] = triangle.map((at) => new Vector3(vertices.getInt16(at, true), vertices.getInt16(at + 2, true), vertices.getInt16(at + 4, true))) as [Vector3, Vector3, Vector3];
+      const out = b.sub(a).cross(c.sub(a)).normalize();
+      facing.push(...triangle.map((at) => new Vector3(vertices.getInt8(at + 8), vertices.getInt8(at + 9), vertices.getInt8(at + 10)).normalize().dot(out)));
+    }
+  }
+  expect(facing.length).toBeGreaterThan(1000);
+  expect(Math.min(...facing)).toBeGreaterThan(0.7);
 });
 
 test("the fork leaves the cup of noodles with what hangs on it", async () => {
@@ -64,7 +85,8 @@ test("what a student wears hangs on bones that this look has", async () => {
   }
 });
 
-test("a skirt covers the knees of whoever sits down at once, and stays off the floor", async () => {
+/** The student in a skirt, without anything to be seen. */
+async function inSkirt() {
   const { info } = await read("student");
   const list = info.bones.map(({ name }) => Object.assign(new Bone(), { name }));
   info.bones.forEach(({ parent, at }, i) => {
@@ -72,8 +94,11 @@ test("a skirt covers the knees of whoever sits down at once, and stays off the f
     list[parent]?.add(list[i]!);
   });
   const bones = Object.fromEntries(list.map((bone) => [bone.name, bone]));
-  const whereIs = (name: string) => placeOf(bones[name]!, newPlace()).at;
-  const [skirt, ground] = [new Skirt(bones), new Ground()];
+  return { list, bones, skirt: new Skirt(bones), ground: new Ground(), whereIs: (name: string) => placeOf(bones[name]!, newPlace()).at };
+}
+
+test("a skirt covers the knees of whoever sits down at once, and stays off the floor", async () => {
+  const { list, bones, skirt, ground, whereIs } = await inSkirt();
   skirt.update(ground, 1 / 60);
   bones["hips"]!.position.y = 0.55;
   for (const side of ["L", "R"]) {
@@ -86,6 +111,46 @@ test("a skirt covers the knees of whoever sits down at once, and stays off the f
   const knee = whereIs("kneeR");
   expect(front[0]!.y).toBeGreaterThan(knee.y);
   expect(front[3]!.z).toBeLessThan(knee.z);
-  expect(front[3]!.y).toBeLessThan(knee.y);
+  // And its hem hangs down there.
+  expect(front[3]!.y).toBeLessThan(front[2]!.y - 0.05);
   for (const bone of list) if (bone.name.startsWith("skirt")) expect(whereIs(bone.name).y).toBeGreaterThan(0);
+});
+
+test("a skirt does not slide up on whoever sneaks", async () => {
+  const { bones, skirt, ground, whereIs } = await inSkirt();
+  const [gait, group] = [new Gait(bones, 0), new Group()];
+  gait.crouches = true;
+  for (let frame = 0; frame < 600; frame++) {
+    group.position.z -= 1.2 / 60;
+    gait.update({ speed: 1.2, forward: 1.2, side: 0, turn: 0 }, group, undefined, frame / 60, 1 / 60);
+    ground.follow(group);
+    skirt.update(ground, 1 / 60);
+    // It is 60 cm long. If it lies on the thighs in folds, much less of that is left.
+    expect(whereIs("skirt5-12").distanceTo(whereIs("skirt0-12"))).toBeGreaterThan(0.4);
+  }
+});
+
+test("a skirt covers the raised knee of whoever kneels at a box", async () => {
+  const { bones, skirt, ground, whereIs } = await inSkirt();
+  const [gait, group] = [new Gait(bones, 0), new Group()];
+  const work = new AtWork(bones, { L: new Hand(bones, "L"), R: new Hand(bones, "R") }, KNEELING);
+  const box = { isSlammed: false, effort: newEffort(), hold: () => {} };
+  const [line, hit] = [new Ray(), new Vector3()];
+  /** Whether cloth is between the knee and somebody who looks from there. */
+  const isHidden = (from: Vector3) => {
+    line.set(whereIs("kneeL"), from);
+    return Array.from({ length: 5 * 16 }, (_, i) => {
+      const [ring, one, next] = [Math.floor(i / 16), i % 16, (i + 1) % 16];
+      const [a, b, c, d] = [[ring, one], [ring, next], [ring + 1, one], [ring + 1, next]].map(([r, knot]) => whereIs(`skirt${r}-${knot}`)) as [Vector3, Vector3, Vector3, Vector3];
+      return line.intersectTriangle(a, b, c, false, hit) ?? line.intersectTriangle(b, c, d, false, hit);
+    }).some(Boolean);
+  };
+  for (let frame = 0; frame < 600; frame++) {
+    gait.update({ speed: 0, forward: 0, side: 0, turn: 0 }, group, undefined, frame / 60, 1 / 60);
+    // They pull at it with all of their weight.
+    box.effort.back = Math.sin(frame / 15);
+    work.update(box, group, frame / 60, 1 / 60);
+    skirt.update(ground, 1 / 60);
+    if (frame > 60 && frame % 10 === 0) for (const from of [[-1, 0, 0], [-1, 1, 0], [0, 1, 0], [-1, 0, -1]] as const) expect(isHidden(new Vector3(...from).normalize())).toBe(true);
+  }
 });

@@ -225,6 +225,11 @@ const NORMAL = /* glsl */ `
 vec3 flatNormal = normalize(vFacing) * faceDirection;
 vec3 stepX = dFdx(vAt);
 vec3 stepY = dFdy(vAt);
+#ifndef STRANDS
+  // Below a raised arm and behind a bent knee, cloth is pulled into another direction than bones turn it. There it faces the way that it lies.
+  vec3 lies = normalize(cross(stepX, stepY));
+  flatNormal = normalize(mix(lies, flatNormal, smoothstep(0.0, 0.6, dot(lies, flatNormal))));
+#endif
 vec2 spotX = dFdx(vSpot);
 vec2 spotY = dFdy(vSpot);
 vec3 acrossY = cross(stepY, flatNormal);

@@ -142,11 +142,13 @@ export const DIGITS = [
 const [THUMB, ...FINGERS] = DIGITS as [FingerBone[], ...FingerBone[][]];
 const PALM = FINGERS.map(([first], i): FingerBone => ({ a: inHand(0.004, [0.0155, 0.006, -0.006, -0.0145][i]!, 0), b: first!.a, ra: 0.0145, rb: 0.0112 }));
 
-/** Which way every joint of the digits looks: halfway between the bones that meet there. */
-const BENDS = DIGITS.map((bones, digit) => {
+/** Which way the bones of every digit go, after the way of what is before them. */
+const WAYS = DIGITS.map((bones, digit) => {
   const ways = bones.map(({ a, b }) => unit(subtract(b, a)));
-  return ways.map((way, i) => unit(add(way, ways[i - 1] ?? (digit === 0 ? way : HAND.down))));
+  return [digit === 0 ? ways[0]! : HAND.down, ...ways];
 });
+/** Which way every joint of the digits looks: halfway between the bones that meet there. */
+const BENDS = WAYS.map((ways) => ways.slice(1).map((way, i) => unit(add(way, ways[i]!))));
 /** How many metres a place is beyond each of the three joints of a digit. */
 export const beyondJoints = (at: Vec3, digit: number): number[] => DIGITS[digit]!.map(({ a }, i) => dot(subtract(at, a), BENDS[digit]![i]!));
 /** How far a place is from the skin of every digit. Fingers go on in the palm. */
@@ -193,14 +195,20 @@ export const hand: Distance = (x, y, z) => {
   return all;
 };
 
-/** Where the back of every digit looks. The thumb is turned to the side. */
-export const BACKS = DIGITS.map((_, i) => (i === 0 ? unit(add(scale(HAND.palm, -0.75), HAND.thumb, 0.66)) : scale(HAND.palm, -1)));
+/** The thumb is turned to the side. */
+const THUMB_BACK = unit(add(scale(HAND.palm, -0.75), HAND.thumb, 0.66));
+/** Where the back of a digit looks at a place where it goes that way. Some fingers are curled so far that they point to the palm there. */
+export const backOf = (digit: number, way: Vec3): Vec3 => unit(digit === 0 ? add(THUMB_BACK, way, -dot(THUMB_BACK, way)) : cross(way, HAND.thumb));
+/** The same at a place that is so many metres `beyond` its joints. */
+export const backAt = (digit: number, beyond: readonly number[]): Vec3 => backOf(digit, WAYS[digit]!.reduce((before, way, i) => {
+  const turned = step(-0.007, 0.007, beyond[i - 1]!);
+  return add(scale(before, 1 - turned), way, turned);
+}));
 /** 1 on the nail of a digit, and 0 beside it. */
 export function nail(at: Vec3, facing: Vec3, digit: number): number {
-  const { a, b } = DIGITS[digit]!.at(-1)!;
-  const way = unit(subtract(b, a));
-  const up = unit(add(BACKS[digit]!, way, -dot(BACKS[digit]!, way)));
-  const from = subtract(at, b);
+  const way = WAYS[digit]!.at(-1)!;
+  const up = backOf(digit, way);
+  const from = subtract(at, DIGITS[digit]!.at(-1)!.b);
   const [along, high] = [dot(from, way), dot(from, up)];
   const across = Math.sqrt(Math.max(0, dot(from, from) - along * along - high * high));
   if (high < 0) return 0;
