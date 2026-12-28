@@ -64,8 +64,8 @@ flowchart LR
 | Design | Kneel down, 5 s for a red box and 14 s for a blue one. The blue lid jams three times: press E and Q on their marks. Whoever misses gets up, and the ghost learns where |
 | Contract | `search.ts` with times, marks and the judge; `boxes` and `BOX_SIZES` in the map; `searching`, `boxes` and `box-slammed` in `net` |
 | Game server | `rooms/searches.ts` draws the moments and marks, judges every press and tells the ghost |
-| Models | `general-box` and `equipment-box` in `art/src/figure`, each with a bone `lid` |
-| Page | `boxes/` with prompt, bar and ring, `figure/at-work.ts` for the body, `match/own-search.ts` for the own player |
+| Models | `general-box` and `equipment-box` in `art/src/figure`, with a bone for the lid and for everything that holds it shut |
+| Page | `boxes/` with prompt, bar and ring, `boxes/course.ts` for what the hands do when, `figure/at-work.ts` for the body, `match/own-search.ts` for the own player |
 
 ## How we notice that something drifts apart
 
@@ -83,9 +83,10 @@ A change is finished when all of this passes and somebody has played it.
 ## The plan for the next phases
 
 Joining and moving (phases 0 and 1) are done, and so are the ghost and the survivors (phase 3).
-Servers can be brought back (phase 4), and a match can be won and lost with items, escapes and fights
-(phase 5). Both still have to be played and approved. Of phase 2 the building, the characters and the
-boxes stand, and a smaller download is left. The rest follows the same steps.
+Servers can be brought back (phase 4), a match can be won and lost with items, escapes and fights
+(phase 5), and its result stays (phase 6). Of phase 7 the sounds and the second student stand. All of it
+still has to be played and approved. Of phase 2 only the frame rate on an average laptop is open.
+The rest follows the same steps.
 The columns can be worked on at the same time, as soon as the contract of the phase stands.
 
 | Phase | Design and contract | Models | Game server |
@@ -94,4 +95,4 @@ The columns can be worked on at the same time, as soon as the contract of the ph
 | 5 Items, escape and fight | Eight items with damage, stuns and traps; share of the damage for 0 to 3 servers; what an escape and a win are worth | All eight on the back, in use and over the floor; the mark of the exits | Damage formula, stuns with a pause of 8 s, exits, how a match ends |
 | 6 Results | What players see of their matches | Nothing new | Sends every result to the api once, under its `matchId` |
 | 7 Mood and balance | Red light and sounds for the finale; new numbers after playing | Second student, last details | Only numbers in `packages/shared` change |
-| 8 Release | Texts and README | Smaller downloads, below 30 MB | Health checks, secrets and limits for real use |
+| 8 Release | Texts and README | Nothing new, and the download stays below 30 MB | Health checks, secrets and limits for real use |

@@ -4,8 +4,8 @@ What is done and what is left, phase by phase. [WORKFLOW.md](WORKFLOW.md) says h
 item: contract, game server, model, page. A phase ends with all tests passing and somebody having
 played it. Then it is looked at and approved before the next one begins.
 
-**Next:** phases 4 and 5 are built, and have to be played and approved. Then phase 6. What is left of
-phase 2 can be done beside it.
+**Next:** phases 4 to 6 are built, and so are the sounds and the second student of phase 7. All of it
+has to be played, listened to and approved. What is left of phase 2 can be done beside it.
 
 ## Start on another computer
 
@@ -34,9 +34,9 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 - [x] Main menu, third-person view, torch
 - [x] Searching boxes with bar, checks and the alarm for the ghost (brought forward from phase 4)
 - [x] Drawn whiteboards and floor plan, finer decay, trees and grass outside
-- [ ] Bring the download below 30 MB. The files in `apps/web/src/assets` are about 37 MB: textures
-      21.5, light 8.3, figures 5.5, pictures 2
-- [ ] Remove the first figures and map view that nothing uses any more, in `apps/web/src/game/scene`
+- [x] Bring the download below 30 MB. The files in `apps/web/src/assets` are 27.9 MB: textures 12.6,
+      light 6.8, figures 5.4, pictures 2.2, sounds 0.9
+- [x] Remove the first figures and map view that nothing used any more, in `apps/web/src/game/scene`
 - [ ] Measure the frame rate on an average laptop. The goal is 60 FPS
 - [ ] Play it once more and approve the phase
 
@@ -87,8 +87,7 @@ The lift can be used by everybody since then: it takes along whoever stands in f
       storey, and at least one rack stands on each. The blue boxes have exactly enough for all four:
       four drives and four cables
 - [x] While repairing, a command appears every 6 to 10 s and has to be typed within 3 s
-- [x] Very fast: +5 %. Wrong or too late: −10 %, sparks, and the ghost sees the place. What it sounds
-      like comes with phase 7
+- [x] Very fast: +5 %. Wrong or too late: −10 %, sparks, a noise, and the ghost sees the place
 - [x] First rack: short commands. Second: longer ones. Third: two letters are covered after 0.9 s
 - [x] No walking while typing, Tab stops, and it works with a Thai keyboard (`event.code`)
 - [x] Easy mode with 4 arrow keys instead of typing, in the menu
@@ -148,19 +147,31 @@ After the items:
 - [ ] Play it and approve the phase
 
 All numbers are first guesses, in `packages/shared/src/items.ts` and `score.ts`. The doors of the exits
-do not swing open. Scores are only shown at the end of a match: keeping them is phase 6.
+do not swing open.
 
-## Phase 6: Results that stay
+## Phase 6: Results that stay · built, not approved yet
 
-- [ ] The game server sends results to the api with the server-to-server secret
-- [ ] `matchId` keeps a match from being counted twice. Pages can never send a score
-- [ ] Statistics, match history and leaderboard in the api
-- [ ] Pages for profile and leaderboard
+- [x] The game server sends results to the api with the server-to-server secret, and tries again for
+      about five minutes if the api is away
+- [x] `matchId` keeps a match from being counted twice. Pages can never send a score
+- [x] Statistics, match history and leaderboard in the api
+- [x] Pages for profile and leaderboard
+- [x] Tests: counting once, cancelled matches, an api that is away, every number of the statistics
+- [ ] Look at it and approve the phase
 
-## Phase 7: Mood and balance
+There are no accounts. Whoever deletes the cookie of the page, or comes with another computer, begins
+again as somebody new. A result only waits in the memory of the game server, so it is lost if that stops
+while the api is away.
 
-- [ ] Sounds and music, our own or free to use, listed in `CREDITS.md`
-- [ ] Second look for the student model
+## Phase 7: Mood and balance · begun
+
+- [x] Sounds and music, our own or free to use, listed in `CREDITS.md`, with a volume for each in the menus
+- [x] Second look for the student model
+- [x] Hands that take hold of what they open, use, eat and drink, with dust, steam and warmth to see
+- [ ] Listen to all of it. So far nobody has: the levels were only measured. They are in
+      `apps/web/src/game/sound/table.ts`
+- [ ] Keep the arm of whoever is helped up from going through the skirt of the second student
+- [ ] Look at it and approve it
 - [ ] Balance after real matches: speeds, times, damage, places of boxes
 
 ## Phase 8: Release
@@ -174,6 +185,7 @@ do not swing open. Scores are only shown at the end of a match: keeping them is 
 ## Still to decide
 
 - [ ] Who wins when the time is up? For now the match ends without a winner
+- [ ] Should statistics count somebody who leaves as dead, and as a victim of the ghost? For now they do
 - [ ] Are the times for opening boxes right? Red 5 s, blue 14 s, 1.3 s pause after a miss
 - [ ] Is a repair too fast with three people? It takes 60 s alone, and 20 s with three
 - [ ] Does the ghost keep the blade of the paper cutter as its weapon?
