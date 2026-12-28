@@ -1,13 +1,12 @@
-// Lays the skin of head, hands and shoes flat, and puts in the eyes.
-import { add, dot, subtract, type Vec3 } from "../../../apps/web/src/game/building/mesh";
+// Lays the skin of head and shoes flat, and puts in the eyes.
+import { add, type Vec3 } from "../../../apps/web/src/game/building/mesh";
 import type { MaterialName } from "../../../apps/web/src/game/figure/format";
-import { downHand, EYE, EYEBALL, FACE, HAND, inShoe, lids, SHOE, sole } from "./anatomy";
-import { JOINTS } from "./body";
+import { EYE, EYEBALL, FACE, inShoe, lids, SHOE, sole } from "./anatomy";
 import { type Follow, neck, only } from "./bones";
+import { handSkin } from "./hand";
 import { grid, newPatch, onSheet, type Patch, type Region } from "./patch";
 import { REGIONS } from "./regions";
 import type { Shaped } from "./solid";
-import { step } from "../noise";
 
 /** How far the picture of something round goes past its seam, so that no triangle is cut. */
 const OVERLAP = 0.06;
@@ -67,7 +66,7 @@ export function onHead([x, y, z]: Vec3): readonly [turn: number, v: number] {
   return [0.5 + (1.32 * angle - 0.32 * angle ** 3) / 2, (1.728 - (y - 0.3 * z)) / 0.36];
 }
 
-export function solids(head: Shaped, hand: Shaped, shoe: Shaped): Patch[] {
+export function solids(head: Shaped, shoe: Shaped): Patch[] {
   const eye = newPatch("eye", "eye", true);
   const middle = add(FACE, EYE);
   grid(eye, 16, 7, (u, v) => {
@@ -91,19 +90,7 @@ export function solids(head: Shaped, hand: Shaped, shoe: Shaped): Patch[] {
     layFlat(head, {
       name: "head", material: "skin", mirrored: false, region: REGIONS.head, follow: neck, metres: [0.48, 0.36], around: true, spot: onHead,
     }),
-    layFlat(hand, {
-      name: "hand", material: "skin", mirrored: true, region: REGIONS.hand, metres: [0.24, 0.26], around: false,
-      follow: (at) => {
-        const own = step(-0.03, 0.012, dot(subtract(at, JOINTS.wrist), HAND.down));
-        return [["elbowR", 1 - own], ["handR", own]];
-      },
-      // Its back on the left, and the palm on the right.
-      chart: (facing) => (dot(facing, HAND.palm) > 0 ? 1 : 0),
-      spot: (at, _, chart) => {
-        const from = subtract(at, JOINTS.wrist);
-        return [chart * 0.5 + 0.02 + ((dot(from, HAND.thumb) + 0.045) / 0.122) * 0.46, (downHand(at) + 0.055) / 0.25];
-      },
-    }),
+    handSkin(),
     layFlat(shoe, {
       name: "shoe", material: "leather", mirrored: true, region: REGIONS.shoe, follow: only("footR"), metres: [0.32, 0.33], around: true,
       spot: (at, facing) => {

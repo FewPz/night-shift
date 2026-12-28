@@ -118,11 +118,11 @@ export class Sheet {
   }
 
   /**
-   * Paints a patch triangle by triangle. `exact` knows the true direction of the surface. Where two
+   * Paints a patch triangle by triangle. `exact` knows the true direction of the surface, if its corners do not say enough. Where two
    * places share a spot on the picture, such as an ear and the head behind it, the one that lies
    * further `out` is painted.
    */
-  patch({ at, facing, spot, index }: Patch, region: Region, paint: Painter, exact: (at: Vec3) => { facing: Vec3; open: number }, out: (at: Vec3) => number): void {
+  patch({ at, facing, spot, index }: Patch, region: Region, paint: Painter, exact: (at: Vec3) => { facing?: Vec3; open: number }, out: (at: Vec3) => number): void {
     const [left, top] = onSheet(region, 0, 0);
     const [right, bottom] = onSheet(region, 1, 1);
     const before = new Float32Array(this.painted.length).fill(Number.NEGATIVE_INFINITY);
@@ -147,10 +147,10 @@ export class Sheet {
           if (far < before[number]! - 0.0005) continue;
           before[number] = far;
           const base = unit(add(add(scale(facing[a]!, 1 - s - t), facing[b]!, s), facing[c]!, t));
-          const truth = exact(point);
-          const dab: Dab = { color: [0.5, 0.5, 0.5], rough: 0.6, open: truth.open, height: 0 };
-          paint({ at: point, facing: truth.facing, u: (x + 0.5 - left) / (right - left), v: (y + 0.5 - top) / (bottom - top), fold: 0 }, dab);
-          this.put(x, y, dab, ...slopes(truth.facing, base, across, down));
+          const { facing: exactly = base, open } = exact(point);
+          const dab: Dab = { color: [0.5, 0.5, 0.5], rough: 0.6, open, height: 0 };
+          paint({ at: point, facing: exactly, u: (x + 0.5 - left) / (right - left), v: (y + 0.5 - top) / (bottom - top), fold: 0 }, dab);
+          this.put(x, y, dab, ...slopes(exactly, base, across, down));
         }
       }
     }
@@ -192,14 +192,19 @@ export class Sheet {
 
   /** Turns heights into slopes. A region is so many metres wide and high. */
   emboss({ x: x0, y: y0, w, h }: Region, [wide, high]: readonly [number, number]): void {
-    const { data } = this;
-    const height = (x: number, y: number) => data[this.number(Math.min(x0 + w - 1, Math.max(x0, x)), Math.min(y0 + h - 1, Math.max(y0, y))) * CHANNELS + 7]!;
+    const { data, painted } = this;
+    /** A place that is not painted is as high as the one beside it. */
+    const height = (x: number, y: number, own: number) => {
+      const at = this.number(Math.min(x0 + w - 1, Math.max(x0, x)), Math.min(y0 + h - 1, Math.max(y0, y)));
+      return painted[at] ? data[at * CHANNELS + 7]! : own;
+    };
     const [stepX, stepY] = [(2 * wide) / w, (2 * high) / h];
     for (let y = y0; y < y0 + h; y++) {
       for (let x = x0; x < x0 + w; x++) {
         const at = this.number(x, y) * CHANNELS;
-        data[at + 3] = data[at + 3]! - (height(x + 1, y) - height(x - 1, y)) / stepX;
-        data[at + 4] = data[at + 4]! - (height(x, y + 1) - height(x, y - 1)) / stepY;
+        const own = data[at + 7]!;
+        data[at + 3] = data[at + 3]! - (height(x + 1, y, own) - height(x - 1, y, own)) / stepX;
+        data[at + 4] = data[at + 4]! - (height(x, y + 1, own) - height(x, y - 1, own)) / stepY;
       }
     }
   }
