@@ -67,4 +67,17 @@ test("the ghost comes out of a screen and strikes somebody down, and a friend he
   await expect.poll(async () => (await victim.know(victimId)).life).toBe("up");
   expect((await victim.know(victimId)).health).toBe(50);
   expect((await victim.know(friendId)).life).toBe("up");
+
+  // Whoever leaves counts as dead, so that ends the match. Everybody finds it in their files, also those who left.
+  for (const { page } of [friend, victim]) await page.getByRole("link", { name: "กลับหน้าแรก" }).click();
+  const sheet = ghost.page.getByRole("dialog", { name: "ไม่มีใครรอด เวรดึกชนะ" });
+  await expect(sheet).toBeVisible();
+  const opened = ghost.page.waitForEvent("popup");
+  await sheet.getByRole("link", { name: "ประวัติของคุณ" }).click();
+  const files = await opened;
+  await expect(files.getByRole("row", { name: /เวรดึก ยังเข้าเวรอยู่ .* 600$/ })).toHaveCount(1);
+  await files.getByRole("link", { name: "ตารางอันดับ" }).click();
+  await expect(files.getByText("คะแนนรวม 600")).toBeVisible();
+  await friend.page.getByRole("link", { name: "ประวัติของคุณ" }).click();
+  await expect(friend.page.getByRole("row", { name: /ผู้รอดชีวิต ตาย .* 0$/ })).toHaveCount(1);
 });
