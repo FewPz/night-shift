@@ -32,8 +32,8 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 - [x] Models: student, ghost, both kinds of boxes
 - [x] Main menu, third-person view, torch
 - [x] Searching boxes with bar, checks and the alarm for the ghost (brought forward from phase 4)
-- [ ] Merge the improved building details: drawn whiteboards and floor plan, finer decay, trees and
-      grass outside. They are not in this repository yet
+- [ ] Merge the branch `wip/building-details`: drawn whiteboards and floor plan, finer decay, trees
+      and grass outside
 - [ ] Run `bun run light` after that, because the light has to fit the building
 - [ ] Bring the download below 30 MB. The files in `apps/web/src/assets` are about 36 MB: textures
       21.5, light 8.3, figures 5.5
