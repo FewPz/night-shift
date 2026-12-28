@@ -2,6 +2,8 @@
 
 Requires Bun 1.4+, Node.js 22.12+ and Docker.
 
+[WORKFLOW.md](WORKFLOW.md) is the plan for how design, models and the game server stay together.
+
 ```sh
 bun install
 bun run dev
@@ -27,7 +29,8 @@ Each app answers `GET /health`.
 - `bun run build`: builds the web app
 - `bun run db:generate`: creates a migration after `apps/api/src/db/schema.ts` changes
 - `bun run e2e`: plays the game with five browsers. Starts `bun run dev` if it is not running,
-  and uses the installed Edge (`E2E_BROWSER=chrome` for Chrome)
+  and uses the installed Edge (`E2E_BROWSER=chrome` for Chrome). `E2E_URL` tests a game that runs
+  somewhere else
 - `bun run textures`, `bun run figures`, `bun run light`: build what the game shows, see below
 
 ## The building and its pictures
