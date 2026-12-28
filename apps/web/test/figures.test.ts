@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
 import { gunzipSync } from "node:zlib";
 import { LOOKS } from "@night-shift/shared";
-import { Bone, Group, Quaternion, Vector3 } from "three";
+import { Bone, Group, Quaternion, Ray, Vector3 } from "three";
+import { AtWork, KNEELING, newEffort } from "../src/game/figure/at-work";
 import { Ground } from "../src/game/figure/footing";
 import { type FigureInfo, VERTEX_BYTES } from "../src/game/figure/format";
 import { Gait } from "../src/game/figure/gait";
+import { Hand } from "../src/game/figure/hand";
 import { Joints } from "../src/game/figure/joints";
 import { newPlace, placeOf } from "../src/game/figure/limb";
 import { Skirt } from "../src/game/figure/skirt";
@@ -91,7 +93,8 @@ test("a skirt covers the knees of whoever sits down at once, and stays off the f
   const knee = whereIs("kneeR");
   expect(front[0]!.y).toBeGreaterThan(knee.y);
   expect(front[3]!.z).toBeLessThan(knee.z);
-  expect(front[3]!.y).toBeLessThan(knee.y);
+  // And its hem hangs down there.
+  expect(front[3]!.y).toBeLessThan(front[2]!.y - 0.05);
   for (const bone of list) if (bone.name.startsWith("skirt")) expect(whereIs(bone.name).y).toBeGreaterThan(0);
 });
 
@@ -106,5 +109,30 @@ test("a skirt does not slide up on whoever sneaks", async () => {
     skirt.update(ground, 1 / 60);
     // It is 60 cm long. If it lies on the thighs in folds, much less of that is left.
     expect(whereIs("skirt5-12").distanceTo(whereIs("skirt0-12"))).toBeGreaterThan(0.4);
+  }
+});
+
+test("a skirt covers the raised knee of whoever kneels at a box", async () => {
+  const { bones, skirt, ground, whereIs } = await inSkirt();
+  const [gait, group] = [new Gait(bones, 0), new Group()];
+  const work = new AtWork(bones, { L: new Hand(bones, "L"), R: new Hand(bones, "R") }, KNEELING);
+  const box = { isSlammed: false, effort: newEffort(), hold: () => {} };
+  const [line, hit] = [new Ray(), new Vector3()];
+  /** Whether cloth is between the knee and somebody who looks from there. */
+  const isHidden = (from: Vector3) => {
+    line.set(whereIs("kneeL"), from);
+    return Array.from({ length: 5 * 16 }, (_, i) => {
+      const [ring, one, next] = [Math.floor(i / 16), i % 16, (i + 1) % 16];
+      const [a, b, c, d] = [[ring, one], [ring, next], [ring + 1, one], [ring + 1, next]].map(([r, knot]) => whereIs(`skirt${r}-${knot}`)) as [Vector3, Vector3, Vector3, Vector3];
+      return line.intersectTriangle(a, b, c, false, hit) ?? line.intersectTriangle(b, c, d, false, hit);
+    }).some(Boolean);
+  };
+  for (let frame = 0; frame < 600; frame++) {
+    gait.update({ speed: 0, forward: 0, side: 0, turn: 0 }, group, undefined, frame / 60, 1 / 60);
+    // They pull at it with all of their weight.
+    box.effort.back = Math.sin(frame / 15);
+    work.update(box, group, frame / 60, 1 / 60);
+    skirt.update(ground, 1 / 60);
+    if (frame > 60 && frame % 10 === 0) for (const from of [[-1, 0, 0], [-1, 1, 0], [0, 1, 0], [-1, 0, -1]] as const) expect(isHidden(new Vector3(...from).normalize())).toBe(true);
   }
 });
