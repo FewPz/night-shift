@@ -1,4 +1,4 @@
-import { FULL_HEALTH, PARTS } from "@night-shift/shared";
+import { FULL_HEALTH, type Item, PARTS } from "@night-shift/shared";
 import { SCREENS } from "@night-shift/shared/map";
 import { useFrame, useThree } from "@react-three/fiber";
 import { type RefObject, Suspense, use, useCallback, useEffect, useRef, useState } from "react";
@@ -22,6 +22,8 @@ import { OwnRepair } from "../match/own-repair";
 import { OwnSearch } from "../match/own-search";
 import { loadServers, type Servers } from "../racks/load-racks";
 import { useSharpness } from "../sharpness";
+import { cue } from "../sound/cues";
+import { MatchSounds } from "../sound/MatchSounds";
 import { Flames } from "../things/flames";
 import { LooseThings } from "../things/loose-things";
 import { Torch } from "../Torch";
@@ -148,7 +150,11 @@ function Scene({ session, roster, finale, page, onReady }: MatchSceneProps) {
   const { building, cast, ghost, boxes, servers, loose, flames } = use(loadInside(useThree((state) => state.gl)));
   const [sight] = useState<Sight>(() => ({ eyes: new Vector3(), tooClose: false }));
   const { racks } = servers;
-  const [own] = useState(() => new OwnSearch(session, (id) => boxes.get(id)?.slam()));
+  const [own] = useState(() => new OwnSearch(session, (id) => {
+    const box = boxes.get(id)!;
+    box.slam();
+    cue("slam", box.group.position);
+  }));
   const [repair] = useState(() => new OwnRepair(session, loadEasy, (id) => racks.get(id)?.spark()));
   const controls = useRef<Controls>(null);
   const numbers = useNumbers(roster);
@@ -212,6 +218,7 @@ function Scene({ session, roster, finale, page, onReady }: MatchSceneProps) {
           />
         );
       })}
+      <MatchSounds session={session} roster={roster} own={own} repair={repair} racks={racks} ghost={ghost} eyes={sight.eyes} />
       <Pictures onReady={onReady} />
     </>
   );
@@ -416,8 +423,12 @@ function Survivor({ cast, ghost, controls, named, workOf, ...body }: SurvivorPro
   const [last] = useState(() => ({ health: 0, stun: 0 }));
   const { session, player } = body;
   useEffect(() => () => actor.leave(), [actor]);
+  const [uses] = useState(() => (item: Item) => {
+    actor.hand.use(item);
+    cue(item, actor.group.position);
+  });
   // Their own player has seen it already.
-  useEffect(() => session.onItemUsed(({ by, item }) => by === player.id && !player.isSelf && actor.hand.use(item)), [session, actor, player.id, player.isSelf]);
+  useEffect(() => session.onItemUsed(({ by, item }) => by === player.id && !player.isSelf && uses(item)), [session, uses, player.id, player.isSelf]);
   useFrame(() => {
     Object.assign(actor, workOf(player));
     const state = session.bodyOf(player.id);
@@ -442,7 +453,7 @@ function Survivor({ cast, ghost, controls, named, workOf, ...body }: SurvivorPro
     looks.pitch = view.pitch;
     const item = view.takeStrike() && session.useItem();
     if (!item) return;
-    actor.hand.use(item);
+    uses(item);
     view.aimsUntil = performance.now() + AIMS;
   });
   useActor(actor, body);

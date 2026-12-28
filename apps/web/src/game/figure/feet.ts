@@ -1,5 +1,6 @@
-import { RUN_SPEED, WALK_SPEED } from "@night-shift/shared/movement";
+import { CROUCH_SPEED, RUN_SPEED, WALK_SPEED } from "@night-shift/shared/movement";
 import { type Group, MathUtils, Quaternion, Vector3 } from "three";
+import { cue } from "../sound/cues";
 import type { Place } from "./limb";
 
 const { clamp, euclideanModulo, lerp, smoothstep } = MathUtils;
@@ -38,6 +39,8 @@ const HIP = 0.084;
 const FAR = [0.43, 0.57] as const;
 /** They are somewhere else after more than so many metres in one picture. */
 const JUMP = 0.5;
+/** How loud a step is for somebody who sneaks, how much a walk adds to that, and a run to a walk. */
+const LOUD = [0.2, 0.3, 0.5] as const;
 
 /** What the shoe rolls over, as seen from the ankle: its heel, and what is left of the sole when the toes bend. How high, and how far back. */
 const ANKLE = 0.088;
@@ -300,6 +303,10 @@ export class Feet {
     foot.aim(this.aim(side, ahead, lead), lead + this.straight(side), delta);
     foot.way = Math.min(1, foot.way + pace * delta);
     foot.swing(high, running);
+    if (foot.way < 1) return;
+    const { speed } = this;
+    const loud = LOUD[0] + LOUD[1] * clamp((speed - CROUCH_SPEED) / (WALK_SPEED - CROUCH_SPEED), 0, 1) + LOUD[2] * clamp((speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED), 0, 1);
+    cue("step", this.goal.set(foot.at.x, this.body.y, foot.at.z), loud);
   }
 
   private stand(side: Side, carries: number, delta: number): void {

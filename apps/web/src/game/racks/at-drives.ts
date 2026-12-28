@@ -1,5 +1,6 @@
 import { type Object3D, Vector3 } from "three";
 import type { Workable } from "../figure/at-work";
+import { cue } from "../sound/cues";
 
 const SIDES = ["L", "R"] as const;
 /** Metres from the middle of a rack to the hand that is next to its keys and to the other one, and how high above the floor each of them reaches. */
@@ -43,6 +44,7 @@ export class AtDrives implements Workable {
     this.pulls++;
     this.next = this.next === "L" ? "R" : "L";
     this.choose(this.next);
+    cue("drive", this.front.getWorldPosition(heard));
   }
 
   grip(hand: "L" | "R", out: Vector3): Vector3 {
@@ -69,3 +71,5 @@ export class AtDrives implements Workable {
     this.goals[hand].set(this.side * (ASIDE[place] + (Math.random() - 0.5) * 0.05), low + (high - low) * Math.random(), FACE);
   }
 }
+
+const heard = new Vector3();

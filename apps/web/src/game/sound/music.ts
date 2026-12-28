@@ -1,11 +1,15 @@
 import type { Library } from "./library";
 import { type Instrument, KEYS, type Mood, type Note, type Piece, PIECES } from "./pieces";
+import { MUSIC } from "./table";
 
 /** Notes are given to the browser so many seconds ahead, because a page that draws a building is not on time. That is looked after so often, in milliseconds. */
 const [AHEAD, OFTEN] = [1.5, 400];
 /** Seconds in which a piece comes, and in which it goes. */
 const COMES: Readonly<Record<Mood, number>> = { launch: 3, match: 5, finale: 1.5 };
 const GOES = 5;
+const ALL = Object.keys(KEYS) as Instrument[];
+/** What has to be ready before a piece begins. The finale comes all of a sudden, so that a match gets everything ready for it. */
+export const BANDS: Readonly<Record<Mood, readonly Instrument[]>> = { launch: ["felt", "pad", "far"], match: ALL, finale: ALL };
 
 interface Playing {
   mood: Mood;
@@ -35,11 +39,11 @@ export class Music {
     clearInterval(this.timer);
     this.playing = this.timer = undefined;
     if (!mood) return;
-    this.library.want(Object.keys(KEYS) as Instrument[]);
+    this.library.want(BANDS[mood]);
     const gain = this.context.createGain();
     gain.connect(this.out);
     gain.gain.value = 0;
-    gain.gain.setTargetAtTime(1, this.context.currentTime, COMES[mood] / 3);
+    gain.gain.setTargetAtTime(10 ** (MUSIC[mood] / 20), this.context.currentTime, COMES[mood] / 3);
     this.playing = { mood, piece: PIECES[mood](this.random), gain, until: 0, sources: new Set() };
     this.timer = setInterval(() => this.fill(this.context.currentTime + AHEAD), OFTEN);
   }
@@ -47,8 +51,7 @@ export class Music {
   /** Gives the browser all notes up to a moment. */
   fill(until: number): void {
     const { playing } = this;
-    // It begins when all instruments are there.
-    if (!playing || !(Object.keys(KEYS) as Instrument[]).every((on) => this.library.takes(on).length > 0)) return;
+    if (!playing || !BANDS[playing.mood].every((on) => this.library.takes(on).length > 0)) return;
     playing.until = Math.max(playing.until, this.context.currentTime + 0.1);
     while (playing.until < until) {
       const { seconds, notes } = playing.piece();

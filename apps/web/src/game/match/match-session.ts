@@ -228,7 +228,7 @@ export class MatchSession {
   }
 
   /** What can be seen of how somebody is. Another number of blows is a new blow. */
-  bodyOf(id: string): Pick<PlayerState, "life" | "health" | "crouched" | "helping" | "blows" | "stun" | "exposed" | "item" | "doing"> | undefined {
+  bodyOf(id: string): Pick<PlayerState, "life" | "health" | "stamina" | "crouched" | "helping" | "blows" | "stun" | "exposed" | "item" | "doing"> | undefined {
     return this.room.state.players.get(id);
   }
 

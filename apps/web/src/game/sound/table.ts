@@ -1,3 +1,5 @@
+import type { Mood } from "./pieces";
+
 /** How something can be heard. Every sound is stored equally loud, and this says how loud it is in the game. */
 interface Heard {
   /** Metres from which nothing of it is left. Without it, it is heard everywhere, and comes from nowhere. */
@@ -10,10 +12,12 @@ interface Heard {
   most?: number;
   /** It always has the same pitch. The others vary a little, so that nobody hears the same sound twice. */
   steady?: true;
+  /** It sounds far away already, and no wall changes that. */
+  through?: true;
 }
 
-// Whoever sneaks has a strength of 0.15, whoever walks one of 0.5, and whoever runs one of 1. It shortens the reach as well: 14 m at a run
-// are 7 m at a walk.
+// Whoever sneaks has a strength of 0.2, whoever walks one of 0.5, and whoever runs one of 1. It shortens the reach as well: 14 m at a run
+// are 7 m at a walk, and less than 3 m for whoever sneaks.
 const STEP: Heard = { reach: 14, loud: -5, own: -9, most: 8 };
 const VOICE: Heard = { reach: 16, loud: -3 };
 
@@ -30,7 +34,7 @@ export const SOUNDS = {
   hit: { reach: 16, loud: 1 },
   fall: { reach: 14, loud: -2 },
   /** Only for whoever sees the ghost, or whom the ghost sees. */
-  heart: { loud: -7, steady: true },
+  heart: { loud: -12, steady: true },
 
   stomp: { reach: 14, loud: -2, own: -10 },
   drag: { reach: 12, loud: -8, own: -10 },
@@ -50,7 +54,8 @@ export const SOUNDS = {
   "door-shuts": { reach: 20, loud: 1 },
   "cables-grow": { reach: 12, loud: -6 },
   "lift-moves": { reach: 12, loud: -11 },
-  "lift-doors": { reach: 12, loud: -9 },
+  "lift-opens": { reach: 12, loud: -9 },
+  "lift-closes": { reach: 12, loud: -9 },
   "lift-rings": { reach: 16, loud: -13, steady: true },
 
   padlock: { reach: 6, loud: -12 },
@@ -76,7 +81,7 @@ export const SOUNDS = {
   sip: { reach: 6, loud: -13 },
   swallow: { reach: 4, loud: -15 },
 
-  key: { reach: 8, loud: -15, most: 5 },
+  key: { reach: 8, loud: -18, most: 5 },
   drive: { reach: 8, loud: -15 },
   "part-in": { reach: 7, loud: -9 },
   /** Only for whoever gets a command. */
@@ -92,16 +97,18 @@ export const SOUNDS = {
   wind: { reach: 13, loud: -18 },
   lamp: { reach: 6, loud: -21 },
   drip: { reach: 13, loud: -15 },
-  metal: { reach: 60, loud: -7 },
+  metal: { reach: 60, loud: -9, through: true },
   "exit-opens": { reach: 40, loud: -1 },
-  /** In the finale, until everybody has heard it. Then it is `CALMS` decibels less. */
-  alarm: { reach: 70, loud: -8, steady: true },
+  alarm: { reach: 45, loud: -4, steady: true },
 
   won: { loud: -4, steady: true },
   lost: { loud: -3, steady: true },
   button: { loud: -20 },
   paper: { loud: -21 },
 } satisfies Record<string, Heard>;
+
+/** How loud the music is, in decibels beside how it is written. */
+export const MUSIC: Readonly<Record<Mood, number>> = { launch: 3, match: -8, finale: -2 };
 
 export type Sound = keyof typeof SOUNDS;
 export const heardOf = (sound: Sound): Heard => SOUNDS[sound];

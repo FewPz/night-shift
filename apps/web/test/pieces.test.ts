@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { BANDS } from "../src/game/sound/music";
 import { KEYS, type Mood, type Note, PIECES } from "../src/game/sound/pieces";
 
 /** Chance that is the same in every run. */
@@ -25,6 +26,7 @@ describe("music", () => {
         expect(Math.min(...KEYS[on].map((made) => Math.abs(made - key)))).toBeLessThanOrEqual(5);
         expect(at).toBeGreaterThanOrEqual(0);
         expect(Math.abs(side)).toBeLessThanOrEqual(1);
+        expect(BANDS[mood]).toContain(on);
       }
     }
   });

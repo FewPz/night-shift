@@ -46,6 +46,19 @@ export function loadSharpness(): number {
 
 export const saveSharpness = (share: number) => write(SHARPNESS_KEY, String(share));
 
+/** What has a volume of its own. */
+export type Group = "effects" | "music";
+const volumeKey = (group: Group) => `night-shift:volume:${group}`;
+export const USUAL_VOLUME = 0.8;
+
+/** From 0 to 1. */
+export function loadVolume(group: Group): number {
+  const share = Number(read(volumeKey(group)) ?? USUAL_VOLUME);
+  return share >= 0 && share <= 1 ? share : USUAL_VOLUME;
+}
+
+export const saveVolume = (group: Group, share: number) => write(volumeKey(group), String(share));
+
 /** Whether commands are typed with arrows instead of letters. */
 export const loadEasy = (): boolean => read(EASY_KEY) === "yes";
 

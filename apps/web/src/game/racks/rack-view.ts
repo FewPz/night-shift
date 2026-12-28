@@ -8,6 +8,7 @@ import type { BuildingUniforms } from "../building/uniforms";
 import type { Workable } from "../figure/at-work";
 import type { LightAround } from "../figure/light-around";
 import type { Figure } from "../figure/load";
+import { cue } from "../sound/cues";
 import { AtDrives } from "./at-drives";
 import { Plugged } from "./parts";
 import { RackFace } from "./rack-face";
@@ -20,7 +21,7 @@ const FLASH = new Color(2.2, 2.7, 3.6);
 const [DARK, RETURNS] = [1.3, 0.8];
 /** Metres in front of its socket where somebody holds a part before they push it in, and when they do that, as a share of the time that it takes. */
 const HELD = 0.14;
-const PUSHES = [0.5, 0.86] as const;
+export const PUSHES = [0.5, 0.86] as const;
 /** Metres in front of the rack where the light on its parts is measured. */
 const AHEAD = 0.9;
 /** How far from the middle of the keys the hands are, how high over them a finger is lifted, and how fast it comes down again. */
@@ -104,6 +105,7 @@ export class RackView implements Workable {
   /** A command was missed. */
   spark(): void {
     this.sparked = 0;
+    cue("spark", this.group.position);
   }
 
   get isSlammed(): boolean {
@@ -124,6 +126,7 @@ export class RackView implements Workable {
   private press(): void {
     this.lifted[this.hand] = 1;
     this.hand = this.hand === "L" ? "R" : "L";
+    cue("key", this.group.position);
   }
 
   /** How far a part is in, from 0 to 1. The server says when it is. */

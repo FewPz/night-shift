@@ -4,10 +4,10 @@ import { givesWay, leftAt } from "./hearing";
 import type { Library } from "./library";
 import { heardOf, type Sound, VOICES, WALLS } from "./table";
 
-/** Fainter than this it is not worth the work, and what goes on for longer begins a little above that. */
-const [NOTHING, BEGINS] = [0.0012, 0.002];
-/** Seconds until somebody looks again whether there is a wall in between. */
-const LOOKS = 0.25;
+/** Fainter than this it is lost in the noise of the building, and what goes on for longer begins a little above that. */
+const [NOTHING, BEGINS] = [0.004, 0.006];
+/** Seconds until somebody looks again whether there is a wall in between. The last part of the way does not count, in metres, because a sound may come from the floor or out of a wall. */
+const [LOOKS, LAST] = [0.25, 0.3];
 /** Seconds in which a sound follows what happens to it, in which one goes that has to make room, and in which one begins and ends that goes on for longer. */
 const [FOLLOWS, CUT, FADES] = [0.06, 0.03, 0.35];
 /** Whoever is so near to their head does it themselves, in metres. */
@@ -16,6 +16,8 @@ const OWN = 0.75;
 const [PITCHES, DECIBELS] = [0.045, 1.5];
 /** Nearer to the camera than this, in metres, it comes from ahead, because it could jump from one ear to the other. */
 const CLOSE = 1;
+/** After more than so many metres in one picture, the player is somewhere else. */
+const JUMP = 2;
 
 interface Voice {
   sound: Sound;
@@ -50,6 +52,8 @@ const fromDecibels = (decibels: number) => 10 ** (decibels / 20);
 export class Mixer {
   private readonly voices = new Set<Voice>();
   private readonly loops = new Map<string, Voice>();
+  /** When somebody looks again whether one of these can be heard. Most of them are too far away. */
+  private readonly again = new Map<string, number>();
   private readonly last = new Map<Sound, AudioBuffer>();
   /** The head of the player. How far away something is counts from there, and not from the camera behind them. */
   private readonly ears = new Vector3();
@@ -63,16 +67,11 @@ export class Mixer {
     readonly library: Library,
   ) {}
 
-  /** How many sounds can be heard now. */
-  get busy(): number {
-    return this.voices.size + this.loops.size;
-  }
-
   /** Plays a sound once. */
   play(sound: Sound, { at, strength = 1, faster = 1, late = 0 }: How = {}): void {
     const { reach = 0, loud: decibels, most = 3, steady } = heardOf(sound);
     const [pitch, louder] = steady ? [1, 0] : [1 + PITCHES * (2 * Math.random() - 1), DECIBELS * (2 * Math.random() - 1)];
-    const place = { at, power: fromDecibels(decibels + louder - this.less(sound, at)) * strength, reach: reach * strength };
+    const place = { sound, at, power: fromDecibels(decibels + louder - this.less(sound, at)) * strength, reach: reach * strength };
     const [walls, loud] = this.arrives(place);
     if (loud < NOTHING) return;
     const buffer = this.pick(sound);
@@ -82,7 +81,7 @@ export class Mixer {
       if (other === "none") return;
       if (other !== "room") this.end(other, CUT);
     }
-    const voice = this.start(sound, buffer, { ...place, walls, loud }, faster * pitch, late);
+    const voice = this.start(buffer, { ...place, walls, loud }, faster * pitch, late);
     voice.gain.gain.value = loud;
     this.voices.add(voice);
   }
@@ -96,10 +95,13 @@ export class Mixer {
     const power = fromDecibels(decibels) * strength;
     let voice = this.loops.get(key);
     if (!voice) {
-      const [walls, loud] = this.arrives({ at, power, reach });
+      const now = this.context.currentTime;
+      if (now < (this.again.get(key) ?? 0)) return;
+      this.again.set(key, now + LOOKS);
+      const [walls, loud] = this.arrives({ sound, at, power, reach });
       const buffer = loud < BEGINS ? undefined : this.pick(sound);
       if (!buffer) return;
-      voice = this.start(sound, buffer, { at, power, reach, walls, loud }, faster, 0, from ?? Math.random() * buffer.duration);
+      voice = this.start(buffer, { sound, at, power, reach, walls, loud }, faster, 0, from ?? Math.random() * buffer.duration);
       voice.gain.gain.value = 0;
       voice.gain.gain.setTargetAtTime(loud, this.context.currentTime, FADES / 3);
       this.loops.set(key, voice);
@@ -109,6 +111,8 @@ export class Mixer {
 
   /** Called once for every picture, after everybody has moved. */
   update(ears: Vector3, camera: Camera): void {
+    const jumps = this.ears.distanceTo(ears) > JUMP;
+    if (jumps) this.again.clear();
     this.ears.copy(ears);
     this.view.copy(camera.matrixWorld).invert();
     const now = this.context.currentTime;
@@ -125,7 +129,7 @@ export class Mixer {
         continue;
       }
       this.turn(voice, voice.at);
-      const isDue = now - voice.looked > LOOKS;
+      const isDue = jumps || now - voice.looked > LOOKS;
       if (isDue) voice.looked = now;
       const [walls, loud] = this.arrives(voice, isDue ? undefined : voice.walls);
       if (walls !== voice.walls) voice.wall?.frequency.setTargetAtTime(WALLS[walls]!.below, now, FOLLOWS);
@@ -151,11 +155,12 @@ export class Mixer {
   }
 
   /** How many walls are in between, and how loud it is behind them. */
-  private arrives({ at, power, reach }: Pick<Voice, "at" | "power" | "reach">, walls?: number): [walls: number, loud: number] {
+  private arrives({ sound, at, power, reach }: Pick<Voice, "sound" | "at" | "power" | "reach">, walls?: number): [walls: number, loud: number] {
     if (!at) return [0, power];
-    const left = power * leftAt(at.distanceTo(this.ears), reach);
-    if (left < NOTHING) return [walls ?? 0, left];
-    const between = walls ?? wallsBetween(this.ears, at, WALLS.length - 1);
+    const far = at.distanceTo(this.ears);
+    const left = power * leftAt(far, reach);
+    if (left < NOTHING || heardOf(sound).through) return [walls ?? 0, left];
+    const between = walls ?? wallsBetween(this.ears, this.way.copy(at).lerp(this.ears, Math.min(1, LAST / Math.max(far, LAST))), WALLS.length - 1);
     return [between, left * WALLS[between]!.left];
   }
 
@@ -168,7 +173,7 @@ export class Mixer {
     return take;
   }
 
-  private start(sound: Sound, buffer: AudioBuffer, place: Pick<Voice, "at" | "power" | "reach" | "walls" | "loud">, faster: number, late: number, from?: number): Voice {
+  private start(buffer: AudioBuffer, place: Pick<Voice, "sound" | "at" | "power" | "reach" | "walls" | "loud">, faster: number, late: number, from?: number): Voice {
     const { context } = this;
     const source = new AudioBufferSourceNode(context, { buffer, playbackRate: faster, loop: from !== undefined });
     const gain = context.createGain();
@@ -176,7 +181,7 @@ export class Mixer {
     const panner = place.at && new PannerNode(context, { panningModel: "HRTF", rolloffFactor: 0 });
     const chain = [source, gain, wall, panner, this.out].filter((node) => node !== undefined);
     chain.reduce((from, to) => from.connect(to));
-    const voice: Voice = { sound, source, gain, wall, panner, looked: context.currentTime, ...place };
+    const voice: Voice = { source, gain, wall, panner, looked: context.currentTime, ...place };
     if (place.at) this.turn(voice, place.at);
     source.onended = () => {
       this.voices.delete(voice);
