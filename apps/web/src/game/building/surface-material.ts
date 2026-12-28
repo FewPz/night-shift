@@ -125,11 +125,13 @@ if (flatNormal.y > 0.6) {
   #endif
 } else {
   #ifdef CHARTED
-    vec4 mould = textureGrad(colorStack, vec3(vMetres / 3.0, float(MOULD)), mapX / 3.0, mapY / 3.0);
+    // Every side of the building starts somewhere else, or two walls would mirror each other in their corner.
+    vec2 sheet = vMetres + vec2(dot(sign(flatNormal.xz) * step(0.71, abs(flatNormal.xz)), vec2(5.3, 7.9)), 0.0);
+    vec4 mould = textureGrad(colorStack, vec3(sheet / 3.0, float(MOULD)), mapX / 3.0, mapY / 3.0);
     float damp = clamp((0.34 + corner * 1.05 + drift * 0.85) * age, 0.0, 1.0);
     if (layer == PAINT) {
-      vec4 flake = textureGrad(colorStack, vec3(vMetres / 1.8, float(PEEL)), mapX / 1.8, mapY / 1.8);
-      vec4 flakeEdge = textureGrad(slopeStack, vec3(vMetres / 1.8, float(PEEL)), mapX / 1.8, mapY / 1.8);
+      vec4 flake = textureGrad(colorStack, vec3(sheet / 1.8, float(PEEL)), mapX / 1.8, mapY / 1.8);
+      vec4 flakeEdge = textureGrad(slopeStack, vec3(sheet / 1.8, float(PEEL)), mapX / 1.8, mapY / 1.8);
       float cracked = clamp(damp * 1.3 - 0.1, 0.0, 1.0);
       float share = clamp((0.03 + corner * 0.34 + max(drift, 0.0) * 0.45) * age, 0.0, 0.75);
       // The scan repeats itself, so other flakes come first in every place.
@@ -156,6 +158,11 @@ if (flatNormal.y > 0.6) {
       metal *= 1.0 - rust;
     }
   #endif
+  // On what is dark, dust shows instead. Screens are wiped by nobody either, but shine through it.
+  float dark = (1.0 - smoothstep(0.012, 0.15, dot(surface, vec3(0.2126, 0.7152, 0.0722)))) * step(vLook.w, 0.0) * age;
+  float dusty = dark * clamp(0.3 + corner * 0.6 + drift * 0.8, 0.0, 1.0) * (0.25 + 0.75 * worn.b);
+  surface = mix(surface, DUST, dusty * 0.3);
+  rough = mix(rough, 0.85, dusty * 0.7);
 }
 `;
 

@@ -367,6 +367,14 @@ export class MeshWriter {
     part.count += corners.length;
   }
 
+  /** Like a shape, but so thin that both of its sides can be seen. They share their light. */
+  leaf(finish: Finish, corners: readonly Corner[], triangles: readonly number[]): void {
+    this.shape(finish, corners, triangles);
+    const { index } = this.part(this.room, false);
+    const front = index.values.slice(-triangles.length);
+    for (let i = 0; i < front.length; i += 3) index.push(front[i]!, front[i + 2]!, front[i + 1]!);
+  }
+
   /**
    * A flat rectangle from one corner along two sides, cut at the given distances along both.
    * The texture follows the sides.
