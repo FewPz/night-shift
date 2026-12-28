@@ -35,6 +35,20 @@ Each app answers `GET /health`.
 - `bun run textures`, `bun run figures`, `bun run light`, `bun run ink`: build what the
   game shows, see below
 
+## Results of matches
+
+When a match is over, the game-server sends how it was to `POST /internal/matches` of the api, which keeps it.
+It finds the api at `API_INTERNAL_URL`, just as the api finds the game-server at `GAME_SERVER_INTERNAL_URL`.
+Both sides show `SERVER_TO_SERVER_SECRET`, so no page can send a score. `bun run dev` adds the variable to an
+`.env` that does not have it yet.
+
+- Every match has a `matchId`, and the api keeps it once, however often it comes.
+- If the api is away, the game-server tries again for about five minutes, and the players notice nothing. What
+  the api refuses is not sent again. Whatever is lost in the end is in the log of the game-server.
+- The api only keeps what became of everybody. Statistics and the leaderboard are worked out from that every
+  time, in `apps/api/src/modules/matches.ts`, so another decision there also changes what is long over.
+- Cancelled matches (`ghost-left`) are in the history of a player, and count nowhere.
+
 ## The building and its pictures
 
 [MAP.md](../MAP.md) describes the building, its rooms and how to change the map.

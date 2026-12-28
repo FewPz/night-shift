@@ -34,6 +34,7 @@ import {
   signalOf,
 } from "@night-shift/shared/net";
 import { type AuthContext, type Client, type Delayed, Room, ServerError } from "colyseus";
+import type { SendMatch } from "../api";
 import type { JoinGrant, JoinTokenVerifier } from "../auth/join-token";
 import { Doings } from "./doings";
 import { Fights } from "./fights";
@@ -57,7 +58,7 @@ interface Seat {
 }
 
 /** Colyseus creates rooms itself, so what they depend on is bound to a subclass here. */
-export function createMatchRoom(tokens: JoinTokenVerifier) {
+export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch) {
   return class MatchRoom extends Room<{ state: MatchState; input: MoveInput }> {
     override maxClients = MATCH_PLAYER_COUNT;
     override patchRate = 1000 / STATE_PATCH_RATE;
@@ -159,6 +160,10 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
     private endsAt = 0;
     /** Everybody who is in the match, and not only watching. Whoever has left stays in it, as they were then. */
     private readonly cast = new Map<string, PlayerState>();
+    /** Their player ids. The seats lose whoever leaves. */
+    private playerIds = new Map<string, string>();
+    /** When the match began, in milliseconds since the epoch. */
+    private beganAt = 0;
 
     static override async onAuth(
       token: string,
@@ -241,6 +246,12 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
       this.checkEnd();
     }
 
+    /** Everybody is about to be thrown out. That is nobody's fault, so the match is cancelled before they count as dead. */
+    override onBeforeShutdown() {
+      if (this.state.phase !== "waiting") this.end("ghost-left");
+      super.onBeforeShutdown();
+    }
+
     override onDispose() {
       this.movement.dispose();
       this.sight.dispose();
@@ -305,6 +316,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
       this.repairs.place();
       this.cast.clear();
       for (const [sessionId, player] of this.state.players) this.cast.set(sessionId, player);
+      this.playerIds = new Map([...this.seats].map(([sessionId, { playerId }]) => [sessionId, playerId]));
+      this.beganAt = Date.now();
       const { survivorSpawns, ghostSpawn } = IT_BUILDING.data;
       let next = 0;
       for (const player of this.state.players.values()) {
@@ -341,6 +354,13 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
       this.state.phase = "waiting";
       this.settle();
       this.broadcast(ServerMessage.MatchOver, { end, players } satisfies MatchResult);
+      void sendMatch({
+        matchId: crypto.randomUUID(),
+        end,
+        beganAt: this.beganAt,
+        endedAt: Date.now(),
+        players: players.map(({ id, role, life, score }) => ({ playerId: this.playerIds.get(id)!, role, life, score })),
+      });
     }
 
     /** Puts building and people back to how they were at first. */

@@ -26,9 +26,11 @@ function findFreePort(): Promise<number> {
   });
 }
 
-export async function startGameServer() {
+/** Without an address, nobody is there to take the results. Rooms work all the same. */
+export async function startGameServer(apiUrl = "http://127.0.0.1:1") {
   const server = createGameServer({
     webOrigin: WEB_ORIGIN,
+    apiUrl,
     joinTokenSecret: JOIN_TOKEN_SECRET,
     serverSecret: SERVER_SECRET,
   });
