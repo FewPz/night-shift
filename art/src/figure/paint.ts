@@ -1,14 +1,15 @@
 // Colours the student: cloth that was worn for days, skin, hair and leather. Everything is
 // painted by where it is on the body, so that dirt sits where people really get dirty.
-import { subtract, type Vec3 } from "../../../apps/web/src/game/building/mesh";
+import { dot, subtract, type Vec3 } from "../../../apps/web/src/game/building/mesh";
 import { clamp, noise, rough, step } from "../noise";
-import { CUFF_EDGE, downHand, EYE, FACE, HAND, head, hand, inShoe, lids, mouth, nails, shoe } from "./anatomy";
+import { BACKS, beyondJoints, CUFF_EDGE, DIGITS, EYE, FACE, HAND, head, hand, inShoe, lids, mouth, nail, nearDigits, shoe } from "./anatomy";
 import { JOINTS } from "./body";
 import { base, color, creased, drops, layer, line, over, peak, seam, tideMark, times, truth, wipe } from "./brushes";
 import { SEWN_ON, SLEEVE_SEAM, TUCK } from "./clothes";
 import type { Tube } from "./cloth";
 import type { Grown } from "./grow";
 import { hairline } from "./hair";
+import { HAND_PICTURE } from "./hand";
 import type { Patch } from "./patch";
 import { REGIONS } from "./regions";
 import { type Dab, type Painter, type Piece, Sheet } from "./sheet";
@@ -69,7 +70,8 @@ export function paint({ piece, tube, patch }: Canvas): Piece {
       sheet.patch(patch, region, headPainter, truth(head), ([x, , z]) => Math.hypot(x, z - 0.012));
       sheet.soften(region, 3);
     }
-    if (piece === "hand") sheet.patch(patch, region, handPainter, truth(hand), () => 0);
+    // Fingers move, so half of the shade between them has to do.
+    if (piece === "hand") sheet.patch(patch, region, handPainter, (at) => ({ open: 0.5 + 0.5 * truth(hand)(at).open }), () => 0);
     if (piece === "shoe") sheet.patch(patch, region, shoePainter, truth(shoe), (at) => inShoe(...at)[1]);
   }
   sheet.emboss(region, METRES[piece]);
@@ -77,7 +79,7 @@ export function paint({ piece, tube, patch }: Canvas): Piece {
 }
 /** How large the pieces are in the world. */
 const METRES: Record<Exclude<PieceName, "small">, readonly [number, number]> = {
-  shirt: [1.02, 0.56], sleeve: [0.42, 0.57], leg: [0.5, 1.02], head: [0.48, 0.36], hand: [0.24, 0.26], shoe: [0.32, 0.33],
+  shirt: [1.02, 0.56], sleeve: [0.42, 0.57], leg: [0.5, 1.02], head: [0.48, 0.36], hand: [HAND_PICTURE[0] * 1.07, HAND_PICTURE[1] * 1.04], shoe: [0.32, 0.33],
 };
 
 function paintSmall(): Sheet {
@@ -418,41 +420,49 @@ const headPainter: Painter = ({ at, facing }, dab) => {
   if (facing[1] < -0.5 && y < -0.08) dab.open *= 0.85;
 };
 
+/** The digit that a place belongs to. */
+const digitAt = (at: Vec3) => {
+  const near = nearDigits(at);
+  return near.indexOf(Math.min(...near));
+};
 const handPainter: Painter = ({ at, facing }, dab) => {
   skin(dab, at, 131);
   const from = subtract(at, JOINTS.wrist);
-  const out = (way: Vec3, value: Vec3) => way[0] * value[0] + way[1] * value[1] + way[2] * value[2];
-  const [along, thumb] = [downHand(at), out(HAND.thumb, from)];
-  const palm = step(-0.1, 0.5, out(HAND.palm, facing));
+  const [along, thumb] = [dot(from, HAND.down), dot(from, HAND.thumb)];
+  const digit = digitAt(at);
+  const joints = beyondJoints(at, digit);
+  const palm = step(-0.1, 0.5, -dot(BACKS[digit]!, facing));
   flushed(dab, palm * 0.7);
   times(dab, 1 + palm * 0.08);
+  /** A line in the skin, so many metres away and so many wide. */
+  const crease = (far: number, wide: number, strength: number) => {
+    const on = line(far + (noise(at[0] * 300 + at[2] * 200, at[1] * 300, 133) - 0.5) * 0.0012, wide) * strength;
+    dab.height -= on * 0.0004;
+    times(dab, 1 - on * 0.2);
+  };
   // Knuckles, and the creases on both sides of the joints.
-  flushed(dab, (1 - palm) * 0.9 * (peak(along, 0.094, 0.008) + peak(along, 0.13, 0.006) * 0.7));
-  for (const joint of [0.088, 0.13, 0.156]) {
-    const crease = Math.max(line(along - joint - 0.002 * Math.sin(thumb * 160), 0.0009), line(along - joint - 0.0032, 0.0007) * 0.6);
-    if (thumb < 0.036) {
-      dab.height -= crease * 0.0004;
-      times(dab, 1 - crease * 0.18);
-    }
+  if (digit > 0) flushed(dab, (1 - palm) * 0.9 * peak(joints[0]!, 0.001, 0.008) * peak(dot(subtract(at, DIGITS[digit]![0]!.a), HAND.thumb), 0, 0.007));
+  flushed(dab, (1 - palm) * 0.6 * peak(joints[1]!, 0, 0.005));
+  for (const [joint, far] of [[1, -0.0026], [1, 0], [1, 0.0026], [2, -0.0012], [2, 0.0012]] as const) crease(joints[joint]! - far, 0.0009, 1 - palm);
+  for (const [joint, far] of [[1, -0.0009], [1, 0.0014], [2, 0]] as const) crease(joints[joint]! - far, 0.0011, palm);
+  if (digit > 0) crease(joints[0]! - 0.0195, 0.0011, palm);
+  // Where the palm folds.
+  if (along < 0.09 && thumb < 0.036) {
+    crease(along - 0.073 - 0.35 * thumb - 4 * thumb * thumb, 0.0012, palm * step(0.024, 0.016, thumb));
+    crease(along - 0.057 - 0.28 * thumb, 0.0012, palm * step(-0.03, -0.022, thumb));
+    crease(Math.hypot(along - 0.026, thumb - 0.04) - 0.0375, 0.0012, palm * step(0.002, 0.012, along));
   }
-  if (palm > 0.4) {
-    for (const [slope, at0] of [[0.35, 0.062], [0.16, 0.073], [-1.6, 0.045]] as const) {
-      const crease = line(along - at0 - thumb * slope, 0.0012) * step(0.09, 0.08, along);
-      dab.height -= crease * 0.0005;
-      times(dab, 1 - crease * 0.24);
-    }
-  }
-  const nail = nails(at, facing);
-  if (nail > 0) {
-    times(dab, 1 + 0.16 * nail, 1 + 0.12 * nail, 1 + 0.12 * nail);
-    dab.rough += (0.28 - dab.rough) * nail;
-    dab.height += nail * 0.0003;
-    over(dab, SOIL, line(nail - 0.5, 0.42) * 0.55);
+  const hard = nail(at, facing, digit);
+  if (hard > 0) {
+    times(dab, 1 + 0.16 * hard, 1 + 0.12 * hard, 1 + 0.12 * hard);
+    dab.rough += (0.28 - dab.rough) * hard;
+    dab.height += hard * 0.0003;
+    over(dab, SOIL, line(hard - 0.5, 0.42) * 0.55);
   }
   // Hands touch everything.
-  const dirty = rough(along * 34, thumb * 38 + from[0] * 20, 137, 5) + 0.22 * step(0.08, 0.15, along);
-  over(dab, SOIL, step(0.5, 0.95, dirty) * 0.45);
-  over(dab, BLOOD, step(0.7, 0.8, rough(along * 46 + 5, thumb * 46, 139, 3)) * 0.6);
+  const [x, y, z] = at;
+  over(dab, SOIL, step(0.5, 0.95, rough(x * 30 + z * 26, y * 34 + z * 12, 137, 5) + 0.22 * step(0.08, 0.15, along)) * 0.45);
+  over(dab, BLOOD, step(0.7, 0.8, rough(x * 34 + z * 34, y * 46 - z * 9, 139, 3)) * 0.6);
 };
 
 const shoePainter: Painter = ({ at }, dab) => {

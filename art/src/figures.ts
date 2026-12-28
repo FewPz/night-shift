@@ -36,7 +36,7 @@ for (const name of wanted.length > 0 ? wanted : FIGURES) {
 
 async function student() {
   const raw = sewn(await grow(quick));
-  const patches = [...clothes(raw), ...solids(raw.head, raw.hand, raw.shoe), ...hair()];
+  const patches = [...clothes(raw), ...solids(raw.head, raw.shoe), ...hair()];
   const whole = new Sheet();
   for (const piece of await Promise.all(PIECES.map((name) => inWorker<Canvas, Piece>("paint.worker", canvasFor(name, raw, patches))))) whole.add(piece);
   const sheet = whole.bytes();

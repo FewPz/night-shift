@@ -33,7 +33,6 @@ async function make<T>(kind: keyof typeof RECIPES, name: string, quick: boolean,
 
 export interface Grown extends Fallen {
   head: Shaped;
-  hand: Shaped;
   shoe: Shaped;
 }
 
@@ -44,6 +43,6 @@ export async function grow(quick: boolean): Promise<Grown> {
     return { around: around!, rows: rows!, at: at as Float32Array };
   });
   const solid = (name: string) => make<Shaped>("solid", name, quick, ({ position, normal, index }) => ({ position: Float32Array.from(position), normal: Float32Array.from(normal), index: Uint32Array.from(index) }), (kept) => kept as unknown as Shaped);
-  const [shirt, sleeve, leg, head, hand, shoe] = await Promise.all([cloth("shirt"), cloth("sleeve"), cloth("leg"), solid("head"), solid("hand"), solid("shoe")]);
-  return { shirt, sleeve, leg, head, hand, shoe };
+  const [shirt, sleeve, leg, head, shoe] = await Promise.all([cloth("shirt"), cloth("sleeve"), cloth("leg"), solid("head"), solid("shoe")]);
+  return { shirt, sleeve, leg, head, shoe };
 }
