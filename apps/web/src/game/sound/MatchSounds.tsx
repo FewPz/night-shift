@@ -100,7 +100,7 @@ export function MatchSounds({ session, roster, own, repair, racks, ghost, eyes }
     if (!mixer) return;
     const time = performance.now() / 1000;
     const { phase } = session.getSnapshot();
-    now.happenings.hear(mixer, roster, phase, time);
+    now.happenings.hear(mixer, roster, phase, time, clock.elapsedTime);
     now.surroundings.hear(mixer, eyes, { now: time, clock: clock.elapsedTime, darkRoom: session.haunting.darkRoom, finale });
 
     const end = repair.card(performance.now())?.end ?? "";

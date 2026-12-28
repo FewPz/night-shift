@@ -2,6 +2,7 @@ import type { Life } from "@night-shift/shared";
 import { IT_BUILDING, SCREENS, toVec3 } from "@night-shift/shared/map";
 import type { MatchResult, Phase } from "@night-shift/shared/net";
 import { MathUtils, Vector3 } from "three";
+import { DOOR, SPEED } from "../figure/palms";
 import type { MatchSession, Pose, RosterEntry } from "../match/match-session";
 import type { Mixer } from "./mixer";
 
@@ -28,8 +29,8 @@ const AWAY = 1;
 const HEAD = { up: 1.5, crouched: 1.05, down: 0.35 };
 /** Somebody is out of breath below the first share of it, until they have the second one again. */
 const [TIRED, RESTED] = [0.2, 0.45];
-/** Seconds between two breaths of somebody who is out of breath and of the ghost, between two pulls at somebody on the floor, and two pushes against a way out. */
-const [PANTS, BREATHES, PULLS, PUSHES] = [[1.1, 1.35], [3.4, 6.5], [0.9, 1.5], [0.8, 1.2]] as const;
+/** Seconds between two breaths of somebody who is out of breath and of the ghost. */
+const [PANTS, BREATHES] = [[1.1, 1.35], [3.4, 6.5]] as const;
 /** Seconds after a server has started from which on it hums. */
 const HUMS = 2.6;
 
@@ -52,6 +53,8 @@ export class Happenings {
   private readonly pose: Pose = { x: 0, y: 0, z: 0, yaw: 0 };
   private ghost: Body | undefined;
   private now = Number.NEGATIVE_INFINITY;
+  /** What the clock of the scene says, which all bodies follow. */
+  private clock = 0;
   /** Nothing is new for whoever has just come in, and everything is put back when a match begins or ends. */
   private isFresh = true;
   /** When that was, in seconds. */
@@ -63,10 +66,10 @@ export class Happenings {
     private readonly isPushed: (rack: string) => boolean,
   ) {}
 
-  /** Called for every picture. `now` is in seconds. */
-  hear(mixer: Pick<Mixer, "play" | "hold">, roster: readonly RosterEntry[], phase: Phase, now: number): void {
+  /** Called for every picture. `now` and the `clock` of the scene are in seconds. */
+  hear(mixer: Pick<Mixer, "play" | "hold">, roster: readonly RosterEntry[], phase: Phase, now: number, clock: number): void {
     this.isFresh = now - this.now > AWAY;
-    this.now = now;
+    [this.now, this.clock] = [now, clock];
     if (this.was("phase", phase) !== undefined) [this.isFresh, this.putBackAt] = [true, now];
     for (const player of roster) this.hearBody(mixer, player);
     this.hearThings(mixer);
@@ -109,8 +112,8 @@ export class Happenings {
     const voice = voiceOf(player);
     this.hearLife(mixer, id, voice, life, lost);
     if (life !== "up") return;
-    if (helping && this.isDue(`${id} helps`, PULLS)) mixer.play("cloth", { at: feet });
-    if (doing === "escapes" && this.isDue(`${id} pushes`, PUSHES)) mixer.play("strain", { at: nearest(EXITS, feet), faster: 0.7 });
+    if (this.leans(id, SPEED) && helping) mixer.play("cloth", { at: feet });
+    if (this.leans(id, DOOR.pushes[1]) && doing === "escapes") mixer.play("strain", { at: nearest(EXITS, feet), faster: 0.7 });
     // Their own page knows at once how much breath they have left.
     const stamina = isSelf ? session.breath.stamina : state.stamina;
     body.tired = stamina < (body.tired ? RESTED : TIRED);
@@ -199,6 +202,11 @@ export class Happenings {
     this.lying[of] = now;
     if (this.isFresh) return [[], []];
     return [[...now].filter(([id]) => !before.has(id)), [...before].filter(([id]) => !now.has(id))];
+  }
+
+  /** Whether somebody who sways at this speed puts their weight into it again right now. */
+  private leans(who: string, speed: number): boolean {
+    return this.was(`${who} leans ${speed}`, Math.floor((this.clock * speed) / (2 * Math.PI))) !== undefined;
   }
 
   /** Whether it is time again for something that goes on, every so many seconds. */

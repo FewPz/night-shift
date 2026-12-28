@@ -6,7 +6,7 @@ import { aiming, pointing } from "./hand";
 const { clamp } = MathUtils;
 
 /** Where the palms are on a door, seen from whoever pushes it, how they are turned there, see `aiming`, how much weight is behind them, and how much of it comes and goes how fast. Their fingers are straight. */
-const DOOR = { at: [0.19, 1.24, -0.6], aims: [72, 12, 0], closes: 0.2, weight: -0.6, bows: 0.16, pushes: [0.35, 4.2] } as const;
+export const DOOR = { at: [0.19, 1.24, -0.6], aims: [72, 12, 0], closes: 0.2, weight: -0.6, bows: 0.16, pushes: [0.35, 4.2] } as const;
 
 /** Both palms of somebody on a door in front of them. */
 export class OnDoor implements Workable {
@@ -38,7 +38,8 @@ const BACK = { shoulders: -0.33, hips: 0.08, near: 0.06, wide: 0.19, high: 0.12,
 /** How far in front of somebody on their knees it should be, how far apart their palms are, how much farther away the right one is, and how much the fingers point to each other. */
 const [AHEAD, APART, FARTHER, INWARDS] = [0.46, 0.1, 0.03, 0.3];
 /** How far they bow and turn for it, and how their weight comes and goes while they press, and how fast. */
-const [BOWS, TURNED, WEIGHT, MUCH, SPEED] = [0.28, -0.12, 0.05, 0.3, 5];
+const [BOWS, TURNED, WEIGHT, MUCH] = [0.28, -0.12, 0.05, 0.3];
+export const SPEED = 5;
 
 /** Both palms of somebody on the back of a friend on the floor. */
 export class OnFriend implements Workable {

@@ -39,7 +39,7 @@ function newMatch() {
   return {
     bodies, session, pushed,
     /** What is heard in the next picture. */
-    next: (phase: Phase = "playing", pause = 0.02) => tell(() => happenings.hear(mixer, roster, phase, (now += pause))),
+    next: (phase: Phase = "playing", pause = 0.02) => tell(() => happenings.hear(mixer, roster, phase, (now += pause), now)),
     end: (life: string) => tell(() => happenings.end(mixer, roster, { end: "all-dead", players: [{ id: "one", life }] } as never)),
   };
 }
@@ -57,6 +57,16 @@ describe("what has happened", () => {
     expect(next()).toEqual(["effort-woman"]);
     bodies.ghost!.health = 200;
     expect(next()).toEqual(["shock"]);
+  });
+
+  test("a door creaks as often as somebody leans against it", () => {
+    const { bodies, next } = newMatch();
+    const hear = (seconds: number) => Array.from({ length: seconds * 50 }, () => next()).flat();
+    expect(hear(3)).toEqual([]);
+    bodies.one!.doing = "escapes";
+    expect(hear(6)).toEqual(["strain", "strain", "strain", "strain"]);
+    bodies.one!.doing = "";
+    expect(hear(3)).toEqual([]);
   });
 
   test("the last blow is heard, and nothing when everybody is put back after it", () => {
