@@ -52,6 +52,12 @@ export class Controls {
   /** Where to go, with a length of 1 at full speed. */
   private readonly way: Flow = { x: 0, z: 0 };
   private runs = false;
+  /** Only survivors can. */
+  mayCrouch = false;
+  crouches = false;
+  /** Until when the body turns to where the player looks, to hit something there. */
+  aimsUntil = 0;
+  private strikes = false;
   private readonly pressed = new Set<string>();
   private readonly mouse = new MouseLook();
   private readonly listeners = new AbortController();
@@ -62,7 +68,14 @@ export class Controls {
     window.addEventListener("keyup", (event) => this.pressed.delete(event.code), { signal });
     window.addEventListener("blur", () => this.pressed.clear(), { signal });
     window.addEventListener("pointermove", this.onPointerMove, { signal });
+    // Unlike "pointerdown", this also comes while the other button is held.
+    surface.addEventListener("mousedown", (event) => {
+      // The click that catches the mouse is no blow.
+      if (event.button === 0 && document.pointerLockElement === surface) this.strikes = true;
+    }, { signal });
     surface.addEventListener("click", () => void catchMouse(surface).catch(() => {}), { signal });
+    // The right button throws the cables of the ghost.
+    surface.addEventListener("contextmenu", (event) => event.preventDefault(), { signal });
   }
 
   dispose(): void {
@@ -75,6 +88,10 @@ export class Controls {
     if (event.code in MOVE_KEYS) event.preventDefault();
     this.mouse.adjust(event.code);
     this.pressed.add(event.code);
+    if (event.repeat) return;
+    if (event.code === "KeyC") this.crouches = !this.crouches;
+    // Whoever wants to run gets up.
+    if (event.code.startsWith("Shift")) this.crouches = false;
   };
 
   private readonly onPointerMove = (event: PointerEvent) => {
@@ -87,6 +104,19 @@ export class Controls {
     this.pitch = clamp(this.pitch - down, MIN_PITCH, MAX_PITCH);
   };
 
+  /** Whether the player wanted to strike since somebody last asked. */
+  takeStrike(): boolean {
+    const { strikes } = this;
+    this.strikes = false;
+    return strikes;
+  }
+
+  /** Turns view and body at once, for somebody who is suddenly somewhere else. */
+  turnTo(yaw: number): void {
+    this.swing = undefined;
+    this.yaw = this.facing.yaw = wrapAngle(yaw);
+  }
+
   /** Turns the view to something, softly. */
   lookTo(yaw: number, pitch: number): void {
     this.swing = { yaw, pitch };
@@ -94,6 +124,7 @@ export class Controls {
 
   /** Reads the keys and turns the body. Called in every frame. `goes` is how the player moves. */
   update(goes: Flow, delta: number): void {
+    if (!this.mayCrouch || this.guide) this.crouches = false;
     // Whoever is not led any more looks where they want.
     if (!this.guide) this.swing = undefined;
     const { guide, way, facing, swing } = this;
@@ -126,6 +157,7 @@ export class Controls {
       way.z = (-right * sin - forward * cos) / long;
       this.runs = this.pressed.has("ShiftLeft") || this.pressed.has("ShiftRight");
     }
+    if (performance.now() < this.aimsUntil) return facing.turnTo(this.yaw, delta);
     const speed = this.runs ? RUN_SPEED : WALK_SPEED;
     facing.update(goes, { x: way.x * speed, z: way.z * speed }, this.yaw, delta);
   }
@@ -135,7 +167,9 @@ export class Controls {
     input.moveX = Math.round(this.way.x * MOVE_AXIS_SCALE);
     input.moveZ = Math.round(this.way.z * MOVE_AXIS_SCALE);
     input.run = this.runs;
+    input.crouch = this.crouches;
     input.yaw = this.facing.yaw;
+    input.view = this.yaw;
   }
 }
 

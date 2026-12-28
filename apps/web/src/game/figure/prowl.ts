@@ -1,5 +1,7 @@
+import { ATTACK } from "@night-shift/shared";
 import { type Bone, CatmullRomCurve3, MathUtils, type Object3D, Quaternion, Vector3 } from "three";
 import { Sway } from "../scene/sway";
+import { Dive } from "./dive";
 import { Footing, type Side } from "./footing";
 import type { Motion } from "./motion";
 import { Hem } from "./hem";
@@ -9,11 +11,13 @@ import { type Nature, Strand } from "./strand";
 const { clamp, lerp, smoothstep } = MathUtils;
 const SIDES = ["L", "R"] as const;
 
-/** Seconds that the weapon needs to go up and to come down, that it stays where it hit, and until it is pulled free. */
-export const SWING = { up: 0.35, down: 0.12, stays: 0.18, freed: 0.5 } as const;
+/** Seconds that the weapon needs to go up and to come down, that it stays where it hit, and until it is pulled free. The server decides when it hits. */
+export const SWING = { up: ATTACK.hits / 1000 - 0.12, down: 0.12, stays: 0.18, freed: 0.5 } as const;
 const HITS = SWING.up + SWING.down;
 const PULLED = HITS + SWING.stays;
 const WHOLE = PULLED + SWING.freed;
+/** Seconds for which its left arm stays stretched out when it has thrown the cables. */
+const THROWN = 0.75;
 /**
  * Where the wrist goes during a strike, as the chest sees it from the right shoulder: out to the side, up over the
  * shoulder, in front, down across the body, and back. It comes from where the hand hangs, and goes there again.
@@ -75,6 +79,7 @@ export class Prowl {
   private readonly arms: Record<Side, Limb>;
   private readonly strands: readonly Strand[];
   private readonly hems: readonly Hem[];
+  private readonly dive: Dive;
   private readonly hips = new Vector3();
   /** Speed and direction as the body follows them. */
   private pace = 0;
@@ -83,6 +88,8 @@ export class Prowl {
   private sunk = 0;
   /** Seconds since the weapon began to swing. */
   private struck = WHOLE;
+  /** Seconds since it threw the cables. */
+  private thrown = THROWN;
   private readonly pitch = new Sway(170, 11, -1.1, 0.5);
   private readonly roll = new Sway(150, 9, -0.4, 0.4);
   private readonly nod = new Sway(90, 7, -0.6, 0.6);
@@ -103,6 +110,7 @@ export class Prowl {
     this.hips.copy(bone("hips").position);
     this.legs = { L: new Limb(bone("legL"), bone("kneeL"), bone("footL")), R: new Limb(bone("legR"), bone("kneeR"), bone("footR")) };
     this.arms = { L: new Limb(bone("armL"), bone("elbowL"), bone("handL")), R: new Limb(bone("armR"), bone("elbowR"), bone("handR")) };
+    this.dive = new Dive(bones);
     this.hems = [new Hem(bone("hemFront"), -1, 0.14), new Hem(bone("hemBack"), 1, 0.1)];
     this.strands = HANGING.map(({ bones: [first, ...more], tail, on, ...nature }) => new Strand([bone(first!), ...more.map(bone)], {
       ...nature, tail: new Vector3(...tail), ...(on && { on: { bone: bone(on.bone), at: new Vector3(...on.at), out: new Vector3(...on.out), to: on.to } }),
@@ -114,13 +122,23 @@ export class Prowl {
     if (this.struck >= WHOLE) this.struck = 0;
   }
 
+  /** Stretches the left arm out at once, and holds it there for a moment. */
+  throw(): void {
+    this.thrown = 0;
+  }
+
   /** How far the swing of the weapon is, from 0 to 1, or 0 when it is not swung. */
   get striking(): number {
     return this.struck < WHOLE ? this.struck / WHOLE : 0;
   }
 
-  /** `group` is where the figure is now. */
-  update(motion: Motion, group: Object3D, seconds: number, delta: number): void {
+  /** How far it is on its way under the floor, from 0 to 1. */
+  get under(): number {
+    return this.dive.under;
+  }
+
+  /** `group` is where the figure is now, and `dives` whether it goes under the floor or stays there. */
+  update(motion: Motion, group: Object3D, seconds: number, delta: number, dives = false): void {
     const { speed, forward, side } = motion;
     const follow = (rate: number) => 1 - Math.exp(-rate * delta);
     const pulls = speed - this.pace;
@@ -133,6 +151,7 @@ export class Prowl {
     this.swerve -= this.footing.ground.follow(group);
     this.swerve = clamp(this.swerve + (aims - this.swerve) * follow(9), -1.1, 1.1);
     this.struck = Math.min(this.struck + delta, WHOLE);
+    this.thrown = Math.min(this.thrown + delta, THROWN);
     const lunge = this.struck < PULLED + 0.12 ? 0.36 * (1 - walking) : 0;
     this.footing.update(motion, fast, aims, this.swerve, lunge, delta);
 
@@ -147,6 +166,7 @@ export class Prowl {
     this.hang(motion, seconds, mood, delta);
     this.swing();
     this.liftBlade(lerp(0.03, 0.06, walking));
+    this.dive.update(dives, delta);
     for (const strand of this.strands) strand.update(this.footing.ground, delta);
   }
 
@@ -209,7 +229,9 @@ export class Prowl {
     const drift = Math.sin(seconds * 0.83 + 4) * 0.02 * still;
     const closes = grasp(seconds) * lerp(1, 0.4, walking);
 
-    const reach = Math.min(this.grab.update(fast, delta) + raised * 0.75, 1.1) * (1 - 0.7 * fallen);
+    const throws = this.thrown < THROWN;
+    // The spring alone would be too slow for a throw.
+    const reach = Math.min(this.grab.update(throws ? 1.1 : fast, throws ? delta * 2 : delta) + raised * 0.75, 1.1) * (1 - 0.7 * fallen);
     bones["armL"]!.rotation.set(lerp(left - pitch * 0.8 + drift - 0.1 * walking, 1.42 - pitch * 0.9 + 0.08 * wave(0.4), reach), lerp(0, -0.2, reach), -roll * 0.8 - 0.05 - flung + jerk * 0.06);
     arms.L.bend(lerp(0.1 + left * 0.6, 0.24 - 0.12 * wave(0.4), reach) + jerk * 0.08);
     bones["handL"]!.rotation.set(lerp(-0.12 + left * 0.5, 0.5, reach), lerp(0, -0.5, reach), 0.1 * closes);

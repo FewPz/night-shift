@@ -1,6 +1,12 @@
 import { type SchemaType, schema, t } from "@colyseus/schema";
+import type { Life } from "../fight";
 import type { Look } from "../look";
 import type { Role } from "../role";
+
+/** Before a match everybody can walk around and choose a role. During the `intro` nobody moves, see `INTRO_MS`. */
+export type Phase = "waiting" | "intro" | "playing";
+/** `leaves` with whoever stands in front of it, `comes` to where it was called, or is `dead` because the ghost cut the power. */
+export type LiftState = "waits" | "leaves" | "comes" | "dead";
 
 export const PlayerState = schema(
   {
@@ -8,6 +14,8 @@ export const PlayerState = schema(
     role: t.string<Role>().default("survivor"),
     look: t.string<Look>().default("trousers"),
     connected: t.boolean().default(true),
+    /** See `signalOf`. Only for the others to know. */
+    signal: t.uint8().default(3),
     x: t.float32().default(0),
     y: t.float32().default(0),
     z: t.float32().default(0),
@@ -19,6 +27,21 @@ export const PlayerState = schema(
     yaw: t.float32().default(0),
     /** The id of the box that they kneel at. Nobody walks as long as they do that. */
     searching: t.string().default(""),
+    health: t.uint16().default(100),
+    life: t.string<Life>().default("up"),
+    crouched: t.boolean().default(false),
+    /** What movement needs to know, see `MoveState`. */
+    stamina: t.float32().default(1),
+    slow: t.float32().default(0),
+    stun: t.float32().default(0),
+    seek: t.float32().default(0),
+    sees: t.boolean().default(false),
+    /** Counts the attacks, and starts again after 255. A new number is a new blow. */
+    blows: t.uint8().default(0),
+    /** The session id of whom they help up. */
+    helping: t.string().default(""),
+    /** How far somebody on the floor has been helped up, in percent. */
+    helped: t.uint8().default(0),
   },
   "PlayerState",
 );
@@ -29,6 +52,18 @@ export const MatchState = schema(
     players: t.map(PlayerState),
     /** How far every box is open that somebody has worked on, in percent. At 100 its lid is up. */
     boxes: t.map("uint8"),
+    phase: t.string<Phase>().default("waiting"),
+    /** Until the match is over, whatever has happened by then. */
+    secondsLeft: t.uint16().default(0),
+    /** The id of the room without light, of the locked door and of the screen that flickers, or nothing. */
+    darkRoom: t.string().default(""),
+    lockedDoor: t.string().default(""),
+    screen: t.string().default(""),
+    /** The ghost is there already, and coming out of the floor in front of that screen. */
+    emerges: t.boolean().default(false),
+    /** Number of the stop where the lift is, and whether it is on its way or has no power. */
+    liftAt: t.uint8().default(0),
+    lift: t.string<LiftState>().default("waits"),
   },
   "MatchState",
 );
@@ -40,11 +75,14 @@ export const MoveInput = schema(
     moveX: t.int8().default(0),
     moveZ: t.int8().default(0),
     run: t.boolean().default(false),
+    crouch: t.boolean().default(false),
     yaw: t.float32().default(0),
+    /** Where the player looks. Their body is not always turned there. */
+    view: t.float32().default(0),
   },
   "MoveInput",
 );
 export type MoveInput = SchemaType<typeof MoveInput>;
 
 /** The fields `MovementWorld.step` reads and writes, mirrored by client prediction. */
-export const PREDICTED_FIELDS = ["x", "y", "z", "vx", "vy", "vz", "grounded"] as const;
+export const PREDICTED_FIELDS = ["x", "y", "z", "vx", "vy", "vz", "grounded", "stamina", "slow", "stun", "seek", "sees"] as const;

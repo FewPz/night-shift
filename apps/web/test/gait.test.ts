@@ -3,6 +3,7 @@ import { RUN_SPEED, WALK_SPEED } from "@night-shift/shared/movement";
 import { Bone, Euler, Group, Quaternion, Vector3 } from "three";
 import type { FigureInfo } from "../src/game/figure/format";
 import { Gait } from "../src/game/figure/gait";
+import { Hurt } from "../src/game/figure/hurt";
 import { measureMotion, newMotion } from "../src/game/figure/motion";
 import { Facing } from "../src/game/match/facing";
 
@@ -46,14 +47,16 @@ function newStudent() {
     (bones[parent] ?? group).add(bones[i]!);
   });
   const named: Record<string, Bone> = Object.fromEntries(bones.map((bone) => [bone.name, bone]));
-  return { group, bones: named, gait: new Gait(named as never) };
+  const [gait, hurt] = [new Gait(named as never), new Hurt(named)];
+  gait.hurt = hurt;
+  return { group, bones: named, gait, hurt };
 }
 type Student = ReturnType<typeof newStudent>;
 
-/** Lets a student go the way they do in a match, and shows them after every picture. */
-function go(acts: readonly Act[], pictures: number, see: (student: Student, time: number) => void): void {
+/** Lets a student go the way they do in a match, and shows them after every picture. After a second a blow takes a part of their health. */
+function go(acts: readonly Act[], pictures: number, see: (student: Student, time: number) => void, lost = 0): void {
   const student = newStudent();
-  const { group, gait } = student;
+  const { group, gait, hurt } = student;
   const delta = 1 / pictures;
   const [facing, motion, goes] = [new Facing(), newMotion(), { x: 0, z: 0 }];
   for (let i = 0; i < 3 * pictures; i++) {
@@ -68,7 +71,12 @@ function go(acts: readonly Act[], pictures: number, see: (student: Student, time
     measureMotion(motion, to, group.position, group.rotation.y, delta);
     group.position.set(to.x, 0, to.z);
     group.rotation.y = to.yaw;
+    if (lost && i === pictures) {
+      hurt.lost = lost;
+      hurt.hit(new Vector3(0.6, 0, 0.8).add(group.position), group, 1);
+    }
     gait.update(motion, group, undefined, i * delta, delta);
+    hurt.update(i * delta, delta);
     group.updateMatrixWorld(true);
     see(student, i * delta);
   }
@@ -77,7 +85,7 @@ function go(acts: readonly Act[], pictures: number, see: (student: Student, time
 const soleOf = ({ bones }: Student, side: "L" | "R") => SOLE.map((at) => bones[`foot${side}`]!.localToWorld(at.clone()));
 
 /** How far a foot moves over the floor at most from when it lands until it is lifted, in metres. */
-function slide(acts: readonly Act[], pictures: number): number {
+function slide(acts: readonly Act[], pictures: number, lost = 0): number {
   const feet = SIDES.map((side) => ({ side, slid: 0, was: undefined as Vector3[] | undefined }));
   let most = 0;
   go(acts, pictures, (student) => {
@@ -91,13 +99,13 @@ function slide(acts: readonly Act[], pictures: number): number {
       foot.was = stands ? now : undefined;
       most = Math.max(most, foot.slid);
     }
-  });
+  }, lost);
   return most;
 }
 
 for (const pictures of [60, 30]) {
   test(`feet stay where they stand, at ${pictures} pictures a second`, () => {
-    for (const acts of Object.values({ ...WALKS, ...RUNS })) expect(slide(acts, pictures)).toBeLessThan(0.02);
+    for (const acts of Object.values({ ...WALKS, ...RUNS })) for (const lost of [0, 0.75]) expect(slide(acts, pictures, lost)).toBeLessThan(0.02);
     // Here the body turns away faster than the next foot can land, so that the last one is dragged along a little.
     for (const acts of Object.values(HURRIES)) expect(slide(acts, pictures)).toBeLessThan(0.2);
   });
@@ -114,7 +122,7 @@ for (const pictures of [60, 30]) {
   });
 
   test(`no joint jumps from one picture to the next, at ${pictures} pictures a second`, () => {
-    for (const acts of Object.values({ ...WALKS, ...RUNS, ...HURRIES })) {
+    for (const [acts, lost] of Object.values({ ...WALKS, ...RUNS, ...HURRIES }).flatMap((acts) => [[acts, 0], [acts, 0.75]] as const)) {
       const was = new Map<Bone, Quaternion>();
       let [fastest, hips] = [0, 0];
       go(acts, pictures, ({ bones }) => {
@@ -128,7 +136,7 @@ for (const pictures of [60, 30]) {
         // In metres a second.
         if (hips) expect(Math.abs(y - hips) * pictures).toBeLessThan(2);
         hips = y;
-      });
+      }, lost);
       // In radians a second. The knee of somebody who runs does 23.
       expect(fastest).toBeLessThan(30);
     }
@@ -207,4 +215,34 @@ test("the head looks where they look, but no further than a neck can turn, and n
   watch(3.1, 0);
   watch(-3.1, 0);
   expect(fastest).toBeLessThan(9);
+});
+
+test("a blow throws somebody away from it, and leaves them bent with both hands on their belly", () => {
+  for (const [x, z] of [[0, 1], [0, -1], [1, 0], [-1, 0]] as const) {
+    const { group, gait, hurt, bones } = newStudent();
+    group.rotation.y = 0.8;
+    const pass = (seconds: number) => {
+      for (let i = 0; i < seconds * 60; i++) {
+        gait.update(newMotion(), group, { yaw: 0, pitch: 0 }, 0, 1 / 60);
+        hurt.update(0, 1 / 60);
+        group.updateMatrixWorld(true);
+      }
+    };
+    const at = (name: string) => bones[name]!.getWorldPosition(new Vector3());
+    pass(1);
+    const [head, hips, feet] = [at("head"), at("hips"), SIDES.map((side) => at(`foot${side}`))];
+    hurt.lost = 0.25;
+    hurt.hit(new Vector3(x, 0, z), group, 1);
+    pass(0.12);
+    expect(at("hips").sub(hips).dot(new Vector3(-x, 0, -z))).toBeGreaterThan(0.05);
+    pass(3);
+    expect(head.y - at("head").y).toBeGreaterThan(0.05);
+    const belly = bones["chest"]!.localToWorld(new Vector3(0, -0.15, -0.12));
+    for (const side of SIDES) expect(at(`hand${side}`).distanceTo(belly)).toBeLessThan(0.12);
+    SIDES.forEach((side, i) => expect(at(`foot${side}`).distanceTo(feet[i]!)).toBeLessThan(0.02));
+    // In the next match nothing of it is left.
+    hurt.lost = 0;
+    pass(3);
+    expect(at("head").distanceTo(head)).toBeLessThan(0.01);
+  }
 });

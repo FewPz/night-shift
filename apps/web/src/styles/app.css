@@ -468,7 +468,572 @@
     font-weight: 700;
   }
 
+  /* What a player has to know during a match. The pictures are drawn by `bun run ink`. */
+  .hud,
+  .action-hint,
+  .match-news,
+  .match-waits {
+    --blood: #c41622;
+    pointer-events: none;
+    color: #ece6d2;
+    font-size: clamp(0.95rem, 0.75rem + 0.45vw, 1.45rem);
+    text-shadow: 0 0 0.6em #000, 0 1px 2px #000;
+  }
+  .hud {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+  /* Pictures follow the size of the screen more than words do, which have to stay readable. */
+  .hud-self,
+  .hud-team {
+    font-size: clamp(0.65rem, 0.875vw, 1.25rem);
+  }
+  /* The menu needs the same places. */
+  main:has(> .over-match:not([data-hidden])) > :is(.hud, .action-hint) {
+    opacity: 0;
+  }
+  /* Keys are typed on scraps of paper. */
+  .hud kbd,
+  .action-hint kbd:not(:empty) {
+    display: inline-block;
+    min-width: 1.9em;
+    padding: 0.3em 0.5em 0.35em;
+    background: url("../assets/hud/paper.webp") center / 100% 100%;
+    color: #14110f;
+    font: 700 max(0.85em, 0.7rem) / 1.1 "American Typewriter", Rockwell, "Courier New", monospace;
+    text-align: center;
+    text-shadow: none;
+  }
+
+  .hud-dark,
+  .hud-hunt,
+  .hud-under {
+    position: absolute;
+    inset: 0;
+  }
+  .hud-dark {
+    background: radial-gradient(closest-side, #0000 45%, #000d 115%);
+    transition: opacity 0.4s;
+  }
+  .hud-hunt {
+    background:
+      radial-gradient(ellipse 62% 66% at center, #0000 66%, #5e0610a6 92%, #7d0815e6 138%),
+      radial-gradient(ellipse 42% 58% at 0 100%, #7d081599, #0000);
+    opacity: 0;
+  }
+  /* The ghost is under the floor. It sees itself go first. */
+  .hud-under {
+    background: #04060a;
+    opacity: 0;
+    transition: opacity 0.35s;
+  }
+  .hud-under[data-dark] {
+    opacity: 1;
+    transition: opacity 0.3s 0.55s ease-in;
+  }
+  .hud-bar {
+    display: block;
+    height: 0.7em;
+    margin-top: 0.3em;
+    background: #ece6d240;
+  }
+  .hud-bar > span {
+    display: block;
+    height: 100%;
+    background: url("../assets/ui/wear.webp") 30% 40% / 34em, #ece6d2;
+    background-blend-mode: multiply;
+    transition: width 0.15s linear;
+  }
+
+  /* A picture in a square that stands on its corner. The box ends at the corners, and the picture goes beyond them. */
+  .ink {
+    --beyond: -26.1% -20.8% -15.5%;
+    position: relative;
+    isolation: isolate;
+    display: block;
+    aspect-ratio: 1;
+  }
+  .ink::before,
+  .ink-blood,
+  .gauge,
+  .gauge-paint,
+  .skill-pause {
+    content: "";
+    position: absolute;
+    inset: var(--beyond);
+    background: var(--ink) center / 100% 100%;
+  }
+  .ink-blood {
+    overflow: hidden;
+    background: none;
+    mask: var(--ink) center / 100% 100%;
+    mix-blend-mode: multiply;
+  }
+  .ink-blood::before {
+    content: "";
+    display: block;
+    height: 112.5%;
+    background: url("../assets/hud/blood.webp") center / 100% 100%;
+    translate: 0 -91%;
+    transition: translate 0.6s ease-out;
+  }
+  .ink-blood[data-lost]::before {
+    translate: 0 calc(-83% + var(--lost) * 85.5%);
+  }
+
+  .portrait {
+    position: relative;
+    display: block;
+  }
+  /* Three lamps along the lower left edge, a little outside of it. */
+  .signal {
+    position: absolute;
+    top: calc(75% + 0.32em);
+    left: calc(25% - 0.32em);
+    display: flex;
+    gap: 0.12em;
+    translate: -50% -50%;
+    rotate: 45deg;
+  }
+  .signal i {
+    width: 0.46em;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #d9d9d2;
+    box-shadow: 0 0 0 0.08em #000a;
+  }
+  .signal[data-lit="3"] i {
+    background: #2bdc83;
+  }
+  .signal[data-lit="2"] i + i {
+    background: #f5cf1d;
+  }
+  .signal[data-lit="1"] i:last-child {
+    background: #ff3d33;
+  }
+
+  .hud-self {
+    --beyond: -26.1% -20.8% -15.5%;
+    position: absolute;
+    bottom: 2em;
+    left: 2.6em;
+    display: flex;
+    align-items: flex-end;
+  }
+  .hud-portrait {
+    position: relative;
+    width: 7.6em;
+  }
+  /* It fills from its lower end. */
+  .gauge {
+    background: none;
+  }
+  .gauge::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: url("../assets/hud/gauge.webp") center / 100% 100%;
+    filter: brightness(0.6);
+  }
+  .gauge-paint {
+    --full: 0;
+    inset: 0;
+    background: url("../assets/hud/gauge.webp") center / 100% 100%, var(--marker, var(--color-marker));
+    background-blend-mode: multiply;
+    mask: url("../assets/hud/gauge.webp") center / 100% 100%, conic-gradient(from calc(78deg - var(--full) * 89deg) at 50% 53.75%, #000 calc(var(--full) * 89deg), #0000 0);
+    mask-composite: intersect;
+  }
+  .hud[data-role="ghost"] .gauge-paint {
+    --marker: #ff2436;
+  }
+  .gauge-paint[data-state="low"] {
+    opacity: 0.45;
+  }
+
+  .hud-skills {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.75em;
+    margin-left: 0.4em;
+  }
+  .hud-skills li {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    width: 3.85em;
+  }
+  .hud-skills .ink {
+    width: 100%;
+    transition: filter 0.3s;
+  }
+  .hud-skills li > :is(kbd, .skill-mouse) {
+    z-index: 1;
+    margin: -0.9em 0 -0.75em;
+  }
+  .hud-skills li[data-skill="screen"] {
+    width: 5.5em;
+    margin-left: 0.4em;
+  }
+  .hud-skills li[data-skill="screen"] kbd {
+    font-size: 1.05em;
+  }
+  /* Small and round, over the shoulder of the portrait. */
+  .hud-skills li[data-skill="power"] {
+    --beyond: 0;
+    position: absolute;
+    bottom: 6.6em;
+    left: -1.7em;
+    width: 3.6em;
+  }
+  .hud-skills li[data-skill="power"] .skill-pause {
+    mask: radial-gradient(closest-side, #0000 80%, #000 82% 92%, #0000 94%);
+  }
+  .hud-skills li[data-skill="power"] kbd {
+    margin-top: -0.55em;
+  }
+  .skill-mouse {
+    width: 1.7em;
+    aspect-ratio: 2 / 3;
+    background: url("../assets/hud/mouse.webp") center / 100% 100%;
+  }
+  .hud-skills [data-waits] > .ink {
+    filter: grayscale(1) brightness(0.42);
+  }
+  .hud-skills [data-waits] > :is(kbd, .skill-mouse) {
+    filter: brightness(0.55);
+  }
+  /* The frame fills with blood again until the skill can be used. */
+  .skill-pause {
+    background: linear-gradient(var(--blood) 0 0) bottom / 100% calc(15.500% + var(--done) * 70%) no-repeat;
+    mask: url("../assets/hud/frame.webp") center / 100% 100%;
+    aspect-ratio: 1;
+  }
+  .hud-skills b {
+    position: absolute;
+    top: 0;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    aspect-ratio: 1;
+    color: #fff;
+    font-size: 1.9em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    transform: scaleX(0.8);
+  }
+  .hud-skills [data-chosen] .ink {
+    filter: drop-shadow(0 0 0.5em var(--blood));
+  }
+  .hud-screens {
+    position: absolute;
+    bottom: calc(100% + 3.2em);
+    left: 9.5em;
+    display: grid;
+    gap: 0.25em;
+    width: max-content;
+    padding: 0.8em 1.4em 0.9em 1em;
+    background: #0b0a0be0;
+    font-size: max(0.95em, 0.85rem);
+  }
+  .hud-refused {
+    position: absolute;
+    bottom: calc(100% + 0.6em);
+    left: 9.5em;
+    width: max-content;
+  }
+  .hud-connection {
+    position: absolute;
+    bottom: 0.3em;
+    left: 0.8em;
+    font-size: 0.65em;
+    opacity: 0.7;
+    white-space: pre;
+  }
+
+  /* One up, one down. */
+  .hud-team {
+    position: absolute;
+    top: 1.5em;
+    right: 1.8em;
+    display: flex;
+  }
+  .hud-team li {
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    width: 3.9em;
+    line-height: 1.25;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .hud-team li:nth-child(even) {
+    margin-top: 4em;
+  }
+  .hud-team .portrait {
+    width: 4em;
+  }
+  .hud-team li > :is(span:not(.portrait), small) {
+    max-width: 3.9em;
+    overflow: hidden;
+    font-size: max(0.78em, 0.75rem);
+    text-overflow: ellipsis;
+  }
+  .hud-team li[data-life="down"] {
+    color: #ff6b5e;
+  }
+  .hud-team li[data-life="dead"] .ink {
+    filter: grayscale(1) brightness(0.35);
+  }
+
+  /* Black paint is under everything that has to be read. */
+  .hud-time,
+  .hud-message,
+  .hud-refused,
+  .match-news,
+  .action-hint[data-shown] {
+    background: url("../assets/hud/strip.webp") center / 100% 100% no-repeat;
+  }
+  .hud-time,
+  .hud-message,
+  .hud-refused,
+  .match-news,
+  .action-hint {
+    padding: 0.7em 2.6em 0.75em;
+    font-weight: 700;
+  }
+  /* The brush began outside of the screen. */
+  .hud-time {
+    position: absolute;
+    top: 1em;
+    left: -1em;
+  }
+  .hud-time b {
+    margin-left: 0.25em;
+    font-size: 1.35em;
+    font-variant-numeric: tabular-nums;
+  }
+  .hud-message {
+    position: absolute;
+    bottom: 23vh;
+    left: 50%;
+    min-width: min(24em, 80vw);
+    width: max-content;
+    max-width: 90vw;
+    translate: -50% 0;
+    text-align: center;
+  }
+  .action-hint {
+    position: absolute;
+    bottom: 15vh;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    translate: -50% 0;
+    opacity: 0;
+  }
+  .action-hint[data-shown] {
+    opacity: 1;
+  }
+  .match-news,
+  .match-waits {
+    position: absolute;
+    left: 50%;
+    width: max-content;
+    max-width: 90vw;
+    translate: -50% 0;
+    text-align: center;
+  }
+  .match-news {
+    top: 16vh;
+    padding-inline: 3.4em;
+    font-size: clamp(1.1rem, 0.85rem + 0.7vw, 1.9rem);
+  }
+  .match-waits {
+    top: 1em;
+    opacity: 0.8;
+  }
+
   /* The marks for E and Q, while a box is searched. Sprayed like the icon above the box. */
+  /*
+   * The comic before a match, in front of everything. Each panel is a picture whose edges are cut here, and in front of it the
+   * people, who may reach over them. All sizes follow the page, which is as large as fits. The pictures are drawn by `bun run ink`.
+   */
+  .intro {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    background: #000;
+  }
+  .intro:not([data-phase="intro"]) {
+    pointer-events: none;
+    animation: intro-over 0.7s both;
+  }
+  .intro-page {
+    --pace: 1.2s;
+    position: relative;
+    width: min(100vw, 100dvh * 16 / 9);
+    aspect-ratio: 16 / 9;
+    container-type: inline-size;
+  }
+  .intro-page[data-role="ghost"] {
+    --pace: 2s;
+  }
+  .intro-page > li {
+    --at: calc(0.3s + var(--turn) * var(--pace));
+    position: absolute;
+    animation: intro-panel 0.45s var(--at) cubic-bezier(0.3, 0.7, 0.3, 1) both;
+  }
+  .intro-page img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .intro-people {
+    animation: intro-people 2.6s var(--at) cubic-bezier(0.05, 0.85, 0.2, 1) both;
+  }
+  .intro-page p {
+    position: absolute;
+    padding: 0.3em 0.75em 0.4em;
+    border: 0.2em solid #000;
+    background: #fff;
+    color: #000;
+    font-size: 2.15cqw;
+    font-weight: 700;
+    line-height: 1.3;
+    white-space: nowrap;
+    animation: intro-word 0.3s calc(var(--at) + 0.4s) both;
+  }
+  .intro-shout {
+    position: absolute;
+    display: flex;
+    gap: 0.06em;
+    font-size: 7cqw;
+    font-weight: 700;
+    line-height: 1;
+    animation: intro-word 0.3s calc(var(--at) + 0.55s) both;
+  }
+  .intro-shout > span {
+    position: relative;
+  }
+  .intro-shout > :nth-child(odd) {
+    rotate: 7deg;
+    translate: 0 0.07em;
+  }
+  .intro-shout > :nth-child(even) {
+    rotate: -5deg;
+    scale: 1.12;
+  }
+  /* A fat letter in front of a black one that is fatter. */
+  .intro-shout > ::before,
+  .intro-shout > ::after {
+    content: attr(data-letter);
+    -webkit-text-stroke: 0.26em #000;
+  }
+  .intro-shout > ::after {
+    position: absolute;
+    left: 0;
+    -webkit-text-stroke: 0.03em currentColor;
+  }
+
+  .intro-page > [data-panel="find"] {
+    inset: 3.7% 67.92% 3.7% 0;
+    --shape: polygon(0 0, 97.1% 0, 76.3% 100%, 0 100%);
+  }
+  [data-panel="find"] > p {
+    left: 8%;
+    top: 82%;
+  }
+  .intro-page > [data-panel="repair"] {
+    inset: 3.7% 35.42% 3.7% 25%;
+    --shape: polygon(19.2% 0, 88.2% 0, 99.5% 100%, 2.4% 100%);
+  }
+  [data-panel="repair"] > p {
+    left: 24%;
+    top: 74%;
+  }
+  .intro-page > [data-panel="escape"] {
+    inset: 3.7% 0 46.3% 60.42%;
+    --shape: polygon(2.4% 0, 100% 0, 100% 87%, 8.2% 98.5%);
+  }
+  [data-panel="escape"] > p {
+    left: 5%;
+    top: 5%;
+  }
+  .intro-page > [data-panel="fight"] {
+    inset: 33.33% 0 3.7% 58.85%;
+    --shape: polygon(11.9% 35.3%, 100% 26.2%, 100% 100%, 17% 100%);
+  }
+  [data-panel="fight"] > p {
+    right: 5%;
+    bottom: 3%;
+  }
+  [data-panel="fight"] > .intro-shout {
+    left: 33%;
+    top: 60%;
+    rotate: -8deg;
+    color: #ffd21f;
+  }
+  .intro-page > [data-panel="guard"] {
+    inset: 3.7% 40.1% 3.7% 0;
+    --shape: polygon(0 0, 98.6% 0, 78.4% 100%, 0 100%);
+  }
+  [data-panel="guard"] > p {
+    left: 4%;
+    bottom: 5%;
+  }
+  .intro-page > [data-panel="kill"] {
+    inset: 3.7% 0 3.7% 44.79%;
+    --shape: polygon(28.5% 0, 100% 0, 100% 100%, 6.6% 100%);
+  }
+  [data-panel="kill"] > p {
+    right: 4%;
+    bottom: 5%;
+  }
+  [data-panel="kill"] > .intro-shout {
+    left: 42%;
+    top: 8%;
+    rotate: -7deg;
+    color: #e0142b;
+  }
+  .intro-ground {
+    clip-path: var(--shape);
+  }
+  /* Everything comes from the left, the way it is read. */
+  @keyframes intro-panel {
+    from {
+      clip-path: inset(-10% 110% -10% -10%);
+    }
+    to {
+      clip-path: inset(-10%);
+    }
+  }
+  @keyframes intro-people {
+    from {
+      translate: -9% 1%;
+      scale: 1.07;
+    }
+  }
+  @keyframes intro-word {
+    from {
+      opacity: 0;
+      scale: 1.6;
+    }
+    70% {
+      opacity: 1;
+      scale: 0.95;
+    }
+  }
+  @keyframes intro-over {
+    to {
+      opacity: 0;
+    }
+  }
+
   .skill-ring {
     position: absolute;
     top: 36%;

@@ -8,7 +8,7 @@ import {
   SearchRun,
 } from "@night-shift/shared";
 import { IT_BUILDING, placeAtBox, type SearchSpot } from "@night-shift/shared/map";
-import type { MatchState, PlayerState } from "@night-shift/shared/net";
+import { isHeld, type MatchState, type PlayerState } from "@night-shift/shared/net";
 
 /** Metres from the place in front of a box. The page leads the player much closer, and behind a wall nobody gets so close. */
 const REACH = 1.1;
@@ -63,7 +63,7 @@ export class Searches {
   begin(sessionId: string, boxId: unknown, now: number): void {
     const player = this.state.players.get(sessionId);
     const spot = typeof boxId === "string" ? SPOTS.get(boxId) : undefined;
-    if (!player || !spot || player.role !== "survivor" || player.searching) return;
+    if (!player || !spot || player.role !== "survivor" || isHeld(this.state, player) || player.searching || player.helping) return;
     if (this.state.boxes.get(spot.id) === 100 || !isInFront(player, spot)) return;
     if ([...this.state.players.values()].some(({ searching }) => searching === spot.id)) return;
     let work = this.works.get(spot.id);
@@ -102,6 +102,13 @@ export class Searches {
     this.all.delete(sessionId);
     const player = this.state.players.get(sessionId);
     if (player) player.searching = "";
+  }
+
+  /** All boxes are shut again, for a new match. */
+  reset(): void {
+    for (const sessionId of [...this.all.keys()]) this.stop(sessionId);
+    this.works.clear();
+    this.state.boxes.clear();
   }
 
   /** Called on every tick. */

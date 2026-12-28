@@ -32,7 +32,8 @@ Each app answers `GET /health`.
 - `bun run e2e`: plays the game with five browsers. Starts `bun run dev` if it is not running,
   and uses the installed Edge (`E2E_BROWSER=chrome` for Chrome). `E2E_URL` tests a game that runs
   somewhere else
-- `bun run textures`, `bun run figures`, `bun run light`: build what the game shows, see below
+- `bun run textures`, `bun run figures`, `bun run light`, `bun run ink`: build what the
+  game shows, see below
 
 ## The building and its pictures
 
@@ -47,6 +48,7 @@ The results of these commands are in git, so nobody needs to run them just to st
 | `bun run textures [name …]` | `apps/web/src/assets/textures` | surfaces, stains and signs in `art/src` |
 | `bun run figures [name …] [quick]` | `apps/web/src/assets/figures` | people and boxes in `art/src/figure` |
 | `bun run light [quick]` | `apps/web/src/assets/light` | the map, or anything in `apps/web/src/game/building` that moves, adds or removes geometry or lamps |
+| `bun run ink [name …]` | `apps/web/src/assets/hud` and `intro` | the drawings of the HUD and of the comic before a match in `art/src/ink`, or the figures that they show |
 
 - They draw and calculate in the installed Edge without a window. `light` needs a graphics card
   with WebGPU.
@@ -68,7 +70,8 @@ The results of these commands are in git, so nobody needs to run them just to st
 - The number of lamps in the scene must not change during a match: three.js would compile every
   shader again. Lamps that are off stay in the scene with intensity 0.
 - Red light belongs to the last part of a match, when three servers run again. Nothing else in the
-  building is lit red.
+  building is lit red. The eyes of the ghost and the edges of its screen may be red, because they
+  light nothing.
 - Nothing flashes more than three times a second, because of players with epilepsy.
 - Pictures, sounds, fonts and names are our own or free to use, and listed in `CREDITS.md`.
   No logo of the faculty and no faces of real people.

@@ -1,6 +1,7 @@
 import { type Bone, type Group, MathUtils, Vector3 } from "three";
 import { Sway } from "../scene/sway";
 import { Feet, OUT, SIDES, type Side, wrap } from "./feet";
+import type { Hurt } from "./hurt";
 import { Limb, newPlace, type Place } from "./limb";
 import type { Motion } from "./motion";
 
@@ -18,7 +19,13 @@ const LEAD = 0.07;
 /** From the hip to the ankle with the knee almost straight. */
 const LEG = 0.82;
 
+/** How far the hips go down and back for a crouch, in metres, and how far everything is bent, in radians. */
+const CROUCH = { down: 0.36, behind: 0.14, hips: 0.3, back: 0.26, neck: 0.34 };
+
 type Name = "hips" | "spine" | "chest" | "neck" | "head" | "tie" | `${"arm" | "elbow" | "hand" | "leg" | "knee" | "foot"}${Side}`;
+
+/** Whoever is hurt goes down on their left leg, in metres, and leans over it, in radians. */
+const LIMP = { down: 0.06, over: 0.12 };
 
 /** Moves the bones of a person who stands, walks or runs. For looks only. */
 export class Gait {
@@ -35,6 +42,11 @@ export class Gait {
   private shift = 0;
   /** How much lower the hips are than they want to be, for the sake of a leg that is far away. */
   private sunk = 0;
+  /** Whether they want to be low, and how low they are, from 0 to 1. */
+  crouches = false;
+  private low = 0;
+  /** What a wound does to them. */
+  hurt: Hurt | undefined;
   private readonly lean = new Sway(80, 14, -0.24, 0.16);
   private readonly bank = new Sway(80, 14, -0.16, 0.16);
   private readonly lead = new Sway(160, 24, -0.5, 0.5);
@@ -91,6 +103,8 @@ export class Gait {
     // The head goes first in a turn, then the shoulders, and the hips come last with the feet.
     const lead = this.lead.update(turn * LEAD, delta);
     const hipsYaw = feet.swerve + clamp(feet.twist, -0.9, 0.9) * lerp(0.45, 0.2, moving) + ahead * 0.1;
+    this.low += (Number(this.crouches) - this.low) * follow(9);
+    const { low } = this;
     this.watch(look, time, still, turn, delta);
     const [yaw, pitch] = [this.gaze.yaw.value, this.gaze.pitch.value];
     const chestYaw = feet.swerve * 0.3 + lead * 0.4 + yaw * 0.2 - ahead * lerp(0.08, 0.14, running);
@@ -104,14 +118,28 @@ export class Gait {
     bones.tie.rotation.x = this.tie.update(-(lean + bones.chest.rotation.x) - forward * 0.012 + Math.cos(circle * 2) * 0.06 * moving * (1 + running), delta);
     bones.tie.rotation.z = this.tieSide.update(turn * 0.035 + aside * 0.1, delta);
 
+    // Bent over, with the eyes still ahead.
+    bones.hips.rotation.x -= low * CROUCH.hips;
+    bones.spine.rotation.x -= low * CROUCH.back;
+    bones.chest.rotation.x -= low * CROUCH.back;
+    bones.neck.rotation.x += low * CROUCH.neck;
+    bones.head.rotation.x += low * CROUCH.neck;
+
     // Up over the leg that carries at a walk, and down on it at a run.
     const bob = lerp(-0.041 + 0.031 * Math.cos((phase - 0.28) * 4 * Math.PI), -0.058 - 0.02 * Math.cos((phase - 0.13) * 4 * Math.PI), running);
     // The hips are slower than the rest: they stay behind when the body gets faster, and go on when it stops.
     bones.hips.position.set(
       aside * lerp(0.018, 0.008, running) + (shift * 0.03 - drift * 0.012) * still - clamp(pull.side, -2.5, 2.5) * 0.03,
-      this.rest.y + lerp(-0.01 - Math.abs(shift) * 0.012, bob, moving) - Math.min(Math.abs(pull.forward), 2.5) * 0.004,
-      this.rest.z + clamp(pull.forward, -2.5, 2.5) * 0.03,
+      this.rest.y + lerp(-0.01 - Math.abs(shift) * 0.012, bob, moving) - Math.min(Math.abs(pull.forward), 2.5) * 0.004 - low * CROUCH.down,
+      this.rest.z + clamp(pull.forward, -2.5, 2.5) * 0.03 + low * CROUCH.behind,
     );
+    if (this.hurt) {
+      const { level, tilt, shift: thrown } = this.hurt;
+      const limp = Math.max(0, -aside) * level;
+      bones.hips.position.add(thrown).y -= limp * LIMP.down;
+      bones.hips.rotation.x += tilt;
+      bones.chest.rotation.z += limp * LIMP.over;
+    }
     this.stand(delta);
     for (const side of SIDES) {
       const out = OUT[side];

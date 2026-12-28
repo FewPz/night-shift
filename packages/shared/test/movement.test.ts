@@ -2,11 +2,19 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { SERVER_TICK_RATE } from "../src";
 import {
   EMPTY_ROOM,
+  BREATHLESS_SECONDS,
+  CROUCH_SPEED,
+  GHOST_GAIT,
   type MoveCommand,
   type MoveState,
   MovementWorld,
   PLAYER_RADIUS,
+  RESTED,
+  RUN_SECONDS,
   RUN_SPEED,
+  SEEK,
+  SURVIVOR_GAIT,
+  throwSpeed,
   WALK_SPEED,
 } from "../src/movement";
 
@@ -20,7 +28,7 @@ beforeAll(async () => {
 afterAll(() => world.dispose());
 
 function simulate(command: MoveCommand, seconds: number, from: Partial<MoveState> = {}): MoveState {
-  const state = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: false, ...from };
+  const state = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: false, ...RESTED, ...from };
   for (let i = 0; i < Math.round(seconds / dt); i++) world.step(state, command, dt);
   return state;
 }
@@ -67,15 +75,15 @@ describe("MovementWorld", () => {
 
   test("players cannot walk through each other", () => {
     const standing = { x: 2, y: 0, z: 0 };
-    const state = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true };
+    const state = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true, ...RESTED };
     for (let i = 0; i < 60; i++) world.step(state, { moveX: 127, moveZ: 0, run: true }, dt, [standing]);
     expect(state.x).toBeLessThan(2 - PLAYER_RADIUS * 2 + 0.15);
     expect(state.x).toBeGreaterThan(1);
   });
 
   test("overlapping players are pushed apart, but never into a wall", () => {
-    const a = { x: 11.6, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true };
-    const b = { x: 11.4, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true };
+    const a = { x: 11.6, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true, ...RESTED };
+    const b = { x: 11.4, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true, ...RESTED };
     for (let i = 0; i < 90; i++) {
       world.step(a, idle, dt, [b]);
       world.step(b, idle, dt, [a]);
@@ -99,7 +107,7 @@ describe("MovementWorld", () => {
   test.each([7, 11, 99, 777, 12345])("a long random walk with seed %p stays valid", (start) => {
     let seed = start;
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const state: MoveState = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true };
+    const state: MoveState = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true, ...RESTED };
     let command = idle;
     let slowSteps = 0;
     let airborneSteps = 0;
@@ -116,7 +124,7 @@ describe("MovementWorld", () => {
         };
       }
       const before = { ...state };
-      world.step(state, command, dt);
+      world.step(state, command, dt, [], { ...SURVIVOR_GAIT, tires: false });
       const nearWall = Math.max(Math.abs(before.x), Math.abs(before.z)) > 11;
       const moved = Math.hypot(state.x - before.x, state.z - before.z);
       // The first steps after a turn are spent changing direction.
@@ -138,8 +146,8 @@ describe("MovementWorld", () => {
   test("stepping one player does not disturb another", () => {
     const command: MoveCommand = { moveX: 90, moveZ: -127, run: true };
     const alone = simulate(command, 2);
-    const a = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: false };
-    const b = { x: 0.1, y: 0, z: 0.1, vx: 0, vy: 0, vz: 0, grounded: false };
+    const a = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: false, ...RESTED };
+    const b = { x: 0.1, y: 0, z: 0.1, vx: 0, vy: 0, vz: 0, grounded: false, ...RESTED };
     for (let i = 0; i < Math.round(2 / dt); i++) {
       world.step(a, command, dt);
       world.step(b, idle, dt);
@@ -151,5 +159,80 @@ describe("MovementWorld", () => {
     const origin = { x: 0, y: 1, z: 0 };
     expect(world.raycast(origin, { x: 1, y: 0, z: 0 }, 50)).toBeCloseTo(12, 3);
     expect(world.raycast(origin, { x: 1, y: 0, z: 0 }, 5)).toBe(5);
+  });
+
+  test("somebody who runs gets tired, has to catch their breath, and can run again", () => {
+    const run = { moveX: 0, moveZ: 127, run: true };
+    // On the spot between two walls, as the room is too short to run for so long.
+    const at = (seconds: number, from: MoveState) => {
+      const state = { ...from };
+      for (let i = 0; i < Math.round(seconds / dt); i++) {
+        state.z = 0;
+        world.step(state, run, dt);
+      }
+      return state;
+    };
+    const fresh = simulate(idle, 0.1);
+    const late = at(RUN_SECONDS - 0.2, fresh);
+    expect(late.vz).toBeCloseTo(RUN_SPEED, 2);
+    const tired = at(0.8, late);
+    expect(tired.vz).toBeCloseTo(WALK_SPEED, 2);
+    expect(at(BREATHLESS_SECONDS, tired).vz).toBeGreaterThan(WALK_SPEED + 0.5);
+    expect(simulate(idle, 10, tired).stamina).toBe(1);
+  });
+
+  test("whoever crouches is slow, and does not run", () => {
+    const state = simulate({ moveX: 127, moveZ: 0, run: true, crouch: true }, 1);
+    expect(state.vx).toBeCloseTo(CROUCH_SPEED, 3);
+    expect(state.stamina).toBe(1);
+  });
+
+  test("the ghost never tires, and gets faster the longer it runs, but not at a walk or against a wall", () => {
+    const state = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true, ...RESTED };
+    const go = (seconds: number, run: boolean, x = 0) => {
+      for (let i = 0; i < Math.round(seconds / dt); i++) {
+        state.x = x;
+        world.step(state, { moveX: 127, moveZ: 0, run }, dt, [], GHOST_GAIT);
+      }
+    };
+    go(1, true);
+    expect(state.vx).toBeGreaterThan(GHOST_GAIT.run);
+    expect(state.vx).toBeLessThan(RUN_SPEED * 1.15);
+    go(SEEK.fills, true);
+    expect(state.seek).toBe(1);
+    expect(state.vx).toBeCloseTo(GHOST_GAIT.run + SEEK.faster, 3);
+    go(SEEK.fades / 2, false);
+    expect(state.seek).toBeCloseTo(0.5, 1);
+    expect(state.vx).toBeCloseTo(GHOST_GAIT.walk, 3);
+    // The wall of the empty room.
+    go(SEEK.fades, true, 12 - PLAYER_RADIUS - 0.02);
+    expect(state.seek).toBe(0);
+    // Whom it sees keeps it going, even if it only walks or stands.
+    state.sees = true;
+    go(SEEK.fills / 2, false);
+    expect(state.seek).toBeCloseTo(0.5, 1);
+    expect(state.vx).toBeCloseTo(GHOST_GAIT.walk, 3);
+  });
+
+  test("survivors do not get any faster", () => {
+    const state = simulate({ moveX: 0, moveZ: 127, run: true }, 2);
+    expect(state.seek).toBe(0);
+    expect(state.vz).toBeCloseTo(RUN_SPEED, 3);
+  });
+
+  test("whoever is thrown slides as far as they should, whatever they press", () => {
+    for (const command of [idle, { moveX: 0, moveZ: 127, run: true }]) {
+      const state = simulate(command, 1, { vx: throwSpeed(3), stun: 1, grounded: true });
+      expect(Math.abs(state.x - 3)).toBeLessThan(0.25);
+      expect(Math.abs(state.z)).toBeLessThan(0.1);
+    }
+  });
+
+  test("a stun holds somebody for as long as it lasts, and slowness only keeps them from running", () => {
+    const run = { moveX: 127, moveZ: 0, run: true };
+    expect(simulate(run, 0.9, { stun: 1 }).x).toBe(0);
+    expect(simulate(run, 2, { stun: 1 }).x).toBeGreaterThan(2);
+    expect(simulate(run, 0.9, { slow: 1 }).vx).toBeCloseTo(WALK_SPEED, 3);
+    expect(simulate(run, 2, { slow: 1 }).vx).toBeCloseTo(RUN_SPEED, 3);
   });
 });
