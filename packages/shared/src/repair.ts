@@ -17,7 +17,7 @@ export const [RACKS_PER_MATCH, RACKS_NEEDED] = [4, 3];
 export const PLUG_MS: Readonly<Record<Part, number>> = { usb: 2000, lan: 3000 };
 export const REPAIR_MS = 60_000;
 
-/** How far away somebody can pick a part up, in metres, and how much higher or lower it may lie. */
+/** How far away somebody can pick something up, in metres, and how much higher or lower it may lie. */
 const TAKING = { reach: 1.3, height: 1 };
 
 /** Milliseconds for typing a command. */
@@ -65,8 +65,8 @@ interface Place {
   z: number;
 }
 
-export function canTake(player: Place, part: Place): boolean {
-  return Math.hypot(part.x - player.x, part.z - player.z) < TAKING.reach && Math.abs(part.y - player.y) < TAKING.height;
+export function canTake(player: Place, thing: Place): boolean {
+  return Math.hypot(thing.x - player.x, thing.z - player.z) < TAKING.reach && Math.abs(thing.y - player.y) < TAKING.height;
 }
 
 /** `running` is how many racks run already, and `random` returns numbers from 0 to 1. */

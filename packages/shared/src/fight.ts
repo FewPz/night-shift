@@ -3,8 +3,8 @@ import type { Role } from "./role";
 // How the ghost sees and hurts survivors, and how they help each other up again. The server judges all of it. The page only shows
 // at once what it can know. Every number is a first guess until enough matches were played.
 
-/** `down`: on the floor until somebody helps. `dead`: out of this match, and only watching. */
-export type Life = "up" | "down" | "dead";
+/** `down`: on the floor until somebody helps. `dead` and `escaped`: out of this match, and only watching. */
+export type Life = "up" | "down" | "dead" | "escaped";
 
 export const FULL_HEALTH: Readonly<Record<Role, number>> = { survivor: 100, ghost: 300 };
 
@@ -43,14 +43,14 @@ interface Place {
   z: number;
 }
 
-/** Whether a blow lands, apart from walls. `yaw` is where the ghost faces: 0 is towards -z. */
-export function isInBlow(ghost: Place & { yaw: number }, other: Place): boolean {
-  const [x, z] = [other.x - ghost.x, other.z - ghost.z];
+/** Whether a blow lands, apart from walls. `yaw` is where whoever strikes faces: 0 is towards -z. */
+export function isInBlow(from: Place & { yaw: number }, other: Place, { reach, height, aside }: Record<"reach" | "height" | "aside", number> = ATTACK): boolean {
+  const [x, z] = [other.x - from.x, other.z - from.z];
   const far = Math.hypot(x, z);
-  if (far > ATTACK.reach || Math.abs(other.y - ghost.y) > ATTACK.height) return false;
+  if (far > reach || Math.abs(other.y - from.y) > height) return false;
   // Whoever is that close cannot be missed.
   if (far < 0.5) return true;
-  return (-x * Math.sin(ghost.yaw) - z * Math.cos(ghost.yaw)) / far > Math.cos(ATTACK.aside);
+  return (-x * Math.sin(from.yaw) - z * Math.cos(from.yaw)) / far > Math.cos(aside);
 }
 
 export function canReach(helper: Place, other: Place): boolean {

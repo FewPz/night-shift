@@ -4,7 +4,9 @@ import {
   EMPTY_ROOM,
   BREATHLESS_SECONDS,
   CROUCH_SPEED,
+  FINALE_GAIT,
   GHOST_GAIT,
+  HASTE,
   type MoveCommand,
   type MoveState,
   MovementWorld,
@@ -218,6 +220,36 @@ describe("MovementWorld", () => {
     const state = simulate({ moveX: 0, moveZ: 127, run: true }, 2);
     expect(state.seek).toBe(0);
     expect(state.vz).toBeCloseTo(RUN_SPEED, 3);
+  });
+
+  test("coffee makes somebody faster, but only while they run and as long as it lasts", () => {
+    const run = { moveX: 127, moveZ: 0, run: true };
+    expect(simulate(run, 1, { haste: 2 }).vx).toBeCloseTo(RUN_SPEED * HASTE, 3);
+    expect(simulate({ ...run, run: false }, 1, { haste: 2 }).vx).toBeCloseTo(WALK_SPEED, 3);
+    const after = simulate(run, 2.5, { haste: 2, x: -5 });
+    expect(after.haste).toBe(0);
+    expect(after.vx).toBeCloseTo(RUN_SPEED, 3);
+  });
+
+  test("the ghost is ten percent faster in the finale", () => {
+    expect(FINALE_GAIT.run).toBeCloseTo(GHOST_GAIT.run * 1.1, 5);
+    expect(FINALE_GAIT.walk).toBeCloseTo(GHOST_GAIT.walk * 1.1, 5);
+    expect(FINALE_GAIT.passesDoors).toBe(true);
+  });
+
+  test("a wall of fire stops somebody from both sides, but not beside it or on another floor", () => {
+    const fire = { x: 0, y: 0, z: 0, alongX: 1, alongZ: 0, half: 1.5 };
+    const goes = (from: Partial<MoveState>, moveZ: number, fires = [fire]) => {
+      const state = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true, ...RESTED, ...from };
+      for (let i = 0; i < Math.round(1.5 / dt); i++) world.step(state, { moveX: 0, moveZ, run: true }, dt, [], FINALE_GAIT, fires);
+      return state;
+    };
+    expect(goes({ z: -3 }, 127).z).toBeLessThan(-PLAYER_RADIUS);
+    expect(goes({ z: 3 }, -127).z).toBeGreaterThan(PLAYER_RADIUS);
+    expect(goes({ x: 2.5, z: -3 }, 127).z).toBeGreaterThan(2);
+    expect(goes({ z: -3 }, 127, [{ ...fire, y: 4.8 }]).z).toBeGreaterThan(2);
+    // Whoever stands in it when it starts is pushed out, to the side where they are.
+    expect(goes({ z: 0.1 }, 0).z).toBeGreaterThan(PLAYER_RADIUS);
   });
 
   test("whoever is thrown slides as far as they should, whatever they press", () => {

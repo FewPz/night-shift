@@ -1,4 +1,4 @@
-import type { Box } from "../movement/layout";
+import type { Box, Vec3 } from "../movement/layout";
 import { isAlongX, isDoor, OPENINGS } from "./compile";
 import type { MapData } from "./types";
 
@@ -10,6 +10,12 @@ export interface Door {
 }
 
 const THICKNESS = 0.12;
+/** Metres from a way out where somebody can push it open. */
+const EXIT_REACH = 1.8;
+
+/** The way out of the building that somebody stands at. */
+export const exitAt = ({ exits }: Pick<MapData, "exits">, { x, y, z }: Vec3): MapData["exits"][number] | undefined =>
+  exits.find(({ at }) => Math.hypot(x - at[0], z - at[2]) < EXIT_REACH && Math.abs(y - at[1]) < 1);
 
 /** All doors that can be locked. The ways out of the building have doors of their own. */
 export function doorsOf({ walls, exits }: Pick<MapData, "walls" | "exits">): Door[] {
