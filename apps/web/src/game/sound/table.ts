@@ -94,7 +94,7 @@ export const SOUNDS = {
   /** The building: its empty rooms, the wind at the windows, lamps that flicker, water in the toilets, and metal somewhere. */
   room: { loud: -29 },
   wind: { reach: 13, loud: -18 },
-  lamp: { reach: 6, loud: -21 },
+  lamp: { reach: 6, loud: -24 },
   drip: { reach: 13, loud: -15 },
   metal: { reach: 60, loud: -9, through: true },
   "exit-opens": { reach: 40, loud: -1 },
