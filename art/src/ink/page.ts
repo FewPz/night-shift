@@ -1,9 +1,10 @@
 // The part of the tool that runs in a browser, because that can paint. It is added to the page of the picture studio.
 import { frame, ground, MIDDLE, path, SIZE } from "./frame";
+import { ITEM_INK, ITEM_LAMP, ITEM_PICTURES, type ItemPicture } from "./items";
 import { type Panel, PANELS, type Place, type View } from "./panels";
 import { type Paint, PICTURES, type Pose } from "./pictures";
 import { PIECES } from "./pieces";
-import { comicGround, comicPeople, inked, newCanvas, plateOf, printed, worn } from "./plate";
+import { blurred, comicGround, comicPeople, inked, newCanvas, newField, plateOf, printed, step, worn } from "./plate";
 
 /** What that page offers, see `apps/web/preview/studio.tsx`. */
 declare const studio: {
@@ -28,6 +29,8 @@ interface Vector {
   project(camera: unknown): Vector;
 }
 
+/** Side of the picture of an item, in pixels. */
+const ITEM_SIZE = 192;
 /** The night around the building. It is gone after somebody was photographed in front of nothing. */
 const { background, fog } = studio.scene;
 
@@ -98,6 +101,23 @@ const saved = (canvas: HTMLCanvasElement, width: number, height = width): string
   return small.toDataURL("image/webp", 0.9);
 };
 
+/** One thing by itself, with a dark rim, so that it can be read in front of anything. */
+async function itemOf({ model: name, camera, to, wide, lamp = ITEM_LAMP, ink, leans = 0 }: ItemPicture): Promise<HTMLCanvasElement> {
+  const model = await photograph({ model: name, state: { seconds: 0.1 }, camera, to, wide, lamp });
+  const [whole, pen] = newCanvas(SIZE);
+  pen.imageSmoothingQuality = "high";
+  pen.translate(SIZE / 2, SIZE / 2);
+  pen.rotate((leans * Math.PI) / 180);
+  pen.drawImage(model, -SIZE / 2, -SIZE / 2, SIZE, SIZE);
+  const { light, mask } = plateOf(whole, SIZE, 1);
+  const near = blurred(mask, 9);
+  const rim = newField(SIZE, (x, y) => step(0.06, 0.16, near.values[y * SIZE + x]!));
+  const [canvas, brush] = newCanvas(SIZE);
+  brush.drawImage(printed(newField(SIZE), rim), 0, 0);
+  brush.drawImage(printed(inked(light, mask, { ...ITEM_INK, ...ink }), mask), 0, 0);
+  return canvas;
+}
+
 /** Makes one picture, or both layers of a panel. They come as data URLs, by what is added to the name. */
 async function draw(name: string): Promise<Record<string, string>> {
   const panel = PANELS[name];
@@ -108,6 +128,8 @@ async function draw(name: string): Promise<Record<string, string>> {
     piece.paint(brush);
     return { "": saved(piece.wear ? worn(canvas, piece.wear) : canvas, piece.width * piece.scale, piece.height * piece.scale) };
   }
+  const item = ITEM_PICTURES[name];
+  if (item) return { "": saved(await itemOf(item), ITEM_SIZE) };
   const { pose, ink, behind, over, ground: paint, front, heavy, size } = PICTURES[name]!;
   const model = await photograph(pose);
   const [whole, pen] = newCanvas(SIZE);
