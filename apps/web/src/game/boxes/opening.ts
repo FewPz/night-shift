@@ -45,6 +45,8 @@ function hops(t: number, high: number, long: number): number {
   if (t <= 0 || high < 1e-4) return 0;
   return t < long ? (4 * high * t * (long - t)) / long ** 2 : hops(t - long, high * 0.24, long * 0.5);
 }
+/** How far something is from a corner, if it is so far beyond both of its sides. It is inside where both are below 0. */
+const length = (a: number, b: number) => (a > 0 && b > 0 ? Math.sqrt(a * a + b * b) : Math.max(a, b));
 const row: number[] = [];
 /** The numbers of some rows at a moment. They are always written to the same list. */
 function read(rows: Rows, t: number): number[] {
@@ -355,11 +357,13 @@ export class Opening implements Workable {
     for (const [name, blocks] of this.blocks) {
       const { x, y, z } = goal.copy(at).applyMatrix4(this.undo[name]!);
       for (const [from, to, round = 0, thick] of blocks) {
-        const [a, c] = [Math.max(from[0] - x, x - to[0]) + round, Math.max(from[2] - z, z - to[2]) + round];
-        let beside = Math.hypot(Math.max(a, 0), Math.max(c, 0)) + Math.min(Math.max(a, c), 0) - round;
-        if (thick) beside = Math.max(beside, -beside - thick);
+        const [a, c] = [Math.max(from[0] - x, x - to[0]), Math.max(from[2] - z, z - to[2])];
         const above = Math.max(from[1] - y, y - to[1]);
-        least = Math.min(least, Math.hypot(Math.max(beside, 0), Math.max(above, 0)) + Math.min(Math.max(beside, above), 0));
+        // It is no nearer than that. Fingers ask for this very often.
+        if (Math.max(a, above, c) >= least) continue;
+        let beside = length(a + round, c + round) - round;
+        if (thick) beside = Math.max(beside, -beside - thick);
+        least = Math.min(least, length(beside, above));
       }
     }
     return least;
