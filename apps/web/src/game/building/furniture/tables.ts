@@ -124,7 +124,7 @@ const brokenMonitor: Draw = (mesh) => {
   monitor(mesh);
   cracks(mesh, randomFrom(23), [0.07, 0.29, 0.0214], [-0.25, 0.25], [0.112, 0.4], 0.55);
 };
-const keyboard: Draw = (mesh) => {
+export const keyboard: Draw = (mesh) => {
   box(mesh, PARTS.blackPlastic, [-0.22, 0, -0.065], [0.22, 0.016, 0.065], { soft: 0.004 });
   for (let i = 0; i < 4; i++) box(mesh, PARTS.skirting, [-0.21, 0.016, -0.053 + i * 0.027], [i === 3 ? 0.06 : 0.21, 0.021, -0.031 + i * 0.027], { skip: ["bottom"] });
 };

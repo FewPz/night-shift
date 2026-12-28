@@ -6,19 +6,24 @@ import type { Vec3 } from "./mesh";
 export const OUTSIDE = 0;
 
 /** Lights are switched per zone: one for every room, and some that belong to none. */
-export const zonesOf = ({ rooms }: MapData) => ({
+export const zonesOf = ({ rooms, racks }: MapData) => ({
   street: rooms.length + 1,
   screens: rooms.length + 2,
   exits: rooms.length + 3,
   candles: rooms.length + 4,
   spotlight: rooms.length + 5,
   emergency: rooms.length + 6,
-  count: rooms.length + 7,
+  /** The first of the server racks, each of which has a zone of its own. */
+  racks: rooms.length + 7,
+  count: rooms.length + 7 + racks.length,
 });
+
+/** The light of a server rack that waits for somebody, and of one that runs, in linear light. */
+export const RACK_COLORS: Readonly<Record<"waits" | "runs", Vec3>> = { waits: [1, 0.36, 0.05], runs: [0.1, 1, 0.34] };
 
 /** Colour of the lamps of every zone, in linear light. */
 export function zoneColors(data: MapData): Vec3[] {
-  const { street, screens, exits, candles, spotlight, emergency, count } = zonesOf(data);
+  const { street, screens, exits, candles, spotlight, emergency, racks, count } = zonesOf(data);
   const colors = Array.from({ length: count }, (): Vec3 => [1, 1, 1]);
   data.rooms.forEach(({ light }, i) => (colors[i + 1] = hexToLinear(light.tint)));
   colors[street] = [1, 0.62, 0.3];
@@ -27,6 +32,7 @@ export function zoneColors(data: MapData): Vec3[] {
   colors[candles] = [1, 0.36, 0.085];
   colors[spotlight] = [1, 0.88, 0.7];
   colors[emergency] = [0.74, 0.9, 1];
+  colors.fill(RACK_COLORS.waits, racks);
   return colors;
 }
 
