@@ -10,13 +10,20 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as BinderRouteImport } from './routes/_binder'
 import { Route as HealthRouteImport } from './routes/health'
 import { Route as ViewerRouteImport } from './routes/viewer'
+import { Route as BinderLeaderboardRouteImport } from './routes/_binder.leaderboard'
+import { Route as BinderProfileRouteImport } from './routes/_binder.profile'
 import { Route as PlayRoomIdRouteImport } from './routes/play.$roomId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BinderRoute = BinderRouteImport.update({
+  id: '/_binder',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HealthRoute = HealthRouteImport.update({
@@ -29,6 +36,16 @@ const ViewerRoute = ViewerRouteImport.update({
   path: '/viewer',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BinderLeaderboardRoute = BinderLeaderboardRouteImport.update({
+  id: '/leaderboard',
+  path: '/leaderboard',
+  getParentRoute: () => BinderRoute,
+} as any)
+const BinderProfileRoute = BinderProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => BinderRoute,
+} as any)
 const PlayRoomIdRoute = PlayRoomIdRouteImport.update({
   id: '/play/$roomId',
   path: '/play/$roomId',
@@ -39,31 +56,49 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/health': typeof HealthRoute
   '/viewer': typeof ViewerRoute
+  '/leaderboard': typeof BinderLeaderboardRoute
+  '/profile': typeof BinderProfileRoute
   '/play/$roomId': typeof PlayRoomIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/health': typeof HealthRoute
   '/viewer': typeof ViewerRoute
+  '/leaderboard': typeof BinderLeaderboardRoute
+  '/profile': typeof BinderProfileRoute
   '/play/$roomId': typeof PlayRoomIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_binder': typeof BinderRouteWithChildren
   '/health': typeof HealthRoute
   '/viewer': typeof ViewerRoute
+  '/_binder/leaderboard': typeof BinderLeaderboardRoute
+  '/_binder/profile': typeof BinderProfileRoute
   '/play/$roomId': typeof PlayRoomIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/health' | '/viewer' | '/play/$roomId'
+  fullPaths:
+    '/' | '/health' | '/viewer' | '/leaderboard' | '/profile' | '/play/$roomId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/health' | '/viewer' | '/play/$roomId'
-  id: '__root__' | '/' | '/health' | '/viewer' | '/play/$roomId'
+  to:
+    '/' | '/health' | '/viewer' | '/leaderboard' | '/profile' | '/play/$roomId'
+  id:
+    | '__root__'
+    | '/'
+    | '/_binder'
+    | '/health'
+    | '/viewer'
+    | '/_binder/leaderboard'
+    | '/_binder/profile'
+    | '/play/$roomId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  BinderRoute: typeof BinderRouteWithChildren
   HealthRoute: typeof HealthRoute
   ViewerRoute: typeof ViewerRoute
   PlayRoomIdRoute: typeof PlayRoomIdRoute
@@ -76,6 +111,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_binder': {
+      id: '/_binder'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof BinderRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/health': {
@@ -92,6 +134,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ViewerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_binder/leaderboard': {
+      id: '/_binder/leaderboard'
+      path: '/leaderboard'
+      fullPath: '/leaderboard'
+      preLoaderRoute: typeof BinderLeaderboardRouteImport
+      parentRoute: typeof BinderRoute
+    }
+    '/_binder/profile': {
+      id: '/_binder/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof BinderProfileRouteImport
+      parentRoute: typeof BinderRoute
+    }
     '/play/$roomId': {
       id: '/play/$roomId'
       path: '/play/$roomId'
@@ -102,8 +158,22 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface BinderRouteChildren {
+  BinderLeaderboardRoute: typeof BinderLeaderboardRoute
+  BinderProfileRoute: typeof BinderProfileRoute
+}
+
+const BinderRouteChildren: BinderRouteChildren = {
+  BinderLeaderboardRoute: BinderLeaderboardRoute,
+  BinderProfileRoute: BinderProfileRoute,
+}
+
+const BinderRouteWithChildren =
+  BinderRoute._addFileChildren(BinderRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  BinderRoute: BinderRouteWithChildren,
   HealthRoute: HealthRoute,
   ViewerRoute: ViewerRoute,
   PlayRoomIdRoute: PlayRoomIdRoute,

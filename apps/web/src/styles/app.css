@@ -127,12 +127,12 @@
   .menu button:disabled {
     --dark: #8c8c8c;
   }
-  .menu button:focus-visible {
+  .menu :is(button, a):focus-visible {
     --shade: 0.15;
     z-index: 1;
   }
   @media (hover: hover) {
-    .menu button:not(:disabled):hover {
+    .menu :is(button:not(:disabled), a):hover {
       --shade: 0.15;
     }
   }
@@ -403,6 +403,20 @@
   .slip-action {
     min-height: 2em;
     padding-top: 0.4em;
+  }
+  .slip-files {
+    display: grid;
+    gap: 0.4em;
+    margin-top: 0.7em;
+  }
+  .slip-files a {
+    display: grid;
+    align-items: center;
+    min-height: max(2.6em, 2.75rem);
+    padding-inline: 0.9em;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
   }
 
   /* The same things over a match. Between them the scene can be clicked. */
@@ -1665,59 +1679,226 @@
     box-shadow: 0 1.5rem 4rem #000;
   }
   /* A ring around it, with the pen. */
-  .form button:focus-visible {
+  .form :focus-visible {
     outline-color: var(--color-pen);
   }
   .form::backdrop {
     background: rgb(3 5 6 / 0.72);
   }
-  /* What everybody has earned in a match, filled in with a pen. */
+  /* What everybody has earned in a match. */
   .results {
     width: min(34rem, 100vw - 1.5rem);
     /* Five players are more than a low window has room for. */
     overflow: auto;
   }
-  .results table {
+  /* A printed table that somebody has filled in with a pen. */
+  .filled-in {
     width: 100%;
     margin-block: 0.6rem 1rem;
     border-collapse: collapse;
   }
-  .results thead {
+  .filled-in thead {
     font-size: 0.85em;
     text-align: left;
   }
-  .results :is(th, td) {
+  .filled-in :is(th, td) {
     padding: 0.3rem 0.6rem 0.2rem 0;
     border-bottom: 1px solid #1a1a1a66;
   }
-  .results :is(th, td):last-child {
+  .filled-in :is(th, td):last-child {
     padding-right: 0;
     text-align: right;
+    white-space: nowrap;
   }
-  .results tbody :is(th, td) {
+  .filled-in tbody :is(th, td) {
     color: var(--color-pen);
     font-family: var(--font-pen);
-    font-size: 1.2em;
+    font-size: 1.05em;
     font-weight: 400;
     line-height: 1.5;
     text-align: left;
     overflow-wrap: anywhere;
+
+    @variant sm {
+      font-size: 1.2em;
+    }
   }
-  .results tbody small {
+  .filled-in tbody small {
     display: block;
     color: var(--color-print);
     font-family: var(--font-sans);
-    font-size: 0.6em;
+    font-size: 0.7em;
     line-height: 1.4;
+
+    @variant sm {
+      font-size: 0.6em;
+    }
   }
-  .results tbody td:last-child {
-    font-size: 1.5em;
+  .filled-in tbody td:last-child {
+    font-size: 1.3em;
     font-variant-numeric: tabular-nums;
     text-align: right;
+
+    @variant sm {
+      font-size: 1.5em;
+    }
   }
-  .results [data-role="ghost"] :is(th, td),
-  .results [data-life="dead"] td:nth-child(2) {
+  .filled-in [data-role="ghost"] :is(th, td),
+  .filled-in [data-life="dead"] td:nth-child(2) {
     color: var(--color-red-pen);
+  }
+
+  /* The files of the night shift: sheets like that in a binder, in front of the picture of the launch page. */
+  .binder {
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    min-height: 100dvh;
+    padding: 1rem 0.75rem 3rem;
+  }
+  .binder-desk {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    filter: brightness(0.5) blur(3px);
+  }
+  .binder-tabs {
+    display: flex;
+    gap: 0.35rem;
+    width: 100%;
+    max-width: 42rem;
+  }
+  .binder-tabs a {
+    display: grid;
+    align-items: center;
+    min-height: 2.75rem;
+    padding-inline: 0.9rem;
+    border-radius: 0.4rem 0.4rem 0 0;
+    background: #a89c78;
+    color: var(--color-print);
+  }
+  .binder-tabs a:first-child {
+    margin-right: auto;
+    padding-inline: 0.2rem;
+    background: none;
+    color: #d9d6c6;
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+
+    /* In the corner of the window, because the sheets are not equally wide on both pages. */
+    @variant lg {
+      position: absolute;
+      left: 1.5rem;
+    }
+  }
+  .binder-tabs a[aria-current] {
+    background: var(--color-paper);
+    font-weight: 700;
+  }
+  .sheet {
+    --holes: 1.45rem;
+    position: relative;
+    width: 100%;
+    max-width: 42rem;
+    min-height: 36rem;
+    margin: 0;
+    padding-inline: 2.6rem 1.2rem;
+    background-image:
+      radial-gradient(circle at var(--holes) 50%, var(--hole)),
+      var(--light),
+      url("../assets/ui/paper.webp");
+    /* No hole is cut in two at the end of the sheet. */
+    background-repeat: round, repeat, repeat;
+    background-size: 100% 16rem, auto, 30rem;
+    transform: none;
+
+    @variant sm {
+      padding-inline: 3.1rem 1.7rem;
+    }
+  }
+  .remark {
+    margin-top: 1rem;
+    color: var(--color-pen);
+    font-family: var(--font-pen);
+    font-size: 1.2em;
+  }
+  .spread {
+    display: grid;
+    gap: 0.75rem;
+    width: 100%;
+    max-width: 42rem;
+
+    @variant lg {
+      grid-template-columns: 2fr 3fr;
+      gap: 0.25rem;
+      max-width: 72rem;
+
+      > * {
+        max-width: none;
+      }
+      > :first-child {
+        --holes: calc(100% - 1.45rem);
+        padding-inline: 1.7rem 3.1rem;
+      }
+      /* The rings hold both sheets. */
+      > :last-child::before {
+        content: "";
+        position: absolute;
+        inset: 0 auto 0 -1.7rem;
+        width: 3.15rem;
+        background: linear-gradient(
+            #0000 calc(50% - 0.25rem),
+            #f1f3f2 calc(50% - 0.12rem),
+            #868d8b 50%,
+            #2d3130 calc(50% + 0.24rem),
+            #0000 0
+          )
+          0 0 / 100% 16rem round;
+      }
+    }
+  }
+  .file-name {
+    margin-top: 0.6rem;
+    border-bottom: 2px dotted;
+    color: var(--color-pen);
+    font-family: var(--font-pen);
+    font-size: 1.5rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  .file-name small {
+    color: var(--color-print);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+  }
+  .sheet h2:not(.form-title) {
+    margin-top: 1.4rem;
+    font-weight: 700;
+  }
+  .entries div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding-top: 0.2rem;
+    border-bottom: 1px solid #1a1a1a66;
+  }
+  .entries dd {
+    color: var(--color-pen);
+    font-family: var(--font-pen);
+    font-size: 1.4em;
+  }
+  .filled-in .stamp-ink {
+    width: max-content;
+    padding: 0 0.6em;
+    border-width: 4px;
+    color: var(--color-red-pen);
+    font-family: var(--font-sans);
+    font-weight: 700;
+    transform: rotate(-3deg);
+  }
+  /* Marked with a pen for that, and with a word. */
+  .filled-in [data-self] {
+    background: linear-gradient(#0000 6%, #f3dc5a99 6% 90%, #0000 90%);
   }
   .form-title {
     padding-bottom: 0.35rem;
@@ -1788,11 +1969,15 @@
   }
   .form-actions {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
+    gap: 0.5rem 1rem;
     margin-top: 1.5rem;
   }
   .form-cancel {
+    display: grid;
+    align-items: center;
     min-height: 2.75rem;
     margin-left: -0.4rem;
     padding-inline: 0.4rem;

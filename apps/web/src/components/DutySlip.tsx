@@ -17,7 +17,7 @@ export function DutySlip({ player, loading, onClick }: DutySlipProps) {
   const name = player?.name ?? "";
   const length = Math.max(1, [...letters.segment(name)].length);
   return (
-    <button type="button" disabled={player === undefined} onClick={onClick} className="slip">
+    <button type="button" disabled={player === undefined} onClick={onClick} className="w-full text-left">
       <span className="slip-sheet lit paper torn">
         <span className="slip-head">เวรคืนนี้</span>
         <span aria-hidden className="slip-row">

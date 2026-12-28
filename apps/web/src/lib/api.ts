@@ -2,7 +2,8 @@ import { treaty } from "@elysia/eden";
 import type { App } from "@night-shift/api";
 import { API_URL } from "./env";
 
-const api = treaty<App>(API_URL, { fetch: { credentials: "include" } });
+// Eden would turn every text that looks like a date into a Date, and a player may be called "1/1/2000".
+const api = treaty<App>(API_URL, { fetch: { credentials: "include" }, parseDate: false });
 
 export interface Player {
   id: string;
@@ -32,19 +33,31 @@ async function unwrap<T>(
   throw new ApiError(known && typeof value.error === "string" ? value.error : "unreachable");
 }
 
-/** The signed-in player, or null for a new visitor. */
-export async function fetchPlayer(): Promise<Player | null> {
+/** Null for a new visitor, who has nothing yet. */
+async function unlessNew<T>(request: Promise<T>): Promise<T | null> {
   try {
-    return await unwrap(api.me.get());
+    return await request;
   } catch (error) {
     if (error instanceof ApiError && error.code === "not-signed-in") return null;
     throw error;
   }
 }
 
+/** The signed-in player, or null for a new visitor. */
+export const fetchPlayer = (): Promise<Player | null> => unlessNew(unwrap(api.me.get()));
+
 export const createGuest = (name: string): Promise<Player> => unwrap(api.guests.post({ name }));
 
 export const renamePlayer = (name: string): Promise<Player> => unwrap(api.me.patch({ name }));
+
+/** The matches of the signed-in player, newest first: the first ones, or those before the match with this id. */
+export const fetchHistory = (before?: string) => unwrap(api.me.matches.get({ query: { before } }));
+
+/** All about the signed-in player, or null for a new visitor. */
+export const fetchProfile = () =>
+  unlessNew(Promise.all([unwrap(api.me.get()), unwrap(api.me.statistics.get()), fetchHistory()]));
+
+export const fetchLeaderboard = () => unwrap(api.leaderboard.get());
 
 export const createRoom = () => unwrap(api.rooms.post());
 
