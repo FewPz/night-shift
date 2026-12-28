@@ -24,8 +24,8 @@ const [SHUTS, JUMPS] = [3, 1.1];
 const [HARD, SOFT] = [4.5, 0.5];
 /** What it does within so many seconds after a knock is no other knock. */
 const ECHO = 0.5;
-/** Longest step in which the lid moves, in seconds. */
-const STEP = 1 / 240;
+/** Longest step in which the lid moves, and how much of the time from one picture to the next counts for whatever moves, in seconds. */
+const [STEP, LONGEST] = [1 / 240, 0.1];
 /** A slipped lid is not held for so many seconds. */
 const LOST = 1;
 /** How high what lies in it is thrown by a knock, and how far the box rocks, and tilts under a pull. */
@@ -143,10 +143,12 @@ export class Opening implements Workable {
     const before = this.clock;
     this.tick(delta);
     if (this.clock > before && this.clock - before < ASTRAY && (this.held || this.open)) this.tell(before);
-    this.swing(delta);
-    this.fasten(delta);
-    if (this.bones["padlock"]) this.carry(this.bones["padlock"], this.bones["inHand"]!, delta);
-    this.rattle(delta);
+    // Only the clock goes on like the one of the server when pictures are missing.
+    const short = Math.min(delta, LONGEST);
+    this.swing(short);
+    this.fasten(short);
+    if (this.bones["padlock"]) this.carry(this.bones["padlock"], this.bones["inHand"]!, short);
+    this.rattle(short);
     this.help();
   }
 
@@ -216,7 +218,7 @@ export class Opening implements Workable {
     const holds = this.held && this.on > ARRIVES && this.slipped > LOST;
     const goal = !open && holds ? degToRad(read(course.gives, clock)[0]! + this.pull * read(course.lifts, clock)[0]!) : 0;
     if (this.speed === 0 && goal === 0 && this.angle === (open ? wide : 0)) return;
-    for (let left = Math.min(delta, 0.1); left > 0; left -= STEP) {
+    for (let left = delta; left > 0; left -= STEP) {
       const dt = Math.min(left, STEP);
       if (open) this.speed += OPENS * (this.angle < 1.35 ? 1 : 0.6) * dt;
       else if (goal > 0) this.speed += ((goal - this.angle) * PULLED - this.speed * DAMPED) * dt;
