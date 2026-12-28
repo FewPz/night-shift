@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { SCREEN_RISES_MS } from "@night-shift/shared";
 import { RUN_SPEED, WALK_SPEED } from "@night-shift/shared/movement";
 import { Bone, Group, Vector3 } from "three";
 import type { FigureInfo } from "../src/game/figure/format";
@@ -28,7 +29,7 @@ const WAYS: Record<string, readonly Act[]> = {
 };
 
 /** Lets the ghost go the way it does in a match, and dive when it should, and shows its bones after every picture. */
-function go(acts: readonly Act[], see: (bone: (name: string) => Bone, prowl: Prowl, time: number) => void, dives = (_time: number) => false): void {
+function go(acts: readonly Act[], see: (bone: (name: string) => Bone, prowl: Prowl, time: number) => void, dives = (_time: number) => false, until = 2.4): void {
   const group = new Group();
   const bones = info.bones.map(({ name }) => Object.assign(new Bone(), { name }));
   info.bones.forEach(({ parent, at }, i) => {
@@ -39,7 +40,7 @@ function go(acts: readonly Act[], see: (bone: (name: string) => Bone, prowl: Pro
   const named = Object.fromEntries(bones.map((bone) => [bone.name, bone]));
   const prowl = new Prowl(named);
   const [facing, motion, goes] = [new Facing(), newMotion(), { x: 0, z: 0 }];
-  for (let time = 0; time < 2.4; time += FRAME) {
+  for (let time = 0; time < until; time += FRAME) {
     const [, x, z, speed] = acts.findLast(([from]) => from <= time)!;
     const wishes = { x: x * speed, z: z * speed };
     facing.update(goes, wishes, 0, FRAME);
@@ -101,12 +102,12 @@ test("it goes through the floor head first, leaves nothing above it, and stands 
     const blade = bone("weapon").localToWorld(POINT.clone()).y;
     seen.push({ time, head: high("head"), feet, highest: Math.max(feet, blade, ...["hips", "chest", "head", "handL", "handR"].map(high)) });
     under = prowl.under;
-  }, (time) => time > 0.4 && time < 1.4);
+  }, (time) => time > 0.4 && time < 1.4, 1.6 + SCREEN_RISES_MS / 1000);
   const at = (time: number) => seen.findLast((moment) => moment.time <= time)!;
   expect(at(0.6).feet).toBeCloseTo(at(0.3).feet, 1);
   expect(seen.find(({ head }) => head < 0)!.feet).toBeGreaterThan(0);
   // It has turned around down there, to come up with its hands ahead.
   for (const time of [1.35, 1.43]) expect(at(time).highest).toBeLessThan(0);
   expect(under).toBe(0);
-  expect(at(2.3).head).toBeCloseTo(at(0.3).head, 0);
+  expect(seen.at(-1)!.head).toBeCloseTo(at(0.3).head, 0);
 });

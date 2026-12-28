@@ -5,6 +5,8 @@ import { Facing, type Flow, wrapAngle } from "./facing";
 
 const MIN_PITCH = -1.1;
 const MAX_PITCH = 0.9;
+/** A little down from above somebody, so that they and what is ahead of them can be seen. */
+const LEVEL = -0.15;
 /** How fast the view turns by itself, in shares a second. */
 const SWINGS = 5;
 
@@ -42,7 +44,7 @@ export const isTyping = (target: EventTarget | null) =>
 export class Controls {
   /** Camera angles in radians. Yaw 0 looks towards -z. */
   yaw = 0;
-  pitch = -0.15;
+  pitch = LEVEL;
   /** Which way the body of the player is turned. */
   readonly facing = new Facing();
   /** As long as there is one, keys do not move the character. */
@@ -115,6 +117,7 @@ export class Controls {
   /** Turns view and body at once, for somebody who is suddenly somewhere else. */
   turnTo(yaw: number): void {
     this.swing = undefined;
+    this.pitch = LEVEL;
     this.yaw = this.facing.yaw = wrapAngle(yaw);
   }
 

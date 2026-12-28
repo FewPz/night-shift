@@ -330,8 +330,9 @@ function MatchLoop({ session, controls, role, own, repair, sight, building: { ai
     }
     const { screen, emerges } = session.haunting;
     if (emerges && !scratch.emerges && role === "ghost") {
-      // With its back to the screen it looks into the room.
+      // With its back to the screen it looks into the room. There the camera has more space than where it was.
       active.turnTo((SCREENS.find(({ id }) => id === screen)!.turn * Math.PI) / 180 + Math.PI);
+      scratch.back = CAMERA.back;
     }
     scratch.emerges = emerges;
 

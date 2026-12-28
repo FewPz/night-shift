@@ -15,13 +15,16 @@ export interface Screen {
   place: Vec3;
 }
 
-/** Height and size of the picture of each kind, how far it is in front of its middle, and how far the ghost steps out. */
+/**
+ * Height and size of the picture of each kind, how far it is in front of its middle, and how far the ghost steps out. That is far
+ * enough for the eyes of its player, who looks over its shoulder: with a wall right behind it, they would not see it come up.
+ */
 const PICTURES = {
-  tvWall: { height: 1.6, size: [1.46, 0.84], front: 0.08, step: 1.03 },
-  tvStand: { height: 1.34, size: [1.36, 0.78], front: 0.02, step: 0.8 },
-  digitalBoard: { height: 1.45, size: [1.64, 0.92], front: 0.05, step: 0.8 },
-  projectorScreen: { height: 1.95, size: [2, 1.5], front: 0.12, step: 0.92 },
-  stageScreen: { height: 2.4, size: [3.4, 1.9], front: 0.14, step: 0.95 },
+  tvWall: { height: 1.6, size: [1.46, 0.84], front: 0.08, step: 2.43 },
+  tvStand: { height: 1.34, size: [1.36, 0.78], front: 0.02, step: 2.2 },
+  digitalBoard: { height: 1.45, size: [1.64, 0.92], front: 0.05, step: 2.6 },
+  projectorScreen: { height: 1.95, size: [2, 1.5], front: 0.12, step: 2.32 },
+  stageScreen: { height: 2.4, size: [3.4, 1.9], front: 0.14, step: 2.35 },
 } as const satisfies Partial<Record<FixtureKind, object>>;
 
 /** At most nine, because each of them has a digit on the keyboard. `aside` is the way around what stands in front. */
@@ -31,7 +34,7 @@ const CHOICE: readonly { room: string; kind: keyof typeof PICTURES; aside?: numb
   { room: "auditorium", kind: "stageScreen", aside: 0.95 },
   { room: "m03", kind: "projectorScreen" },
   { room: "m21", kind: "projectorScreen", aside: 0.95 },
-  { room: "207", kind: "projectorScreen" },
+  { room: "207", kind: "projectorScreen", aside: 0.6 },
   { room: "205", kind: "projectorScreen" },
   { room: "203", kind: "projectorScreen" },
   { room: "227", kind: "tvStand" },

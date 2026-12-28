@@ -15,7 +15,7 @@ export const TRICK_PAUSE_MS: Readonly<Record<Trick, number>> = { cables: 20_000,
 export const TRICK_LASTS_MS = { power: 20_000, door: 12_000 } as const;
 /** Milliseconds for which a screen flickers before the ghost is free in front of it. For the last of them it comes out of the floor there. */
 export const SCREEN_WARNS_MS = 2500;
-export const SCREEN_RISES_MS = 700;
+export const SCREEN_RISES_MS = 1200;
 /** Seconds for which the ghost cannot run when it has come out. */
 export const SLOW_AFTER_SCREEN = 1;
 

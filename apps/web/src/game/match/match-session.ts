@@ -161,7 +161,7 @@ export class MatchSession {
     controls.update({ x: player ? this.predict.value(player, "vx") : 0, z: player ? this.predict.value(player, "vz") : 0 }, delta);
     this.facing = controls.facing.yaw;
     this.view = controls.yaw;
-    const steps = this.predict.tick(now);
+    const steps = this.tick(now);
     for (let i = 0; i < steps; i++) {
       controls.write(this.input.data);
       // The reconciler watches the handle and predicts each input as it is sent.
@@ -429,6 +429,16 @@ export class MatchSession {
     this.predict.dispose();
     void this.room.leave();
     this.world.dispose();
+  }
+
+  /** Reads what the server says. Whoever it has put somewhere else is there at once, and does not fly there through the building. */
+  private tick(now: number): number {
+    const self = this.self?.reconciler;
+    if (!self) return this.predict.tick(now);
+    const { x, y, z } = self.state;
+    const steps = this.predict.tick(now);
+    if (Math.hypot(self.state.x - x, self.state.y - y, self.state.z - z) > TELEPORT_DISTANCE) self.reset();
+    return steps;
   }
 
   /** Reconnecting may replace the state objects, so prediction follows the current one. */

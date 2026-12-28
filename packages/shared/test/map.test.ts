@@ -403,6 +403,15 @@ describe("walking around", () => {
     expect(bad.map(({ id }) => id)).toEqual([]);
   });
 
+  test("the camera of the ghost has room behind it when it comes out of a screen, or its player would not see it", () => {
+    const EYES = 1.55;
+    const near = SCREENS.filter(({ place, turn }) => {
+      const way = (turn * Math.PI) / 180;
+      return world.raycast({ ...place, y: place.y + EYES }, { x: -Math.sin(way), y: 0, z: -Math.cos(way) }, 3) < 1.9;
+    });
+    expect(near.map(({ id }) => id)).toEqual([]);
+  });
+
   test("a locked door stops survivors on both sides, but not the ghost, and opens again", () => {
     const passes = (door: Door, side: 1 | -1, gait = SURVIVOR_GAIT) => {
       const { center, size } = door.box;
