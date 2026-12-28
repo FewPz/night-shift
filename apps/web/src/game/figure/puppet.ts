@@ -1,8 +1,9 @@
-import { AdditiveBlending, Bone, type Color, Group, MeshBasicMaterial, Skeleton, SkinnedMesh, type Sphere, type Vector3 } from "three";
+import { AdditiveBlending, Bone, type Color, Group, MeshBasicMaterial, SkinnedMesh, type Sphere, type Vector3 } from "three";
 import viewList from "../../assets/light/views.json";
 import type { Cell } from "../building/light-map";
 import type { BuildingUniforms } from "../building/uniforms";
 import { figureMaterials, figureUniforms, LOWEST } from "./figure-material";
+import { Joints } from "./joints";
 import type { LightAround } from "./light-around";
 import type { Figure } from "./load";
 
@@ -30,7 +31,7 @@ export class Puppet {
     });
     this.bones = Object.fromEntries(bones.map((bone) => [bone.name, bone]));
     this.group.updateMatrixWorld(true);
-    const skeleton = new Skeleton(bones);
+    const skeleton = new Joints(bones, figure.bends);
     const materials = figureMaterials(figure, building, this.uniforms);
     for (const [geometry, material] of [[figure.body, materials.body], [figure.hair, materials.hair]] as const) {
       if (geometry.index!.count === 0) continue;
@@ -38,6 +39,7 @@ export class Puppet {
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.boundingSphere = reach.clone();
       mesh.bind(skeleton);
+      if (geometry.morphAttributes.position) mesh.morphTargetInfluences = skeleton.folds;
       this.meshes.push(mesh);
       this.group.add(mesh);
     }
@@ -62,8 +64,8 @@ export class Puppet {
   through(color: string): Group {
     const copy = new Group();
     const material = new MeshBasicMaterial({ color, transparent: true, opacity: 0.32, depthTest: false, depthWrite: false, blending: AdditiveBlending, fog: false });
-    for (const { geometry, skeleton, boundingSphere } of this.meshes) {
-      const mesh = new SkinnedMesh(geometry, material);
+    for (const { geometry, skeleton, boundingSphere, morphTargetInfluences } of this.meshes) {
+      const mesh = Object.assign(new SkinnedMesh(geometry, material), { morphTargetInfluences });
       mesh.boundingSphere = boundingSphere;
       mesh.bind(skeleton);
       mesh.renderOrder = 5;

@@ -5,7 +5,7 @@ import { clamp, noise, rough, step } from "../noise";
 import { BACKS, beyondJoints, CUFF_EDGE, DIGITS, EYE, FACE, HAND, head, hand, inShoe, lids, mouth, nail, nearDigits, shoe } from "./anatomy";
 import { JOINTS } from "./body";
 import { base, color, creased, drops, layer, line, over, peak, seam, tideMark, times, truth, wipe } from "./brushes";
-import { SEWN_ON, SLEEVE_SEAM, TUCK } from "./clothes";
+import { SEWN_ON, SLEEVE_COLUMNS, SLEEVE_SEAM, TUCK } from "./clothes";
 import type { Tube } from "./cloth";
 import type { Grown } from "./grow";
 import { hairline } from "./hair";
@@ -63,7 +63,7 @@ export function paint({ piece, tube, patch }: Canvas): Piece {
   if (!patch) throw new Error(`nothing to paint for ${piece}`);
   if (tube) {
     if (piece === "shirt") sheet.cloth(tube, region, (u, v) => [u, TUCK + (1 - v) * (1 - TUCK)], shirtGrid(patch), 52, shirtPainter);
-    if (piece === "sleeve") sheet.cloth(tube, region, (u, v) => [u + SLEEVE_SEAM, v], patch, 26, sleevePainter);
+    if (piece === "sleeve") sheet.cloth(tube, region, (u, v) => [u + SLEEVE_SEAM, v], patch, SLEEVE_COLUMNS, sleevePainter);
     if (piece === "leg") sheet.cloth(tube, region, (u, v) => [u, v], legGrid(patch), 28, legPainter);
   } else {
     if (piece === "head") {

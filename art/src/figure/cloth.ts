@@ -26,9 +26,16 @@ export interface Cloth {
   seed: number;
 }
 
-export function letFall({ cut, loose, held, touch, stiff, levels, seed }: Cloth): Tube {
+/** A limb that bends below cloth that has fallen already. */
+export interface Bending {
+  from: Tube;
+  /** After a share of the way: moves points out of the body, and takes along what is sewn on. */
+  body: (share: number) => { touch: Cloth["touch"]; hold: (at: Vec3) => Vec3 };
+}
+
+export function letFall({ cut, loose, held, touch: out, stiff, levels, seed }: Cloth, bending?: Bending): Tube {
   const random = randomFrom(seed);
-  let tube: Tube | undefined;
+  let tube = bending?.from;
   levels.forEach(([around, rows, steps], level) => {
     const count = around * rows;
     const shape = new Float32Array(count * 3);
@@ -98,6 +105,8 @@ export function letFall({ cut, loose, held, touch, stiff, levels, seed }: Cloth)
     const weight = -9.8 * (1 / 480) ** 2 * [1, 0.35, 0.12][Math.min(2, level)]!;
     const bend = stiff * 0.5;
     for (let step = 0; step < steps; step++) {
+      const { touch, hold } = bending?.body(Math.min(1, step / (steps * 0.6))) ?? { touch: out, hold: undefined };
+      for (let i = 0; hold && i < count; i++) if (!free[i]) p.set(hold([shape[i * 3]!, shape[i * 3 + 1]!, shape[i * 3 + 2]!]), i * 3);
       const calm = step > steps * 0.7 ? 0.985 : 0.997;
       for (let i = 0; i < count; i++) {
         if (free[i] === 0) continue;
