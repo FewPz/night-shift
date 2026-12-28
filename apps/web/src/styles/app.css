@@ -625,6 +625,25 @@
     position: relative;
     width: 7.6em;
   }
+  /* What they carry for the servers. */
+  .hud-parts {
+    display: flex;
+    align-items: center;
+  }
+  .hud-parts img {
+    height: 2em;
+  }
+  .hud-self .hud-parts {
+    gap: 0.7em;
+    margin-left: 1.6em;
+  }
+  .hud-self .hud-parts img {
+    height: 4.6em;
+  }
+  .hud-parts [data-empty] {
+    filter: grayscale(1) brightness(0.55);
+    opacity: 0.5;
+  }
   /* It fills from its lower end. */
   .gauge {
     background: none;
@@ -758,7 +777,7 @@
     right: 1.8em;
     display: flex;
   }
-  .hud-team li {
+  .hud-team > li {
     display: grid;
     align-content: start;
     justify-items: center;
@@ -767,7 +786,7 @@
     text-align: center;
     white-space: nowrap;
   }
-  .hud-team li:nth-child(even) {
+  .hud-team > li:nth-child(even) {
     margin-top: 4em;
   }
   .hud-team .portrait {
@@ -777,6 +796,8 @@
     max-width: 3.9em;
     overflow: hidden;
     font-size: max(0.78em, 0.75rem);
+    /* Thai has marks above other marks. */
+    line-height: 1.65;
     text-overflow: ellipsis;
   }
   .hud-team li[data-life="down"] {
@@ -788,6 +809,7 @@
 
   /* Black paint is under everything that has to be read. */
   .hud-time,
+  .hud-servers,
   .hud-message,
   .hud-refused,
   .match-news,
@@ -795,6 +817,7 @@
     background: url("../assets/hud/strip.webp") center / 100% 100% no-repeat;
   }
   .hud-time,
+  .hud-servers,
   .hud-message,
   .hud-refused,
   .match-news,
@@ -803,12 +826,17 @@
     font-weight: 700;
   }
   /* The brush began outside of the screen. */
-  .hud-time {
+  .hud-time,
+  .hud-servers {
     position: absolute;
     top: 1em;
     left: -1em;
   }
-  .hud-time b {
+  .hud-servers {
+    top: 4.6em;
+  }
+  .hud-time b,
+  .hud-servers b {
     margin-left: 0.25em;
     font-size: 1.35em;
     font-variant-numeric: tabular-nums;
@@ -1138,7 +1166,7 @@
     }
   }
 
-  /* How far a box is open. A stencil has to be held together, so the bar comes in ten pieces. */
+  /* How far a box is open, or a server repaired. A stencil has to be held together, so the bar comes in ten pieces. */
   .opening {
     position: absolute;
     bottom: 13vh;
@@ -1165,13 +1193,6 @@
     font-size: 1.7em;
     font-variant-numeric: tabular-nums;
     line-height: 1.1;
-  }
-  .opening-done,
-  .opening[data-open="true"] .opening-works {
-    display: none;
-  }
-  .opening[data-open="true"] .opening-done {
-    display: inline;
   }
   .opening[data-open="true"] {
     color: #7fd6a0;
@@ -1215,7 +1236,107 @@
     font-weight: 700;
   }
 
-  /* What the broken screen tells the ghost when somebody lets a lid slip. */
+  /* A command that has to be typed at a server, a scrap of paper for every key. */
+  .command {
+    position: absolute;
+    bottom: 26vh;
+    left: 50%;
+    display: grid;
+    justify-items: center;
+    gap: 0.55em;
+    translate: -50% 0;
+    pointer-events: none;
+    color: #ece6d2;
+    font-size: clamp(0.95rem, 0.75rem + 0.45vw, 1.45rem);
+    text-shadow: 0 0 0.6em #000, 0 1px 2px #000;
+    opacity: 0;
+    transition: opacity 0.18s;
+  }
+  .command[data-shown] {
+    opacity: 1;
+  }
+  .command-keys {
+    display: flex;
+    gap: 0.3em;
+    margin-bottom: 0.4em;
+  }
+  .command kbd {
+    display: grid;
+    place-items: center;
+    width: 2em;
+    aspect-ratio: 1.12;
+    background: url("../assets/hud/paper.webp") center / 100% 100%;
+    color: #14110f;
+    font: 700 1.9em / 1 "American Typewriter", Rockwell, "Courier New", monospace;
+    text-shadow: none;
+  }
+  .command kbd:empty {
+    display: none;
+  }
+  .command kbd:nth-child(3n + 1) {
+    rotate: -2deg;
+  }
+  .command kbd:nth-child(3n) {
+    rotate: 1.6deg;
+  }
+  .command [data-state="next"] {
+    scale: 1.16;
+    box-shadow: 0 0.22em 0 -0.08em var(--color-marker);
+  }
+  .command [data-state="typed"] {
+    color: #1c6b3e;
+    opacity: 0.6;
+  }
+  /* Painted over. */
+  .command [data-state="covered"] {
+    background-image: linear-gradient(#0b0a0ae0, #0b0a0ae0), url("../assets/hud/paper.webp");
+    color: #ece6d2;
+  }
+  .command [data-state="missed"] {
+    color: #b3141f;
+    scale: 1.16;
+  }
+  .command-time {
+    width: min(19em, 70vw);
+    height: 0.5em;
+    background: #06080799;
+    box-shadow: 0 0 0.9em 0.45em #06080799;
+  }
+  .command-time > span {
+    display: block;
+    height: 100%;
+    background: url("../assets/ui/wear.webp") 30% 40% / 34em, var(--color-marker);
+    background-blend-mode: multiply;
+    transform-origin: 0 0;
+  }
+  .command:not([data-end=""]) .command-time {
+    visibility: hidden;
+  }
+  .command-end {
+    font-weight: 700;
+  }
+  .command:is([data-end="typed"], [data-end="fast"]) {
+    color: #7fd6a0;
+  }
+  .command[data-end="missed"] {
+    color: #ff6b5e;
+  }
+  .command[data-end="missed"] .command-keys {
+    animation: command-slips 0.32s;
+  }
+  @keyframes command-slips {
+    20% {
+      translate: -9px 3px;
+    }
+    45% {
+      translate: 7px -2px;
+    }
+    70% {
+      translate: -4px 0;
+    }
+  }
+
+  /* What the broken screen tells the ghost when somebody lets a lid slip, or misses a command. */
   .alarm {
     --glow: #b9d3ff;
     position: absolute;
@@ -1243,8 +1364,13 @@
     stroke: currentColor;
     stroke-width: 2.4;
   }
-  .alarm-box {
+  .alarm-box,
+  .alarm-rack {
     fill: currentColor;
+  }
+  .alarm:not([data-kind="rack"]) .alarm-rack,
+  .alarm[data-kind="rack"] .alarm-box {
+    display: none;
   }
   .alarm-wave {
     fill: none;

@@ -198,17 +198,12 @@ export class SearchBox {
 
   /** The nearest place where the light is known may be in the room behind the wall. */
   private shine(): void {
-    const { position, rotation } = this.group;
-    const { x, z } = position;
-    position.x -= Math.sin(rotation.y) * AHEAD;
-    position.z -= Math.cos(rotation.y) * AHEAD;
-    this.puppet.shine();
-    position.x = x;
-    position.z = z;
+    const { position: { x, y, z }, rotation } = this.group;
+    this.puppet.shine(ahead.set(x - Math.sin(rotation.y) * AHEAD, y, z - Math.cos(rotation.y) * AHEAD));
   }
 }
 
-const inside = new Vector3();
+const [inside, ahead] = [new Vector3(), new Vector3()];
 
 /** The lid is heavy at first, stands by itself in the middle, and falls the rest of the way. */
 function lift(x: number): number {

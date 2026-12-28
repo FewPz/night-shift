@@ -80,10 +80,14 @@ export function Searching({ session, roster, boxes, own, controls, eyes, canSear
     if (shown) ring.current?.show(shown);
     else ring.current?.hide();
     const box = own.kneels ? boxes.get(own.box) : undefined;
-    if (!box) now.bar = -1;
-    else now.bar = now.bar < 0 ? box.worked : now.bar + (box.worked - now.bar) * (1 - Math.exp(-BAR_FOLLOWS * delta));
-    if (box) bar.current?.show(box.kind, box.worked === 1 ? 1 : now.bar);
-    else bar.current?.hide();
+    if (box) {
+      now.bar = now.bar < 0 ? box.worked : now.bar + (box.worked - now.bar) * (1 - Math.exp(-BAR_FOLLOWS * delta));
+      bar.current?.show("กำลังเปิดกล่อง", box.worked === 1 ? 1 : now.bar, "เปิดแล้ว");
+    } else {
+      // Somebody who repairs a server needs it as well.
+      if (now.bar >= 0) bar.current?.hide();
+      now.bar = -1;
+    }
   });
 
   const isFree = useCallback(

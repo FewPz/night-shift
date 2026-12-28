@@ -1,7 +1,7 @@
 import { Callbacks } from "@colyseus/schema";
 import { CloseCode, type InputHandle } from "@colyseus/sdk";
 import { Predict, type Reconciler } from "@colyseus/sdk/predict";
-import { ATTACK, type Life, type Look, type Role, type SearchCheck, type Trick } from "@night-shift/shared";
+import { ATTACK, type Life, type Look, type Part, type RackNeed, type RepairCommand, type Role, type SearchCheck, type Trick } from "@night-shift/shared";
 import { IT_BUILDING } from "@night-shift/shared/map";
 import { MovementWorld } from "@night-shift/shared/movement";
 import {
@@ -11,12 +11,18 @@ import {
   gaitOf,
   inTheWayOf,
   isHeld,
+  isPlaceFree,
   type MatchEnd,
   type MatchState,
+  missingPart,
   MoveInput,
   type Phase,
   type PlayerState,
   PREDICTED_FIELDS,
+  type RackSpark,
+  type RackState,
+  type RepairPress,
+  type RepairWish,
   type SearchPress,
   ServerMessage,
   type TrickPause,
@@ -47,6 +53,9 @@ export interface RosterEntry {
   /** Whom they help up, and how far somebody on the floor was helped, in percent. */
   helping: string;
   helped: number;
+  /** The parts that they carry. */
+  usb: boolean;
+  lan: boolean;
   isSelf: boolean;
 }
 
@@ -60,6 +69,8 @@ export interface MatchSnapshot {
   roster: readonly RosterEntry[];
   /** Ids of the boxes that were opened. */
   openBoxes: ReadonlySet<string>;
+  /** Ids of the racks that run again, in the order in which that happened. */
+  running: readonly string[];
 }
 
 export interface Pose {
@@ -78,7 +89,7 @@ export class MatchSession {
   private readonly input: InputHandle<MoveInput>;
   private readonly predict: Predict<MatchState>;
   private self: { player: PlayerState; reconciler: Reconciler } | null = null;
-  private snapshot: MatchSnapshot = { status: "online", phase: "waiting", roster: [], openBoxes: new Set() };
+  private snapshot: MatchSnapshot = { status: "online", phase: "waiting", roster: [], openBoxes: new Set(), running: [] };
   /** Which way the body of the player is turned, as their own screen shows it at once. The others see it later. */
   private facing = 0;
   /** Where the player looks. */
@@ -285,6 +296,63 @@ export class MatchSession {
     return this.room.onMessage(ServerMessage.BoxSlammed, listener);
   }
 
+  /** What a rack needs next, and how far it is repaired. */
+  rack(id: string): RackState | undefined {
+    return this.room.state.racks.get(id);
+  }
+
+  /** The part that the player has to bring before they can go on with a rack, or nothing. */
+  missingAt(rackId: string): Part | undefined {
+    const [player, rack] = [this.self?.player, this.rack(rackId)];
+    return player && rack && missingPart(rack, player);
+  }
+
+  /** The id of the rack that somebody works on, or nothing. */
+  rackOf(id: string): string {
+    return this.room.state.players.get(id)?.repairing ?? "";
+  }
+
+  /** Which of the places at their rack somebody has. */
+  placeOf(id: string): number {
+    return this.room.state.players.get(id)?.place ?? 0;
+  }
+
+  isPlaceFree(rackId: string, place: number): boolean {
+    return isPlaceFree(this.room.state, rackId, place);
+  }
+
+  /** The parts that nobody carries, by their ids. Those in an open box have the id of the box. */
+  get parts(): MatchState["parts"] {
+    return this.room.state.parts;
+  }
+
+  take(partId: string): void {
+    this.room.send(ClientMessage.Take, partId);
+  }
+
+  /** Asks to work on a rack. `easy` asks for arrows instead of letters. */
+  repair(rack: string, place: number, easy: boolean): void {
+    this.room.send(ClientMessage.Repair, { rack, place, easy } satisfies RepairWish);
+  }
+
+  pressAtRack(press: RepairPress): void {
+    this.room.send(ClientMessage.RepairPress, press);
+  }
+
+  /** `typing` says whether a command is on the screen. */
+  stopRepair(typing: boolean): void {
+    this.room.send(ClientMessage.StopRepair, typing);
+  }
+
+  onRepairCommand(listener: (command: RepairCommand) => void): () => void {
+    return this.room.onMessage(ServerMessage.RepairCommand, listener);
+  }
+
+  /** Somebody missed a command at a rack. */
+  onRackSparked(listener: (spark: RackSpark) => void): () => void {
+    return this.room.onMessage(ServerMessage.RackSparked, listener);
+  }
+
   readonly subscribe = (onChange: () => void): (() => void) => {
     this.subscribers.add(onChange);
     return () => this.subscribers.delete(onChange);
@@ -327,7 +395,7 @@ export class MatchSession {
     const perPlayer = new Map<string, (() => void)[]>();
     const detachAdd = callbacks.onAdd("players", (player, id) => {
       perPlayer.set(id, [
-        ...(["name", "role", "connected", "signal", "health", "life", "helping", "helped"] as const).map((field) => callbacks.listen(player, field, refresh, false)),
+        ...(["name", "role", "connected", "signal", "health", "life", "helping", "helped", "usb", "lan"] as const).map((field) => callbacks.listen(player, field, refresh, false)),
       ]);
       refresh();
     });
@@ -345,15 +413,25 @@ export class MatchSession {
       const openBoxes = new Set([...this.room.state.boxes.entries()].filter(([, percent]) => percent === 100).map(([id]) => id));
       this.publish({ phase: this.room.state.phase, openBoxes });
     });
+    const detachRacks: (() => void)[] = [];
+    const watchRack = (rack: RackState, id: string) => {
+      const check = (needs: RackNeed) => {
+        const { running } = this.snapshot;
+        const runs = needs === "nothing";
+        if (runs !== running.includes(id)) this.publish({ running: runs ? [...running, id] : running.filter((other) => other !== id) });
+      };
+      detachRacks.push(callbacks.listen(rack, "needs", check));
+    };
     const detachBoxes = [
       detachMatch,
+      callbacks.onAdd("racks", watchRack),
       callbacks.onAdd("boxes", (percent, id) => note(id, percent)),
       callbacks.onChange("boxes", note),
     ];
     return () => {
       detachAdd();
       detachRemove();
-      for (const detach of [...detachBoxes, ...[...perPlayer.values()].flat()]) detach();
+      for (const detach of [...detachBoxes, ...detachRacks, ...[...perPlayer.values()].flat()]) detach();
     };
   }
 
@@ -369,6 +447,8 @@ export class MatchSession {
       life: player.life,
       helping: player.helping,
       helped: player.helped,
+      usb: player.usb,
+      lan: player.lan,
       isSelf: id === this.selfId,
     }));
   }

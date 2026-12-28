@@ -63,9 +63,8 @@ export class Puppet {
     this.uniforms.lowest.value = height;
   }
 
-  /** Takes the light of the lamps and the reflections from where it stands now. */
-  shine(): void {
-    const { position } = this.group;
+  /** Takes the light of the lamps and the reflections from where it stands now, or from another place on the floor. */
+  shine(position = this.group.position): void {
     const { around, feet, view, viewLight } = this.uniforms;
     const room = this.light.read(position, around.value);
     feet.value = position.y;

@@ -41,7 +41,8 @@ function middleOfLamp(body: BufferGeometry, bone: number): Vector3 | undefined {
   return count > 0 ? sum.divideScalar(count) : undefined;
 }
 
-function make(): NonNullable<typeof glow> {
+/** A round spot that gets darker towards its edge. */
+export function softSpot(): DataTexture {
   const size = 32;
   const pixels = new Uint8Array(size * size * 4);
   for (let i = 0; i < size * size; i++) {
@@ -52,6 +53,11 @@ function make(): NonNullable<typeof glow> {
   map.colorSpace = SRGBColorSpace;
   map.magFilter = map.minFilter = LinearFilter;
   map.needsUpdate = true;
+  return map;
+}
+
+function make(): NonNullable<typeof glow> {
+  const map = softSpot();
   const materials = Object.fromEntries(
     // Haze is not laid over it: it is light that comes through the haze.
     Object.entries(COLORS).map(([name, color]) => [name, new MeshBasicMaterial({ color: new Color(color), map, blending: AdditiveBlending, transparent: true, depthWrite: false, fog: false })]),
