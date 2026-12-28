@@ -142,13 +142,24 @@ south.
 
 ### 3.3 Places of the game
 
-- **Server racks**, 4 of which 3 have to be restored: on the stage of the auditorium, in the Inter
-  Zone, in lab 203 and in M21. They stand far apart, on all three floors. Up to three people can work
-  on one at the same time. That is so in the auditorium, and a wall beside each of the others leaves
-  room for two. The tests of `packages/shared` say which places are free.
-- **Exits**, 2: the front door in the lobby and the fire exit at the south end of the mezzanine.
-- **Boxes to search**, 20: 12 ordinary ones and 8 with server equipment. Their places are under
-  `boxes` in the map file.
+- **Server racks**, 4 of which 3 have to be restored. The map has 12 places for them, 4 on every
+  floor, and every match draws four: at least one on each floor, and those on the same floor at least
+  12 m apart. Nothing is in the way where none stands.
+
+  | Floor | Places |
+  | --- | --- |
+  | 1 | Stage of the auditorium, common room, lobby, fitness room 111 |
+  | M | M21, M03, service office M05, atrium |
+  | 2 | Inter Zone, lab 203, seminar room 209, Project Based 2 |
+
+  Up to three people can work on one at the same time: in the auditorium, the lobby, M03, the atrium
+  and room 209. Something beside each of the others leaves room for two. The tests of
+  `packages/shared` say which places are free.
+- **Exits**, 2: the front door in the lobby and the fire exit at the south end of the mezzanine. They
+  open once three servers run. The doors do not swing: whoever has pushed one for three seconds is out.
+- **Boxes to search**, 20: 12 ordinary ones with an item each, and 8 with server equipment, which is
+  exactly one drive and one cable for each of the four racks. Their places are under `boxes` in the
+  map file.
 - **Start**: survivors stand together in the lobby, the ghost in lab 207 on floor 2.
 
 ### 3.4 What differs from the real building, and why

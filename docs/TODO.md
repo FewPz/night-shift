@@ -4,8 +4,8 @@ What is done and what is left, phase by phase. [WORKFLOW.md](WORKFLOW.md) says h
 item: contract, game server, model, page. A phase ends with all tests passing and somebody having
 played it. Then it is looked at and approved before the next one begins.
 
-**Next:** phase 4 is built, and has to be played and approved. Then phase 5. What is left of phase 2
-can be done beside it.
+**Next:** phases 4 and 5 are built, and have to be played and approved. Then phase 6. What is left of
+phase 2 can be done beside it.
 
 ## Start on another computer
 
@@ -28,7 +28,7 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Phase 2: The building · almost done
 
-- [x] `MAP.md`, and the map with 4 racks, 20 boxes and 2 exits
+- [x] `MAP.md`, and the map with racks, 20 boxes and 2 exits
 - [x] Building with textures, light, haze, signs and decay
 - [x] Models: student, ghost, both kinds of boxes
 - [x] Main menu, third-person view, torch
@@ -59,8 +59,7 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
       as a warning
 - [x] HUD drawn with ink, with a face for every player (`bun run ink`)
 - [x] A comic at the start of a match shows each side what to do, and covers how everybody is taken
-      to their places. It also has servers, the way out and fighting back, which come with phases 4
-      and 5
+      to their places
 - [x] After a stun, the ghost cannot be stunned for 8 seconds
 - [x] Ghost gone for more than 30 s: the match is cancelled. Survivor gone as long: counts as dead
 - [x] Nobody took the ghost: it is drawn by chance when the match starts
@@ -71,8 +70,7 @@ It was played and approved. All numbers are first guesses until enough matches w
 how far the ghost sees, bleeding out, reviving and stuns in `packages/shared/src/fight.ts`, tricks,
 cables and the lift in `tricks.ts`, speeds, stamina and blood seek in `movement/movement-world.ts`.
 
-Nothing stuns the ghost yet. The server has the stun and its pause, the items of phase 5 use it. The
-lift can be used by everybody since then: it takes along whoever stands in front of it.
+The lift can be used by everybody since then: it takes along whoever stands in front of it.
 
 ## Phase 4: Restoring the servers · built, not approved yet
 
@@ -82,9 +80,12 @@ lift can be used by everybody since then: it takes along whoever stands in front
 - [x] Order at a rack: plug in the USB drive, connect the LAN cable, then repair. E is pressed once
       for each of them and not held, because nobody can hold a key and type
 - [x] Up to three people repair one rack together: one at the keys, and one at the drives on each
-      side. What stands beside a rack takes a place away, so there is room for three in the auditorium
-      and for two at the other racks. Their work adds up, everybody gets commands of their own, and
-      only whoever misses one has to let go
+      side. What stands beside a rack takes a place away, so there is room for three at five of the
+      twelve places, and for two at the others. Their work adds up, everybody gets commands of their
+      own, and only whoever misses one has to let go
+- [x] Every match has four racks at other places. The map has twelve places for them, four on every
+      storey, and at least one rack stands on each. The blue boxes have exactly enough for all four:
+      four drives and four cables
 - [x] While repairing, a command appears every 6 to 10 s and has to be typed within 3 s
 - [x] Very fast: +5 %. Wrong or too late: −10 %, sparks, and the ghost sees the place. What it sounds
       like comes with phase 7
@@ -96,23 +97,53 @@ lift can be used by everybody since then: it takes along whoever stands in front
 - [x] Tests: order, timing, levels, three people at one rack, cheating pages
 - [ ] Play it and approve the phase
 
-All numbers are first guesses, in `packages/shared/src/repair.ts`. Nothing happens yet when three
-racks run: the finale comes with phase 5. What somebody carries is seen in the HUD, and in their hand
-only while they plug it in.
+All numbers are first guesses, in `packages/shared/src/repair.ts`. The parts that somebody carries are
+seen in the HUD, and in their hand only while they plug them in.
 
-## Phase 5: Items, escape and fight
+## Phase 5: Items, escape and fight · built, not approved yet
 
-- [ ] One item for each survivor, from the red boxes:
-  - [ ] Keyboard: 10 damage, stun of 1.5 s
-  - [ ] Swinging mouse: 40 damage
-  - [ ] LAN cable trap: 100 damage, stun of 2 s, shows the ghost for 8 s
-  - [ ] Firewall: blocks the ghost for 2 s
-- [ ] Share of the damage with 0, 1, 2 or 3 racks running: 1, 10, 50, 100 %
-- [ ] Finale at 3 racks: red light, ghost 10 % faster, exits open
-- [ ] Escaping: small but certain score. Defeating the ghost: large score
-- [ ] End when the ghost is dead, or when every survivor has escaped or died
-- [ ] Results screen
-- [ ] Tests: damage formula and every way to end a match
+Items come first. Every red box has one of these, and everybody can carry one at a time, apart from the
+parts for the servers:
+
+| Item | Name in the game | What it does |
+| --- | --- | --- |
+| Air duster | สเปรย์ลมเป่าฝุ่น | 15 damage, and the screen of the ghost is blurred for 3 s |
+| Handful of keycaps | กำปุ่มคีย์บอร์ด | 5 damage, and the ghost cannot use its skills for 5 s |
+| Keyboard | คีย์บอร์ด | 10 damage, stun of 1.5 s |
+| Swinging mouse | เมาส์เหวี่ยงสาย | 40 damage, no stun |
+| LAN cable trap | กับดักสาย LAN | 100 damage, stun of 2 s, and it can be seen where the ghost is for 8 s |
+| Firewall | Firewall | A wall of fire that the ghost cannot pass for 2 s |
+| Cup noodles | มาม่าคัพ | 50 health back, after standing and eating for 3 s |
+| Iced coffee | กาแฟเย็น | 80 stamina back, and running faster for 2 s |
+
+- [x] Rules in `packages/shared`: the items, their numbers, and who can take, drop and use one
+- [x] Server: what is in which red box, carrying, using, and what each of them does to the ghost. Every
+      kind of item comes once before one comes again, and a red box has something new 60 s after it was
+      emptied
+- [x] Models of all eight, in the hand, in use and on the floor
+- [x] G drops the item. Its model lies on the floor with a thin beam of light over it, and anybody can
+      pick it up with E. The beam is white and blue over what hits the ghost, purple over what is laid
+      down, and green over what somebody eats or drinks. Whoever dies or leaves drops theirs as well
+- [x] The item in the HUD, with a picture drawn with ink
+- [x] What the ghost sees of it: a blurred screen, skills that are blocked, and a picture that breaks up
+      while it is stunned
+- [x] What survivors see of it: the ghost through walls for 8 s after it stepped into a trap
+- [x] Tests: every item, dropping and picking up, cheating pages
+
+After the items:
+
+- [x] Share of the damage with 0, 1, 2 or 3 racks running: 1, 10, 50, 100 %
+- [x] Finale at 3 racks: red light, ghost 10 % faster, exits open. Survivors see the exits through
+      walls, and everybody sees how much is left of the ghost. Whoever pushes an exit for 3 s is out
+- [x] Escaping: small but certain score. Defeating the ghost: large score. 200 for an escape, 1000 for
+      everybody who is still in when the ghost is beaten, and 300 for the ghost for every survivor who died
+- [x] End when the ghost is dead, or when every survivor has escaped or died
+- [x] Results screen
+- [x] Tests: damage formula and every way to end a match
+- [ ] Play it and approve the phase
+
+All numbers are first guesses, in `packages/shared/src/items.ts` and `score.ts`. The doors of the exits
+do not swing open. Scores are only shown at the end of a match: keeping them is phase 6.
 
 ## Phase 6: Results that stay
 
@@ -124,7 +155,6 @@ only while they plug it in.
 ## Phase 7: Mood and balance
 
 - [ ] Sounds and music, our own or free to use, listed in `CREDITS.md`
-- [ ] Light for the finale
 - [ ] Second look for the student model
 - [ ] Balance after real matches: speeds, times, damage, places of boxes
 
@@ -142,4 +172,5 @@ only while they plug it in.
 - [ ] Are the times for opening boxes right? Red 5 s, blue 14 s, 1.3 s pause after a miss
 - [ ] Is a repair too fast with three people? It takes 60 s alone, and 20 s with three
 - [ ] Does the ghost keep the blade of the paper cutter as its weapon?
+- [ ] Is an item gone once it was used? For now it is
 - [ ] Exact numbers for phase 3: damage and pause of an attack, time to revive, length of stamina

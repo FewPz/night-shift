@@ -83,15 +83,15 @@ A change is finished when all of this passes and somebody has played it.
 ## The plan for the next phases
 
 Joining and moving (phases 0 and 1) are done, and so are the ghost and the survivors (phase 3).
-Servers can be brought back (phase 4), which still has to be played and approved. Of phase 2 the
-building, the characters and the boxes stand, and a smaller download is left. The rest follows the
-same steps.
+Servers can be brought back (phase 4), and a match can be won and lost with items, escapes and fights
+(phase 5). Both still have to be played and approved. Of phase 2 the building, the characters and the
+boxes stand, and a smaller download is left. The rest follows the same steps.
 The columns can be worked on at the same time, as soon as the contract of the phase stands.
 
 | Phase | Design and contract | Models | Game server |
 | --- | --- | --- | --- |
 | 4 Servers | Order of a rescue: USB drive, then LAN cable, then repair by typing, up to three people at once; three levels | Drive and cable, racks that show how far they are | Both items, commands drawn and judged on the server, noise that the ghost hears |
-| 5 Items, escape and fight | Damage, stuns and traps; share of the damage for 0 to 3 servers; what an escape and a win are worth | Keyboard, mouse, cable trap and firewall in hand and in use; open exits | Damage formula, stuns with a pause of 8 s, exits, how a match ends, results to the api |
-| 6 Results | What players see of their matches | Nothing new | Sends every result once, under its `matchId` |
+| 5 Items, escape and fight | Eight items with damage, stuns and traps; share of the damage for 0 to 3 servers; what an escape and a win are worth | All eight in the hand, in use and on the floor; the mark of the exits | Damage formula, stuns with a pause of 8 s, exits, how a match ends |
+| 6 Results | What players see of their matches | Nothing new | Sends every result to the api once, under its `matchId` |
 | 7 Mood and balance | Red light and sounds for the finale; new numbers after playing | Second student, last details | Only numbers in `packages/shared` change |
 | 8 Release | Texts and README | Smaller downloads, below 30 MB | Health checks, secrets and limits for real use |

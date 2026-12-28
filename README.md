@@ -8,11 +8,24 @@ A 4v1 online horror game that runs in the browser. Four students are locked in a
 
 One player is the ghost, and the other four are students. A match lasts up to 15 minutes.
 
-1. **Search.** Boxes all over the building hold what the students need. The blue ones hold USB drives and LAN cables, but their lids jam: miss the key, and the ghost learns where you are.
-2. **Repair.** Bring a server back with a USB drive, then a LAN cable, then commands typed against the clock, alone or with up to two friends. Three of the four servers have to run again.
+1. **Search.** Boxes all over the building hold what the students need. The red ones hold something to fight with, to flee with or to eat. The blue ones hold USB drives and LAN cables, but their lids jam: miss the key, and the ghost learns where you are.
+2. **Repair.** Bring a server back with a USB drive, then a LAN cable, then commands typed against the clock, alone or with up to two friends. Four servers stand at other places in every match, and three of them have to run again.
 3. **Get out, or fight back.** The lights turn red, the exits open and the ghost gets faster. Escaping is worth a little. Defeating the ghost is worth a lot, and the more servers run, the more it can be hurt.
 
 The ghost, **เวรดึก**, has a screen for a face, network cables growing out of it and the blade of a paper cutter in its hand. It hunts the students and turns the building against them.
+
+Every student can carry one item at a time:
+
+| Item | What it does |
+| --- | --- |
+| Air duster | Hurts the ghost a little and blurs its screen |
+| Handful of keycaps | Thrown from afar. The ghost cannot use its skills for a while |
+| Keyboard | Stuns the ghost |
+| Mouse on its cable | Hurts the ghost a lot |
+| LAN cable trap | Waits on the floor. It hurts and stuns the ghost, and shows where it is |
+| Firewall | A wall of fire that the ghost cannot pass |
+| Cup noodles | Heal whoever has the time to eat them |
+| Iced coffee | Breath to run again, and faster for a moment |
 
 ## Where it stands
 
@@ -20,8 +33,8 @@ The game is in development. This is what it can do today:
 
 | | |
 | --- | --- |
-| Works | Rooms for five players with a code, choosing a role, a comic that tells each side what to do, the whole building in third person, the torch, searching boxes, repairing servers alone or together, the alarm that tells the ghost about a miss, attacks and health, helping others up, the time limit, the lift, a ghost with skills of its own: blood seek, cables that catch people and close doors, cutting the power, and diving through the floor to a screen |
-| Still to come | Items and traps, escaping and winning, match history and leaderboard, sound |
+| Works | Rooms for five players with a code, choosing a role, a comic that tells each side what to do, the whole building in third person, the torch, searching boxes, eight items to fight, flee and heal with, repairing servers alone or together, the alarm that tells the ghost about a miss, attacks and health, helping others up, a finale with open exits, every way to end a match, scores, the time limit, the lift, a ghost with skills of its own: blood seek, cables that catch people and close doors, cutting the power, and diving through the floor to a screen |
+| Still to come | Match history and leaderboard, sound |
 
 [docs/WORKFLOW.md](docs/WORKFLOW.md) has the plan for the next phases.
 
@@ -34,11 +47,12 @@ The game is in development. This is what it can do today:
 | Mouse | Look around |
 | F | Torch |
 | C | Crouch (survivors) |
-| E | Open a box, pick up a part, repair a server, help somebody up, use the lift |
+| E | Open a box, pick something up or swap it for what you carry, repair a server, help somebody up, use the lift, push an exit open |
+| G | Lay down what you carry, the item first (survivors) |
 | E / Q | When the lid jams, press each key on its mark |
 | A to Z | Type the commands of a server. In the menu they can be changed to arrow keys, which is easier |
-| Tab | Stop searching, repairing or helping |
-| Left mouse button | Strike (ghost) |
+| Tab | Stop searching, repairing, helping, eating or pushing |
+| Left mouse button | Use the item (survivors), strike (ghost) |
 | Right mouse button | Throw the cables: they pull somebody closer, or close the door in view (ghost) |
 | Q | Cut the power of the room and of the lift (ghost) |
 | R, then 1 to 9 | Dive through the floor, and come up in front of a screen (ghost) |

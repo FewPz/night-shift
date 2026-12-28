@@ -46,7 +46,7 @@ The results of these commands are in git, so nobody needs to run them just to st
 | Command | Makes | Run it after changes to |
 | --- | --- | --- |
 | `bun run textures [name …]` | `apps/web/src/assets/textures` | surfaces, stains and signs in `art/src` |
-| `bun run figures [name …] [quick]` | `apps/web/src/assets/figures` | people and boxes in `art/src/figure` |
+| `bun run figures [name …] [quick]` | `apps/web/src/assets/figures` | people, boxes and items in `art/src/figure` |
 | `bun run light [quick]` | `apps/web/src/assets/light` | the map, or anything in `apps/web/src/game/building` that moves, adds or removes geometry or lamps |
 | `bun run ink [name …]` | `apps/web/src/assets/hud` and `intro` | the drawings of the HUD and of the comic before a match in `art/src/ink`, or the figures that they show |
 
