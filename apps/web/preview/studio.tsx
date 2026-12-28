@@ -1,13 +1,14 @@
 import { BOX_SIZES, type BoxKind } from "@night-shift/shared/map";
-import { EMPTY_ROOM, MovementWorld, RUN_SPEED, WALK_SPEED } from "@night-shift/shared/movement";
+import { EMPTY_ROOM, MovementWorld, RESTED, RUN_SPEED, WALK_SPEED } from "@night-shift/shared/movement";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, use, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { CustomToneMapping, type Group, type SpotLight, Vector3 } from "three";
+import { type BufferGeometry, CustomToneMapping, type Group, Mesh, type Object3D, type SpotLight, Vector3 } from "three";
 import { CONTENTS, SearchBox } from "../src/game/boxes/search-box";
 import { loadBuilding } from "../src/game/building/building-view";
 import { HAZE } from "../src/game/building/grade";
 import type { BuildingUniforms } from "../src/game/building/uniforms";
+import { Blood } from "../src/game/figure/blood";
 import { LightAround } from "../src/game/figure/light-around";
 import { type Figure, loadFigure } from "../src/game/figure/load";
 import { measureMotion, type Motion, newMotion } from "../src/game/figure/motion";
@@ -68,10 +69,11 @@ const PATHS: Record<number, readonly Act[]> = {
   11: [[0, 1, 1, true], [0.6, 1, -1, true], [1.2, 1, 1, true], [1.8, 1, -1, true]],
 };
 let floor: MovementWorld;
+const blood = new Blood();
 
 /** Moves a figure the way the match moves a player. */
 class Walker {
-  private readonly state = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true };
+  private readonly state = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true, ...RESTED };
   private readonly facing = new Facing();
   private readonly motion = newMotion();
   private readonly start: { at: Vector3; turn: number };
@@ -104,13 +106,22 @@ class Walker {
 
 const MODELS: Record<string, (figure: Figure, uniforms: BuildingUniforms, light: LightAround) => Model> = {
   student: (figure, uniforms, light) => {
-    const one = new Person(figure, uniforms, light, 0);
+    const one = new Person(figure, uniforms, light, 0, blood);
     const { group } = one;
     let walker: Walker | undefined;
     const model: Model = {
       group,
-      // `looks` is for the player whose view it is: the head follows it.
-      update: ({ speed = 0, seconds = 2, path, looks }, now, delta) => {
+      // `looks` is for the player whose view it is: the head follows it. `lost` is how much health is gone, `hit` how many seconds ago
+      // a blow came, and `from` where it came from, in degrees: 0 from ahead, 90 from the left. `down` lets them fall that many seconds ago.
+      update: ({ speed = 0, seconds = 2, path, looks, crouch = 0, lost = 0, hit = 0, from = 0, down = 0 }, now, delta) => {
+        const comes = hit > 0 && delta > 0 && now >= seconds - hit && now - delta < seconds - hit;
+        if (hit === 0 || now >= seconds - hit) one.lost = lost;
+        one.crouches = crouch > 0;
+        one.life = down > 0 && now >= seconds - down ? "down" : "up";
+        if (comes) {
+          const way = group.rotation.y + (from * Math.PI) / 180;
+          one.hit(new Vector3(-Math.sin(way), 0, -Math.cos(way)).add(group.position));
+        }
         if (path) {
           model.walks = true;
           walker ??= new Walker(group, PATHS[path]!);
@@ -125,14 +136,18 @@ const MODELS: Record<string, (figure: Figure, uniforms: BuildingUniforms, light:
     };
     return model;
   },
-  // `side` is to its right, `turn` to its left, and `strike` is how many seconds ago the weapon began to swing.
+  // `side` is to its right, `turn` to its left, and `seek` how much its eyes burn. `strike`, `thrown`, `dive` and `rise` are how many seconds
+  // ago the weapon began to swing, the cables flew, and it began to go into the floor and to come out of it.
   "night-shift": (figure, uniforms, light) => {
     const one = new NightShift(figure, uniforms, light, 0);
     let struck = false;
     let walker: Walker | undefined;
     const model: Model = {
       group: one.group,
-      update: ({ speed = 0, side = 0, turn = 0, seconds = 2, strike = 0, path }, now, delta) => {
+      update: ({ speed = 0, side = 0, turn = 0, seconds = 2, strike = 0, thrown = 0, dive = 0, rise = 0, seek = 0, path }, now, delta) => {
+        one.seek = seek;
+        one.dives = rise > 0 ? now < seconds - rise : dive > 0 && now >= seconds - dive;
+        if (thrown > 0 && delta > 0 && now >= seconds - thrown && now - delta < seconds - thrown) one.throwCables();
         if (path) {
           model.walks = true;
           walker ??= new Walker(one.group, PATHS[path]!);
@@ -155,25 +170,40 @@ function Studio() {
   const { gl, scene, camera } = useThree();
   const view = use(loadBuilding(gl));
   const torch = useRef<SpotLight>(null);
-  const [stage] = useState(() => ({ shown: undefined as { model: Model; state: State } | undefined, person: undefined as Person | undefined, turn: 0, steady: true, seconds: 0, frames: 0, torch: 0 }));
+  const [stage] = useState(() => ({
+    shown: undefined as { model: Model; state: State } | undefined, person: undefined as Person | undefined, turn: 0, steady: true, seconds: 0, frames: 0, torch: 0,
+    /** Where the torch is and what it is pointed at, if it is not beside the camera. */
+    lamp: undefined as readonly [from: Vector3, to: Vector3] | undefined,
+  }));
 
   useEffect(() => {
     let light: Promise<LightAround> | undefined;
+    /** What `add` and `shine` brought. */
+    const more: Object3D[] = [];
+    /** A place that is measured from the model: to the right for somebody in front of it, up, and forward. */
+    const placeOf = ([a, b, d]: Point): Point => {
+      const { group: { position, rotation }, walks } = stage.shown!.model;
+      const turn = (walks ? stage.turn : rotation.y) + Math.PI;
+      return [position.x + a * Math.cos(turn) + d * Math.sin(turn), position.y + b, position.z - a * Math.sin(turn) + d * Math.cos(turn)];
+    };
+    /** Loads a model, and puts it somewhere, turned by so many degrees. */
+    const bring = async (name: string, at: Point, turn: number) => {
+      floor ??= await MovementWorld.create(EMPTY_ROOM);
+      const [figure, around] = await Promise.all([loadFigure(name, gl), (light ??= LightAround.load(view.uniforms))]);
+      const model = MODELS[name]!(figure, view.uniforms, around);
+      model.group.position.set(...at);
+      model.group.rotation.y = (turn * Math.PI) / 180;
+      return { model, around };
+    };
     const studio = {
-      stage, view, renderer: gl, camera,
+      stage, view, renderer: gl, camera, scene,
       names: Object.keys(MODELS),
       /** Puts a model somewhere, turned by so many degrees, and lets it do something for `state.seconds`. */
       show: async (name: string, at: Point, turn: number, state: State) => {
-        floor ??= await MovementWorld.create(EMPTY_ROOM);
-        const [figure, around] = await Promise.all([loadFigure(name, gl), (light ??= LightAround.load(view.uniforms))]);
-        if (stage.shown) scene.remove(stage.shown.model.group);
-        if (stage.person) scene.remove(stage.person.group);
-        const model = MODELS[name]!(figure, view.uniforms, around);
-        model.group.position.set(...at);
-        model.group.rotation.y = (turn * Math.PI) / 180;
+        const { model, around } = await bring(name, at, turn);
+        studio.clear();
         scene.add(model.group);
         const { box } = model;
-        stage.person = undefined;
         // `person` is for how many seconds somebody has been searching it.
         if (box && state["person"]) {
           const person = new Person(await loadFigure("student", gl), view.uniforms, around, 0);
@@ -186,19 +216,56 @@ function Studio() {
           for (let time = 0; time < state["person"]; time += FRAME) person.update({ speed: 0, forward: 0, side: 0, turn: 0 }, time, FRAME);
         }
         stage.seconds = state["seconds"] ?? 2;
-        for (let time = 0; time < stage.seconds - 1e-6; time += FRAME) model.update(state, time, FRAME);
+        blood.clear();
+        for (let time = 0; time < stage.seconds - 1e-6; time += FRAME) {
+          blood.update(time);
+          model.update(state, time, FRAME);
+          model.group.updateMatrixWorld(true);
+        }
         stage.shown = { model, state };
         stage.turn = (turn * Math.PI) / 180;
       },
-      /** Camera and what it looks at, measured from the model: to the right for somebody in front of it, up, and forward. */
+      /** Puts one more model beside whatever is there, and turns some of its bones by hand after what it does. It does not move any more. */
+      add: async (name: string, at: Point, turn: number, state: State, turns: Record<string, Point> = {}) => {
+        const { model } = await bring(name, at, turn);
+        scene.add(model.group);
+        for (let time = 0; time < (state["seconds"] ?? 2) - 1e-6; time += FRAME) model.update(state, time, FRAME);
+        model.group.position.set(...at);
+        for (const [bone, angles] of Object.entries(turns)) model.group.getObjectByName(bone)!.rotation.set(...angles);
+        more.push(model.group);
+      },
+      /** One more lamp like the torch, but wide and soft. It stays where it is. */
+      shine: (from: Point, to: Point, color: string, bright: number) => {
+        const lamp = torch.current!.clone();
+        lamp.color.set(color);
+        lamp.intensity *= bright;
+        lamp.angle = lamp.penumbra = 1;
+        lamp.position.set(...from);
+        lamp.target = lamp.target.clone();
+        lamp.target.position.set(...to);
+        scene.add(lamp, lamp.target);
+        more.push(lamp, lamp.target);
+      },
+      /** Takes away every model, and what `shine` brought. */
+      clear: () => {
+        for (const one of [stage.shown?.model, stage.person]) if (one) scene.remove(one.group);
+        stage.shown = stage.person = undefined;
+        scene.remove(...more.splice(0));
+      },
+      /** Camera and what it looks at. */
       look: (from: Point, to: Point) => {
-        const { group: { position, rotation }, walks } = stage.shown!.model;
-        const turn = (walks ? stage.turn : rotation.y) + Math.PI;
-        const place = ([a, b, d]: Point): Point => [
-          position.x + a * Math.cos(turn) + d * Math.sin(turn), position.y + b, position.z - a * Math.sin(turn) + d * Math.cos(turn),
-        ];
-        camera.position.set(...place(from));
-        camera.lookAt(...place(to));
+        camera.position.set(...placeOf(from));
+        camera.lookAt(...placeOf(to));
+      },
+      /** Takes the torch away from the camera, and points it at something. F switches it on. */
+      light: (from: Point, to: Point) => void (stage.lamp = [new Vector3(...placeOf(from)), new Vector3(...placeOf(to))]),
+      /** Shows nothing but the model, in front of nothing, and with or without its hair. */
+      alone: (bald = false) => {
+        view.group.visible = false;
+        scene.background = scene.fog = null;
+        stage.shown!.model.group.traverse((part) => {
+          if (part instanceof Mesh && (part.material as { defines?: Record<string, unknown> }).defines?.["STRANDS"] !== undefined) (part.geometry as BufferGeometry).setDrawRange(0, bald ? 0 : Infinity);
+        });
       },
     };
     Object.assign(window, { studio });
@@ -206,14 +273,14 @@ function Studio() {
 
   useFrame(({ clock }) => {
     // Lamps burn steadily, unless flicker is what is looked at.
-    if (stage.steady) for (const { light, full } of (view as unknown as { flames: { light: Vector3; full: Vector3 }[] }).flames) light.copy(full);
+    if (stage.steady) for (const { light, full } of (view as unknown as { lamps: { light: Vector3; full: Vector3 }[] }).lamps) light.copy(full);
     else view.update(clock.elapsedTime);
     stage.shown?.model.update(stage.shown.state, stage.seconds, 0);
     const lamp = torch.current;
     if (lamp) {
       const ahead = camera.getWorldDirection(new Vector3());
-      lamp.position.copy(camera.position).add(new Vector3(0.2, -0.24, -0.05).applyQuaternion(camera.quaternion));
-      lamp.target.position.copy(camera.position).addScaledVector(ahead, 7);
+      lamp.position.copy(stage.lamp?.[0] ?? camera.position.clone().add(new Vector3(0.2, -0.24, -0.05).applyQuaternion(camera.quaternion)));
+      lamp.target.position.copy(stage.lamp?.[1] ?? camera.position.clone().addScaledVector(ahead, 7));
       lamp.target.updateMatrixWorld();
     }
     stage.frames++;
@@ -221,6 +288,7 @@ function Studio() {
   return (
     <>
       <primitive object={view.group} />
+      <primitive object={blood.group} />
       <Torch light={torch} />
     </>
   );

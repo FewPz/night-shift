@@ -1,6 +1,7 @@
 import type { Look } from "../look";
 import type { Role } from "../role";
 import type { SearchKey } from "../search";
+import type { Trick } from "../tricks";
 
 export const MATCH_ROOM = "match";
 
@@ -24,7 +25,56 @@ export const ClientMessage = {
   SearchPress: "search-press",
   /** With `true` if a check is on the screen of the player. */
   StopSearch: "stop-search",
+  /** Begins a match, once there are enough players. */
+  Start: "start",
+  /** An `AttackWish`, from the ghost. */
+  Attack: "attack",
+  /** Helps the player with this session id up. */
+  Help: "help",
+  StopHelp: "stop-help",
+  /** Calls the lift, or leaves with it. */
+  UseLift: "use-lift",
+  /** A `TrickWish`, from the ghost. */
+  Trick: "trick",
+  /** How many milliseconds a message of this page needs to the server and back, for `signalOf`. */
+  Ping: "ping",
 } as const;
+
+/** How well somebody is connected, from 1 to 3. Everybody sees it next to their picture. */
+export const signalOf = (ping: number): number => (ping < 80 ? 3 : ping < 160 ? 2 : 1);
+
+export interface AttackWish {
+  /** By how many milliseconds the others were late on the screen of the ghost. Only so much of it is believed. */
+  delay: number;
+}
+
+export interface TrickWish {
+  trick: Trick;
+  /** Where the ghost looks, for the cables, and by how many milliseconds the others were late on its screen. */
+  yaw?: number;
+  delay?: number;
+  /** The id of the screen that it wants to come out of. */
+  screen?: string;
+}
+
+/** Tells the ghost in how many milliseconds a trick can be used again. */
+export interface TrickPause {
+  trick: Trick;
+  left: number;
+  /** Nothing was there that it could be used on. */
+  failed?: boolean;
+}
+
+/** Where the cables of the ghost fly to, in metres on the map, and the session id of whom they caught, or nothing. */
+export interface CableThrow {
+  x: number;
+  y: number;
+  z: number;
+  caught: string;
+}
+
+/** Why a match is over. */
+export type MatchEnd = "ghost-left" | "all-dead" | "time-up";
 
 export interface SearchPress {
   key: SearchKey;
@@ -37,4 +87,10 @@ export const ServerMessage = {
   SearchCheck: "search-check",
   /** The id of a box whose lid has slipped out of somebody's hands. Everybody hears it, and the ghost knows where it was. */
   BoxSlammed: "box-slammed",
+  /** A `TrickPause`, for the ghost. */
+  TrickPause: "trick-pause",
+  /** A `CableThrow`, for everybody. */
+  Cables: "cables",
+  /** A `MatchEnd`, for everybody. */
+  MatchOver: "match-over",
 } as const;

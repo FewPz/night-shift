@@ -82,13 +82,13 @@ A change is finished when all of this passes and somebody has played it.
 
 ## The plan for the next phases
 
-Joining and moving (phases 0 and 1) are done. Of phase 2 the building, the characters and the boxes
-stand; details of the building and a smaller download are left. The rest follows the same steps.
+Joining and moving (phases 0 and 1) are done, and so are the ghost and the survivors (phase 3). Of
+phase 2 the building, the characters and the boxes stand, and a smaller download is left. The rest
+follows the same steps.
 The columns can be worked on at the same time, as soon as the contract of the phase stands.
 
 | Phase | Design and contract | Models | Game server |
 | --- | --- | --- | --- |
-| 3 Ghost and survivors | Reach, speed and pause of an attack; 100 and 300 health; being down and revived; the ghost comes out of a monitor that flickers first | Motions for attack, hit, down and revive; a monitor that somebody can come out of | Hits that allow for delay, health, revives, the ghost's tricks with lights, doors and lifts |
 | 4 Servers | Order of a rescue: USB drive, then LAN cable, then repair by typing; three levels | Drive and cable in the hand, racks that show how far they are | Both items, commands drawn and judged on the server, noise that the ghost hears |
 | 5 Items, escape and fight | Damage, stuns and traps; share of the damage for 0 to 3 servers; what an escape and a win are worth | Keyboard, mouse, cable trap and firewall in hand and in use; open exits | Damage formula, stuns with a pause of 8 s, exits, how a match ends, results to the api |
 | 6 Results | What players see of their matches | Nothing new | Sends every result once, under its `matchId` |

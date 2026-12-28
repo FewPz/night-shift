@@ -58,7 +58,9 @@ const DRY = ["#4b3a22", "#5d4526", "#3a3020", "#6a5230"].map((color): Finish => 
 /** Dry leaves, most of them near the glass that is broken. */
 function leaves(data: MapData, mesh: MeshWriter): void {
   const random = randomFrom(404);
-  data.curtains.forEach(({ points, y }) => {
+  // One of them starts above the front door, but what blew in there lies on the floor as well.
+  const y = Math.min(...data.curtains.map((curtain) => curtain.y));
+  data.curtains.forEach(({ points }) => {
     mesh.thing(spaceAt(data, 22, y + 0.4, 20), () => {
       for (let i = 0; i < 210; i++) {
         const part = Math.floor(random() * (points.length - 1));

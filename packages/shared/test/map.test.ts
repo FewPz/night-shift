@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { SERVER_TICK_RATE } from "../src";
-import { BOX_SIZES, compileMap, FIXTURES, IT_BUILDING, isDoor, type MapRoom, placeAtBox, type Point3, roomAt, type SearchSpot, toVec3 } from "../src/map";
-import { type MoveState, MovementWorld, RUN_SPEED, type Vec3 } from "../src/movement";
+import { type Door, doorsOf, SCREENS, BOX_SIZES, compileMap, FIXTURES, IT_BUILDING, isDoor, type MapRoom, placeAtBox, type Point3, roomAt, type SearchSpot, toVec3 } from "../src/map";
+import { GHOST_GAIT, type MoveState, MovementWorld, RESTED, RUN_SPEED, SURVIVOR_GAIT, type Vec3 } from "../src/movement";
 
 const { data, layout } = IT_BUILDING;
 const doors = data.walls.flatMap((wall) =>
@@ -129,7 +129,7 @@ const spread = (half: number, steps = 6) => Array.from({ length: steps + 1 }, (_
 
 /** Runs towards each waypoint in turn, as a player would, and returns where they end up. */
 function run(start: Point3, waypoints: readonly (readonly [number, number])[], seconds = 30) {
-  const state: MoveState = { ...toVec3(start), vx: 0, vy: 0, vz: 0, grounded: true };
+  const state: MoveState = { ...toVec3(start), vx: 0, vy: 0, vz: 0, grounded: true, ...RESTED };
   let time = 0;
   let slowest = Infinity;
   for (const [x, z] of waypoints) {
@@ -318,8 +318,42 @@ describe("walking around", () => {
   });
 
   test("falling into the atrium lands on the mezzanine", () => {
-    const state: MoveState = { x: 17.8, y: 4.8, z: 37, vx: 0, vy: 0, vz: 0, grounded: false };
+    const state: MoveState = { x: 17.8, y: 4.8, z: 37, vx: 0, vy: 0, vz: 0, grounded: false, ...RESTED };
     for (let i = 0; i < 90; i++) world.step(state, { moveX: 0, moveZ: 0, run: false }, dt);
     expect(state.y).toBeCloseTo(1.2, 1);
+  });
+
+  test("the ghost has room to step out of every screen, and can go on from there", () => {
+    expect(SCREENS.length).toBeLessThanOrEqual(9);
+    const bad = SCREENS.filter(({ id, place }) =>
+      !world.isClear({ ...place, y: place.y + 0.04 }) || nearestReachable([place.x, place.y, place.z]) > 0.3 || roomAt(data, place)?.id !== id);
+    expect(bad.map(({ id }) => id)).toEqual([]);
+  });
+
+  test("a locked door stops survivors on both sides, but not the ghost, and opens again", () => {
+    const passes = (door: Door, side: 1 | -1, gait = SURVIVOR_GAIT) => {
+      const { center, size } = door.box;
+      const [x, z] = door.alongX ? [0, side] : [side, 0];
+      const y = center.y - size.y / 2;
+      const state: MoveState = { x: center.x - x * 0.9, y: y + 0.02, z: center.z - z * 0.9, vx: 0, vy: 0, vz: 0, grounded: true, ...RESTED };
+      for (let i = 0; i < 40; i++) world.step(state, { moveX: x * 127, moveZ: z * 127, run: false }, dt, [], gait);
+      return (state.x - center.x) * x + (state.z - center.z) * z > 0.3;
+    };
+    const locks = doorsOf(data);
+    expect(locks.length).toBeGreaterThan(45);
+    const wrong: string[] = [];
+    for (const door of locks) {
+      for (const side of [1, -1] as const) {
+        world.lockOnly("");
+        // Beside some doors there is a desk, which is in the way with or without a lock.
+        if (!passes(door, side)) continue;
+        world.lockOnly(door.id);
+        if (passes(door, side)) wrong.push(`${door.id} lets survivors through`);
+        if (!passes(door, side, GHOST_GAIT)) wrong.push(`${door.id} stops the ghost`);
+      }
+    }
+    world.lockOnly("");
+    expect(wrong).toEqual([]);
+    expect(locks.filter((door) => !passes(door, 1) && !passes(door, -1)).map(({ id }) => id)).toEqual([]);
   });
 });

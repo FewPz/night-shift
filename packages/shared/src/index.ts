@@ -1,9 +1,11 @@
 // Everything exported from this package can end up in browser code. Never add secrets.
 // Heavier modules have their own entry points: "./movement" (Rapier) and "./net" (Colyseus).
 export * from "./constants";
+export * from "./fight";
 export * from "./health";
 export * from "./look";
 export * from "./player-name";
 export * from "./role";
 export * from "./room-code";
 export * from "./search";
+export * from "./tricks";

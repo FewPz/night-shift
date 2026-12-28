@@ -505,7 +505,7 @@
     ],
     "rough": 0.4985,
     "relief": 0.485,
-    "bytes": 704453
+    "bytes": 737259
   },
   {
     "name": "mould",
@@ -520,7 +520,7 @@
     ],
     "rough": 0.3993,
     "relief": 0.5593,
-    "bytes": 829577
+    "bytes": 889389
   },
   {
     "name": "moss",
@@ -535,7 +535,7 @@
     ],
     "rough": 0.493,
     "relief": 0.2414,
-    "bytes": 841833
+    "bytes": 909997
   },
   {
     "name": "chips",
@@ -550,7 +550,7 @@
     ],
     "rough": 0.4996,
     "relief": 1.7692,
-    "bytes": 779161
+    "bytes": 830712
   },
   {
     "name": "ruin1",
@@ -593,9 +593,9 @@
       1,
       1
     ],
-    "rough": 0.4394,
-    "relief": 0.02,
-    "bytes": 106983
+    "rough": 0.4425,
+    "relief": 0.0241,
+    "bytes": 142082
   },
   {
     "name": "signs2",
@@ -608,9 +608,9 @@
       1,
       1
     ],
-    "rough": 0.7177,
-    "relief": 0.0861,
-    "bytes": 354895
+    "rough": 0.6639,
+    "relief": 0.0855,
+    "bytes": 333594
   },
   {
     "name": "signs3",
@@ -623,9 +623,9 @@
       1,
       1
     ],
-    "rough": 0.4263,
-    "relief": 0.02,
-    "bytes": 107054
+    "rough": 0.6463,
+    "relief": 0.1659,
+    "bytes": 299961
   },
   {
     "name": "signs4",
@@ -638,8 +638,8 @@
       1,
       1
     ],
-    "rough": 0.7096,
-    "relief": 0.1675,
-    "bytes": 288371
+    "rough": 0.4707,
+    "relief": 0.0457,
+    "bytes": 124333
   }
 ]

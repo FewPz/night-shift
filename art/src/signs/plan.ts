@@ -1,4 +1,5 @@
 import { IT_BUILDING } from "@night-shift/shared/map";
+import { PLAN_SHEET } from "../../../apps/web/src/game/building/plan-sheet";
 import type { Item } from "./kit";
 
 // The escape plan in the corridors, drawn from the walls of the map. It shows both floors
@@ -90,7 +91,6 @@ function drawFloor({ title, levels: [low, high], routes, exits }: Floor): string
 
 /** Somebody tried to get one room off the plan with a key. */
 const SCRATCHES = "M1.2 45 L8 55 M2 44.6 L8.4 52.6 M7.6 45 L1.4 55.6 M8.2 46.6 L2.6 56 M1 49 L8.4 50.6 M1.6 52 L8 48.4 M3.2 45 L6.6 56 M5 44.6 L4.2 56 M1 47 L7.6 54.4";
-const HERE = `<g transform="translate(9.4 24.9)"><path d="M0 0 L3.2 -3.4 H17 V-8 H2 V-3.4 Z" fill="#c4201c"/><circle r="1.15" fill="#c4201c" stroke="#fff" stroke-width=".35"/><text x="9.5" y="-4.75" font-size="2.35" font-weight="700" text-anchor="middle" fill="#fff">คุณอยู่ที่นี่</text></g>`;
 const legend = [
   [`<circle cx="1.5" cy="0" r=".95" fill="#c4201c"/>`, "ถังดับเพลิง"], [`<rect x=".6" y="-.9" width="1.8" height="1.8" fill="#c4201c"/>`, "สายฉีดน้ำ"],
   [`<path d="M-.6 0 H2.6" stroke="#12924f" stroke-width=".62"/><path d="M3.8 0 L1.6 -1.25 V1.25 Z" fill="#12924f"/>`, "เส้นทางหนีไฟ"], [`<path d="M.2 -.9 H3 V.9 H.2 Z M.9 -.9 V.9 M1.6 -.9 V.9 M2.3 -.9 V.9" fill="none" stroke="#54585c" stroke-width=".2"/>`, "บันได"],
@@ -99,10 +99,10 @@ const legend = [
 export const PLAN: Item = {
   name: "plan", size: [1.05, 0.75], density: 500, unit: 0.01, rough: 0.28,
   html: `<div class="full" style="background:#eceae2">
-    <svg viewBox="0 0 126 90" class="full" style="width:100%;height:100%">
+    <svg viewBox="0 0 ${PLAN_SHEET.size.join(" ")}" class="full" style="width:100%;height:100%">
       <rect width="126" height="9.4" fill="#0f7f45"/><text x="3" y="6.7" font-size="5.6" font-weight="700" fill="#fff">แผนผังอาคารและเส้นทางหนีไฟ</text><text x="123" y="6.4" font-size="3.5" text-anchor="end" fill="#fff">FIRE ESCAPE PLAN</text>
-      <g transform="translate(16.5 17.2) scale(.99)">${drawFloor(FLOORS[0]!)}</g>
-      <g transform="translate(67.5 17.2) scale(.99)">${drawFloor(FLOORS[1]!)}<path d="${SCRATCHES}" stroke="#efeee8" stroke-width=".34" fill="none"/><path d="${SCRATCHES}" transform="translate(.22 .16)" stroke="#8c8a80" stroke-width=".12" fill="none"/>${HERE}</g>
+      <g transform="translate(${PLAN_SHEET.lower.join(" ")}) scale(${PLAN_SHEET.scale})">${drawFloor(FLOORS[0]!)}</g>
+      <g transform="translate(${PLAN_SHEET.upper.join(" ")}) scale(${PLAN_SHEET.scale})">${drawFloor(FLOORS[1]!)}<path d="${SCRATCHES}" stroke="#efeee8" stroke-width=".34" fill="none"/><path d="${SCRATCHES}" transform="translate(.22 .16)" stroke="#8c8a80" stroke-width=".12" fill="none"/></g>
       <g transform="translate(103.4 57)">${legend.map(([icon, text], i) => `<g transform="translate(0 ${i * 4.1})">${icon}<text x="5" y="1" font-size="2.7" fill="#24282c">${text}</text></g>`).join("")}
         <text x="-.4" y="19.4" font-size="2.7" font-weight="700" fill="#24282c">จุดรวมพล</text><text x="-.4" y="22.9" font-size="2.7" fill="#24282c">ลานหน้าอาคาร</text><text x="-.4" y="28.4" font-size="2.2" fill="#54585c">ห้ามใช้ลิฟต์</text></g>
     </svg></div>`,

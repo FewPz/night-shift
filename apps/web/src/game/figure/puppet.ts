@@ -2,7 +2,7 @@ import { Bone, Group, Skeleton, SkinnedMesh, type Sphere, type Vector3 } from "t
 import viewList from "../../assets/light/views.json";
 import type { Cell } from "../building/light-map";
 import type { BuildingUniforms } from "../building/uniforms";
-import { figureMaterials, figureUniforms } from "./figure-material";
+import { figureMaterials, figureUniforms, LOWEST } from "./figure-material";
 import type { LightAround } from "./light-around";
 import type { Figure } from "./load";
 
@@ -48,9 +48,19 @@ export class Puppet {
     this.uniforms.glow.value = value;
   }
 
+  /** How much blood is on it, from 0 to 1. */
+  set wounds(value: number) {
+    this.uniforms.wounds.value = value;
+  }
+
   /** Whether it can be seen. Lamps on its bones stay in the scene all the same. */
   set shown(value: boolean) {
     for (const mesh of this.meshes) mesh.visible = value;
+  }
+
+  /** Draws nothing of it that is lower than this, or all of it. */
+  cutAt(height = LOWEST): void {
+    this.uniforms.lowest.value = height;
   }
 
   /** Takes the light of the lamps and the reflections from where it stands now. */

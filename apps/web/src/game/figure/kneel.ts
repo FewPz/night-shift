@@ -1,5 +1,4 @@
 import { type Bone, type Group, MathUtils, Quaternion, Vector3 } from "three";
-import type { SearchBox } from "../boxes/search-box";
 import { Sway } from "../scene/sway";
 import { Limb, newPlace, placeOf } from "./limb";
 
@@ -19,6 +18,16 @@ const LEGS = {
 const WRIST = new Vector3(0.015, 0.075, 0.075);
 const ELBOW = new Vector3(0.75, -0.35, 0.45);
 
+/** What somebody can kneel at: a box, or a friend on the floor. */
+export interface Kneelable {
+  /** How often they have pulled at it until now. */
+  readonly pulls: number;
+  /** It has just slipped out of their hands. */
+  readonly isSlammed: boolean;
+  /** Where each hand belongs, in the world. */
+  grip(hand: "L" | "R", out: Vector3): Vector3;
+}
+
 /**
  * Puts somebody on one knee in front of a box, with both hands on its lid. It changes a body that already stands or
  * walks, so that it can get down and up from wherever it was. For looks only.
@@ -27,7 +36,7 @@ export class Kneel {
   /** How far they are down, from 0 to 1. */
   private down = 0;
   /** What they knelt at last. The hands leave it slowly. */
-  private box: SearchBox | undefined;
+  private box: Kneelable | undefined;
   private pulls = 0;
   /** A jerk that goes through the body with every pull at the lid. */
   private readonly jerk = new Sway(260, 17, -0.6, 1);
@@ -54,7 +63,7 @@ export class Kneel {
   }
 
   /** `box` is what they kneel at, if they do. `group` is where they are. */
-  update(box: SearchBox | undefined, group: Group, seconds: number, delta: number): void {
+  update(box: Kneelable | undefined, group: Group, seconds: number, delta: number): void {
     if (box && box !== this.box) [this.box, this.pulls] = [box, box.pulls];
     this.down = MathUtils.clamp(this.down + (box ? delta / DOWN : -delta / UP), 0, 1);
     if (this.down === 0 || !this.box) return;
@@ -71,7 +80,7 @@ export class Kneel {
     this.moved.forEach((bone, i) => bone.quaternion.slerpQuaternions(this.before[i]!, this.after.copy(bone.quaternion), share));
   }
 
-  private bend(box: SearchBox, seconds: number, delta: number): void {
+  private bend(box: Kneelable, seconds: number, delta: number): void {
     const { bones } = this;
     if (box.pulls > this.pulls) this.jerk.value = 1;
     this.pulls = box.pulls;
@@ -103,7 +112,7 @@ export class Kneel {
     bones[`foot${side}`]!.quaternion.copy(place.turn.invert()).multiply(foot);
   }
 
-  private hold(side: "L" | "R", box: SearchBox, group: Group): void {
+  private hold(side: "L" | "R", box: Kneelable, group: Group): void {
     const { bones, goal, pole } = this;
     const out = side === "R" ? 1 : -1;
     group.worldToLocal(box.grip(side, goal));

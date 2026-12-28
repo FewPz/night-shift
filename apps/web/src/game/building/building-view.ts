@@ -35,13 +35,19 @@ import { type BuildingUniforms, buildingUniforms } from "./uniforms";
 
 const VIEWS = viewList as unknown as Cell[];
 
+/** How fast lamps go out and come back when the ghost plays with them, in shares a second. */
+const LAMPS_FOLLOW = 14;
+
 /** The building as three.js draws it. */
 export class BuildingView {
   readonly group = new Group();
   readonly uniforms: BuildingUniforms;
   readonly air: Air;
-  /** Lamps that do not burn steadily, with their usual colour. */
-  private readonly flames: { light: Vector3; full: Vector3; at: (seconds: number) => number }[];
+  /** The lamps of every zone with their usual colour, how they burn if not steadily, and how much of it the ghost leaves. */
+  private readonly lamps: { light: Vector3; full: Vector3; left: number; at: ((seconds: number) => number) | undefined }[];
+  /** Numbers of the room without light, and of the one where a screen flickers, or 0. */
+  private haunted = { dark: 0, wavers: 0 };
+  private last = 0;
 
   constructor(
     private readonly map: CompiledMap,
@@ -50,10 +56,8 @@ export class BuildingView {
     const colors = moodZones(map.data);
     this.uniforms = buildingUniforms(colors, moodSky);
     this.air = new Air(prepared.air, this.uniforms.air, this.uniforms.zoneLight.value, this.uniforms.skyLight.value);
-    this.flames = flickering(map.data).map(({ zone, at }) => {
-      const light = this.uniforms.zoneLight.value[zone]!;
-      return { light, full: light.clone(), at };
-    });
+    const flames = new Map(flickering(map.data).map(({ zone, at }) => [zone, at]));
+    this.lamps = this.uniforms.zoneLight.value.map((light, zone) => ({ light, full: light.clone(), left: 1, at: flames.get(zone) }));
     const materials = [false, true].map((charted) => surfaceMaterial(this.uniforms, colors.length, charted));
     const stained = [false, true].map((charted) => surfaceMaterial(this.uniforms, colors.length, charted, true));
     // First only how far away everything is, so that nothing is painted that something else hides.
@@ -87,9 +91,23 @@ export class BuildingView {
     this.group.add(mesh);
   }
 
+  /** Takes the light of one room away, and lets the lamps of another one waver. Both are ids, or nothing. */
+  haunt(darkRoom: string, waveringRoom: string): void {
+    const numberOf = (id: string) => this.map.data.rooms.findIndex((room) => room.id === id) + 1;
+    this.haunted = { dark: numberOf(darkRoom), wavers: numberOf(waveringRoom) };
+  }
+
   /** Lets the lamps flicker. Called once for every frame. */
   update(seconds: number): void {
-    for (const { light, full, at } of this.flames) light.copy(full).multiplyScalar(at(seconds));
+    const share = 1 - Math.exp(-LAMPS_FOLLOW * Math.max(0, Math.min(0.1, seconds - this.last)));
+    this.last = seconds;
+    const { dark, wavers } = this.haunted;
+    this.lamps.forEach((lamp, zone) => {
+      // Slower than three times a second, because more of it can cause seizures.
+      const wanted = zone !== 0 && zone === dark ? 0 : zone !== 0 && zone === wavers ? 0.55 + 0.45 * Math.sin(seconds * 9) : 1;
+      lamp.left += (wanted - lamp.left) * share;
+      lamp.light.copy(lamp.full).multiplyScalar(lamp.left * (lamp.at?.(seconds) ?? 1));
+    });
   }
 
   /** The room that a point is in. */

@@ -1,5 +1,6 @@
 import { type Group, Sphere, SpotLight, Vector3 } from "three";
 import type { BuildingUniforms } from "../building/uniforms";
+import { BurningEyes } from "./burning-eyes";
 import type { Motion } from "./motion";
 import type { LightAround } from "./light-around";
 import type { Figure } from "./load";
@@ -44,8 +45,13 @@ export class NightShift {
   readonly light = new SpotLight("#a8caff", LIGHT, 6, 1.5, 1, FALL_OFF);
   private readonly puppet: Puppet;
   private readonly prowl: Prowl;
+  private readonly eyes = new BurningEyes();
   private readonly calm = matchMedia("(prefers-reduced-motion: reduce)");
   private readonly seen = { at: new Vector3(), way: new Vector3() };
+  /** Blood seek, from 0 to 1. The more of it, the more its eyes burn. */
+  seek = 0;
+  /** It dives through the floor, and stays below until this is over. */
+  dives = false;
 
   constructor(
     figure: Figure,
@@ -56,6 +62,7 @@ export class NightShift {
   ) {
     this.puppet = new Puppet(figure, building, light, REACH);
     this.group = this.puppet.group;
+    this.group.add(this.eyes.group);
     this.prowl = new Prowl(this.puppet.bones);
     this.light.position.copy(SCREEN.at).addScaledVector(SCREEN.way, AHEAD);
     this.light.target.position.addVectors(this.light.position, AIM);
@@ -64,22 +71,33 @@ export class NightShift {
 
   set shown(value: boolean) {
     this.puppet.shown = value;
+    // If they still burn, the next update shows them again.
+    if (!value) this.eyes.group.visible = false;
   }
 
   update(motion: Motion, seconds: number, delta: number): void {
     this.shown = true;
-    this.prowl.update(motion, this.group, seconds, delta);
+    this.prowl.update(motion, this.group, seconds, delta, this.dives);
     this.puppet.shine();
-    const level = this.calm.matches ? 1 : flicker(seconds);
-    this.puppet.glow = GLOW * level;
-    this.light.intensity = LIGHT * level;
     const { x, y, z } = this.group.position;
-    this.building.people.value[this.number]!.set(x, y, z, 0.8);
+    // In the room below nobody sees what sticks out of their ceiling.
+    this.puppet.cutAt(this.under > 0 ? y : undefined);
+    const level = this.calm.matches ? 1 : flicker(seconds);
+    const head = this.puppet.bones["head"]!;
+    head.updateWorldMatrix(true, false);
+    const isBelow = head.matrixWorld.elements[13]! < y;
+    if (isBelow) this.eyes.putOut();
+    else this.eyes.update(head, this.seek, seconds, delta);
+    this.puppet.glow = GLOW * level;
+    this.light.intensity = isBelow ? 0 : LIGHT * level;
+    this.building.people.value[this.number]!.set(x, y, z, 0.8 * (1 - this.under));
   }
 
   /** Nobody sees it until it is updated again. */
   leave(): void {
-    this.shown = false;
+    this.shown = this.dives = false;
+    this.seek = 0;
+    this.eyes.putOut();
     this.light.intensity = 0;
     this.building.people.value[this.number]!.w = 0;
   }
@@ -89,9 +107,24 @@ export class NightShift {
     this.prowl.strike();
   }
 
+  /** Throws its left arm forward, and the cables with it. */
+  throwCables(): void {
+    this.prowl.throw();
+  }
+
+  /** How far it is on its way under the floor, from 0 to 1. */
+  get under(): number {
+    return this.prowl.under;
+  }
+
   /** How far the swing of the weapon is, from 0 to 1, or 0 when it is not swung. */
   get striking(): number {
     return this.prowl.striking;
+  }
+
+  /** Writes where in the world its left hand is, out of which the cables come. */
+  readHand(to: Vector3): Vector3 {
+    return this.puppet.bones["handL"]!.getWorldPosition(to);
   }
 
   /** Where the middle of the screen is in the world, and which way it looks. The next call changes what this one returned. */

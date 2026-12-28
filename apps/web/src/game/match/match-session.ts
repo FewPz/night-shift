@@ -1,17 +1,26 @@
 import { Callbacks } from "@colyseus/schema";
 import { CloseCode, type InputHandle } from "@colyseus/sdk";
 import { Predict, type Reconciler } from "@colyseus/sdk/predict";
-import type { Look, Role, SearchCheck } from "@night-shift/shared";
+import { ATTACK, type Life, type Look, type Role, type SearchCheck, type Trick } from "@night-shift/shared";
 import { IT_BUILDING } from "@night-shift/shared/map";
 import { MovementWorld } from "@night-shift/shared/movement";
 import {
+  type AttackWish,
+  type CableThrow,
   ClientMessage,
+  gaitOf,
+  inTheWayOf,
+  isHeld,
+  type MatchEnd,
   type MatchState,
   MoveInput,
+  type Phase,
   type PlayerState,
   PREDICTED_FIELDS,
   type SearchPress,
   ServerMessage,
+  type TrickPause,
+  type TrickWish,
 } from "@night-shift/shared/net";
 import { saveReconnectionToken } from "../../lib/storage";
 import type { MatchConnection } from "./connect";
@@ -21,6 +30,9 @@ import type { Controls } from "./controls";
 const INTERPOLATION_DELAY_MS = 100;
 /** Jumps longer than this many metres are teleports and are not smoothed. */
 const TELEPORT_DISTANCE = 3;
+/** Milliseconds between two looks at how long messages need. */
+const PING_MS = 2000;
+const STAY = { moveX: 0, moveZ: 0, run: false };
 
 export interface RosterEntry {
   id: string;
@@ -28,6 +40,13 @@ export interface RosterEntry {
   role: Role;
   look: Look;
   connected: boolean;
+  /** How well they are connected, from 1 to 3, or 0 when they are gone. */
+  signal: number;
+  health: number;
+  life: Life;
+  /** Whom they help up, and how far somebody on the floor was helped, in percent. */
+  helping: string;
+  helped: number;
   isSelf: boolean;
 }
 
@@ -37,6 +56,7 @@ export type ConnectionStatus = "online" | "reconnecting" | "moved" | "ended";
 /** The slow-changing part of a match: what React may render. Positions are never in here. */
 export interface MatchSnapshot {
   status: ConnectionStatus;
+  phase: Phase;
   roster: readonly RosterEntry[];
   /** Ids of the boxes that were opened. */
   openBoxes: ReadonlySet<string>;
@@ -58,9 +78,15 @@ export class MatchSession {
   private readonly input: InputHandle<MoveInput>;
   private readonly predict: Predict<MatchState>;
   private self: { player: PlayerState; reconciler: Reconciler } | null = null;
-  private snapshot: MatchSnapshot = { status: "online", roster: [], openBoxes: new Set() };
+  private snapshot: MatchSnapshot = { status: "online", phase: "waiting", roster: [], openBoxes: new Set() };
   /** Which way the body of the player is turned, as their own screen shows it at once. The others see it later. */
   private facing = 0;
+  /** Where the player looks. */
+  private view = 0;
+  /** Milliseconds for a message to the server and back. */
+  ping = 0;
+  private readonly pings: ReturnType<typeof setInterval>;
+  private nextBlow = 0;
   private readonly subscribers = new Set<() => void>();
   private readonly detachCallbacks: () => void;
   private disposed = false;
@@ -79,6 +105,13 @@ export class MatchSession {
       yaw: { angle: true },
     });
     this.detachCallbacks = this.watchState();
+    const measure = () =>
+      room.ping((ms) => {
+        this.ping = ms;
+        room.send(ClientMessage.Ping, ms);
+      });
+    this.pings = setInterval(measure, PING_MS);
+    measure();
     room.onDrop(() => this.publish({ status: "reconnecting" }));
     room.onReconnect(() => this.publish({ status: "online" }));
     room.onLeave((code) => {
@@ -96,9 +129,12 @@ export class MatchSession {
   update(now: number, delta: number, controls: Controls): void {
     if (this.disposed) return;
     this.followSelf();
+    this.world.lockOnly(this.room.state.lockedDoor);
     const player = this.self?.player;
+    controls.mayCrouch = player?.role === "survivor" && player.life === "up";
     controls.update({ x: player ? this.predict.value(player, "vx") : 0, z: player ? this.predict.value(player, "vz") : 0 }, delta);
     this.facing = controls.facing.yaw;
+    this.view = controls.yaw;
     const steps = this.predict.tick(now);
     for (let i = 0; i < steps; i++) {
       controls.write(this.input.data);
@@ -114,12 +150,106 @@ export class MatchSession {
     pose.x = this.predict.value(player, "x");
     pose.y = this.predict.value(player, "y");
     pose.z = this.predict.value(player, "z");
-    pose.yaw = id === this.selfId ? this.facing : this.predict.value(player, "yaw");
+    pose.yaw = id === this.selfId && player.life === "up" ? this.facing : this.predict.value(player, "yaw");
     return true;
   }
 
   setRole(role: Role): void {
     this.room.send(ClientMessage.SetRole, role);
+  }
+
+  /** Whom the camera follows: the player, or somebody else once the player is dead. */
+  get watched(): string {
+    const { players } = this.room.state;
+    if (players.get(this.selfId)?.life !== "dead") return this.selfId;
+    const others = [...players.entries()].filter(([, { role, life }]) => role === "survivor" && life !== "dead");
+    return (others.find(([, { life }]) => life === "up") ?? others[0])?.[0] ?? this.selfId;
+  }
+
+  /** What the ghost has done to the building, and where the lift is. */
+  get haunting(): Pick<MatchState, "darkRoom" | "lockedDoor" | "screen" | "emerges" | "lift" | "liftAt"> {
+    return this.room.state;
+  }
+
+  /** Until the match is over. */
+  get secondsLeft(): number {
+    return this.room.state.secondsLeft;
+  }
+
+  /** How much breath the player has left. Their own screen knows it at once. */
+  get breath(): { stamina: number; breathless: boolean } {
+    const player = this.self?.player;
+    if (!player) return { stamina: 1, breathless: false };
+    return { stamina: this.predict.value(player, "stamina"), breathless: this.predict.value(player, "slow") > 0 };
+  }
+
+  /** Blood seek of the ghost, from 0 to 1. Its own screen knows it at once. */
+  get seek(): number {
+    const ghost = this.self?.player.role === "ghost" ? this.self.player : [...this.room.state.players.values()].find(({ role }) => role === "ghost");
+    return ghost ? this.predict.value(ghost, "seek") : 0;
+  }
+
+  /** Whether the player is the ghost, and sees a survivor. */
+  get sees(): boolean {
+    return this.self?.player.sees ?? false;
+  }
+
+  /** What can be seen of how somebody is. Another number of blows is a new blow. */
+  bodyOf(id: string): Pick<PlayerState, "life" | "health" | "crouched" | "helping" | "blows" | "stun"> | undefined {
+    return this.room.state.players.get(id);
+  }
+
+  start(): void {
+    this.room.send(ClientMessage.Start);
+  }
+
+  /** The ghost strikes. Returns whether it can, as far as the page knows. */
+  attack(now: number): boolean {
+    const player = this.self?.player;
+    const { state } = this.room;
+    if (player?.role !== "ghost" || state.phase !== "playing" || now < this.nextBlow || player.stun > 0 || isHeld(state, player)) return false;
+    this.nextBlow = now + ATTACK.pause;
+    this.room.send(ClientMessage.Attack, { delay: this.lateness } satisfies AttackWish);
+    return true;
+  }
+
+  useTrick(trick: Trick, screen?: string): void {
+    this.room.send(ClientMessage.Trick, { trick, yaw: this.view, delay: this.lateness, ...(screen && { screen }) } satisfies TrickWish);
+  }
+
+  /** By how many milliseconds the others are late on this screen, once the server hears of it. */
+  private get lateness(): number {
+    return this.ping + INTERPOLATION_DELAY_MS;
+  }
+
+  useLift(): void {
+    this.room.send(ClientMessage.UseLift);
+  }
+
+  help(id: string): void {
+    this.room.send(ClientMessage.Help, id);
+  }
+
+  stopHelp(): void {
+    this.room.send(ClientMessage.StopHelp);
+  }
+
+  /** The id of the player whom somebody helps up, or nothing. */
+  helpedBy(id: string): string {
+    return this.room.state.players.get(id)?.helping ?? "";
+  }
+
+  onTrickPause(listener: (pause: TrickPause) => void): () => void {
+    return this.room.onMessage(ServerMessage.TrickPause, listener);
+  }
+
+  /** The ghost has thrown its cables. */
+  onCables(listener: (flight: CableThrow) => void): () => void {
+    return this.room.onMessage(ServerMessage.Cables, listener);
+  }
+
+  onMatchOver(listener: (end: MatchEnd) => void): () => void {
+    return this.room.onMessage(ServerMessage.MatchOver, listener);
   }
 
   /** The id of the box that somebody kneels at, or nothing. */
@@ -165,6 +295,7 @@ export class MatchSession {
   /** Leaves for good and gives up the seat. */
   dispose(): void {
     this.disposed = true;
+    clearInterval(this.pings);
     // After a move, the stored token belongs to the other tab.
     if (this.snapshot.status !== "moved") saveReconnectionToken(this.code, null);
     this.detachCallbacks();
@@ -183,8 +314,8 @@ export class MatchSession {
       input: this.input,
       fields: PREDICTED_FIELDS,
       step: (ctx, state, command) => {
-        const others = [...this.room.state.players.values()].filter((other) => other !== player);
-        this.world.step(state, command, ctx.dt, others);
+        const match = this.room.state;
+        this.world.step(state, isHeld(match, player) ? STAY : command, ctx.dt, inTheWayOf(match, player), gaitOf(player));
       },
     });
     this.self = { player, reconciler };
@@ -196,9 +327,7 @@ export class MatchSession {
     const perPlayer = new Map<string, (() => void)[]>();
     const detachAdd = callbacks.onAdd("players", (player, id) => {
       perPlayer.set(id, [
-        callbacks.listen(player, "name", refresh, false),
-        callbacks.listen(player, "role", refresh, false),
-        callbacks.listen(player, "connected", refresh, false),
+        ...(["name", "role", "connected", "signal", "health", "life", "helping", "helped"] as const).map((field) => callbacks.listen(player, field, refresh, false)),
       ]);
       refresh();
     });
@@ -211,7 +340,13 @@ export class MatchSession {
       const { openBoxes } = this.snapshot;
       if (percent === 100 && !openBoxes.has(id)) this.publish({ openBoxes: new Set([...openBoxes, id]) });
     };
+    const detachMatch = callbacks.listen("phase", () => {
+      // All boxes are shut again when a match begins or ends.
+      const openBoxes = new Set([...this.room.state.boxes.entries()].filter(([, percent]) => percent === 100).map(([id]) => id));
+      this.publish({ phase: this.room.state.phase, openBoxes });
+    });
     const detachBoxes = [
+      detachMatch,
       callbacks.onAdd("boxes", (percent, id) => note(id, percent)),
       callbacks.onChange("boxes", note),
     ];
@@ -229,6 +364,11 @@ export class MatchSession {
       role: player.role,
       look: player.look,
       connected: player.connected,
+      signal: player.connected ? player.signal : 0,
+      health: player.health,
+      life: player.life,
+      helping: player.helping,
+      helped: player.helped,
       isSelf: id === this.selfId,
     }));
   }

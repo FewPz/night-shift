@@ -1,27 +1,39 @@
 import {
+  FULL_HEALTH,
+  INTRO_MS,
   isLook,
   isRole,
+  LEAST_PLAYERS,
   MATCH_PLAYER_COUNT,
+  MATCH_TIME_LIMIT_SECONDS,
   RECONNECT_WINDOW_SECONDS,
   type Role,
   SERVER_TICK_RATE,
   STATE_PATCH_RATE,
 } from "@night-shift/shared";
-import { IT_BUILDING } from "@night-shift/shared/map";
+import { IT_BUILDING, toVec3 } from "@night-shift/shared/map";
+import type { Vec3 } from "@night-shift/shared/movement";
 import { MOVE_AXIS_SCALE, MovementWorld } from "@night-shift/shared/movement";
 import {
   ClientMessage,
+  gaitOf,
+  inTheWayOf,
+  isHeld,
   JoinError,
   type JoinOptions,
+  type MatchEnd,
   MatchState,
   MoveInput,
   PlayerState,
   ServerMessage,
+  signalOf,
 } from "@night-shift/shared/net";
-import { type AuthContext, type Client, Room, ServerError } from "colyseus";
+import { type AuthContext, type Client, type Delayed, Room, ServerError } from "colyseus";
 import type { JoinGrant, JoinTokenVerifier } from "../auth/join-token";
+import { Fights } from "./fights";
 import { InputBudget } from "./input-budget";
 import { Searches } from "./searches";
+import { move, Tricks } from "./tricks";
 
 const STAY = { moveX: 0, moveZ: 0, run: false };
 /** How long a room opened by the api waits for its first player. */
@@ -31,6 +43,8 @@ interface Seat {
   playerId: string;
   spawnIndex: number;
   budget: InputBudget;
+  /** Where they look, in radians. */
+  view: number;
 }
 
 /** Colyseus creates rooms itself, so what they depend on is bound to a subclass here. */
@@ -46,6 +60,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
         input.moveX = clampAxis(input.moveX);
         input.moveZ = clampAxis(input.moveZ);
         if (!Number.isFinite(input.yaw)) input.yaw = 0;
+        if (!Number.isFinite(input.view)) input.view = 0;
       },
     });
 
@@ -59,6 +74,18 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
         this.searches.press(client.sessionId, press, performance.now()),
       [ClientMessage.StopSearch]: (client: Client, jammed: unknown) =>
         this.searches.quit(client.sessionId, jammed === true, performance.now()),
+      [ClientMessage.Start]: () => this.start(),
+      [ClientMessage.Attack]: (client: Client, wish: unknown) =>
+        this.fights.attack(client.sessionId, (wish as { delay?: unknown } | null)?.delay, performance.now()),
+      [ClientMessage.Help]: (client: Client, targetId: unknown) => this.fights.help(client.sessionId, targetId),
+      [ClientMessage.StopHelp]: (client: Client) => this.fights.stopHelp(client.sessionId),
+      [ClientMessage.UseLift]: (client: Client) => this.tricks.useLift(client.sessionId, performance.now()),
+      [ClientMessage.Trick]: (client: Client, wish: unknown) =>
+        this.tricks.use(client.sessionId, wish, performance.now()),
+      [ClientMessage.Ping]: (client: Client, ping: unknown) => {
+        const player = this.state.players.get(client.sessionId);
+        if (player && typeof ping === "number") player.signal = signalOf(ping);
+      },
     };
 
     private readonly seats = new Map<string, Seat>();
@@ -66,7 +93,25 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
       check: (sessionId, check) => this.clients.getById(sessionId)?.send(ServerMessage.SearchCheck, check),
       slam: (boxId) => this.broadcast(ServerMessage.BoxSlammed, boxId),
     });
+    private readonly fights = new Fights(this.state, {
+      isOpen: (from, to) => isFree(this.movement, from, to),
+      isVisible: (from, to) => isFree(this.sight, from, to),
+      interrupt: (sessionId) => this.searches.stop(sessionId),
+    });
+    private readonly tricks = new Tricks(this.state, {
+      tell: (sessionId, pause) => this.clients.getById(sessionId)?.send(ServerMessage.TrickPause, pause),
+      catch: (ghost, yaw, delay, now) => this.fights.catch(ghost, yaw, delay, now),
+      show: (flight) => this.broadcast(ServerMessage.Cables, flight),
+      isClear: (feet) => this.movement.isClear(feet),
+      isOpen: (from, to) => isFree(this.movement, from, to),
+    });
     private movement!: MovementWorld;
+    /** Only what nobody can look through. */
+    private sight!: MovementWorld;
+    /** Ends the intro. */
+    private opening: Delayed | undefined;
+    /** When the time of the match is up, in milliseconds. */
+    private endsAt = 0;
 
     static override async onAuth(
       token: string,
@@ -82,7 +127,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
     }
 
     override async onCreate() {
-      this.movement = await MovementWorld.create(IT_BUILDING.layout);
+      [this.movement, this.sight] = await Promise.all([MovementWorld.create(IT_BUILDING.layout), MovementWorld.create(IT_BUILDING.opaque)]);
       this.setFixedTimestep(({ dt }) => this.simulate(dt), SERVER_TICK_RATE);
       this.clock.setTimeout(() => {
         this.autoDispose = true;
@@ -107,6 +152,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
         playerId: grant.playerId,
         spawnIndex,
         budget: new InputBudget(),
+        view: 0,
       });
       const player = new PlayerState();
       player.name = grant.name;
@@ -115,7 +161,9 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
       player.y = spawn.y;
       player.z = spawn.z;
       this.state.players.set(client.sessionId, player);
-      if (options?.preferredRole === "ghost") this.setRole(client.sessionId, "ghost");
+      // Whoever comes too late watches until the match is over.
+      if (this.state.phase !== "waiting") Object.assign(player, { life: "dead", health: 0 });
+      else if (options?.preferredRole === "ghost") this.setRole(client.sessionId, "ghost");
 
       this.autoDispose = true;
     }
@@ -124,6 +172,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
       const player = this.state.players.get(client.sessionId);
       if (player) player.connected = false;
       this.searches.quit(client.sessionId, true, performance.now());
+      this.fights.stopHelp(client.sessionId);
       // onLeave follows when nobody comes back in time.
       this.allowReconnection(client, RECONNECT_WINDOW_SECONDS);
     }
@@ -135,43 +184,110 @@ export function createMatchRoom(tokens: JoinTokenVerifier) {
 
     override onLeave(client: Client) {
       this.searches.quit(client.sessionId, true, performance.now());
+      this.fights.forget(client.sessionId);
       this.seats.delete(client.sessionId);
       this.state.players.delete(client.sessionId);
+      this.checkEnd();
     }
 
     override onDispose() {
       this.movement.dispose();
+      this.sight.dispose();
     }
 
     private simulate(dt: number) {
-      this.searches.update(performance.now());
-      for (const [sessionId, { budget }] of this.seats) {
+      const now = performance.now();
+      this.searches.update(now);
+      this.tricks.update(now);
+      this.movement.lockOnly(this.state.lockedDoor);
+      for (const [sessionId, seat] of this.seats) {
         const player = this.state.players.get(sessionId);
         if (!player) continue;
+        const { budget } = seat;
+        player.sees = player.role === "ghost" && this.fights.sees(player, seat.view);
         const inputs = this.inputs.get(sessionId);
-        const others = [...this.state.players.values()].filter((other) => other !== player);
+        const others = inTheWayOf(this.state, player);
+        const stays = isHeld(this.state, player) || player.searching !== "" || player.helping !== "";
         budget.startTick();
         while (inputs.size > 0 && budget.trySpend()) {
           const input = inputs.next();
           if (!input) break;
-          this.movement.step(player, player.searching ? STAY : input, dt, others);
-          player.yaw = input.yaw;
+          this.movement.step(player, stays ? STAY : input, dt, others, gaitOf(player));
+          if (player.life === "up") player.yaw = input.yaw;
+          seat.view = input.view;
+          player.crouched = !stays && input.crouch && player.role === "survivor";
         }
       }
+      this.fights.update(now);
+      if (this.state.phase === "playing") this.state.secondsLeft = Math.max(0, Math.ceil((this.endsAt - now) / 1000));
+      this.checkEnd();
+    }
+
+    /** Begins a match. If nobody wants to be the ghost, chance decides. */
+    private start() {
+      const players = [...this.state.players].filter(([, { connected }]) => connected);
+      if (this.state.phase !== "waiting" || players.length < LEAST_PLAYERS) return;
+      if (![...this.state.players.values()].some(({ role }) => role === "ghost")) {
+        this.setRole(players[Math.floor(Math.random() * players.length)]![0], "ghost");
+      }
+      this.settle();
+      const { survivorSpawns, ghostSpawn } = IT_BUILDING.data;
+      let next = 0;
+      for (const player of this.state.players.values()) {
+        move(player, toVec3(player.role === "ghost" ? ghostSpawn : survivorSpawns[next++]!));
+      }
+      this.state.phase = "intro";
+      this.state.secondsLeft = MATCH_TIME_LIMIT_SECONDS;
+      this.opening = this.clock.setTimeout(() => {
+        this.state.phase = "playing";
+        this.endsAt = performance.now() + MATCH_TIME_LIMIT_SECONDS * 1000;
+      }, INTRO_MS);
+    }
+
+    /** A match needs a ghost, somebody who can still be saved, and time. */
+    private checkEnd() {
+      if (this.state.phase === "waiting") return;
+      const players = [...this.state.players.values()];
+      if (!players.some(({ role }) => role === "ghost")) this.end("ghost-left");
+      else if (!players.some(({ role, life }) => role === "survivor" && life === "up")) this.end("all-dead");
+      else if (this.state.secondsLeft === 0) this.end("time-up");
+    }
+
+    /** Everybody can walk around again, until the next match. */
+    private end(reason: MatchEnd) {
+      this.opening?.clear();
+      this.state.phase = "waiting";
+      this.settle();
+      this.broadcast(ServerMessage.MatchOver, reason);
+    }
+
+    /** Puts building and people back to how they were at first. */
+    private settle() {
+      this.searches.reset();
+      this.tricks.reset();
+      this.fights.reset();
     }
 
     /** There is one ghost slot and the first to claim it keeps it. */
     private setRole(sessionId: string, role: Role) {
       const player = this.state.players.get(sessionId);
-      if (!player) return;
+      if (!player || this.state.phase !== "waiting") return;
       const ghostTaken = [...this.state.players.values()].some(
         (other) => other !== player && other.role === "ghost",
       );
       if (role === "ghost" && ghostTaken) return;
       player.role = role;
+      player.health = FULL_HEALTH[role];
       if (role === "ghost") this.searches.stop(sessionId);
     }
   };
+}
+
+/** Whether nothing in this world is between two points. */
+function isFree(world: MovementWorld, from: Vec3, to: Vec3): boolean {
+  const [x, y, z] = [to.x - from.x, to.y - from.y, to.z - from.z];
+  const far = Math.hypot(x, y, z);
+  return far < 0.01 || world.raycast(from, { x: x / far, y: y / far, z: z / far }, far) >= far;
 }
 
 function clampAxis(value: number): number {

@@ -31,11 +31,13 @@ interface SearchingProps {
   eyes: Vector3;
   /** The ghost cannot. */
   canSearch: boolean;
+  /** Something else is done with E right now. */
+  isBusy: () => boolean;
   page: SearchPage;
 }
 
 /** All boxes, and everybody who searches one. */
-export function Searching({ session, roster, boxes, own, controls, eyes, canSearch, page: { prompt, ring, bar } }: SearchingProps) {
+export function Searching({ session, roster, boxes, own, controls, eyes, canSearch, isBusy, page: { prompt, ring, bar } }: SearchingProps) {
   const open = useSyncExternalStore(session.subscribe, () => session.getSnapshot().openBoxes);
   const [now] = useState(() => ({ pose: { x: 0, y: 0, z: 0, yaw: 0 } satisfies Pose, bar: -1 }));
 
@@ -85,8 +87,8 @@ export function Searching({ session, roster, boxes, own, controls, eyes, canSear
   });
 
   const isFree = useCallback(
-    (id: string) => canSearch && own.mayBegin(performance.now()) && !roster.some((player) => session.boxOf(player.id) === id),
-    [canSearch, own, roster, session],
+    (id: string) => canSearch && !isBusy() && own.mayBegin(performance.now()) && !roster.some((player) => session.boxOf(player.id) === id),
+    [canSearch, isBusy, own, roster, session],
   );
   const press = useCallback((id: string) => !open.has(id) && own.begin(id, performance.now()), [open, own]);
   return <Boxes open={open} prompt={prompt} eyes={eyes} isFree={isFree} onPress={press} />;

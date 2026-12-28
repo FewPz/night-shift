@@ -1,5 +1,5 @@
 import { type Finish, PARTS } from "../finishes";
-import { add, cross, scale, unit, type Vec3 } from "../mesh";
+import { add, cross, unit, type Vec3 } from "../mesh";
 import { box, cylinder, lathe, tube } from "../shapes";
 import type { Models } from "./index";
 
@@ -39,11 +39,8 @@ export const outdoors: Models = {
           const along = cross(normal, side);
           const size = 0.1 + random() * 0.09;
           const finish = LEAVES[Math.floor(random() * LEAVES.length)]!;
-          for (const way of [1, -1]) {
-            const facing = scale(normal, way);
-            const corners = [add(at, along, -size), add(at, side, size * 0.45), add(at, along, size), add(at, side, -size * 0.45)];
-            mesh.shape(finish, corners.map((point, k) => ({ at: point, normal: facing, uv: [k * 0.1, 0] as [number, number] })), [0, 1, 2, 0, 2, 3]);
-          }
+          const corners = [add(at, along, -size), add(at, side, size * 0.45), add(at, along, size), add(at, side, -size * 0.45)];
+          mesh.leaf(finish, corners.map((point, k) => ({ at: point, normal, uv: [k * 0.1, 0] as [number, number] })), [0, 1, 2, 0, 2, 3]);
         }
       }
     },

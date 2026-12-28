@@ -1,6 +1,7 @@
 import type { Finish } from "../finishes";
 import { add, cross, dot, leaning, MeshWriter, type Placement, scale, standing, subtract, unit, type Vec2, type Vec3 } from "../mesh";
 import { box } from "../shapes";
+import { drawing } from "../signs";
 
 // Nobody has cleaned up here for years. What fell over lies the way it would really come to
 // rest: on the points that touch the floor, with its weight between them.
@@ -156,16 +157,46 @@ export const PAPER: Finish = { layer: "plastic", color: "#ada287", rough: 1.5, w
 const CRACK: Finish = { layer: "plastic", color: "#8b9497", rough: 0.9 };
 const COVERS = ["#6b3530", "#2f4a63", "#48604a", "#9c8557", "#bdb8aa", "#3a3b40", "#5d4c66", "#8a5636"].map((color): Finish => ({ layer: "linen", color }));
 
+/** What is on the loose sheets. As many again are empty, or lie on their face. */
+const PRINTED = ["paper-exam", "paper-log", "paper-exam", "paper-blank"];
+const EMPTY = ["#cfcaba", "#bbb39c", "#a59b82", "#c4beac"].map((color): Finish => ({ layer: "plastic", color, rough: 1.5, wear: 0.9 }));
+
+/** A sheet that somebody was not happy with. */
+function crumpled(mesh: MeshWriter, random: () => number, finish: Finish): void {
+  const [rings, sides] = [4, 6];
+  const point = Array.from({ length: (rings + 1) * sides }, (_, i): Vec3 => {
+    const [up, around] = [(Math.floor(i / sides) / rings) * Math.PI, ((i % sides) / sides) * Math.PI * 2];
+    const radius = 0.026 + random() * 0.013;
+    return [Math.sin(up) * Math.cos(around) * radius, 0.03 - Math.cos(up) * radius * 0.85, Math.sin(up) * Math.sin(around) * radius];
+  });
+  for (let ring = 0; ring < rings; ring++) {
+    for (let side = 0; side < sides; side++) {
+      const [a, b] = [ring * sides + side, ring * sides + ((side + 1) % sides)];
+      // Every piece is flat, which makes the edges sharp.
+      for (const corners of [[a, a + sides, b + sides], [a, b + sides, b]].map((three) => three.map((k) => point[k]!) as [Vec3, Vec3, Vec3])) {
+        const normal = cross(subtract(corners[1], corners[0]), subtract(corners[2], corners[0]));
+        if (Math.hypot(...normal) < 1e-7) continue;
+        mesh.shape(finish, corners.map((at) => ({ at, normal: unit(normal), uv: [at[0], at[2]] as Vec2 })), [0, 1, 2]);
+      }
+    }
+  }
+}
+
 /** Loose sheets that slid over each other, on whatever is `at` height. They lie above the coloured tiles of a floor. */
 export function papers(mesh: MeshWriter, random: () => number, at: Vec3, count: number, spread: number): void {
   for (let i = 0; i < count; i++) {
     const place: Vec3 = [at[0] + (random() - 0.5) * spread, at[1] + 0.0042 + i * 0.0006, at[2] + (random() - 0.5) * spread * 0.7];
     const turn = random() * 360;
+    const kind = Math.floor(random() * (PRINTED.length + EMPTY.length));
+    const page = PRINTED[kind];
+    const empty = EMPTY[kind % EMPTY.length]!;
     mesh.within(standing(place, turn), () => {
+      if (!page && random() < 0.2) return crumpled(mesh, random, empty);
       // One corner never lies flat.
-      const lift = 0.003 + random() * 0.012;
-      const corner = (x: number, z: number, y: number) => ({ at: [x, y, z] as Vec3, normal: [0, 1, 0] as Vec3, uv: [x, z] as Vec2 });
-      mesh.shape(PAPER, [corner(-0.105, -0.148, 0), corner(0.105, -0.148, 0), corner(0.105, 0.05, 0), corner(-0.105, 0.148, 0), corner(0.02, 0.148, 0), corner(0.105, 0.148, lift)], [0, 1, 2, 0, 2, 4, 0, 4, 3, 2, 5, 4]);
+      const lift = 0.004 + random() * 0.022;
+      const { finish, on } = page ? drawing(page, { wear: 0.8 }) : { finish: empty, on: (right: number, down: number): Vec2 => [right * 0.21, down * 0.297] };
+      const corner = (x: number, z: number, y: number) => ({ at: [x, y, z] as Vec3, normal: [0, 1, 0] as Vec3, uv: on(x / 0.21 + 0.5, z / 0.297 + 0.5) });
+      mesh.shape(finish, [corner(-0.105, -0.148, 0), corner(0.105, -0.148, 0), corner(0.105, 0.05, 0), corner(-0.105, 0.148, 0), corner(0.02, 0.148, 0), corner(0.105, 0.148, lift)], [0, 1, 2, 0, 2, 4, 0, 4, 3, 2, 5, 4]);
     });
   }
 }

@@ -11,6 +11,8 @@ export interface Pose {
 interface TestSession {
   selfId: string;
   readPose(id: string, pose: Pose): boolean;
+  getSnapshot(): { phase: string; roster: readonly { id: string; role: string; life: string; health: number }[] };
+  haunting: { darkRoom: string; lockedDoor: string; screen: string };
 }
 
 declare global {
@@ -79,6 +81,39 @@ export class Player {
       const pose = { x: 0, y: 0, z: 0, yaw: 0 };
       return window.__matchSession?.readPose(playerId, pose) ? pose : null;
     }, id);
+  }
+
+  /** What this browser knows about a player and the match. */
+  know(id: string) {
+    return this.page.evaluate((playerId) => {
+      const { getSnapshot, haunting } = window.__matchSession!;
+      const { phase, roster } = getSnapshot();
+      const { darkRoom, lockedDoor, screen } = haunting;
+      const { role, life, health } = roster.find((player) => player.id === playerId) ?? {};
+      return { phase, role, life, health, darkRoom, lockedDoor, screen };
+    }, id);
+  }
+
+  /** Walks with one key until another player is closer than `gap` along one axis of the map. */
+  async walkUpTo(id: string, key: string, axis: "x" | "z", gap: number): Promise<void> {
+    await this.page.keyboard.down(key);
+    try {
+      // Asked inside the page, because every question from here takes longer on a slow computer.
+      await this.page.waitForFunction(
+        ([self, other, along, least]) => {
+          const [from, to] = [self, other].map((player) => {
+            const pose = { x: 0, y: 0, z: 0, yaw: 0 };
+            window.__matchSession!.readPose(player, pose);
+            return pose[along];
+          });
+          return Math.abs(from! - to!) < least;
+        },
+        [await this.id(), id, axis, gap] as const,
+        { polling: "raf", timeout: 15_000 },
+      );
+    } finally {
+      await this.page.keyboard.up(key);
+    }
   }
 
   async hold(keys: string[], milliseconds: number): Promise<void> {

@@ -22,6 +22,8 @@ export interface RoomLayout {
   columns?: readonly Cylinder[];
   /** Convex solids given by their corners, for ramps and stairs. */
   wedges?: readonly (readonly Vec3[])[];
+  /** What fills a doorway while it is locked. They are all open at first. */
+  doors?: readonly { id: string; box: Box }[];
   spawns: readonly Vec3[];
 }
 

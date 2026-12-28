@@ -1,6 +1,6 @@
 import layout from "../../assets/textures/signs.json";
 import { type Finish, type LayerName, layerIndex } from "./finishes";
-import type { MeshWriter, Vec2 } from "./mesh";
+import { type MeshWriter, steps, type Vec2 } from "./mesh";
 import { box } from "./shapes";
 
 interface Spot {
@@ -52,6 +52,12 @@ export function disc(mesh: MeshWriter, name: string, radius: number, out: number
   mesh.shape(finish, [corner(0, 0), ...rim], rim.flatMap((_, i) => [0, i + 1, ((i + 1) % sides) + 1]));
 }
 
+/** A drawing for whoever makes a shape of their own: its finish, and where a point of it lies, both from 0 to 1. */
+export function drawing(name: string, look?: Partial<Finish>): { finish: Finish; on: (right: number, down: number) => Vec2 } {
+  const { spot, finish } = find(name, look);
+  return { finish, on: (right, down) => [spot.x + right * spot.w, spot.y + down * spot.h] };
+}
+
 /** Shows a drawing from the sign sheets, facing the front. */
 export function sign(mesh: MeshWriter, name: string, [w, h]: Vec2, options: SignOptions = {}): void {
   const { x = 0, y = 0, out = 0.004, thick = 0, edge, look, part = [0, 1] } = options;
@@ -60,10 +66,15 @@ export function sign(mesh: MeshWriter, name: string, [w, h]: Vec2, options: Sign
     box(mesh, edge, [x - w / 2, y - h / 2, out], [x + w / 2, y + h / 2, out + thick], { soft: Math.min(0.004, thick / 3), skip: ["back"] });
   }
   const z = out + thick + 0.0008;
-  const corner = (cx: number, cy: number): { at: [number, number, number]; normal: [number, number, number]; uv: Vec2 } => ({
-    at: [x + (cx - 0.5) * w, y + (0.5 - cy) * h, z],
-    normal: [0, 0, 1],
-    uv: [spot.x + (part[0] + cx * (part[1] - part[0])) * spot.w, spot.y + cy * spot.h],
-  });
-  mesh.shape(finish, [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)], [0, 1, 2, 0, 2, 3]);
+  // Light is stored at the corners, so that large ones need some in between.
+  const [across, down] = [steps(w, 0.7), steps(h, 0.7)];
+  const corners = down.flatMap((b) =>
+    across.map((a) => ({
+      at: [x + a - w / 2, y + h / 2 - b, z] as const, normal: [0, 0, 1] as const,
+      uv: [spot.x + (part[0] + (a / w) * (part[1] - part[0])) * spot.w, spot.y + (b / h) * spot.h] as Vec2,
+    })),
+  );
+  const row = across.length;
+  const triangles = corners.flatMap((_, i) => (i % row === 0 || i < row ? [] : [i - row - 1, i - row, i, i - row - 1, i, i - 1]));
+  mesh.shape(finish, corners, triangles);
 }
