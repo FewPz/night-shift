@@ -1,5 +1,6 @@
-import { type Object3D, Vector3 } from "three";
-import type { Workable } from "../figure/at-work";
+import { type Object3D, Quaternion, Vector3 } from "three";
+import { type Hold, newEffort, type Workable } from "../figure/at-work";
+import { aiming } from "../figure/hand";
 
 const SIDES = ["L", "R"] as const;
 /** Metres from the middle of a rack to the hand that is next to its keys and to the other one, and how high above the floor each of them reaches. */
@@ -12,7 +13,7 @@ const [FOLLOWS, PULLS] = [9, 3.2];
 
 /** What somebody has their hands on who kneels beside the keys of a rack: the drives of the servers under them. `side` is -1 to the left of the keys. */
 export class AtDrives implements Workable {
-  pulls = 0;
+  readonly effort = newEffort();
   private readonly at = { L: new Vector3(), R: new Vector3() };
   private readonly goals = { L: new Vector3(), R: new Vector3() };
   /** How far each hand is with its pull, from 1 to 0. */
@@ -40,14 +41,18 @@ export class AtDrives implements Workable {
   /** They pull at a drive, and take another one with the other hand. */
   tap(): void {
     this.pull[this.next] = 1;
-    this.pulls++;
     this.next = this.next === "L" ? "R" : "L";
     this.choose(this.next);
   }
 
-  grip(hand: "L" | "R", out: Vector3): Vector3 {
-    out.copy(this.at[hand]).z += PULLED * Math.sin(Math.PI * this.pull[hand]);
-    return this.front.localToWorld(out);
+  hold(hand: "L" | "R", out: Hold): void {
+    const pulled = Math.sin(Math.PI * this.pull[hand]);
+    out.at.copy(this.at[hand]).z += PULLED * pulled;
+    this.front.localToWorld(out.at);
+    aiming(hand, -12, 10, 35, out.turn).premultiply(this.front.getWorldQuaternion(whole));
+    [out.shape, out.closes] = ["hooks", 0.35 + 0.65 * pulled];
+    if (this.next !== hand) this.effort.sees.copy(out.at);
+    this.effort.back = 0.4 * Math.max(...SIDES.map((side) => Math.sin(Math.PI * this.pull[side])));
   }
 
   /** `works` says whether somebody is there. */
@@ -69,3 +74,5 @@ export class AtDrives implements Workable {
     this.goals[hand].set(this.side * (ASIDE[place] + (Math.random() - 0.5) * 0.05), low + (high - low) * Math.random(), FACE);
   }
 }
+
+const whole = new Quaternion();

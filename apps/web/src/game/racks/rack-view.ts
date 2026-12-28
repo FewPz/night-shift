@@ -1,11 +1,12 @@
 import { type Part, PLUG_MS, type RackNeed } from "@night-shift/shared";
 import { RACK_GAP, type RackSpot, TURNS } from "@night-shift/shared/map";
-import { Color, Group, MathUtils, Vector3 } from "three";
+import { Color, Group, MathUtils, Quaternion, Vector3 } from "three";
 import { floorShadow, wallShadow } from "../boxes/floor-shadow";
 import { RACK } from "../building/furniture/rack";
 import { RACK_COLORS } from "../building/spaces";
 import type { BuildingUniforms } from "../building/uniforms";
-import type { Workable } from "../figure/at-work";
+import { type Hold, newEffort, type Workable } from "../figure/at-work";
+import { aiming } from "../figure/hand";
 import type { LightAround } from "../figure/light-around";
 import type { Figure } from "../figure/load";
 import { AtDrives } from "./at-drives";
@@ -48,8 +49,7 @@ export class RackView implements Workable {
   readonly workers = [false, false, false];
   /** What those at its places have their hands on. This is what it is itself for whoever stands at the keys. */
   readonly hands: readonly Workable[];
-  /** How often a part went in. */
-  pulls = 0;
+  readonly effort = newEffort();
   private readonly front = new Group();
   private readonly face = new RackFace();
   private readonly sparks = new Sparks();
@@ -131,18 +131,16 @@ export class RackView implements Workable {
     return this.goesIn ? Math.min(1, (this.pushed * 1000) / PLUG_MS[this.goesIn]) : 0;
   }
 
-  /** Where the hand of somebody who stands in front of it belongs. */
-  grip(hand: "L" | "R", out: Vector3): Vector3 {
-    out.copy(this.fingers[hand]).y += LIFTED * Math.sin(Math.PI * this.lifted[hand]);
-    return this.front.localToWorld(out);
-  }
-
-  turns(hand: "L" | "R"): readonly [x: number, y: number] {
-    return [PLUGS.turned[0] * this.reaches[hand], PLUGS.turned[1] * this.reaches[hand]];
+  hold(hand: "L" | "R", out: Hold): void {
+    out.at.copy(this.fingers[hand]).y += LIFTED * Math.sin(Math.PI * this.lifted[hand]);
+    this.front.localToWorld(out.at);
+    aiming(hand, -18, 10, 0, out.turn).premultiply(this.front.getWorldQuaternion(whole));
+    out.shape = "types";
+    this.front.localToWorld(this.effort.sees.set(0, 1.12, 0.3));
   }
 
   /** How far the part that somebody plugs in is out of its socket, in metres. */
-  private get outside(): number {
+  private get gap(): number {
     return HELD * (1 - MathUtils.smootherstep(this.plugShare, ...PUSHES));
   }
 
@@ -150,16 +148,14 @@ export class RackView implements Workable {
     const { needs, held } = this;
     this.sparked += delta;
     const goesIn = held && (needs === "usb" || needs === "lan") ? needs : undefined;
-    const before = this.plugShare;
     this.pushed = goesIn && goesIn === this.goesIn ? this.pushed + delta : 0;
     this.goesIn = goesIn;
-    if (before < PUSHES[1] && this.plugShare >= PUSHES[1]) this.pulls++;
     this.type(delta);
     this.reach(delta);
     this.drives.forEach((drives, i) => drives.update(this.workers[i + 1]!, delta));
 
     const isIn = { usb: needs !== "usb", lan: needs === "repair" || needs === "nothing" };
-    const out = (part: Part) => (isIn[part] ? 0 : goesIn === part ? this.outside : undefined);
+    const out = (part: Part) => (isIn[part] ? 0 : goesIn === part ? this.gap : undefined);
     this.plugged.update({ usb: out("usb"), lan: out("lan") }, this.ahead);
 
     const dark = 1 - MathUtils.smoothstep(this.sparked, DARK, DARK + RETURNS);
@@ -176,7 +172,7 @@ export class RackView implements Workable {
       const plugs = goesIn !== undefined && PLUGS.hand[goesIn] === hand;
       if (plugs) {
         const [x, y, z] = RACK.sockets[goesIn];
-        wanted.set(x + side * PLUGS.aside, y - PLUGS.below, z + this.outside + PLUGS.behind[goesIn]);
+        wanted.set(x + side * PLUGS.aside, y - PLUGS.below, z + this.gap + PLUGS.behind[goesIn]);
       } else if (goesIn) wanted.set(side * PLUGS.tray[0], PLUGS.tray[1], PLUGS.tray[2]);
       else wanted.set(RACK.keys[0] + side * ASIDE, RACK.keys[1], RACK.keys[2] + 0.02);
       this.fingers[hand].lerp(wanted, share);
@@ -205,3 +201,5 @@ export class RackView implements Workable {
     lamp.set(this.face.light.r, this.face.light.g, this.face.light.b);
   }
 }
+
+const whole = new Quaternion();

@@ -10,6 +10,7 @@ import { loadBuilding } from "../src/game/building/building-view";
 import { HAZE } from "../src/game/building/grade";
 import type { BuildingUniforms } from "../src/game/building/uniforms";
 import { Blood } from "../src/game/figure/blood";
+import { Bursts } from "../src/game/figure/bursts";
 import { LightAround } from "../src/game/figure/light-around";
 import { type Figure, loadFigure } from "../src/game/figure/load";
 import { measureMotion, type Motion, newMotion } from "../src/game/figure/motion";
@@ -42,6 +43,7 @@ interface Model {
 /** `shut` is how many seconds ago it was closed again, `taken` how many of the things in it are gone, and `worked` how far somebody has got who opens it, from 0 to 1. */
 const box = (kind: BoxKind) => (figure: Figure, uniforms: BuildingUniforms, light: LightAround): Model => {
   const one = new SearchBox(kind, figure, uniforms, light);
+  one.bursts = bursts;
   return {
     group: one.group,
     box: one,
@@ -82,7 +84,7 @@ const PATHS: Record<number, readonly Act[]> = {
 };
 let floor: MovementWorld;
 let make: MakeThing;
-const blood = new Blood();
+const [blood, bursts] = [new Blood(), new Bursts()];
 
 /** Moves a figure the way the match moves a player. */
 class Walker {
@@ -119,7 +121,7 @@ class Walker {
 
 const MODELS: Record<string, (figure: Figure, uniforms: BuildingUniforms, light: LightAround) => Model> = {
   student: (figure, uniforms, light) => {
-    const one = new Person(figure, uniforms, light, 0, make, blood);
+    const one = new Person(figure, uniforms, light, 0, make, blood, bursts);
     const { group } = one;
     let walker: Walker | undefined;
     let isUsed = false;
@@ -231,7 +233,7 @@ function Studio() {
       return servers;
     };
     const studio = {
-      stage, view, renderer: gl, camera, scene, stand,
+      stage, view, renderer: gl, camera, scene, stand, bursts,
       names: Object.keys(MODELS),
       /**
        * Puts a model somewhere, turned by so many degrees, and lets it do something for `state.seconds`. With a `rack`, which is a
@@ -254,7 +256,7 @@ function Studio() {
           for (const [i, place] of placesAtRack(spot).entries()) {
             rack.workers[i] = i < (state["held"] ?? 1);
             if (i === 0 || !rack.workers[i]) continue;
-            const helper = new Person(await loadFigure("student", gl), view.uniforms, around, i, make);
+            const helper = new Person(await loadFigure("student", gl), view.uniforms, around, i, make, undefined, bursts);
             helper.group.position.set(place.x, place.y, place.z);
             helper.group.rotation.y = (place.turn * Math.PI) / 180;
             helper.kneelsAt = rack.hands[i];
@@ -266,7 +268,7 @@ function Studio() {
         if (stands) stands.standsAt = rack?.workers[0] ? rack : undefined;
         // `person` is for how many seconds somebody has been searching it.
         if (box && state["person"]) {
-          const person = new Person(await loadFigure("student", gl), view.uniforms, around, 0, make);
+          const person = new Person(await loadFigure("student", gl), view.uniforms, around, 0, make, undefined, bursts);
           const far = BOX_SIZES[box.kind][2] / 2 + 0.5;
           person.group.position.set(at[0] - Math.sin(model.group.rotation.y) * far, at[1], at[2] - Math.cos(model.group.rotation.y) * far);
           person.group.rotation.y = model.group.rotation.y + Math.PI;
@@ -279,6 +281,7 @@ function Studio() {
         blood.clear();
         for (let time = 0; time < stage.seconds - 1e-6; time += FRAME) {
           blood.update(time);
+          bursts.update(time);
           if (rack && state["sparked"] && Math.abs(stage.seconds - state["sparked"] - time) < FRAME / 2) rack.spark();
           rack?.update(time, FRAME);
           model.update(state, time, FRAME);
@@ -355,6 +358,7 @@ function Studio() {
     <>
       <primitive object={view.group} />
       <primitive object={blood.group} />
+      <primitive object={bursts.mesh} />
       <Torch light={torch} />
     </>
   );
