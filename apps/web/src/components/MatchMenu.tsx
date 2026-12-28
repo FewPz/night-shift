@@ -5,6 +5,7 @@ import type { MatchSession, RosterEntry } from "../game/match/match-session";
 import { ROLE_TEXT } from "../lib/role-text";
 import { loadEasy, saveEasy } from "../lib/storage";
 import { DoorSign, SignField, SlideSign } from "./signs";
+import { Volumes } from "./Volumes";
 
 const KEYS = [
   ["W A S D", "เดิน"],
@@ -83,6 +84,7 @@ export function MatchMenu({ session, roster, plays, hidden, onPlay }: MatchMenuP
               }}
             />
           )}
+          <Volumes />
           <InviteSign code={session.code} />
           <Link to="/" className="lit sign">
             <SignField picture="leave" />

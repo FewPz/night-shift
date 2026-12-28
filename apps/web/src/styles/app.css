@@ -286,6 +286,51 @@
     }
   }
 
+  /* How loud everything is: a knob of the same metal as the covers, in a slot. */
+  .volumes {
+    align-items: center;
+    gap: 1.3em;
+    padding-inline: 0.85em;
+  }
+  .menu .volumes:is(:hover, :focus-within) {
+    --shade: 0.15;
+  }
+  .over-match .volumes {
+    pointer-events: auto;
+  }
+  .volumes label {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.6em;
+    font-size: 1.1em;
+  }
+  .volumes input {
+    --metal: linear-gradient(#dfe2e0, #c9cecb 30%, #bcc1bf 75%, #9da3a1);
+    --edges: 0 0 0 1px #0a0c0c99, 0 0.1em 0.4em #000a;
+    flex: 1;
+    width: 0;
+    height: 1.9em;
+    appearance: none;
+    background: linear-gradient(90deg, var(--color-sign) var(--full), #0a0c0c59 0) center / 100% 0.42em no-repeat;
+    cursor: pointer;
+  }
+  .volumes input::-webkit-slider-thumb {
+    appearance: none;
+    width: 0.85em;
+    height: 1.55em;
+    background: var(--metal);
+    box-shadow: var(--edges);
+  }
+  .volumes input::-moz-range-thumb {
+    width: 0.85em;
+    height: 1.55em;
+    border: 0;
+    border-radius: 0;
+    background: var(--metal);
+    box-shadow: var(--edges);
+  }
+
   .role-switch {
     position: absolute;
     bottom: var(--edge);
