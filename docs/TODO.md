@@ -4,7 +4,7 @@ What is done and what is left, phase by phase. [WORKFLOW.md](WORKFLOW.md) says h
 item: contract, game server, model, page. A phase ends with all tests passing and somebody having
 played it. Then it is looked at and approved before the next one begins.
 
-**Next:** finish phase 2, play phase 3 and settle its numbers, then start phase 4.
+**Next:** phase 4. What is left of phase 2 can be done beside it.
 
 ## Start on another computer
 
@@ -32,16 +32,14 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 - [x] Models: student, ghost, both kinds of boxes
 - [x] Main menu, third-person view, torch
 - [x] Searching boxes with bar, checks and the alarm for the ghost (brought forward from phase 4)
-- [ ] Merge the branch `wip/building-details`: drawn whiteboards and floor plan, finer decay, trees
-      and grass outside
-- [ ] Run `bun run light` after that, because the light has to fit the building
+- [x] Drawn whiteboards and floor plan, finer decay, trees and grass outside
 - [ ] Bring the download below 30 MB. The files in `apps/web/src/assets` are about 37 MB: textures
       21.5, light 8.3, figures 5.5, pictures 2
 - [ ] Remove the first figures and map view that nothing uses any more, in `apps/web/src/game/scene`
 - [ ] Measure the frame rate on an average laptop. The goal is 60 FPS
 - [ ] Play it once more and approve the phase
 
-## Phase 3: Ghost and survivors
+## Phase 3: Ghost and survivors · done
 
 - [x] Health: survivors 100, ghost 300
 - [x] Crouch with C, and stamina for running. No action on Ctrl
@@ -68,14 +66,12 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 - [x] Motions for attack, hit, down and revive
 - [x] Tests: hits, being down, reviving, pause between stuns
 
-Still open before this phase ends:
+It was played and approved. All numbers are first guesses until enough matches were played: attacks,
+how far the ghost sees, bleeding out, reviving and stuns in `packages/shared/src/fight.ts`, tricks,
+cables and the lift in `tricks.ts`, speeds, stamina and blood seek in `movement/movement-world.ts`.
 
-- [ ] Somebody has played it. All numbers are first guesses: attacks, how far the ghost sees, bleeding
-      out, reviving and stuns in `packages/shared/src/fight.ts`, tricks, cables and the lift in
-      `tricks.ts`, speeds, stamina and blood seek in `movement/movement-world.ts`
-- [ ] Nothing stuns the ghost yet. The server has the stun and its pause, the items of phase 5 use it
-
-The lift can be used by everybody since then: it takes along whoever stands in front of it.
+Nothing stuns the ghost yet. The server has the stun and its pause, the items of phase 5 use it. The
+lift can be used by everybody since then: it takes along whoever stands in front of it.
 
 ## Phase 4: Restoring the servers
 
