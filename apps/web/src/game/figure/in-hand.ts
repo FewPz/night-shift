@@ -1,17 +1,58 @@
 import type { Item } from "@night-shift/shared";
 import { type Bone, CubicInterpolant, type Group, MathUtils, Matrix4, Quaternion, Vector3 } from "three";
+import { cue } from "../sound/cues";
 import type { ThingView } from "../things/thing-view";
 import type { BurstKind, Bursts } from "./bursts";
-import { Limb, newPlace, placeOf } from "./limb";
+import type { Side } from "./feet";
+import { type Hands, type Outside, type Point, pointing, type Shape } from "./hand";
+import { newPlace, placeOf } from "./limb";
+import { DRINKS, FLIES, HEARD, Meal } from "./meal";
 import { Ribbons } from "./ribbons";
 
-const { clamp, smootherstep } = MathUtils;
+const { clamp, smoothstep } = MathUtils;
 
-type Point = readonly [x: number, y: number, z: number];
+/** How a hand holds something: which place of it is where in the hand, and which way its front and its top look there, see `Hand.spot`. */
+interface Held {
+  side?: Side;
+  of: Point;
+  at: Point;
+  front: Point;
+  up: Point;
+  shape: Shape;
+  /** How far the hand is closed, or what it closes around, which sees the place in question. */
+  closes: number | Outside;
+  /** How large it is in the hand, if not as large as it is. */
+  size?: number;
+}
+/** Metres to the outside of something with straight sides, which goes so far to all sides of its middle. */
+const block = (long: number, high: number, deep: number, middle = 0): Outside => ({ x, y, z }) => {
+  const [a, b, c] = [Math.abs(x) - long, Math.abs(y - middle) - high, Math.abs(z) - deep];
+  return Math.hypot(Math.max(a, 0), Math.max(b, 0), Math.max(c, 0)) + Math.min(Math.max(a, b, c), 0);
+};
+/** The same of a cup that gets wider towards the top. */
+const cup = (low: number, wider: number): Outside => ({ x, y, z }) => Math.hypot(x, z) - low - wider * y;
+/** A can with a nozzle on top. */
+const can: Outside = ({ x, y, z }) => {
+  const far = Math.hypot(x, z);
+  return Math.min(Math.max(far - 0.0325, y - 0.168), Math.max(far - 0.0115, y - 0.2));
+};
+
+const HELD: Readonly<Record<Item, Held>> = {
+  duster: { of: [0, 0.138, 0], at: [0.08, 0, 0.044], front: [1, 0, 0], up: [0, 1, 0], shape: "sprays", closes: can },
+  keycaps: { of: [0, 0, 0], at: [0.088, 0, 0.02], front: [1, 0, 0], up: [0, 0, 1], shape: "types", closes: 0.5, size: 0.72 },
+  keyboard: { of: [-0.185, 0, 0], at: [0.085, 0, 0.034], front: [0, -1, 0], up: [0, 0, 1], shape: "holds", closes: block(0.222, 0.02, 0.086) },
+  // The end of its cable. The mouse itself is far from the hand.
+  mouse: { of: [0, 0, 0], at: [0.076, -0.036, 0.03], front: [1, 0, 0], up: [0, 1, 0], shape: "grips", closes: 1 },
+  trap: { of: [0, 0.011, 0.074], at: [0.089, 0, 0.032], front: [1, 0, 0], up: [0, 0, 1], shape: "grips", closes: 0.78 },
+  firewall: { of: [0.063, 0.025, 0], at: [0.085, 0, 0.035], front: [0, 1, 0], up: [0, 0, 1], shape: "holds", closes: block(0.1, 0.021, 0.064, 0.025) },
+  // Both cups are upright in front of the mouth, where the left hand holds one and the right hand the other one, see `Meal`.
+  noodles: { side: "L", of: [0, 0.055, 0], at: [0.085, 0, 0.063], front: [-0.493, 0.087, 0.866], up: [0.174, 0.985, 0], shape: "grips", closes: cup(0.0335, 0.137) },
+  coffee: { of: [0, 0.06, 0], at: [0.085, 0, 0.055], front: [-0.071, -0.195, 0.978], up: [0.335, 0.919, 0.208], shape: "grips", closes: cup(0.03, 0.097) },
+};
 
 /**
  * The right arm at one moment, as the chest sees it: the wrist from the shoulder, which way the fingers and the thumb point,
- * and on which side the elbow is. The rest of them turns to the left, bows, and puts the head back, in radians.
+ * and on which side the elbow is. The rest of them turns to the left, and bows, in radians.
  */
 interface Arm {
   wrist: Point;
@@ -20,7 +61,6 @@ interface Arm {
   elbow?: Point;
   turn?: number;
   bow?: number;
-  nod?: number;
 }
 type Key = readonly [at: number, arm: Arm];
 
@@ -28,41 +68,34 @@ const DOWN: Point = [0.4, -1, 0.4];
 /** The hand hangs beside them again. */
 const HANGS: Arm = { wrist: [0.1, -0.5, -0.04], fingers: [0.15, -1, -0.2], thumb: [0, 0.2, -1], elbow: [0.3, 0, 1] };
 /** Down to the floor. The chest looks there as well, so that it is ahead of them. */
-const LOW: Arm = { wrist: [0.05, 0.05, -0.5], fingers: [-0.1, 0.1, -1], thumb: [-1, 0.2, 0.1], elbow: [1, 0, 0.2], bow: 0.46 };
+const LOW: Arm = { wrist: [0.05, 0.08, -0.5], fingers: [-0.1, 0.5, -0.85], thumb: [-1, 0.1, 0.1], elbow: [1, 0, 0.2], bow: 0.85 };
+/** The same with something that they hold by its side. */
+const SERVES: Arm = { ...LOW, wrist: [0.14, 0.04, -0.51], fingers: [-0.75, 0.1, -0.66], thumb: [0.05, 1, 0.1], bow: 1 };
 
-interface Manner {
-  /** Whether it lies on the open hand. Otherwise the hand is closed around it. */
-  flat?: true;
-  /** Where it is in the hand, from the wrist: along the fingers, towards the thumb, and out of the palm. */
-  at: Point;
-  /** How it is held before it is used. */
-  carried: Arm;
-  /** What somebody does to use it, in seconds, after which of them it is not in the hand any more, and until when they are down on the floor. */
-  used: readonly Key[];
+/** What somebody does to use an item: where the arm is when, after how many seconds it has left the hand, and until when they are down on the floor. */
+interface Use {
+  arms: readonly [Key, ...Key[]];
   gone: number;
   low?: number;
   /** What flies from where it is, after how many seconds, and how much of it. */
   flies?: readonly (readonly [at: number, kind: BurstKind, share: number])[];
 }
-
 const UPRIGHT: Arm = { wrist: [0.04, -0.29, -0.27], fingers: [-0.3, 0.08, -1], thumb: [0.08, 1, 0.06] };
-const ON_PALM: Arm = { wrist: [0.03, -0.27, -0.25], fingers: [-0.35, 0.12, -1], thumb: [1, 0.05, -0.35] };
-/** With a cup at the mouth. */
-const DRINKS: Arm = { wrist: [-0.085, 0.075, -0.12], fingers: [-0.45, 0.25, -0.85], thumb: [0.05, 0.86, 0.5], elbow: [0.8, -0.8, 0], nod: 0.16 };
-const LAYS: readonly Key[] = [[0.18, { ...LOW, wrist: [0.1, -0.08, -0.45], bow: 0.3 }], [0.36, LOW], [0.46, LOW], [0.9, HANGS]];
 
-export const MANNERS: Readonly<Record<Item, Manner>> = {
+const USES: Readonly<Record<Exclude<Item, keyof typeof HEARD>, Use>> = {
   duster: {
-    at: [0.078, -0.075, 0.045], carried: UPRIGHT, gone: 0.72, flies: Array.from({ length: 10 }, (_, i) => [0.17 + i * 0.04, "mist", 0.4] as const),
-    used: [
+    gone: 0.72, flies: Array.from({ length: 10 }, (_, i) => [0.17 + i * 0.04, "mist", 0.4] as const),
+    arms: [
+      [0, UPRIGHT],
       [0.15, { wrist: [-0.06, 0.03, -0.46], fingers: [0.02, 0.04, -1], thumb: [0.12, 1, 0.04], turn: 0.34, bow: 0.05 }],
       [0.56, { wrist: [-0.08, 0.03, -0.47], fingers: [-0.06, 0.04, -1], thumb: [0.12, 1, 0.04], turn: 0.4, bow: 0.05 }],
       [0.95, HANGS],
     ],
   },
   keycaps: {
-    flat: true, at: [0.082, -0.002, 0.013], carried: ON_PALM, gone: 0.27, flies: [[0.27, "keys", 1]],
-    used: [
+    gone: 0.27, flies: [[0.27, "keys", 1]],
+    arms: [
+      [0, { wrist: [0.03, -0.27, -0.25], fingers: [-0.35, 0.12, -1], thumb: [1, 0.05, -0.35] }],
       [0.08, { wrist: [0.13, -0.06, -0.08], fingers: [0, 0.6, -0.7], thumb: [0.5, 0.7, 0.5], turn: -0.2 }],
       [0.18, { wrist: [0.15, 0.2, 0.1], fingers: [0, 1, 0.45], thumb: [-1, 0, 0.2], elbow: [1, -0.4, -0.2], turn: -0.5, bow: -0.08 }],
       [0.3, { wrist: [-0.04, 0.16, -0.47], fingers: [0, 0.35, -1], thumb: [-1, 0.1, 0], elbow: [1, -0.5, 0], turn: 0.42, bow: 0.14 }],
@@ -71,19 +104,19 @@ export const MANNERS: Readonly<Record<Item, Manner>> = {
     ],
   },
   keyboard: {
-    flat: true, at: [0.066, 0.17, 0.034], gone: 0.62, flies: [[0.31, "keys", 0.6]],
-    carried: { wrist: [0.1, -0.2, -0.22], fingers: [-0.2, 0.35, -1], thumb: [0.28, 1, 0.42] },
-    used: [
-      [0.16, { wrist: [0.4, 0.04, 0.16], fingers: [0.85, -0.3, 0.45], thumb: [0.35, 1, 0.25], elbow: [0.3, -1, 0.3], turn: -0.62, bow: -0.04 }],
-      [0.3, { wrist: [-0.06, 0.05, -0.49], fingers: [-0.1, -0.35, -1], thumb: [0.12, 0.9, -0.5], elbow: [0.9, -0.5, 0], turn: 0.3, bow: 0.16 }],
-      [0.42, { wrist: [-0.4, -0.05, -0.27], fingers: [-0.95, -0.2, -0.3], thumb: [-0.35, 1, -0.3], elbow: [0.4, -0.8, -0.4], turn: 0.7, bow: 0.16 }],
+    gone: 0.62, flies: [[0.31, "keys", 0.6]],
+    arms: [
+      [0, { wrist: [0.1, -0.2, -0.22], fingers: [0.1, 0.5, -1], thumb: [-0.6, 0.8, 0.35] }],
+      [0.16, { wrist: [0.17, 0.19, 0.08], fingers: [0.3, 0.9, 0.55], thumb: [-1, 0.3, 0.05], elbow: [1, -0.4, -0.2], turn: -0.5, bow: -0.08 }],
+      [0.3, { wrist: [-0.02, 0.09, -0.46], fingers: [-0.05, -0.05, -1], thumb: [-1, 0.35, 0], elbow: [1, -0.5, 0], turn: 0.36, bow: 0.16 }],
+      [0.42, { wrist: [-0.2, -0.16, -0.38], fingers: [-0.45, -0.65, -0.65], thumb: [-0.8, 0.6, -0.05], elbow: [1, -0.3, 0], turn: 0.5, bow: 0.2 }],
       [1, HANGS],
     ],
   },
   mouse: {
-    at: [0.078, 0, 0.02], gone: 0.7,
-    carried: { wrist: [0.06, -0.2, -0.27], fingers: [-0.3, 0.05, -1], thumb: [0.05, 1, 0.1] },
-    used: [
+    gone: 0.7,
+    arms: [
+      [0, { wrist: [0.06, -0.2, -0.27], fingers: [-0.3, 0.05, -1], thumb: [0.05, 1, 0.1] }],
       [0.13, { wrist: [0.2, 0.26, 0.02], fingers: [0.2, 0.9, 0.2], thumb: [-0.5, 0.2, 0.8], elbow: [1, -0.4, 0], turn: -0.45 }],
       [0.33, { wrist: [-0.08, 0.1, -0.44], fingers: [-0.1, 0.05, -1], thumb: [-0.6, 0.8, 0], elbow: [1, -0.5, 0], turn: 0.34, bow: 0.1 }],
       [0.48, { wrist: [-0.34, -0.06, -0.28], fingers: [-0.9, -0.2, -0.4], thumb: [-0.4, 0.9, 0], elbow: [0.5, -0.8, -0.2], turn: 0.55, bow: 0.12 }],
@@ -91,39 +124,43 @@ export const MANNERS: Readonly<Record<Item, Manner>> = {
     ],
   },
   trap: {
-    flat: true, at: [0.15, 0, -0.004], gone: 0.36, low: 0.5,
-    carried: { wrist: [0.09, -0.44, -0.14], fingers: [-0.05, -1, -0.35], thumb: [0, 0.35, -1], elbow: [0.4, -0.2, 1] },
-    used: LAYS,
+    gone: 0.36, low: 0.5,
+    arms: [
+      [0, { wrist: [0.09, -0.44, -0.14], fingers: [-0.05, -1, -0.35], thumb: [0, 0.35, -1], elbow: [0.4, -0.2, 1] }],
+      [0.18, { ...LOW, wrist: [0.1, -0.08, -0.45], bow: 0.55 }], [0.36, LOW], [0.46, LOW], [0.9, HANGS],
+    ],
   },
-  firewall: { flat: true, at: [0.1, 0, 0.013], carried: ON_PALM, gone: 0.36, low: 0.5, used: LAYS },
-  // Eating takes as long as the server says, see `eats`.
-  noodles: { at: [0.082, -0.05, 0.052], carried: UPRIGHT, used: [[0.1, UPRIGHT]], gone: 0 },
-  coffee: { at: [0.08, -0.05, 0.047], carried: UPRIGHT, gone: 1.12, used: [[0.26, DRINKS], [0.8, { ...DRINKS, thumb: [0.05, 0.6, 0.8], nod: 0.34 }], [1.05, UPRIGHT], [1.4, HANGS]] },
+  firewall: {
+    gone: 0.36, low: 0.5,
+    arms: [
+      [0, { wrist: [0.12, -0.3, -0.24], fingers: [-1, 0.05, -0.5], thumb: [0.4, 0, -1] }],
+      [0.18, { ...SERVES, wrist: [0.17, -0.1, -0.42], bow: 0.55 }], [0.36, SERVES], [0.46, { ...SERVES, wrist: [0.23, 0.04, -0.47] }], [0.9, HANGS],
+    ],
+  },
 };
+/** Seconds until they have used it up. Somebody who eats does so for as long as the server says. */
+const longOf = (item: Item) => (item === "noodles" ? Infinity : item === "coffee" ? DRINKS : USES[item].arms.at(-1)![0]);
 
 /** Where a mouse is that somebody swings on its cable, as their body sees it from the hand, in metres. It hangs at first. */
 const LONG = 0.24;
 const SWUNG: readonly (readonly [at: number, ...Point])[] = [
   [0, 0, -LONG, 0], [0.1, 0.28, -0.1, 0.3], [0.2, 0.68, 0.12, 0.3], [0.27, 0.62, 0.06, -0.5], [0.33, 0.02, -0.02, -0.98], [0.42, -0.72, -0.1, -0.42], [0.55, -0.62, -0.32, 0.2], [0.7, -0.2, -0.5, 0.1],
 ];
-/** Seconds to lift a hand with something in it, and to lower it again. */
-const [LIFTS, LOWERS] = [0.28, 0.4];
+/** Seconds to lift a hand with something in it, or to strike with it, and to lower it again. */
+const [LIFTS, STRIKES, LOWERS] = [0.46, 0.2, 0.52];
+/** Where on an item something comes out, and which way it goes, as the body sees it. Whatever is not here flies ahead from its middle. */
+const OUTLETS: Partial<Record<BurstKind, { at: Point; way?: Point; of?: "fork" }>> = {
+  mist: { at: [0, 0.1885, -0.134] }, steam: { at: [0, 0.098, 0], way: [0, 1, 0] }, drops: { at: [0, 0, -0.092], way: [0, -1, 0], of: "fork" }, vapour: { at: [0, 0.13, 0], way: [0, -1, 0] },
+};
 
-/** Of a hand that hangs: which way its fingers, its thumb and its palm point. */
-type Axes = readonly [fingers: Vector3, thumb: Vector3, palm: Vector3];
-function axesOf(fingers: Vector3, thumb: Vector3): Axes {
-  fingers.normalize();
-  thumb.addScaledVector(fingers, -thumb.dot(fingers)).normalize();
-  return [fingers, thumb, new Vector3().crossVectors(thumb, fingers)];
-}
-const turnTo = (x: Vector3, y: Vector3, z: Vector3) => new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, z));
-const turnOf = ([fingers, thumb, palm]: Axes) => turnTo(fingers, thumb, palm.clone().negate());
+/** How high the soup is in its cup, in metres. */
+const SOUP = 0.0865;
 
-/** So many numbers say how the arm is at one moment. */
-const SIZE = 13;
-const [TURN, ELBOW, BODY] = [3, 7, 10];
+/** So many numbers say how the arm is at one moment: where the wrist is, how the hand is turned, where the elbow is, and what the body does. */
+const SIZE = 12;
+const [TURN, ELBOW] = [3, 7];
 
-/** What somebody uses or eats, which is in their right hand for as long as that takes. It changes a body that already stands or walks. For looks only. */
+/** What somebody uses or eats, which is in their hand for as long as that takes. It changes a body that already stands or walks. For looks only. */
 export class InHand {
   /** What they carry, as the server says. */
   carries: Item | "" = "";
@@ -132,20 +169,15 @@ export class InHand {
   /** Of the mouse, which swings at the end of it. It has to be in the scene. */
   readonly cable: Ribbons;
   private readonly views = new Map<Item, ThingView>();
-  private readonly motions = new Map<Item, { carried: Float32Array; used: CubicInterpolant }>();
+  /** How far each finger closes around each of them. */
+  private readonly closes = new Map<Item, number | readonly number[]>();
+  private readonly motions = new Map<Item, CubicInterpolant>();
   private used: { item: Item; since: number } | undefined;
-  /** What was in it last. The hand goes down slowly. */
-  private last: Item = "coffee";
+  /** What they used last, and for how long. The hand goes down slowly. */
+  private last: { readonly item: Item; readonly since: number } = { item: "coffee", since: 0 };
   private there = 0;
-  private atMouth = 0;
-  /** How the hand is turned while it hangs. */
-  private readonly rests: Quaternion;
-  private readonly axes: Axes;
-  private readonly arms: Record<"L" | "R", Limb>;
+  private readonly meal: Meal;
   private readonly place = newPlace();
-  private readonly now = new Float32Array(SIZE);
-  private readonly eating: Float32Array;
-  private readonly before = [new Quaternion(), new Quaternion(), new Quaternion()] as const;
   private readonly swung = new CubicInterpolant(new Float32Array(SWUNG.map(([at]) => at)), new Float32Array(SWUNG.flatMap(([, ...at]) => at)), 3, new Float32Array(3));
   /** Where the mouse is in the world. */
   private readonly end = new Vector3();
@@ -154,14 +186,11 @@ export class InHand {
 
   constructor(
     private readonly bones: Readonly<Record<string, Bone>>,
+    private readonly hands: Hands,
     private readonly make: (item: Item) => ThingView,
     private readonly bursts: Bursts | undefined,
   ) {
-    const limb = (side: string) => new Limb(bones[`arm${side}`]!, bones[`elbow${side}`]!, bones[`hand${side}`]!);
-    this.arms = { L: limb("L"), R: limb("R") };
-    this.axes = axesOf(bones["handR"]!.position.clone(), new Vector3(0, 0, -1));
-    this.rests = turnOf(this.axes).invert();
-    this.eating = this.numbersOf(DRINKS);
+    this.meal = new Meal(bones, hands);
     this.cable = new Ribbons(1, {
       uniforms: {}, shines: false, wide: "0.0034",
       paint: /* glsl */ `void main() { gl_FragColor = vec4(vec3(0.3, 0.285, 0.24) * (0.35 + 0.65 * sqrt(max(0.0, 1.0 - vAt.y * vAt.y))), 1.0); }`,
@@ -176,12 +205,13 @@ export class InHand {
 
   /** What is in their hand right now. Until then they have it on their back, see `OnBack`. */
   get held(): Item | "" {
-    return this.used?.item ?? (this.eats ? this.carries : "");
+    return this.used || this.there > 0.3 ? this.last.item : "";
   }
 
   /** They are down on the floor to lay something there. */
   get low(): boolean {
-    return this.used !== undefined && this.used.since < (MANNERS[this.used.item].low ?? 0);
+    const { used } = this;
+    return used !== undefined && !(used.item in HEARD) && used.since < (USES[used.item as keyof typeof USES].low ?? 0);
   }
 
   /** Whether the person can be seen. */
@@ -194,103 +224,98 @@ export class InHand {
 
   /** Writes where in the world the item is that they hold. Of the mouse it is the end that hits. */
   read(to: Vector3): Vector3 {
-    const view = this.views.get(this.last);
-    return this.last === "mouse" || !view ? to.copy(this.end) : view.group.getWorldPosition(to);
+    const view = this.views.get(this.last.item);
+    return this.last.item === "mouse" || !view ? to.copy(this.end) : view.group.getWorldPosition(to);
   }
 
   /** `free` says whether both hands have nothing else to do. */
-  update(free: boolean, group: Group, seconds: number, delta: number): void {
+  update(free: boolean, group: Group, delta: number): void {
+    const eats = this.eats && this.carries === "noodles";
+    if (eats && free && this.used?.item !== "noodles") this.used = { item: "noodles", since: 0 };
     const { used } = this;
     const before = used?.since ?? 0;
-    if (used && ((used.since += delta) > MANNERS[used.item].used.at(-1)![0] || !free)) this.used = undefined;
-    const { held } = this;
-    if (held) this.last = held;
-    const holds = free && held !== "";
-    this.there = clamp(this.there + (holds ? delta / LIFTS : -delta / LOWERS), 0, 1);
-    this.atMouth = clamp(this.atMouth + (this.eats && holds ? delta / 0.35 : -delta / 0.35), 0, 1);
+    if (used) {
+      used.since += delta;
+      this.last = used;
+      if (!free || used.since > longOf(used.item) || (used.item === "noodles" && !eats)) this.used = undefined;
+    }
+    this.there = clamp(this.there + (this.used ? delta / (this.last.item in HEARD ? LIFTS : STRIKES) : -delta / LOWERS), 0, 1);
     for (const view of this.views.values()) view.group.visible = false;
     this.cable.mesh.visible = false;
     if (this.there === 0) {
       this.isLoose = true;
       return;
     }
-    this.pose(group, seconds);
-    const isGone = this.used !== undefined && this.used.since >= MANNERS[this.used.item].gone;
-    if (held && !isGone && this.isShown && this.there > 0.3) this.show(held, group, delta);
-    if (!this.used || !this.bursts) return;
-    for (const [at, kind, share] of MANNERS[this.used.item].flies ?? []) {
-      if (at < before || at >= this.used.since) continue;
-      this.read(goal);
-      // Out of the top of a can, and a little upwards in any case, because everything falls.
-      pole.set(0, 0.08, -1).applyQuaternion(group.quaternion).normalize();
-      if (kind === "mist") goal.addScaledVector(pole, 0.12).y += 0.15;
-      this.bursts.burst(kind, goal, pole, group.position.y, share);
+    const { item, since } = this.last;
+    const [view, share] = [this.viewOf(item), smoothstep(this.there, 0, 1)];
+    if (item === "noodles") this.meal.eat(view, since, share);
+    else if (item === "coffee") this.meal.drink(view, since, share);
+    else this.pose(item, since, share);
+    group.updateMatrixWorld(true);
+
+    const { side = "R", shape, size = 1 } = HELD[item];
+    const large = size * this.grown(item, since);
+    if (large > 0) this.hands[side].grasp(shape, this.closes.get(item));
+    else if (this.used) this.hands[side].grasp("open");
+    if (large > 0 && this.isShown) {
+      view.group.visible = true;
+      view.group.scale.setScalar(large);
+      if (item === "mouse") this.swing(view, group, delta);
+      if (item === "noodles") this.meal.serve(view, since, large, delta);
+      view.shine(group.position);
     }
+    if (this.used) this.tell(item, before, since, view, group);
+  }
+
+  /** Lets everybody hear and see what has just happened. */
+  private tell(item: Item, before: number, since: number, view: ThingView, group: Group): void {
+    const comes = (at: number) => before <= at && at < since;
+    const isMeal = item === "noodles" || item === "coffee";
+    if (isMeal) for (const [at, what, strength] of HEARD[item]) if (comes(at)) cue(what, group.localToWorld(goal.copy(this.meal.lips)), strength);
+    for (const [at, kind, share] of (isMeal ? FLIES[item] : USES[item].flies) ?? []) {
+      if (!comes(at) || !this.bursts) continue;
+      const outlet = OUTLETS[kind];
+      // A little upwards in any case, because everything falls.
+      pole.set(...(outlet?.way ?? [0, 0.08, -1])).applyQuaternion(group.quaternion).normalize();
+      if (outlet) (outlet.of ? view.fork! : view.group).localToWorld(goal.set(...outlet.at));
+      else this.read(goal);
+      // Drops fall back into the soup.
+      this.bursts.burst(kind, goal, pole, kind === "drops" ? view.group.localToWorld(grip.set(0, SOUP, 0)).y : group.position.y, share);
+    }
+  }
+
+  /** It comes out of nowhere, and goes there again, but that takes a moment. */
+  private grown(item: Item, since: number): number {
+    const comes = smoothstep(since, 0.02, 0.18);
+    if (item === "noodles" || item === "coffee") return this.used ? comes : comes * smoothstep(this.there, 0.15, 0.6);
+    const { gone } = USES[item];
+    return this.used ? comes * (1 - smoothstep(since, gone, gone + 0.05)) : 0;
   }
 
   /** Puts the arm where it belongs, as far as it has got. */
-  private pose(group: Group, seconds: number): void {
-    const { bones, now, place, before, last } = this;
-    const { carried, used } = this.motionOf(last);
-    if (this.used) now.set(used.evaluate(this.used.since) as Float32Array);
-    else now.set(carried);
-    const eats = smootherstep(this.atMouth, 0, 1);
-    if (eats > 0) {
-      // They swallow, and lift the cup a little more every time.
-      const gulp = Math.sin(seconds * 5.2);
-      for (let i = 0; i < SIZE; i++) now[i]! += (this.eating[i]! - now[i]!) * eats;
-      now[1]! += gulp * 0.008 * eats;
-      now[BODY + 2]! += (0.05 + gulp * 0.05) * eats;
-    }
-    const share = smootherstep(this.there, 0, 1);
-    const [turn, bow, nod] = [now[BODY]! * share, now[BODY + 1]! * share, now[BODY + 2]! * share];
-    const lean = (name: string, x: number, y: number) => {
-      bones[name]!.rotation.x += x;
-      bones[name]!.rotation.y += y;
+  private pose(item: keyof typeof USES, since: number, share: number): void {
+    const { bones, place } = this;
+    const [x, y, z, qx, qy, qz, qw, ex, ey, ez, turn, bow] = this.motionOf(item).evaluate(since) as Float32Array as unknown as number[];
+    const lean = (name: string, down: number, aside: number) => {
+      bones[name]!.rotation.x -= down * bow! * share;
+      bones[name]!.rotation.y += aside * turn! * share;
     };
-    lean("spine", -bow * 0.45, turn * 0.4);
-    lean("chest", -bow * 0.55, turn * 0.6);
-    lean("neck", bow * 0.3 + nod * 0.4, -turn * 0.4);
-    lean("head", bow * 0.4 + nod * 0.6, -turn * 0.5);
-
+    lean("spine", 0.45, 0.4);
+    lean("chest", 0.55, 0.6);
+    lean("neck", -0.3, -0.4);
+    lean("head", -0.4, -0.5);
+    // The other arm hangs straight down all the same.
+    bones["armL"]!.quaternion.premultiply(whole.setFromAxisAngle(pole.set(1, 0, 0), bow! * share));
     placeOf(bones["chest"]!, place);
-    const [chestAt, chestTurn] = [chest.copy(place.at), whole.copy(place.turn)];
-    for (const side of eats > 0 ? (["R", "L"] as const) : (["R"] as const)) {
-      const [arm, elbow, hand] = [bones[`arm${side}`]!, bones[`elbow${side}`]!, bones[`hand${side}`]!];
-      const out = side === "R" ? 1 : -1;
-      [arm, elbow, hand].forEach((bone, i) => before[i]!.copy(bone.quaternion));
-      goal.set(now[0]! * out, now[1]!, now[2]!).add(arm.position).applyQuaternion(chestTurn).add(chestAt);
-      pole.set(now[ELBOW]! * out, now[ELBOW + 1]!, now[ELBOW + 2]!).applyQuaternion(chestTurn);
-      this.arms[side].reach(goal, pole);
-      // The left hand is the mirror image of the right one.
-      turned.set(now[TURN]!, now[TURN + 1]! * out, now[TURN + 2]! * out, now[TURN + 3]!).normalize();
-      placeOf(elbow, place);
-      hand.quaternion.copy(place.turn.invert()).multiply(chestTurn).multiply(turned);
-      // More than half of a twist is in the forearm, so that the wrist is not wrung out.
-      const along = goal.copy(hand.position).normalize();
-      const { x, y, z, w } = hand.quaternion;
-      const twist = 2 * Math.atan2(x * along.x + y * along.y + z * along.z, w);
-      const taken = 0.6 * Math.atan2(Math.sin(twist), Math.cos(twist));
-      elbow.quaternion.multiply(turned.setFromAxisAngle(along, taken));
-      hand.quaternion.premultiply(turned.setFromAxisAngle(along, -taken));
-      const own = side === "L" ? eats * share : share;
-      [arm, elbow, hand].forEach((bone, i) => bone.quaternion.slerpQuaternions(before[i]!, turned.copy(bone.quaternion), own));
-    }
-    group.updateMatrixWorld(true);
-  }
-
-  private show(item: Item, group: Group, delta: number): void {
-    const view = this.viewOf(item);
-    view.group.visible = true;
-    if (item === "mouse") this.swing(view, group, delta);
-    view.shine(group.position);
+    goal.set(x!, y!, z!).add(bones["armR"]!.position).applyQuaternion(place.turn).add(place.at);
+    pole.set(ex!, ey!, ez!).applyQuaternion(place.turn);
+    this.hands.R.reach(goal, whole.set(qx!, qy!, qz!, qw!).normalize().premultiply(place.turn), pole, share);
   }
 
   /** The mouse hangs on its cable, or flies around them. */
   private swing({ group: mouse }: ThingView, group: Group, delta: number): void {
-    const { end, falls, cable, bones } = this;
-    const hand = grip.copy(this.axes[0]).multiplyScalar(MANNERS.mouse.at[0]).addScaledVector(this.axes[2], MANNERS.mouse.at[2]);
-    bones["handR"]!.localToWorld(hand);
+    const { end, falls, cable } = this;
+    const hand = this.bones["handR"]!.localToWorld(this.hands.R.spot(HELD.mouse.at, grip));
     const [from, over, to] = cable.points as [Vector3, Vector3, Vector3];
     if (this.used) {
       const [x, y, z] = this.swung.evaluate(this.used.since) as Float32Array;
@@ -320,26 +345,27 @@ export class InHand {
     if (view) return view;
     view = this.make(item);
     this.views.set(item, view);
-    if (item === "mouse") this.cable.mesh.add(view.group);
+    const { group } = view;
+    const { side = "R", of, at, front, up, shape, closes, size = 1 } = HELD[item];
+    const hand = this.hands[side];
+    if (item === "mouse") this.cable.mesh.add(group);
     else {
-      const [fingers, thumb, palm] = this.axes;
-      const { flat, at } = MANNERS[item];
-      const { group } = view;
-      group.position.set(0, 0, 0).addScaledVector(fingers, at[0]).addScaledVector(thumb, at[1]).addScaledVector(palm, at[2]);
-      // Its front looks along the fingers, and up is where the thumb or the palm is.
-      const back = fingers.clone().negate();
-      group.quaternion.copy(flat ? turnTo(thumb, palm, back) : turnTo(palm.clone().negate(), thumb, back));
-      this.bones["handR"]!.add(group);
+      const [ahead, above] = [hand.spot(front, new Vector3()).normalize(), hand.spot(up, new Vector3()).normalize()];
+      const right = new Vector3().crossVectors(ahead, above).normalize();
+      group.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(right, new Vector3().crossVectors(right, ahead), ahead.negate()));
+      group.position.set(...of).multiplyScalar(-size).applyQuaternion(group.quaternion).add(hand.spot(at, goal));
+      this.bones[`hand${side}`]!.add(group);
     }
+    const undo = group.quaternion.clone().invert();
+    this.closes.set(item, typeof closes === "number" ? closes : hand.touches(shape, (spot) => closes(goal.copy(spot).sub(group.position).applyQuaternion(undo))));
     return view;
   }
 
-  private motionOf(item: Item): { carried: Float32Array; used: CubicInterpolant } {
+  private motionOf(item: keyof typeof USES): CubicInterpolant {
     let motion = this.motions.get(item);
     if (!motion) {
-      const { carried, used } = MANNERS[item];
-      const keys: readonly Key[] = [[0, carried], ...used];
-      const values = keys.map(([, arm]) => this.numbersOf(arm));
+      const { arms } = USES[item];
+      const values = arms.map(([, arm]) => this.numbersOf(arm));
       // The same turn can be written in two ways, of which the nearer one has to be taken.
       for (let i = 1; i < values.length; i++) {
         const [a, b] = [values[i - 1]!, values[i]!];
@@ -347,17 +373,17 @@ export class InHand {
         for (let k = TURN; k < ELBOW; k++) same += a[k]! * b[k]!;
         if (same < 0) for (let k = TURN; k < ELBOW; k++) b[k]! *= -1;
       }
-      motion = { carried: values[0]!, used: new CubicInterpolant(new Float32Array(keys.map(([at]) => at)), new Float32Array(values.flatMap((one) => [...one])), SIZE, new Float32Array(SIZE)) };
+      motion = new CubicInterpolant(new Float32Array(arms.map(([at]) => at)), new Float32Array(values.flat()), SIZE, new Float32Array(SIZE));
       this.motions.set(item, motion);
     }
     return motion;
   }
 
-  private numbersOf({ wrist, fingers, thumb, elbow = DOWN, turn = 0, bow = 0, nod = 0 }: Arm): Float32Array {
-    const hand = turnOf(axesOf(new Vector3(...fingers), new Vector3(...thumb))).multiply(this.rests);
-    return new Float32Array([...wrist, hand.x, hand.y, hand.z, hand.w, ...elbow, turn, bow, nod]);
+  private numbersOf({ wrist, fingers, thumb, elbow = DOWN, turn = 0, bow = 0 }: Arm): number[] {
+    const { x, y, z, w } = this.hands.R.turnOf(pointing(new Vector3(...fingers), new Vector3(...thumb), new Quaternion()), whole);
+    return [...wrist, x, y, z, w, ...elbow, turn, bow];
   }
 }
 
-const [goal, pole, grip, chest] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
-const [whole, turned] = [new Quaternion(), new Quaternion()];
+const [goal, pole, grip] = [new Vector3(), new Vector3(), new Vector3()];
+const whole = new Quaternion();

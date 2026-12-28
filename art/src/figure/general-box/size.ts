@@ -4,3 +4,5 @@ export const SIZE = { width: 0.9, height: 0.42, depth: 0.46, /** Height at which
 export const HINGE = { y: 0.3105, z: 0.2275 };
 /** Where the hasp hangs on the front of the lid. */
 export const HASP = { y: 0.334, z: -0.2255 };
+/** Where the shackle of the padlock hangs in the loop on the body. */
+export const PADLOCK = { y: 0.2585, z: -0.2312 };

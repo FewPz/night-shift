@@ -1,4 +1,4 @@
-import { ITEMS, PARTS, type RackNeed } from "@night-shift/shared";
+import { ITEMS, type Look, LOOKS, PARTS, type RackNeed } from "@night-shift/shared";
 import { BOX_SIZES, type BoxKind, IT_BUILDING, placesAtRack } from "@night-shift/shared/map";
 import { EMPTY_ROOM, MovementWorld, RESTED, RUN_SPEED, WALK_SPEED } from "@night-shift/shared/movement";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
@@ -10,6 +10,7 @@ import { loadBuilding } from "../src/game/building/building-view";
 import { HAZE } from "../src/game/building/grade";
 import type { BuildingUniforms } from "../src/game/building/uniforms";
 import { Blood } from "../src/game/figure/blood";
+import { Bursts } from "../src/game/figure/bursts";
 import { LightAround } from "../src/game/figure/light-around";
 import { type Figure, loadFigure } from "../src/game/figure/load";
 import { measureMotion, type Motion, newMotion } from "../src/game/figure/motion";
@@ -34,12 +35,15 @@ interface Model {
   box?: SearchBox;
   /** Can stand at a server rack. */
   person?: Person;
+  /** Has parts that can be moved, if it is a cup of noodles. */
+  thing?: ThingView;
   update(state: State, seconds: number, delta: number): void;
 }
 
 /** `shut` is how many seconds ago it was closed again, `taken` how many of the things in it are gone, and `worked` how far somebody has got who opens it, from 0 to 1. */
 const box = (kind: BoxKind) => (figure: Figure, uniforms: BuildingUniforms, light: LightAround): Model => {
   const one = new SearchBox(kind, figure, uniforms, light);
+  one.bursts = bursts;
   return {
     group: one.group,
     box: one,
@@ -54,7 +58,7 @@ const box = (kind: BoxKind) => (figure: Figure, uniforms: BuildingUniforms, ligh
 };
 const thing = (kind: ThingKind) => (figure: Figure, uniforms: BuildingUniforms, light: LightAround): Model => {
   const one = new ThingView(kind, figure, uniforms, light);
-  return { group: one.group, update: () => one.shine() };
+  return { group: one.group, thing: one, update: () => one.shine() };
 };
 /** What a player does from a moment on: which way they want to go, whether they run, and where they look, in radians to the left. */
 type Act = readonly [from: number, forward: number, right: number, runs?: boolean, view?: number];
@@ -80,7 +84,9 @@ const PATHS: Record<number, readonly Act[]> = {
 };
 let floor: MovementWorld;
 let make: MakeThing;
+let light: Promise<LightAround> | undefined;
 const blood = new Blood();
+let bursts: Bursts;
 
 /** Moves a figure the way the match moves a player. */
 class Walker {
@@ -117,7 +123,7 @@ class Walker {
 
 const MODELS: Record<string, (figure: Figure, uniforms: BuildingUniforms, light: LightAround) => Model> = {
   student: (figure, uniforms, light) => {
-    const one = new Person(figure, uniforms, light, 0, make, blood);
+    const one = new Person(figure, uniforms, light, 0, make, blood, bursts);
     const { group } = one;
     let walker: Walker | undefined;
     let isUsed = false;
@@ -192,6 +198,8 @@ const NEEDS: readonly RackNeed[] = ["usb", "lan", "repair", "nothing"];
 function Studio() {
   const { gl, scene, camera } = useThree();
   const view = use(loadBuilding(gl));
+  const around = use((light ??= LightAround.load(view.uniforms)));
+  bursts ??= new Bursts(around);
   const torch = useRef<SpotLight>(null);
   const [stage] = useState(() => ({
     shown: undefined as { model: Model; state: State } | undefined, person: undefined as Person | undefined, servers: undefined as Servers | undefined, turn: 0, steady: true, seconds: 0, frames: 0, torch: 0,
@@ -200,7 +208,6 @@ function Studio() {
   }));
 
   useEffect(() => {
-    let light: Promise<LightAround> | undefined;
     /** What `add` and `shine` brought. */
     const more: Object3D[] = [];
     /** A place that is measured from the model: to the right for somebody in front of it, up, and forward. */
@@ -210,14 +217,13 @@ function Studio() {
       return [position.x + a * Math.cos(turn) + d * Math.sin(turn), position.y + b, position.z - a * Math.sin(turn) + d * Math.cos(turn)];
     };
     /** Loads a model, and puts it somewhere, turned by so many degrees. */
-    const bring = async (name: string, at: Point, turn: number) => {
+    const bring = async (name: string, at: Point, turn: number, look: Look) => {
       floor ??= await MovementWorld.create(EMPTY_ROOM);
       make ??= await loadThings(gl);
-      const [figure, around] = await Promise.all([loadFigure(THINGS[name as ThingKind]?.figure ?? name, gl), (light ??= LightAround.load(view.uniforms))]);
-      const model = MODELS[name]!(figure, view.uniforms, around);
+      const model = MODELS[name]!(await loadFigure(THINGS[name as ThingKind]?.figure ?? name, gl, look), view.uniforms, around);
       model.group.position.set(...at);
       model.group.rotation.y = (turn * Math.PI) / 180;
-      return { model, around };
+      return model;
     };
     /** Lets the server racks with these numbers stand, which count from 1. All of them need the same. */
     const stand = async (racks: readonly number[], needs = 0) => {
@@ -229,18 +235,19 @@ function Studio() {
       return servers;
     };
     const studio = {
-      stage, view, renderer: gl, camera, scene, stand,
+      stage, view, renderer: gl, camera, scene, stand, bursts,
       names: Object.keys(MODELS),
       /**
        * Puts a model somewhere, turned by so many degrees, and lets it do something for `state.seconds`. With a `rack`, which is a
        * number from 1 on, a student works on that one: `needs` counts from 0 for the drive to 3 for a server that runs, `done` is in
        * percent, `held` is how many people are there, and `sparked` is how many seconds ago a command was missed. It is the only server
-       * that stands from then on.
+       * that stands from then on. Every student in the picture has the `look` with this number.
        */
       show: async (name: string, at: Point, turn: number, state: State) => {
+        const look = LOOKS[state["look"] ?? 0]!;
         const spot = IT_BUILDING.data.racks[(state["rack"] ?? 0) - 1];
         const { x, y, z, turn: turned } = spot ? placesAtRack(spot)[0] : { x: at[0], y: at[1], z: at[2], turn };
-        const { model, around } = await bring(name, [x, y, z], turned);
+        const model = await bring(name, [x, y, z], turned, look);
         studio.clear();
         scene.add(model.group);
         if (model.person) scene.add(model.person.hand.cable.mesh);
@@ -252,7 +259,7 @@ function Studio() {
           for (const [i, place] of placesAtRack(spot).entries()) {
             rack.workers[i] = i < (state["held"] ?? 1);
             if (i === 0 || !rack.workers[i]) continue;
-            const helper = new Person(await loadFigure("student", gl), view.uniforms, around, i, make);
+            const helper = new Person(await loadFigure("student", gl, look), view.uniforms, around, i, make, undefined, bursts);
             helper.group.position.set(place.x, place.y, place.z);
             helper.group.rotation.y = (place.turn * Math.PI) / 180;
             helper.kneelsAt = rack.hands[i];
@@ -261,10 +268,10 @@ function Studio() {
           }
           scene.add(...helpers.map(({ group }) => group));
         }
-        if (stands) stands.standsAt = rack?.workers[0] ? rack : undefined;
+        if (stands) stands.standsAt = rack?.workers[0] ? rack.hands[0] : undefined;
         // `person` is for how many seconds somebody has been searching it.
         if (box && state["person"]) {
-          const person = new Person(await loadFigure("student", gl), view.uniforms, around, 0, make);
+          const person = new Person(await loadFigure("student", gl, look), view.uniforms, around, 0, make, undefined, bursts);
           const far = BOX_SIZES[box.kind][2] / 2 + 0.5;
           person.group.position.set(at[0] - Math.sin(model.group.rotation.y) * far, at[1], at[2] - Math.cos(model.group.rotation.y) * far);
           person.group.rotation.y = model.group.rotation.y + Math.PI;
@@ -277,6 +284,7 @@ function Studio() {
         blood.clear();
         for (let time = 0; time < stage.seconds - 1e-6; time += FRAME) {
           blood.update(time);
+          bursts.update(time);
           if (rack && state["sparked"] && Math.abs(stage.seconds - state["sparked"] - time) < FRAME / 2) rack.spark();
           rack?.update(time, FRAME);
           model.update(state, time, FRAME);
@@ -288,12 +296,13 @@ function Studio() {
       },
       /** Puts one more model beside whatever is there, and turns some of its bones by hand after what it does. It does not move any more. */
       add: async (name: string, at: Point, turn: number, state: State, turns: Record<string, Point> = {}) => {
-        const { model } = await bring(name, at, turn);
+        const model = await bring(name, at, turn, LOOKS[state["look"] ?? 0]!);
         scene.add(model.group);
         for (let time = 0; time < (state["seconds"] ?? 2) - 1e-6; time += FRAME) model.update(state, time, FRAME);
         model.group.position.set(...at);
         for (const [bone, angles] of Object.entries(turns)) model.group.getObjectByName(bone)!.rotation.set(...angles);
         more.push(model.group);
+        return model;
       },
       /** One more lamp like the torch, but wide and soft. It stays where it is. */
       shine: (from: Point, to: Point, color: string, bright: number) => {
@@ -332,7 +341,7 @@ function Studio() {
       },
     };
     Object.assign(window, { studio });
-  }, [gl, scene, camera, view, stage]);
+  }, [gl, scene, camera, view, around, stage]);
 
   useFrame(({ clock }) => {
     // Lamps burn steadily, unless flicker is what is looked at.
@@ -353,6 +362,7 @@ function Studio() {
     <>
       <primitive object={view.group} />
       <primitive object={blood.group} />
+      <primitive object={bursts.mesh} />
       <Torch light={torch} />
     </>
   );

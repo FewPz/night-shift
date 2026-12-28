@@ -1,0 +1,91 @@
+import { expect, test } from "bun:test";
+import { gunzipSync } from "node:zlib";
+import { LOOKS } from "@night-shift/shared";
+import { Bone, Quaternion, Vector3 } from "three";
+import { Ground } from "../src/game/figure/footing";
+import { type FigureInfo, VERTEX_BYTES } from "../src/game/figure/format";
+import { Joints } from "../src/game/figure/joints";
+import { newPlace, placeOf } from "../src/game/figure/limb";
+import { Skirt } from "../src/game/figure/skirt";
+
+/** A figure as it is downloaded. */
+async function read(name: string): Promise<{ info: FigureInfo; vertices: DataView }> {
+  const file = gunzipSync(await Bun.file(new URL(`../src/assets/figures/${name}.bin`, import.meta.url)).bytes());
+  const long = new DataView(file.buffer, file.byteOffset).getUint32(0, true);
+  return { info: JSON.parse(new TextDecoder().decode(file.subarray(4, 4 + long))) as FigureInfo, vertices: new DataView(file.buffer, file.byteOffset + 4 + long) };
+}
+
+/** What the bones of a figure hang on, by name. */
+async function parentsIn(name: string): Promise<(bone: string) => string | undefined> {
+  const { bones } = (await read(name)).info;
+  return (bone) => bones[bones.find(({ name }) => name === bone)?.parent ?? -1]?.name;
+}
+
+test("every finger of the student bends at three joints", async () => {
+  const parentOf = await parentsIn("student");
+  for (const side of ["L", "R"]) {
+    for (const finger of ["thumb", "index", "middle", "ring", "little"]) {
+      expect([1, 2, 3].map((joint) => parentOf(`${finger}${joint}${side}`))).toEqual([`hand${side}`, `${finger}1${side}`, `${finger}2${side}`]);
+    }
+  }
+});
+
+test("the fork leaves the cup of noodles with what hangs on it", async () => {
+  const parentOf = await parentsIn("items");
+  expect(["fork", "bite", "lid"].map(parentOf)).toEqual(["noodles", "fork", "noodles"]);
+});
+
+test("a sleeve goes half of the way with a bent elbow, and does not turn around with the forearm", () => {
+  const [arm, elbow, half, swing, hand] = ["armR", "elbowR", "elbowHalfR", "elbowSwingR", "handR"].map((name) => Object.assign(new Bone(), { name })) as [Bone, Bone, Bone, Bone, Bone];
+  arm.add(elbow.add(hand), half, swing);
+  elbow.position.y = hand.position.y = -0.27;
+  const joints = new Joints([arm, elbow, half, swing, hand], [{ joint: "elbowR", angle: 1.6 }]);
+  const bent = (angle: number) => new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), angle);
+  elbow.quaternion.copy(bent(0.8)).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 1));
+  joints.update();
+  expect(half.quaternion.angleTo(bent(0.4))).toBeCloseTo(0, 5);
+  expect(swing.quaternion.angleTo(bent(0.8))).toBeCloseTo(0, 5);
+  expect(joints.folds[0]).toBeCloseTo(0.5, 5);
+});
+
+test("what a student wears hangs on bones that this look has", async () => {
+  const { info: { bones, parts }, vertices } = await read("student");
+  for (const look of LOOKS) {
+    // Vertices know bones by their number, so none may be missing before the last one.
+    const own = bones.filter((bone) => (bone.look ?? look) === look);
+    expect(bones.slice(0, own.length)).toEqual(own);
+    const worn = parts.filter((part) => (part.look ?? look) === look);
+    expect(worn.some((part) => part.look === look && part.material === "hair")).toBe(true);
+    for (const { vertices: [first, count] } of worn) {
+      for (let at = first * VERTEX_BYTES; at < (first + count) * VERTEX_BYTES; at += VERTEX_BYTES) {
+        for (let k = 0; k < 4; k++) if (vertices.getUint8(at + 24 + k) > 0 && vertices.getUint8(at + 20 + k) >= own.length) throw new Error(`${look} hangs on a bone that is not there`);
+      }
+    }
+  }
+});
+
+test("a skirt covers the knees of whoever sits down at once, and stays off the floor", async () => {
+  const { info } = await read("student");
+  const list = info.bones.map(({ name }) => Object.assign(new Bone(), { name }));
+  info.bones.forEach(({ parent, at }, i) => {
+    list[i]!.position.set(...at).sub(new Vector3(...(info.bones[parent]?.at ?? [0, 0, 0])));
+    list[parent]?.add(list[i]!);
+  });
+  const bones = Object.fromEntries(list.map((bone) => [bone.name, bone]));
+  const whereIs = (name: string) => placeOf(bones[name]!, newPlace()).at;
+  const [skirt, ground] = [new Skirt(bones), new Ground()];
+  skirt.update(ground, 1 / 60);
+  bones["hips"]!.position.y = 0.55;
+  for (const side of ["L", "R"]) {
+    bones[`leg${side}`]!.rotation.x = 1.5;
+    bones[`knee${side}`]!.rotation.x = -1.5;
+  }
+  for (let frame = 0; frame < 60; frame++) skirt.update(ground, 1 / 60);
+  // The middle of its front, from ring to ring.
+  const front = [2, 3, 4, 5].map((ring) => whereIs(`skirt${ring}-12`));
+  const knee = whereIs("kneeR");
+  expect(front[0]!.y).toBeGreaterThan(knee.y);
+  expect(front[3]!.z).toBeLessThan(knee.z);
+  expect(front[3]!.y).toBeLessThan(knee.y);
+  for (const bone of list) if (bone.name.startsWith("skirt")) expect(whereIs(bone.name).y).toBeGreaterThan(0);
+});

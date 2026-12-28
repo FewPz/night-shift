@@ -13,13 +13,14 @@ import { THINGS, ThingView } from "../things/thing-view";
 
 /** Half the length of a drive from its middle to the front of its case. What comes after that goes into the socket. */
 const CASE = 0.018;
-/** The way of a cable from the socket of a rack to the port where the network goes on. */
+/** The way of a cable from the socket of a rack, down through the hand that plugs it in, to the port where the network goes on. */
 const CORD: readonly Vec3[] = [
-  [RACK.sockets.lan[0], RACK.sockets.lan[1], RACK.sockets.lan[2] + 0.012], [0.151, 1.394, 0.306], [0.163, 1.352, 0.338], [0.205, 1.352, 0.345], [0.243, 1.44, 0.318],
+  [RACK.sockets.lan[0], RACK.sockets.lan[1], RACK.sockets.lan[2] + 0.012], [0.151, 1.393, 0.306], [0.152, 1.353, 0.334], [0.17, 1.322, 0.345], [0.206, 1.336, 0.343], [0.243, 1.44, 0.322],
   [0.25, 1.6, 0.302], [0.232, 1.73, 0.306], [0.204, 1.778, 0.292], [RACK.port[0], RACK.port[1], RACK.port[2] + 0.012],
 ];
 
 const AROUND = new Quaternion(0, 1, 0, 0);
+const [IN_PLACE, spot] = [new Vector3(), new Vector3()];
 
 /** The drive and the cable in the sockets of a rack, once somebody has brought them. The rack looks to +z. */
 export class Plugged {
@@ -34,7 +35,6 @@ export class Plugged {
   /** Called whenever the rack has moved. */
   place(): void {
     const { rack, usb, cord } = this;
-    rack.getWorldPosition(cord.group.position);
     rack.getWorldQuaternion(cord.group.quaternion);
     // Its plug looks into the rack.
     usb.group.quaternion.copy(cord.group.quaternion).multiply(AROUND);
@@ -44,16 +44,27 @@ export class Plugged {
     return [this.usb.group, this.cord.group];
   }
 
-  /** `out` is how far each of them is out of its socket, in metres. One that nobody has brought is not there. Their light is measured in `front`. */
-  update(out: Readonly<Record<Part, number | undefined>>, front: Vector3): void {
-    const { usb, cord } = this;
-    usb.group.visible = out.usb !== undefined;
-    cord.group.visible = out.lan !== undefined;
-    const [x, y, z] = RACK.sockets.usb;
-    this.rack.localToWorld(usb.group.position.set(x, y, z + CASE + (out.usb ?? 0)));
-    cord.bones["plug"]!.position.z = out.lan ?? 0;
-    if (usb.group.visible) usb.shine(front);
-    if (cord.group.visible) cord.shine(front);
+  /** Shows one of them, so big from 0 to 1, and so far from its socket in metres. */
+  show(part: Part, size: number, off: Vector3 = IN_PLACE): void {
+    const { rack, usb, cord } = this;
+    const { group } = part === "usb" ? usb : cord;
+    group.visible = size > 0;
+    if (!group.visible) return;
+    group.scale.setScalar(size);
+    const [x, y, z] = RACK.sockets[part];
+    spot.set(x, y, z).add(off);
+    if (part === "usb") spot.z += CASE;
+    else {
+      cord.bones["plug"]!.position.copy(off);
+      // Its plug stays where it is while it grows.
+      spot.multiplyScalar(1 - size);
+    }
+    rack.localToWorld(group.position.copy(spot));
+  }
+
+  /** Their light is measured in `front`. */
+  shine(front: Vector3): void {
+    for (const one of [this.usb, this.cord]) if (one.group.visible) one.shine(front);
   }
 }
 

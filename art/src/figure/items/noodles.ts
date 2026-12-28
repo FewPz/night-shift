@@ -1,11 +1,11 @@
 // A cup of noodles, three minutes old. Whoever works at night knows that it heals nearly everything.
-import type { Vec3 } from "../../../../apps/web/src/game/building/mesh";
-import { noise, rough, step } from "../../noise";
+import { add, cross, subtract, unit, type Vec3 } from "../../../../apps/web/src/game/building/mesh";
+import { clamp, noise, rough, step } from "../../noise";
 import { only } from "../bones";
 import { base, color, line, over, peak, times } from "../brushes";
 import { NO_GROUND } from "../equipment-box/faces";
 import type { Module } from "../module";
-import { newPatch } from "../patch";
+import { grid, newPatch, type Region } from "../patch";
 import { readPrint } from "../print";
 import { Sheet } from "../sheet";
 import { sweep, through } from "../sweep";
@@ -14,6 +14,17 @@ import { sheetOf, turned } from "./turned";
 
 const HIGH = 0.1;
 const ROUND = 0.262;
+export const HINGE: Vec3 = [0, 0.1048, 0.0496];
+/** The fork leans on the rim. It is so long up to its prongs, and beyond the fingers that hold it. */
+const [PRONGS, RIM, REACH, HANDLE] = [[0.008, 0.045, 0.012] as Vec3, [-0.0241, 0.1065, -0.0417] as Vec3, 0.1, 0.04];
+const BACK = unit(subtract(RIM, PRONGS));
+export const GRIP = add(PRONGS, BACK, REACH);
+export const BITE = add(PRONGS, BACK, 0.016);
+/** Its sides are level, and its hollow side looks up. */
+const ACROSS = unit(cross([0, 1, 0], BACK));
+const [FORK, NOODLE] = [0, 1].map((half): Region => ({ ...REGIONS.fork, x: REGIONS.fork.x + (half * REGIONS.fork.w) / 2, w: REGIONS.fork.w / 2 })) as [Region, Region];
+/** From a fork that lies in front of somebody, with its prongs to -z, to the one in the cup. */
+const inCup = ([x, y, z]: Vec3) => add(add(add(GRIP, ACROSS, x), cross(BACK, ACROSS), y), BACK, z);
 const BOWL = `<svg style="position:absolute;left:3.6em;top:5.05em;width:5.9em;height:3.6em" viewBox="0 0 59 36"><path d="M4 14h51c0 11-8 19-17 20H21C12 33 4 25 4 14Z" fill="#7c1410"/><ellipse cx="29.500" cy="14" rx="25.500" ry="6.500" fill="#f6a21d"/><path d="M9 14c4-5 7 4 11 0s7 4 11 0 7 4 11 0 5 2 8-1" fill="none" stroke="#fff0b8" stroke-width="2.200"/><path d="M36 13c-1-5 6-8 9-4-3 0-5 2-5 5Z" fill="#ee5a2a"/><path d="M18 9c0-3-3-3-2-7M29 7c0-3-3-3-2-6M40 6c0-3-3-3-2-5" fill="none" stroke="#fff" stroke-width="1.400" stroke-linecap="round" opacity=".85"/></svg>`;
 const half = (left: number) => `<div style="position:absolute;left:${left}em;top:0;width:13.1em;height:10em;text-align:center;line-height:1">
   <div style="position:absolute;left:0;right:0;top:.95em;font-weight:700;color:#fff3c9;font-size:.7em;letter-spacing:.2em">รสต้มยำกะดึก</div>
@@ -28,21 +39,45 @@ export default {
   },
   patches: () => {
     const follow = only("noodles");
-    const [cup, inside, soup, lid, fork] = [newPatch("cup", "paper"), newPatch("inside", "paper"), newPatch("soup", "skin"), newPatch("lid", "paper"), newPatch("fork", "plastic")];
+    const [cup, inside, soup, lid] = [newPatch("cup", "paper"), newPatch("inside", "paper"), newPatch("soup", "skin"), newPatch("lid", "paper")];
+    const [fork, bite] = [newPatch("fork", "plastic"), newPatch("bite", "skin")];
     turned(cup, [[0.1035, 0.0465], [0.1045, 0.0482], [0.1035, 0.0497], [0.1012, 0.0495], [0.1002, 0.0472], [0.004, 0.0348], [0, 0.0335], [0, 0]], { region: REGIONS.cup, follow, sides: 24, shows: [0.1002, 0] });
     // Seen from above, one looks at the wall behind, and down onto the noodles.
     turned(inside, [[0.085, 0.0447], [0.1035, 0.0466]], { region: REGIONS.lidBelow, follow, sides: 24, shows: [0.104, 0.085] });
     sheetOf(soup, 0.0865, 0.045, REGIONS.soup, follow, 20, (x, z) => [x, 0.0035 * noise(x * 150, z * 150, 1003) + 0.004 * peak(Math.hypot(x, z), 0, 0.03), z]);
     // The lid is torn open to the line, and its front rolls back.
-    sheetOf(lid, 0.1048, 0.0496, REGIONS.cupLid, follow, 24, (x, z) => {
+    sheetOf(lid, HINGE[1], HINGE[2], REGIONS.cupLid, only("lid"), 24, (x, z) => {
       const past = Math.max(0, 0.008 - z);
       const turn = past / 0.017;
       return [x * (1 - 0.1 * step(0, 0.05, past)), past > 0 ? 0.017 * (1 - Math.cos(turn)) : 0, past > 0 ? 0.008 - 0.017 * Math.sin(turn) : z];
     });
-    // The handle of a fork, which leans on the rim.
-    const handle: Vec3[] = [[0.014, 0.08, 0.002], [0.002, 0.103, -0.014], [-0.012, 0.131, -0.031], [-0.026, 0.156, -0.045]];
-    sweep(fork, through(handle), { region: REGIONS.fork, follow, radius: (t) => [0.0036 + 0.0022 * step(0.4, 1, t), 0.0012], sides: 6, step: 0.02, up: [0, 0, -1] });
-    return [cup, inside, soup, lid, fork];
+    /** Rings around a part of the fork, by where they are along it, their middle, and half their width and height. It is hollow in front. */
+    const flat = (rings: readonly (readonly [z: number, x: number, y: number, wide: number, high: number])[], sides: number) => grid(fork, sides, rings.length - 1, (u, v) => {
+      const [z, middle, y, wide, high] = rings[Math.round(v * (rings.length - 1))]!;
+      const x = middle + wide * Math.cos(u * 2 * Math.PI);
+      return inCup([x, y + high * Math.sin(u * 2 * Math.PI) + 0.003 * step(-0.052, -0.07, z) * (x / 0.012) ** 2, z]);
+    }, { region: FORK, follow: only("fork"), closed: true, metres: [0.02, 0.14], spot: (u, v) => [u, (HANDLE - rings[Math.round(v * (rings.length - 1))]![0]) / (HANDLE + REACH)] });
+    flat([
+      [HANDLE, 0, 0, 0.0005, 0.0003], [0.0385, 0, 0, 0.0042, 0.0011], [0.034, 0, 0.0002, 0.0056, 0.0014], [0.012, 0, 0.0012, 0.0052, 0.0015], [-0.015, 0, 0.001, 0.0042, 0.0015],
+      [-0.038, 0, -0.0005, 0.003, 0.0015], [-0.05, 0, -0.0016, 0.0031, 0.0013], [-0.057, 0, -0.0022, 0.0062, 0.0011], [-0.063, 0, -0.0024, 0.0102, 0.001], [-0.068, 0, -0.0022, 0.0118, 0.0009], [-0.0735, 0, -0.0019, 0.0116, 0.0004],
+    ], 8);
+    for (const x of [-0.0096, -0.0032, 0.0032, 0.0096]) {
+      flat([[-0.071, x, -0.002, 0.0019, 0.0009], [-0.08, x, -0.0014, 0.0017, 0.0009], [-0.089, x * 0.97, 0.0004, 0.0013, 0.0008], [-0.097, x * 0.94, 0.0034, 0.0009, 0.0006], [-REACH, x * 0.93, 0.0048, 0.0002, 0.0002]], 6);
+    }
+    // Noodles that hang over the prongs, longer on one side than on the other. They stay as wavy as they were when they were dry.
+    [[0.03, 0.058, -0.006, 0.0075], [0.046, 0.036, -0.0035, 0.0095], [0.062, 0.043, -0.001, 0.005], [0.027, 0.066, 0.001, 0.0085], [0.052, 0.03, 0.003, 0.0105], [0.039, 0.05, 0.0055, 0.006], [0.056, 0.024, 0.0075, 0.009]].forEach(([left, right, z, wide], i) => {
+      const count = Math.round((left! + right! + 0.02) / 0.0032);
+      const strand = Array.from({ length: count + 1 }, (_, k): Vec3 => {
+        const way = -left! - 0.01 + k * 0.0032;
+        const [side, down, wave] = [clamp(way / 0.01, -1, 1), Math.max(0, Math.abs(way) - 0.01), way * (430 + 61 * ((i * 3) % 5)) + i * 2.1];
+        const x = side * wide! * (1 - 0.35 * step(0, 0.05, down)) + 0.0021 * Math.sin(wave) + 0.0025 * Math.sin(way * 70 + i * 1.7) * step(0, 0.02, down);
+        const deep = z! * (1 + 9 * down) + 0.0021 * Math.cos(wave * 0.83) * step(0, 0.006, down);
+        return add(add(add(BITE, ACROSS, x), [0, 1, 0], 0.0032 * (1 - side * side) - down), cross(ACROSS, [0, 1, 0]), deep);
+      });
+      const thin = (t: number) => Math.min(1, 40 * t * (1 - t) + 0.1);
+      sweep(bite, through(strand), { region: NOODLE, follow: only("bite"), radius: (t) => [0.0017 * thin(t), 0.0015 * thin(t)], sides: 4, step: 0.0032 });
+    });
+    return [cup, inside, soup, lid, fork, bite];
   },
   paint: {
     cup: ({ prints }) => {
@@ -89,10 +124,19 @@ export default {
         over(dab, color("#a8551c"), 0.4 * step(0.6, 0.8, rough(u * 7, v * 7, 1027)));
         dab.rough = 0.4;
       });
-      sheet.plain(REGIONS.fork, (u, v, dab) => {
+      sheet.plain(FORK, (u, v, dab) => {
         base(dab, color("#e8e6de"));
-        times(dab, 0.88 + 0.16 * noise(u * 4, v * 14, 1029) - 0.2 * line(u - 0.5, 0.12));
-        dab.rough = 0.3;
+        times(dab, 0.9 + 0.14 * noise(u * 4, v * 14, 1029));
+        // It has been in the soup.
+        const wet = step(0.62, 0.8, v + 0.08 * noise(u * 9, v * 30, 1035));
+        over(dab, color("#cf7a2a"), 0.42 * wet);
+        dab.rough = 0.3 - 0.1 * wet;
+      });
+      sheet.plain(NOODLE, (u, v, dab) => {
+        base(dab, color("#f0c25e"));
+        times(dab, 0.8 + 0.34 * noise(u * 4, v * 26, 1031));
+        over(dab, color("#c25a16"), 0.55 * step(0.45, 0.8, rough(u * 5, v * 15, 1033)));
+        dab.rough = 0.14;
       });
       return sheet;
     },

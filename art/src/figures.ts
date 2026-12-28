@@ -4,17 +4,19 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { ATLAS } from "../../apps/web/src/game/figure/format";
 import { assemble } from "./figure/assemble";
-import { BONES } from "./figure/bones";
+import { studentBones } from "./figure/bones";
 import { clothes, sewn } from "./figure/clothes";
 import type { Picture } from "./figure/encode";
 import { packFigure } from "./figure/file";
 import { grow } from "./figure/grow";
 import { hair } from "./figure/hair";
 import { type Canvas, canvasFor, PIECES } from "./figure/paint";
+import { SHEET } from "./figure/regions";
 import { type Piece, Sheet } from "./figure/sheet";
+import { knots, skirted } from "./figure/skirt";
 import { solids } from "./figure/solids";
+import { TAIL, tiedHair } from "./figure/tied-hair";
 import { inWorker } from "./figure/worker";
 
 const FIGURES = ["student", "night-shift", "general-box", "equipment-box", "items"] as const;
@@ -36,12 +38,13 @@ for (const name of wanted.length > 0 ? wanted : FIGURES) {
 
 async function student() {
   const raw = sewn(await grow(quick));
-  const patches = [...clothes(raw), ...solids(raw.head, raw.hand, raw.shoe), ...hair()];
-  const whole = new Sheet();
+  const patches = [...clothes(raw), ...solids(raw.head, raw.shoe), ...hair(), ...skirted(raw.skirt), ...tiedHair()];
+  const [width, height] = SHEET;
+  const whole = new Sheet({ x: 0, y: 0, w: width, h: height });
   for (const piece of await Promise.all(PIECES.map((name) => inWorker<Canvas, Piece>("paint.worker", canvasFor(name, raw, patches))))) whole.add(piece);
   const sheet = whole.bytes();
   say("painted");
-  const compress = (pixels: Uint8Array, isColor: boolean) => inWorker<Picture, Uint8Array>("encode", { width: ATLAS[0], height: ATLAS[1], pixels, isColor, quick });
+  const compress = (pixels: Uint8Array, isColor: boolean) => inWorker<Picture, Uint8Array>("encode", { width, height, pixels, isColor, quick });
   const [color, slope] = await Promise.all([compress(sheet.color, true), compress(sheet.slope, false)]);
-  return { ...packFigure(patches, sheet.relief, BONES), color, slope };
+  return { ...packFigure(patches, sheet.relief, studentBones([...TAIL, ...knots(raw.skirt)]), SHEET), color, slope };
 }
