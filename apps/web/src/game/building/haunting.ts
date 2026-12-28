@@ -71,6 +71,14 @@ export const STAINS: readonly Stain[] = [
   floor("splat", [17.7, HALL, 17.9], 80, { wet: 0.7, age: 0.3 }),
   wall("spray", [18.82, 1.75, 16.6], "east", 0, { width: 1.25, wet: 0.5, age: 0.3, depth: 0.4 }),
 
+  // The board where students drew. Somebody touched the one drawing that is not by them.
+  wall("hand", [17.02, 1.6, 21.62], "east", 17, { wet: 0.1, age: 0.75, strength: 0.8 }),
+  wall("fingers", [17.02, 1.12, 21.5], "east", 82, { width: 0.62, wet: 0.05, age: 0.8, strength: 0.6 }),
+  wall("leak", [17.02, 1.72, 23.02], "east", 0, { strength: 0.9 }),
+  wall("leakBroad", [17.02, 1.78, 20.95], "east", 0, { width: 1.1, strength: 0.75 }),
+  wall("leakBroad", [16.6, 1.7, 20.48], "north", 0, { width: 1.3, strength: 0.9 }),
+  wall("leak", [14.55, 1.66, 20.48], "north", 0, { strength: 0.7 }),
+
   // Dragged around the lift shaft, to the door of the second lift.
   dragged([[15.3, 19.2], [16.9, 19.35], [18.2, 20.2], [18.75, 21.7], [18.7, 23.3], [18.1, 24.7], [17, 25.6], [15.6, 25.75]], HALL, { wet: 0.7, age: 0.17 }),
   trail("fingers", [18.35, 21.2], [18.95, 23], HALL, { wet: 0.6 }),

@@ -1,14 +1,18 @@
 import type { MapData, Picture } from "@night-shift/shared/map";
 import { type Finish, PARTS } from "./finishes";
 import { type MeshWriter, standing, type Vec3 } from "./mesh";
+import { PLAN_SHEET } from "./plan-sheet";
 import { box, cylinder, lathe, tube } from "./shapes";
 import { disc, sign } from "./signs";
 import { randomFrom, shuffled, spaceAt } from "./spaces";
 
 // Everything flat that hangs on a wall.
 
+const STICKER: Finish = { layer: "plastic", color: "#c4201c", rough: 0.9, wear: 0.4 };
 const SILHOUETTE: Finish = { layer: "paintedMetal", color: "#1a1a1c" };
 const FELT: Finish = { layer: "velvet", color: "#2f5f58" };
+/** What everybody walks past and leans on. */
+const WORN: Record<string, number> = { doodles: 1.3 };
 
 export function hangPictures(data: MapData, mesh: MeshWriter): void {
   data.pictures.forEach((picture, i) => {
@@ -20,7 +24,7 @@ export function hangPictures(data: MapData, mesh: MeshWriter): void {
         const build = SPECIAL[art];
         if (build) build(mesh, size, randomFrom(i + 5), picture);
         // The mosaic is cut off where its window ends.
-        else sign(mesh, text ? `${art}|${text}` : art, size, { out: 0.003, thick: 0.004, edge: PARTS.whitePlastic, part: [0, art === "mosaic" ? Math.min(1, size[0] / 3.4) : 1] });
+        else sign(mesh, text ? `${art}|${text}` : art, size, { out: 0.003, thick: 0.004, edge: PARTS.whitePlastic, part: [0, art === "mosaic" ? Math.min(1, size[0] / 3.4) : 1], ...(WORN[art] && { look: { wear: WORN[art] } }) });
       }),
       art !== "banner",
     );
@@ -73,9 +77,18 @@ const SPECIAL: Record<string, (mesh: MeshWriter, size: Picture["size"], random: 
     }
   },
 
-  plan(mesh, [w, h]) {
+  plan(mesh, [w, h], _random, { at, y }) {
     box(mesh, PARTS.aluminium, [-w / 2, -h / 2, 0], [w / 2, h / 2, 0.018], { soft: 0.004, step: 0.5 });
-    sign(mesh, "plan", [w - 0.05, h - 0.05], { out: 0.0185 });
+    sign(mesh, "plan", [w - 0.05, h - 0.05], { out: 0.0185, look: { rough: 2, wear: 0.9, color: "#cbc6b6" } });
+    // A sticker shows where this one hangs.
+    const { size, scale, lower, upper } = PLAN_SHEET;
+    const [left, top] = y > 5 ? upper : lower;
+    const [x, down] = [((left + at[0] * scale) / size[0] - 0.5) * (w - 0.05), (0.5 - (top + at[1] * scale) / size[1]) * (h - 0.05)];
+    const spot = (dx: number, dy: number) => ({ at: [x + dx, down + dy, 0.0212] as Vec3, normal: [0, 0, 1] as Vec3, uv: [dx, dy] as [number, number] });
+    const rim = Array.from({ length: 14 }, (_, i) => spot(Math.cos((i / 7) * Math.PI) * 0.0095, Math.sin((i / 7) * Math.PI) * 0.0095));
+    mesh.shape(STICKER, [spot(0, 0), ...rim], rim.flatMap((_, i) => [0, i + 1, ((i + 1) % 14) + 1]));
+    mesh.shape(STICKER, [spot(0, 0), spot(0.05, 0.029), spot(0.024, 0.029)], [0, 1, 2]);
+    sign(mesh, "here", [0.124, 0.038], { x: x + 0.082, y: down + 0.047, out: 0.0206 });
   },
 
   clock(mesh, [w]) {
