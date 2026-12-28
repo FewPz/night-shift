@@ -1,5 +1,5 @@
 // Makes the people of the game, and the things in it that move:
-//   bun run figures [student|night-shift|general-box|equipment-box] [quick] [only=<module>,<module>] [out=<folder>]
+//   bun run figures [student|night-shift|general-box|equipment-box|items] [quick] [only=<module>,<module>] [out=<folder>]
 // `quick` is coarser and for trying things out. `only` builds some modules of a figure that has them.
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -16,7 +16,7 @@ import { type Piece, Sheet } from "./figure/sheet";
 import { solids } from "./figure/solids";
 import { inWorker } from "./figure/worker";
 
-const FIGURES = ["student", "night-shift", "general-box", "equipment-box"] as const;
+const FIGURES = ["student", "night-shift", "general-box", "equipment-box", "items"] as const;
 const words = process.argv.slice(2);
 const option = (name: string) => words.find((word) => word.startsWith(`${name}=`))?.slice(name.length + 1);
 const quick = words.includes("quick");

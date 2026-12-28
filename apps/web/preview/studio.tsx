@@ -1,4 +1,4 @@
-import type { RackNeed } from "@night-shift/shared";
+import { ITEMS, type RackNeed } from "@night-shift/shared";
 import { BOX_SIZES, type BoxKind, IT_BUILDING, placesAtRack } from "@night-shift/shared/map";
 import { EMPTY_ROOM, MovementWorld, RESTED, RUN_SPEED, WALK_SPEED } from "@night-shift/shared/movement";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
@@ -17,7 +17,8 @@ import { NightShift } from "../src/game/figure/night-shift";
 import { Person } from "../src/game/figure/person";
 import { Facing } from "../src/game/match/facing";
 import { loadServers, type Servers } from "../src/game/racks/load-racks";
-import type { RackView } from "../src/game/racks/rack-view";
+import { loadThings, type MakeThing } from "../src/game/things/load-things";
+import { type ThingKind, THINGS, ThingView } from "../src/game/things/thing-view";
 import { Torch } from "../src/game/Torch";
 
 // Shows one model at a time in the real building, held in any moment of its movement. Only for the picture tool.
@@ -51,6 +52,10 @@ const box = (kind: BoxKind) => (figure: Figure, uniforms: BuildingUniforms, ligh
     },
   };
 };
+const thing = (kind: ThingKind) => (figure: Figure, uniforms: BuildingUniforms, light: LightAround): Model => {
+  const one = new ThingView(kind, figure, uniforms, light);
+  return { group: one.group, update: () => one.shine() };
+};
 /** What a player does from a moment on: which way they want to go, whether they run, and where they look, in radians to the left. */
 type Act = readonly [from: number, forward: number, right: number, runs?: boolean, view?: number];
 /** Ways to walk, by the number that `path` has. They go through the same code as in a match. */
@@ -74,6 +79,7 @@ const PATHS: Record<number, readonly Act[]> = {
   11: [[0, 1, 1, true], [0.6, 1, -1, true], [1.2, 1, 1, true], [1.8, 1, -1, true]],
 };
 let floor: MovementWorld;
+let make: MakeThing;
 const blood = new Blood();
 
 /** Moves a figure the way the match moves a player. */
@@ -111,18 +117,25 @@ class Walker {
 
 const MODELS: Record<string, (figure: Figure, uniforms: BuildingUniforms, light: LightAround) => Model> = {
   student: (figure, uniforms, light) => {
-    const one = new Person(figure, uniforms, light, 0, blood);
+    const one = new Person(figure, uniforms, light, 0, make, blood);
     const { group } = one;
     let walker: Walker | undefined;
+    let isUsed = false;
     const model: Model = {
       group,
       person: one,
       // `looks` is for the player whose view it is: the head follows it. `lost` is how much health is gone, `hit` how many seconds ago
       // a blow came, and `from` where it came from, in degrees: 0 from ahead, 90 from the left. `down` lets them fall that many seconds ago.
-      update: ({ speed = 0, seconds = 2, path, looks, crouch = 0, lost = 0, hit = 0, from = 0, down = 0 }, now, delta) => {
+      // `item` counts from 1 on, in the order of `ITEMS`: they carry it, and use it `used` seconds ago. `eats` is for the noodles.
+      update: ({ speed = 0, seconds = 2, path, looks, crouch = 0, lost = 0, hit = 0, from = 0, down = 0, item = 0, used = 0, eats = 0 }, now, delta) => {
         const comes = hit > 0 && delta > 0 && now >= seconds - hit && now - delta < seconds - hit;
         if (hit === 0 || now >= seconds - hit) one.lost = lost;
         one.crouches = crouch > 0;
+        const kind = ITEMS[item - 1];
+        const uses = used > 0 && now >= seconds - used;
+        if (kind && uses && !isUsed) one.hand.use(kind);
+        isUsed ||= uses;
+        Object.assign(one.hand, { carries: uses ? "" : (kind ?? ""), eats: eats > 0 });
         one.life = down > 0 && now >= seconds - down ? "down" : "up";
         if (comes) {
           const way = group.rotation.y + (from * Math.PI) / 180;
@@ -169,6 +182,7 @@ const MODELS: Record<string, (figure: Figure, uniforms: BuildingUniforms, light:
   },
   "general-box": box("general"),
   "equipment-box": box("equipment"),
+  ...Object.fromEntries((Object.keys(THINGS) as ThingKind[]).map((kind) => [kind, thing(kind)])),
 };
 const FRAME = 1 / 60;
 const NEEDS: readonly RackNeed[] = ["usb", "lan", "repair", "nothing"];
@@ -178,14 +192,13 @@ function Studio() {
   const view = use(loadBuilding(gl));
   const torch = useRef<SpotLight>(null);
   const [stage] = useState(() => ({
-    shown: undefined as { model: Model; state: State } | undefined, person: undefined as Person | undefined, rack: undefined as RackView | undefined, turn: 0, steady: true, seconds: 0, frames: 0, torch: 0,
+    shown: undefined as { model: Model; state: State } | undefined, person: undefined as Person | undefined, servers: undefined as Servers | undefined, turn: 0, steady: true, seconds: 0, frames: 0, torch: 0,
     /** Where the torch is and what it is pointed at, if it is not beside the camera. */
     lamp: undefined as readonly [from: Vector3, to: Vector3] | undefined,
   }));
 
   useEffect(() => {
     let light: Promise<LightAround> | undefined;
-    let servers: Promise<Servers> | undefined;
     /** What `add` and `shine` brought. */
     const more: Object3D[] = [];
     /** A place that is measured from the model: to the right for somebody in front of it, up, and forward. */
@@ -197,20 +210,30 @@ function Studio() {
     /** Loads a model, and puts it somewhere, turned by so many degrees. */
     const bring = async (name: string, at: Point, turn: number) => {
       floor ??= await MovementWorld.create(EMPTY_ROOM);
-      const [figure, around] = await Promise.all([loadFigure(name, gl), (light ??= LightAround.load(view.uniforms))]);
+      make ??= await loadThings(gl);
+      const [figure, around] = await Promise.all([loadFigure(THINGS[name as ThingKind]?.figure ?? name, gl), (light ??= LightAround.load(view.uniforms))]);
       const model = MODELS[name]!(figure, view.uniforms, around);
       model.group.position.set(...at);
       model.group.rotation.y = (turn * Math.PI) / 180;
       return { model, around };
     };
+    /** Lets the server racks with these numbers stand, which count from 1. All of them need the same. */
+    const stand = async (racks: readonly number[], needs = 0) => {
+      const servers = (stage.servers ??= await loadServers(gl));
+      servers.stand(racks.map((rack) => IT_BUILDING.data.racks[rack - 1]!.id));
+      for (const { group, plugs } of servers.views) scene.add(group, plugs);
+      // Long enough for their lights to come to rest.
+      for (const rack of servers.racks.values()) for (let time = 0; time < 3; time += FRAME) Object.assign(rack, { needs: NEEDS[needs] }).update(time, FRAME);
+      return servers;
+    };
     const studio = {
-      stage, view, renderer: gl, camera, scene,
+      stage, view, renderer: gl, camera, scene, stand,
       names: Object.keys(MODELS),
       /**
        * Puts a model somewhere, turned by so many degrees, and lets it do something for `state.seconds`. With a `rack`, which is a
        * number from 1 on, a student works on that one: `needs` counts from 0 for the drive to 3 for a server that runs, `done` is in
-       * percent, `held` is how many people are there, and `sparked` is how many seconds ago a command was missed. The server stands in
-       * the scene from then on.
+       * percent, `held` is how many people are there, and `sparked` is how many seconds ago a command was missed. It is the only server
+       * that stands from then on.
        */
       show: async (name: string, at: Point, turn: number, state: State) => {
         const spot = IT_BUILDING.data.racks[(state["rack"] ?? 0) - 1];
@@ -218,28 +241,28 @@ function Studio() {
         const { model, around } = await bring(name, [x, y, z], turned);
         studio.clear();
         scene.add(model.group);
+        if (model.person) scene.add(model.person.hand.cable.mesh);
         const { box, person: stands } = model;
-        const rack = spot && (await (servers ??= loadServers(gl))).racks.get(spot.id);
+        const rack = spot && (await stand([state["rack"]!])).racks.get(spot.id);
         const helpers: Person[] = [];
         if (rack) {
           Object.assign(rack, { needs: NEEDS[state["needs"] ?? 2], done: state["done"] ?? 0 });
           for (const [i, place] of placesAtRack(spot).entries()) {
             rack.workers[i] = i < (state["held"] ?? 1);
             if (i === 0 || !rack.workers[i]) continue;
-            const helper = new Person(await loadFigure("student", gl), view.uniforms, around, i);
+            const helper = new Person(await loadFigure("student", gl), view.uniforms, around, i, make);
             helper.group.position.set(place.x, place.y, place.z);
             helper.group.rotation.y = (place.turn * Math.PI) / 180;
             helper.kneelsAt = rack.hands[i];
             helpers.push(helper);
             more.push(helper.group);
           }
-          scene.add(rack.group, rack.plugs, ...helpers.map(({ group }) => group));
-          stage.rack = rack;
+          scene.add(...helpers.map(({ group }) => group));
         }
         if (stands) stands.standsAt = rack?.workers[0] ? rack : undefined;
         // `person` is for how many seconds somebody has been searching it.
         if (box && state["person"]) {
-          const person = new Person(await loadFigure("student", gl), view.uniforms, around, 0);
+          const person = new Person(await loadFigure("student", gl), view.uniforms, around, 0, make);
           const far = BOX_SIZES[box.kind][2] / 2 + 0.5;
           person.group.position.set(at[0] - Math.sin(model.group.rotation.y) * far, at[1], at[2] - Math.cos(model.group.rotation.y) * far);
           person.group.rotation.y = model.group.rotation.y + Math.PI;
@@ -285,6 +308,8 @@ function Studio() {
       /** Takes away every model, and what `shine` brought. */
       clear: () => {
         for (const one of [stage.shown?.model, stage.person]) if (one) scene.remove(one.group);
+        const cable = stage.shown?.model.person?.hand.cable.mesh;
+        if (cable) scene.remove(cable);
         stage.shown = stage.person = undefined;
         scene.remove(...more.splice(0));
       },
@@ -312,7 +337,7 @@ function Studio() {
     if (stage.steady) for (const { light, full } of (view as unknown as { lamps: { light: Vector3; full: Vector3 }[] }).lamps) light.copy(full);
     else view.update(clock.elapsedTime);
     stage.shown?.model.update(stage.shown.state, stage.seconds, 0);
-    stage.rack?.update(stage.seconds, 0);
+    for (const rack of stage.servers?.racks.values() ?? []) rack.update(stage.seconds, 0);
     const lamp = torch.current;
     if (lamp) {
       const ahead = camera.getWorldDirection(new Vector3());
