@@ -7,9 +7,13 @@ import { Ground } from "../src/game/figure/footing";
 import { type FigureInfo, VERTEX_BYTES } from "../src/game/figure/format";
 import { Gait } from "../src/game/figure/gait";
 import { Hand } from "../src/game/figure/hand";
+import { InHand } from "../src/game/figure/in-hand";
 import { Joints } from "../src/game/figure/joints";
 import { newPlace, placeOf } from "../src/game/figure/limb";
+import { tiedHair } from "../src/game/figure/puppet";
 import { Skirt } from "../src/game/figure/skirt";
+import type { ThingView } from "../src/game/things/thing-view";
+import { bonesOf } from "./bones";
 
 /** A figure as it is downloaded. */
 async function read(name: string): Promise<{ info: FigureInfo; vertices: DataView }> {
@@ -152,5 +156,22 @@ test("a skirt covers the raised knee of whoever kneels at a box", async () => {
     work.update(box, group, frame / 60, 1 / 60);
     skirt.update(ground, 1 / 60);
     if (frame > 60 && frame % 10 === 0) for (const from of [[-1, 0, 0], [-1, 1, 0], [0, 1, 0], [-1, 0, -1]] as const) expect(isHidden(new Vector3(...from).normalize())).toBe(true);
+  }
+});
+
+test("tied hair does not fly over the head of whoever has laid a trap and gets up", async () => {
+  const { group, bones } = (await bonesOf("student"))();
+  const [gait, ground, hair] = [new Gait(bones, 0), new Ground(), tiedHair(bones)];
+  const hands = { L: new Hand(bones, "L"), R: new Hand(bones, "R") };
+  const hand = new InHand(bones, hands, () => ({ group: new Group(), shine: () => {} }) as unknown as ThingView, undefined);
+  for (let frame = 0; frame < 180; frame++) {
+    if (frame === 60) hand.use("trap");
+    gait.crouches = hand.low;
+    gait.update({ speed: 0, forward: 0, side: 0, turn: 0 }, group, undefined, frame / 60, 1 / 60);
+    hand.update(true, group, frame / 60, 1 / 60);
+    for (const one of Object.values(hands)) one.update(1 / 60);
+    ground.follow(group);
+    hair.update(ground, 1 / 60);
+    expect(placeOf(bones["tail4"]!, newPlace()).at.y).toBeLessThan(placeOf(bones["tail1"]!, newPlace()).at.y);
   }
 });

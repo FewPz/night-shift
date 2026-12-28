@@ -11,8 +11,6 @@ const PULLS = 2;
 const RUB = 12;
 /** Nothing that hangs flies on faster than this, in metres a second, or it would crack like a whip. */
 const FASTEST = 6;
-/** Cables are too heavy to go up any faster. */
-const RISES = 0.8;
 /** Steps in which it comes to rest before anybody sees it. */
 const RESTS = 60;
 
@@ -28,6 +26,8 @@ export interface Nature {
   on?: { bone: Bone; at: Vector3; out: Vector3; to: number };
   /** How thick it is, when it can reach the floor. */
   thick?: number;
+  /** It is too heavy to fly up faster than this by itself, in metres a second. */
+  rises?: number;
 }
 
 /** Where two links meet. All of it but `made` is on the floor that the figure walks over. */
@@ -126,7 +126,7 @@ export class Strand {
   }
 
   private swing(share: number, time: number): void {
-    const { joints, bed, bedBefore, out, nature: { stiff, calm, air, on, thick } } = this;
+    const { joints, bed, bedBefore, out, nature: { stiff, calm, air, on, rises } } = this;
     for (const [i, joint] of joints.entries()) {
       const { at, speed } = joint;
       joint.last.copy(at);
@@ -168,7 +168,7 @@ export class Strand {
       }
       at.addVectors(from, line);
       speed.subVectors(at, last).divideScalar(time).clampLength(0, FASTEST);
-      if (thick) speed.y = Math.min(speed.y, RISES);
+      if (rises) speed.y = Math.min(speed.y, rises);
       // What it lies on carries it, but does not throw it off.
       if (lies) speed.addScaledVector(out, -Math.max(0, way.subVectors(speed, carried).dot(out)));
       if (at.y < low + 0.006) {

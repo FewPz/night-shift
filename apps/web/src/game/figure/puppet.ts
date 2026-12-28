@@ -11,9 +11,11 @@ import { Skirt } from "./skirt";
 import { Strand } from "./strand";
 
 const VIEWS = viewList as unknown as Cell[];
-/** Long hair that is tied behind the head, and the back that it falls on. */
-const HAIR = { tail: new Vector3(0.001, -0.073, -0.001), stiff: 70, calm: 5, air: 0.8 };
+/** Long hair that is tied behind the head, and the back that it falls on. It does not fly over the head of whoever gets up at once. */
+const HAIR = { tail: new Vector3(0.001, -0.073, -0.001), stiff: 70, calm: 5, air: 0.8, rises: 1.2 };
 const BACK = { at: new Vector3(0, 1.38, 0.122), out: new Vector3(0, 0.3, 0.954), to: 4 };
+export const tiedHair = ({ tail1, tail2, tail3, tail4, chest }: Readonly<Record<string, Bone>>): Strand =>
+  new Strand([tail1!, tail2!, tail3!, tail4!], { ...HAIR, on: { bone: chest!, ...BACK } });
 
 /** A figure on its bones, in the light of the place where it stands. Move the `group` to move it. */
 export class Puppet {
@@ -40,11 +42,7 @@ export class Puppet {
     });
     this.bones = Object.fromEntries(bones.map((bone) => [bone.name, bone]));
     this.group.updateMatrixWorld(true);
-    const { tail1, tail2, tail3, tail4, chest } = this.bones;
-    this.loose = tail1 ? [
-      new Skirt(this.bones),
-      new Strand([tail1, tail2!, tail3!, tail4!], { ...HAIR, on: { bone: chest!, ...BACK } }),
-    ] : [];
+    this.loose = this.bones["tail1"] ? [new Skirt(this.bones), tiedHair(this.bones)] : [];
     const skeleton = new Joints(bones, figure.bends);
     const materials = figureMaterials(figure, building, this.uniforms);
     for (const [geometry, material] of [[figure.body, materials.body], [figure.hair, materials.hair]] as const) {

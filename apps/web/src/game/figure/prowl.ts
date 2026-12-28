@@ -44,7 +44,7 @@ const HANGING: readonly (Omit<Nature, "tail" | "on"> & { bones: readonly string[
   { bones: ["card"], tail: [0, -0.09, 0], stiff: 0, calm: 1.2, air: 0.2, on: { bone: "chest", at: [0.02, 1.27, -0.112], out: [0, 0, -1], to: 1 } },
   { bones: ["plug"], tail: [0.02, -0.16, 0.01], stiff: 0, calm: 0.8, air: 0.2 },
   ...([["trailRight", [0.01, 0, 0.34]], ["trailLeft", [-0.15, 0, 0.32]]] as const).map(([name, tail]) => ({
-    bones: [1, 2, 3, 4, 5].map((n) => name + n), tail, stiff: 2, calm: 0, air: 0.3, thick: 0.012, on: { bone: "hemBack", at: [0, 0.6, 0.23] as const, out: [0, 0.1, 0.995] as const, to: 2 },
+    bones: [1, 2, 3, 4, 5].map((n) => name + n), tail, stiff: 2, calm: 0, air: 0.3, thick: 0.012, rises: 0.8, on: { bone: "hemBack", at: [0, 0.6, 0.23] as const, out: [0, 0.1, 0.995] as const, to: 2 },
   })),
 ];
 
