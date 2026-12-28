@@ -5,7 +5,7 @@ import { Hand } from "../src/game/figure/hand";
 import { InHand } from "../src/game/figure/in-hand";
 import { type Cue, listen } from "../src/game/sound/cues";
 import type { ThingView } from "../src/game/things/thing-view";
-import { bonesOf, FASTEST, FINGERS, FRAME, SIDES } from "./bones";
+import { bonesOf, FASTEST, FRAME, SIDES, watchTips } from "./bones";
 
 const [student, items] = [await bonesOf("student"), await bonesOf("items")];
 type Meal = "noodles" | "coffee";
@@ -57,14 +57,10 @@ for (const [meal, times] of [["noodles", 3], ["coffee", 1]] as const) {
 
   test(`hands never jump with ${meal}, whenever somebody gives up`, () => {
     for (const gives of meal === "noodles" ? [0.1, 0.4, 0.7, 1, 1.4, 1.9, 2.5, 3] : [3]) {
-      const before = new Map<string, Vector3>();
-      have(meal, ({ bones }) => {
-        for (const name of SIDES.flatMap((side) => FINGERS.map((finger) => `${finger}3${side}`))) {
-          const now = bones[name]!.getWorldPosition(new Vector3());
-          expect(before.get(name)?.distanceTo(now) ?? 0).toBeLessThan(FASTEST);
-          before.set(name, now);
-        }
-      }, gives);
+      const tips = watchTips();
+      let most = 0;
+      have(meal, ({ bones }) => (most = tips(bones)), gives);
+      expect(most).toBeLessThan(FASTEST);
     }
   });
 }

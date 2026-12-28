@@ -7,7 +7,7 @@ import { Opening } from "../src/game/boxes/opening";
 import { AtWork, KNEELING } from "../src/game/figure/at-work";
 import { Hand } from "../src/game/figure/hand";
 import { type Cue, listen } from "../src/game/sound/cues";
-import { bonesOf, FASTEST, FINGERS, FRAME, SIDES } from "./bones";
+import { bonesOf, FASTEST, FINGERS, FRAME, SIDES, watchTips } from "./bones";
 
 /** Metres from the last joint of a finger to what its tip touches. */
 const TIP = 0.03;
@@ -70,14 +70,10 @@ for (const kind of ["general", "equipment"] as const) {
     const long = OPENING_MS[kind] / 1000;
     const times = Array.from({ length: 6 }, (_, i) => 0.6 + ((long - 0.7) * i) / 5);
     for (const ends of [{}, ...times.map((gives) => ({ gives })), ...times.map((slams) => ({ slams }))]) {
-      const before = new Map<string, Vector3>();
-      open(kind, (_, bones) => {
-        for (const name of SIDES.flatMap((side) => FINGERS.map((finger) => `${finger}3${side}`))) {
-          const now = bones[name]!.getWorldPosition(new Vector3());
-          expect(before.get(name)?.distanceTo(now) ?? 0).toBeLessThan(FASTEST);
-          before.set(name, now);
-        }
-      }, ends);
+      const tips = watchTips();
+      let most = 0;
+      open(kind, (_, bones) => (most = tips(bones)), ends);
+      expect(most).toBeLessThan(FASTEST);
     }
   });
 

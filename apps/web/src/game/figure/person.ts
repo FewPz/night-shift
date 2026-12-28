@@ -1,34 +1,24 @@
 import { bloodOf, type Life, type Part } from "@night-shift/shared";
-import { Color, type Group, MathUtils, Quaternion, Sphere, Vector3 } from "three";
+import { type Bone, Color, type Group, MathUtils, Sphere, Vector3 } from "three";
 import type { BuildingUniforms } from "../building/uniforms";
-import { AtWork, KNEELING, newEffort, STANDING, type Workable } from "./at-work";
+import { AtWork, KNEELING, STANDING, type Workable } from "./at-work";
 import { Bleeding, type Blood } from "./blood";
 import type { Bursts } from "./bursts";
 import { Fall } from "./fall";
-import { OUT } from "./feet";
 import { Gait, type Look } from "./gait";
-import { aiming, Hand, type Hands, type Point } from "./hand";
+import { Hand, type Hands } from "./hand";
 import { Hurt } from "./hurt";
 import { InHand } from "./in-hand";
 import type { LightAround } from "./light-around";
 import type { Figure } from "./load";
 import type { Motion } from "./motion";
 import { OnBack } from "./on-back";
+import { OnDoor, OnFriend } from "./palms";
 import { Puppet } from "./puppet";
 import type { MakeThing } from "../things/load-things";
 
 /** Arms and legs reach further than the figure at rest, and most of all when it lies on the floor. */
 const REACH = new Sphere(new Vector3(0, 0.7, -0.3), 1.8);
-/** Where both palms are, how they are turned, see `aiming`, how much weight is behind them, and how much of it comes and goes how fast: on a friend on the floor, and on a door. */
-interface Palms {
-  at: Point;
-  aims: Point;
-  weight: number;
-  pushes: readonly [much: number, speed: number];
-}
-const FRIEND: Palms = { at: [0.1, 0.2, -0.5], aims: [-32, 24, 0], weight: 0.1, pushes: [0.3, 5] };
-const DOOR: Palms = { at: [0.19, 1.24, -0.5], aims: [72, 12, 0], weight: -0.6, pushes: [0.35, 4.2] };
-
 /** Somebody who feels better: seconds for which they look warm, for which something rises around them, and from one bit of it to the next. */
 const [GLOWS, RISES, STEP] = [2, 0.9, 0.1];
 /** The light on them then. */
@@ -40,10 +30,10 @@ export class Person {
   /** What they have both hands on, on one knee or on their feet. */
   kneelsAt: Workable | undefined;
   standsAt: Workable | undefined;
-  /** They kneel at a friend on the floor. */
-  helps = false;
-  /** They push a door open that is right in front of them. */
-  pushes = false;
+  /** The friend on the floor whom they help up. */
+  helps: Person | undefined;
+  /** They push something open that is right in front of them. This moves a place in the world onto it. */
+  pushes: ((at: Vector3) => void) | undefined;
   life: Life = "up";
   crouches = false;
   /** Where they look, if somebody knows it. Otherwise they glance around by themselves. */
@@ -60,10 +50,9 @@ export class Person {
   private readonly back: OnBack;
   private readonly hurt: Hurt;
   private readonly bleeding: Bleeding | undefined;
-  private readonly friend = this.flatOn(FRIEND);
-  private readonly door = this.flatOn(DOOR);
+  private readonly friend: OnFriend;
+  private readonly door: OnDoor;
   private readonly hands: Hands;
-  private seconds = 0;
   /** For how many seconds they have been down there. */
   private knelt = 0;
   private wounds = 0;
@@ -84,6 +73,7 @@ export class Person {
   ) {
     this.puppet = new Puppet(figure, building, light, REACH);
     this.group = this.puppet.group;
+    [this.friend, this.door] = [new OnFriend(this.group), new OnDoor(this.group)];
     this.gait = new Gait(this.puppet.bones as never, number);
     const hands = (this.hands = { L: new Hand(this.puppet.bones, "L"), R: new Hand(this.puppet.bones, "R") });
     this.kneel = new AtWork(this.puppet.bones, hands, KNEELING);
@@ -93,6 +83,10 @@ export class Person {
     this.back = new OnBack(this.puppet.bones, make);
     this.gait.hurt = this.hurt = new Hurt(this.puppet.bones);
     this.bleeding = blood && new Bleeding(blood, this.group, this.puppet.bones);
+  }
+
+  get head(): Bone {
+    return this.puppet.bones["head"]!;
   }
 
   set shown(value: boolean) {
@@ -122,9 +116,12 @@ export class Person {
 
   update(motion: Motion, seconds: number, delta: number): void {
     this.shown = true;
-    this.seconds = seconds;
-    const kneelsAt = this.kneelsAt ?? (this.helps ? this.friend : undefined);
-    const standsAt = this.standsAt ?? (this.pushes ? this.door : undefined);
+    const { friend, door, helps, pushes } = this;
+    friend.seconds = door.seconds = seconds;
+    if (helps) friend.kneelAt(helps);
+    if (pushes) door.onto = pushes;
+    const kneelsAt = this.kneelsAt ?? (helps && friend);
+    const standsAt = this.standsAt ?? (pushes && door);
     this.gait.crouches = this.crouches || this.hand.low;
     this.gait.update(motion, this.group, this.looks, seconds, delta);
     this.hurt.update(seconds, delta, this.crouches);
@@ -163,28 +160,11 @@ export class Person {
     this.puppet.shine(undefined, share > 0 ? shine.copy(WARM).multiplyScalar(share) : undefined);
   }
 
-  /** Both palms on something in front of them, which they push. */
-  private flatOn({ at: [aside, y, z], aims: [pitch, yaw, roll], weight, pushes: [much, speed] }: Palms): Workable {
-    const effort = newEffort();
-    return {
-      isSlammed: false,
-      effort,
-      hold: (side, out) => {
-        const push = Math.sin(this.seconds * speed);
-        effort.back = weight - much * push;
-        this.group.localToWorld(effort.sees.set(0, y + 0.1, z));
-        this.group.localToWorld(out.at.set(aside * OUT[side], y, z));
-        aiming(side, pitch, yaw, roll, out.turn).premultiply(this.group.getWorldQuaternion(whole));
-        out.shape = "flat";
-      },
-    };
-  }
-
   /** Takes their shadow off the floor. */
   leave(): void {
     this.building.people.value[this.number]!.w = 0;
   }
 }
 
-const [whole, whither, shine] = [new Quaternion(), new Vector3(), new Color()];
+const [whither, shine] = [new Vector3(), new Color()];
 const UP = new Vector3(0, 1, 0);

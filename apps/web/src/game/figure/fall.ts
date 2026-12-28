@@ -17,7 +17,7 @@ const POSE: Readonly<Record<string, Turn>> = {
   armR: [2.75, 0, 0.4],
   elbowR: [0.45, 0, 0],
   handR: [-0.2, 0, 0],
-  armL: [0.05, 0, -0.45],
+  armL: [0.05, 0, -0.22],
   elbowL: [0.35, 0, 0],
   legL: [0.02, 0, -0.1],
   legR: [0.1, 0, 0.16],

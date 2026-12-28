@@ -41,7 +41,7 @@ const [KNEE, THIGH] = [{ y: 0.065, z: -0.2 }, 0.422];
 /** How much further down eyes look than a face does, in radians. */
 const EYES = 0.42;
 /** Upright, a little bent over the keys. */
-export const STANDING: Posture = { goes: 0.45, returns: 0.35, lean: { spine: -0.12, chest: -0.2 } };
+export const STANDING: Posture = { goes: 0.45, returns: 0.45, lean: { spine: -0.12, chest: -0.2 } };
 
 /** What a hand does on a thing: where that is, and how the hand is turned there, both in the world, see `pointing`. */
 export interface Hold {
@@ -63,10 +63,12 @@ export interface Effort {
   /** How far they bow and turn to their right, in radians, more than usual. */
   bow: number;
   turn: number;
+  /** How far they go to get down on their knees, as their group sees it. */
+  readonly steps: Vector3;
   /** What they look at, in the world. */
   readonly sees: Vector3;
 }
-export const newEffort = (): Effort => ({ back: 0, bow: 0, turn: 0, sees: new Vector3() });
+export const newEffort = (): Effort => ({ back: 0, bow: 0, turn: 0, steps: new Vector3(), sees: new Vector3() });
 
 /** What somebody can have both hands on: a box, a friend on the floor, a door, or a server rack. */
 export interface Workable {
@@ -133,7 +135,7 @@ export class AtWork {
       this.moved.forEach((bone, i) => this.before[i]!.copy(bone.quaternion));
       from.copy(hips.position);
       this.bend(held.effort, group, seconds, delta);
-      if (low) for (const side of SIDES) this.fold(side, low.legs[side]);
+      if (low) for (const side of SIDES) this.fold(side, low.legs[side], held.effort);
       const share = smootherstep(there, 0, 1);
       if (low) hips.position.lerpVectors(from, hips.position, share);
       this.moved.forEach((bone, i) => bone.quaternion.slerpQuaternions(this.before[i]!, turn.copy(bone.quaternion), share));
@@ -143,13 +145,13 @@ export class AtWork {
     if (pain > 0) for (const side of SIDES) this.shake(side, pain);
   }
 
-  private bend({ back, bow, turn: aside, sees }: Effort, group: Group, seconds: number, delta: number): void {
+  private bend({ back, bow, turn: aside, steps, sees }: Effort, group: Group, seconds: number, delta: number): void {
     const { bones, posture: { lean, low } } = this;
     const { hips, spine, chest, neck, head, tie } = bones as Record<"hips" | "spine" | "chest" | "neck" | "head" | "tie", Bone>;
     const breath = Math.sin(seconds * 3.1) * 0.012;
     if (low) {
       const high = low.hips - back * 0.055;
-      hips.position.set(0, high, KNEE.z + Math.sqrt(THIGH ** 2 - (high - KNEE.y) ** 2));
+      hips.position.set(0, high, KNEE.z + Math.sqrt(THIGH ** 2 - (high - KNEE.y) ** 2)).add(steps);
       hips.rotation.set(low.lean + back * 0.2 - bow * 0.25, 0.1, 0);
     }
     spine.rotation.set(lean.spine + breath + back * 0.14 - bow * 0.35, -0.06 - aside * 0.4, 0);
@@ -174,8 +176,8 @@ export class AtWork {
     head.quaternion.identity().slerp(turn, 0.55 * share);
   }
 
-  private fold(side: Side, { ankle, knee, foot }: Leg): void {
-    this.legs[side].reach(ankle, knee);
+  private fold(side: Side, { ankle, knee, foot }: Leg, { steps }: Effort): void {
+    this.legs[side].reach(way.copy(ankle).add(steps), knee);
     placeOf(this.bones[`knee${side}`]!, place);
     this.bones[`foot${side}`]!.quaternion.copy(place.turn.invert()).multiply(foot);
   }

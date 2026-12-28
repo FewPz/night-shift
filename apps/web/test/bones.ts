@@ -1,4 +1,4 @@
-import { Bone, Group } from "three";
+import { Bone, Group, Vector3 } from "three";
 import type { FigureInfo } from "../src/game/figure/format";
 
 export const SIDES = ["L", "R"] as const;
@@ -6,6 +6,20 @@ export const FINGERS = ["thumb", "index", "middle", "ring", "little"] as const;
 export const FRAME = 1 / 60;
 /** Metres that a hand moves in one frame at most, even when it jerks back because it hurts. */
 export const FASTEST = 0.09;
+
+/** Watches the tips of all fingers. It says how many metres one of them has moved at most in one frame until now. */
+export function watchTips(): (bones: Record<string, Bone>) => number {
+  const before = new Map<string, Vector3>();
+  let most = 0;
+  return (bones) => {
+    for (const name of SIDES.flatMap((side) => FINGERS.map((finger) => `${finger}3${side}`))) {
+      const now = new Vector3().setFromMatrixPosition(bones[name]!.matrixWorld);
+      most = Math.max(most, before.get(name)?.distanceTo(now) ?? 0);
+      before.set(name, now);
+    }
+    return most;
+  };
+}
 
 /** Reads the bones of a figure. Each call of the result makes new ones. */
 export async function bonesOf(name: string) {

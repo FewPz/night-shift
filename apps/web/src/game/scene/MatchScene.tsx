@@ -13,6 +13,7 @@ import type { Workable } from "../figure/at-work";
 import { type Actor, type Cast, loadCast } from "../figure/cast";
 import { measureMotion, newMotion } from "../figure/motion";
 import type { NightShift } from "../figure/night-shift";
+import type { Person } from "../figure/person";
 import type { ActionHandle } from "../hud/ActionHint";
 import { useNumbers } from "../match/numbers";
 import { Controls } from "../match/controls";
@@ -20,6 +21,7 @@ import { wrapAngle } from "../match/facing";
 import { isOut, type MatchSession, type Pose, type RosterEntry } from "../match/match-session";
 import { OwnRepair } from "../match/own-repair";
 import { OwnSearch } from "../match/own-search";
+import { ontoDoor } from "../match/way-out";
 import { loadServers, type Servers } from "../racks/load-racks";
 import { useSharpness } from "../sharpness";
 import { Flames } from "../things/flames";
@@ -156,6 +158,8 @@ function Scene({ session, roster, finale, page, onReady }: MatchSceneProps) {
   const self = roster.find((player) => player.isSelf);
   const role = self?.role ?? "survivor";
   const [next] = useState<NextAction>(() => ({ busy: false }));
+  /** Everybody who is not the ghost, by their ids. */
+  const [people] = useState(() => new Map<string, Person>());
   const isBusy = useCallback(() => next.busy, [next]);
   const isSearching = useCallback(() => own.box !== "", [own]);
   /** What somebody has their hands on. Whoever has the keys of a rack stands there, and everybody else kneels. */
@@ -209,6 +213,7 @@ function Scene({ session, roster, finale, page, onReady }: MatchSceneProps) {
             controls={controls}
             named={role !== "ghost"}
             workOf={workOf}
+            people={people}
             {...body}
           />
         );
@@ -409,15 +414,22 @@ interface SurvivorProps extends BodyProps {
   controls: RefObject<Controls | null>;
   named: boolean;
   workOf: (player: RosterEntry) => Work;
+  people: Map<string, Person>;
 }
 
-function Survivor({ cast, ghost, controls, named, workOf, ...body }: SurvivorProps) {
+function Survivor({ cast, ghost, controls, named, workOf, people, ...body }: SurvivorProps) {
   const [actor] = useState(() => cast.survivor(body.player.look, body.number));
   const [looks] = useState(() => ({ yaw: 0, pitch: 0 }));
   // Nothing is more or less than this, so that nothing happens in the first frame.
   const [last] = useState(() => ({ health: Number.NaN, stun: 0 }));
   const { session, player } = body;
-  useEffect(() => () => actor.leave(), [actor]);
+  useEffect(() => {
+    people.set(player.id, actor);
+    return () => {
+      people.delete(player.id);
+      actor.leave();
+    };
+  }, [people, player.id, actor]);
   // Their own player has seen it already.
   useEffect(() => session.onItemUsed(({ by, item }) => by === player.id && !player.isSelf && actor.hand.use(item)), [session, actor, player.id, player.isSelf]);
   useFrame(() => {
@@ -431,8 +443,8 @@ function Survivor({ cast, ghost, controls, named, workOf, ...body }: SurvivorPro
       if (state.health > last.health && session.getSnapshot().phase === "playing") actor.heal();
       [last.health, last.stun] = [state.health, state.stun];
       actor.life = state.life;
-      actor.helps = state.helping !== "";
-      actor.pushes = state.doing === "escapes";
+      actor.helps = people.get(state.helping);
+      actor.pushes = state.doing === "escapes" ? ontoDoor : undefined;
       Object.assign(actor.hand, { carries: state.item, eats: state.doing === "eats" });
       const plugs = session.rack(session.rackOf(player.id))?.needs;
       actor.parts = PARTS.filter((part) => player[part] && part !== plugs);

@@ -30,6 +30,8 @@ const GRIPS = {
   holds: { open: [[-0.1, 0.05, 0.05]], shut: [[0.9, 0.9, 0.5]], thumb: [[0.8, 1, 1.2, 0, 0], [0.8, 0.75, 1.2, 0.8, 0.7]] },
   /** Something small between the thumb and two fingers. */
   pinches: { open: [[0.5, 0.45, 0.2], [0.55, 0.5, 0.25], [0.95, 1, 0.5], [1.05, 1.1, 0.5]], shut: [[1.2, 1, 0.6], [1.2, 1.05, 0.6], [1.2, 1.3, 0.7], [1.25, 1.35, 0.7]], thumb: [[0.05, 0, 0.3, 0, 0], [-0.3, 0.6, 0.4, 0.25, 0.3]] },
+  /** Something flat between the thumb and the side of the index finger, like a key, so that it points where the fingers do. */
+  plugs: { open: [[0.5, 1, 0.45], [0.7, 1.1, 0.5]], shut: [[0.75, 1.35, 0.6], [0.95, 1.4, 0.7]], thumb: [[0.4, 0, 0.45, 0, 0], [0.24, -0.2, 0.61, -0.18, 0.15]] },
   /** Curved over keys. */
   types: { open: [[0.3, 0.5, 0.3]], shut: [[0.55, 0.7, 0.4]], thumb: [[0.1, 0.1, 0.3, 0, 0], [0.1, 0.25, 0.45, 0.1, 0.2]] },
   /** Spread, to reach for something, or because it hurts. */
@@ -38,7 +40,7 @@ const GRIPS = {
 export type Shape = keyof typeof GRIPS;
 /** Where a hand of each shape touches, see `Hand.spot`. */
 export const TOUCHES: Readonly<Record<Shape, Point>> = {
-  flat: [0.085, 0, 0.014], clamps: [0.085, 0, 0.016], hooks: [0.139, 0.008, 0.069], grips: [0.085, 0, 0.052], sprays: [0.085, 0, 0.044], holds: [0.085, 0, 0.014], pinches: [0.105, 0.02, 0.06], types: [0.15, 0.004, 0.066], open: [0.085, 0, 0.014],
+  flat: [0.085, 0, 0.014], clamps: [0.085, 0, 0.016], hooks: [0.139, 0.008, 0.069], grips: [0.085, 0, 0.052], sprays: [0.085, 0, 0.044], holds: [0.085, 0, 0.014], pinches: [0.105, 0.02, 0.06], plugs: [0.105, 0.04, 0.025], types: [0.15, 0.004, 0.066], open: [0.085, 0, 0.014],
 };
 
 const FINGERS = ["index", "middle", "ring", "little"] as const;
@@ -52,6 +54,8 @@ const THUMB_TIP: Point = [0.022, -0.002, 0.0075];
 const FOLLOWS = 16;
 /** So much of a twist is in the forearm, so that the wrist is not wrung out. */
 const TWIST = 0.6;
+/** From this share of its way on an arm is turned around itself like the hand at its end wants it. */
+const ROLLED = 0.3;
 /** Steps in which it is tried how far a finger can close, how often one of them is halved, and how far all of them close that touch nothing. */
 const [STEPS, HALVES, MISSES] = [10, 4, 0.4];
 
@@ -93,13 +97,20 @@ export function aimsOf(side: Side, turn: Quaternion): Point {
 
 /** At which share of its way something touches, if `room` says how far it is from everything else there. 1 if it never does. */
 function touching(room: (share: number) => number): number {
-  const rooms = Array.from({ length: STEPS + 1 }, (_, i) => room(i / STEPS));
+  let [free, widest, most] = [-1, 0, Number.NEGATIVE_INFINITY];
+  for (let i = 0; i <= STEPS; i++) {
+    const far = room(i / STEPS);
+    if (far > most) [widest, most] = [i, far];
+    if (far >= 0 && free < 0) free = i;
+    if (far < 0 && free >= 0) return edge(room, i - 1, i);
+  }
+  if (free < 0) return widest / STEPS;
   // It may start behind a wall, or have to come from below an edge.
-  const free = rooms.findIndex((far) => far >= 0);
-  if (free < 0) return rooms.indexOf(Math.max(...rooms)) / STEPS;
-  const next = rooms.findIndex((far, i) => i > free && far < 0);
-  if (next < 0 && free === 0) return 1;
-  let [before, behind] = next < 0 ? [free / STEPS, (free - 1) / STEPS] : [(next - 1) / STEPS, next / STEPS];
+  return free === 0 ? 1 : edge(room, free, free - 1);
+}
+/** Where it still has room, between a step where it has some and the one beside it where it has none. */
+function edge(room: (share: number) => number, free: number, blocked: number): number {
+  let [before, behind] = [free / STEPS, blocked / STEPS];
   for (let k = 0; k < HALVES; k++) {
     const middle = (before + behind) / 2;
     if (room(middle) >= 0) before = middle;
@@ -246,9 +257,21 @@ export class Hand {
     if (share < 1) this.arm.reach(spot.lerp(wrist, share), joint.lerp(way.copy(pole).normalize(), share));
     elbow.quaternion.multiply(one.setFromAxisAngle(along, taken * share));
     hand.quaternion.copy(before[2]).slerp(turned, share);
-    // The body does not hold its elbows like that while it walks, so that this has to come little by little.
-    const own = MathUtils.smoothstep(share, 0, 0.3);
-    for (const i of [0, 1] as const) bones[i].quaternion.slerpQuaternions(before[i], one.copy(bones[i].quaternion), own);
+    // The body does not turn its arms like that while it walks, so that this has to come little by little.
+    const own = MathUtils.smoothstep(share, 0, ROLLED);
+    if (own === 1) return;
+    rolled.identity();
+    for (const i of [0, 1] as const) {
+      const { quaternion } = bones[i];
+      quaternion.premultiply(rolled);
+      joint.copy(bones[i + 1]!.position).normalize();
+      way.copy(joint).applyQuaternion(before[i]);
+      // It points there all the same, turned as before.
+      one.setFromUnitVectors(way, joint.applyQuaternion(quaternion)).multiply(before[i]);
+      rolled.copy(quaternion);
+      quaternion.copy(one.slerp(quaternion, own));
+      rolled.premultiply(one.invert());
+    }
   }
 
   /** Bends the fingers in this frame. If something is there, they close until they touch it. `closes` can also say it of the thumb and each of the fingers. */
@@ -283,4 +306,4 @@ export class Hand {
 export type Hands = Readonly<Record<Side, Hand>>;
 
 const [joint, way, spot, fore, up] = [new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3()];
-const [turned, one] = [new Quaternion(), new Quaternion()];
+const [turned, one, rolled] = [new Quaternion(), new Quaternion(), new Quaternion()];

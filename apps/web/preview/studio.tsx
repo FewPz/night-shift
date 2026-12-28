@@ -267,7 +267,7 @@ function Studio() {
           }
           scene.add(...helpers.map(({ group }) => group));
         }
-        if (stands) stands.standsAt = rack?.workers[0] ? rack : undefined;
+        if (stands) stands.standsAt = rack?.workers[0] ? rack.hands[0] : undefined;
         // `person` is for how many seconds somebody has been searching it.
         if (box && state["person"]) {
           const person = new Person(await loadFigure("student", gl), view.uniforms, around, 0, make, undefined, bursts);
@@ -301,6 +301,7 @@ function Studio() {
         model.group.position.set(...at);
         for (const [bone, angles] of Object.entries(turns)) model.group.getObjectByName(bone)!.rotation.set(...angles);
         more.push(model.group);
+        return model;
       },
       /** One more lamp like the torch, but wide and soft. It stays where it is. */
       shine: (from: Point, to: Point, color: string, bright: number) => {
