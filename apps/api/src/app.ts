@@ -1,11 +1,22 @@
 import { cors } from "@elysia/cors";
-import { type HealthReport, normalizePlayerName, parseRoomCode } from "@night-shift/shared";
+import {
+  type HealthReport,
+  LEAST_PLAYERS,
+  LIVES,
+  MATCH_ENDS,
+  MATCH_PLAYER_COUNT,
+  normalizePlayerName,
+  parseRoomCode,
+  ROLES,
+} from "@night-shift/shared";
 import { sql } from "drizzle-orm";
 import { type Cookie, Elysia, t } from "elysia";
 import type { Database } from "./db/client";
 import type { GameServer } from "./modules/game-server";
 import { createJoinTokenSigner } from "./modules/join-token";
+import { historyOf, leaderboardFor, saveMatch, statisticsOf } from "./modules/matches";
 import { findGameRoomId, saveRoom } from "./modules/rooms";
+import { createServerCheck } from "./modules/server-secret";
 import {
   createGuest,
   findPlayerBySession,
@@ -17,6 +28,7 @@ export interface AppDependencies {
   db: Database;
   gameServer: GameServer;
   joinTokenSecret: string;
+  serverSecret: string;
   webOrigin: string;
   secureCookies: boolean;
 }
@@ -25,10 +37,32 @@ export interface AppDependencies {
 const nameBody = t.Object({ name: t.String({ maxLength: 200 }) });
 // The name is its own, because a browser keeps the cookies of every project on localhost together, whatever their ports.
 const sessionCookie = t.Cookie({ nightShiftSession: t.Optional(t.String({ maxLength: 200 })) });
+// Without a limit "urn:uuid:…" would pass as well, which PostgreSQL does not understand.
+const uuid = t.String({ format: "uuid", maxLength: 36 });
+// `t.Integer` also takes texts, and makes a 0 of an empty one.
+const wholeNumber = (maximum: number) => t.Number({ minimum: 0, maximum, multipleOf: 1 });
+/** A `MatchRecord`. */
+const matchBody = t.Object({
+  matchId: uuid,
+  end: t.UnionEnum(MATCH_ENDS),
+  beganAt: wholeNumber(Date.UTC(9999, 0)),
+  endedAt: wholeNumber(Date.UTC(9999, 0)),
+  players: t.Array(
+    t.Object({
+      playerId: uuid,
+      role: t.UnionEnum(ROLES),
+      life: t.UnionEnum(LIVES),
+      // Generous on purpose: the game-server decides what a match is worth.
+      score: wholeNumber(1_000_000),
+    }),
+    { minItems: LEAST_PLAYERS, maxItems: MATCH_PLAYER_COUNT },
+  ),
+});
 
 export function createApp(deps: AppDependencies) {
   const { db, gameServer, webOrigin, secureCookies } = deps;
   const signJoinToken = createJoinTokenSigner(deps.joinTokenSecret);
+  const isServer = createServerCheck(deps.serverSecret);
 
   const giveCookie = (session: Cookie<unknown>, value: string) =>
     session.set({
@@ -69,6 +103,26 @@ export function createApp(deps: AppDependencies) {
         },
         { body: nameBody, cookie: sessionCookie },
       )
+      // Only for the game-server. A page can never tell what somebody has earned.
+      .post(
+        "/internal/matches",
+        async ({ body, status }) => {
+          if (!(await saveMatch(db, body))) return status(422, { error: "unknown-player" });
+          return { matchId: body.matchId };
+        },
+        {
+          body: matchBody,
+          beforeHandle({ headers, status }) {
+            if (!isServer(headers.authorization)) return status(401, { error: "unauthorized" });
+          },
+        },
+      )
+      .get(
+        "/leaderboard",
+        async ({ cookie: { nightShiftSession: session } }) =>
+          leaderboardFor(db, (await findPlayer(session))?.id),
+        { cookie: sessionCookie },
+      )
       // Every route below needs a signed-in player.
       .guard({ cookie: sessionCookie })
       .resolve(async ({ cookie: { nightShiftSession: session }, status }) => {
@@ -86,6 +140,10 @@ export function createApp(deps: AppDependencies) {
         },
         { body: nameBody },
       )
+      .get("/me/statistics", ({ player }) => statisticsOf(db, player.id))
+      .get("/me/matches", ({ player, query }) => historyOf(db, player.id, query.before), {
+        query: t.Object({ before: t.Optional(uuid) }),
+      })
       .post("/rooms", async ({ player, status }) => {
         let gameRoomId: string;
         try {
