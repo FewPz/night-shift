@@ -25,7 +25,7 @@ const VOICE: Heard = { reach: 16, loud: -3 };
 export const SOUNDS = {
   "walk-tile": STEP, "walk-stone": STEP, "walk-wood": STEP, "run-tile": STEP, "run-stone": STEP, "run-wood": STEP,
   "hurt-man": VOICE, "hurt-woman": VOICE, "groan-man": VOICE, "groan-woman": VOICE, "dies-man": VOICE, "dies-woman": VOICE,
-  "effort-man": { reach: 9, loud: -9 },
+  "effort-man": { reach: 9, loud: -7 },
   "effort-woman": { reach: 9, loud: -9 },
   /** Of whoever is out of breath. */
   "breath-man": { reach: 5, loud: -13, own: -4 },
@@ -88,7 +88,7 @@ export const SOUNDS = {
   right: { loud: -14, steady: true },
   wrong: { loud: -11, steady: true },
   refused: { loud: -15, steady: true },
-  "server-starts": { reach: 30, loud: -3, steady: true },
+  "server-starts": { reach: 30, loud: -6, steady: true },
   "server-runs": { reach: 9, loud: -15 },
 
   /** The building: its empty rooms, the wind at the windows, lamps that flicker, water in the toilets, and metal somewhere. */
@@ -100,8 +100,8 @@ export const SOUNDS = {
   "exit-opens": { reach: 40, loud: -1 },
   alarm: { reach: 45, loud: -4, steady: true },
 
-  won: { loud: -4, steady: true },
-  lost: { loud: -3, steady: true },
+  won: { loud: -7, steady: true },
+  lost: { loud: -7, steady: true },
   button: { loud: -20 },
   paper: { loud: -21 },
 } satisfies Record<string, Heard>;
