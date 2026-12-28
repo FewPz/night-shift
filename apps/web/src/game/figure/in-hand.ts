@@ -1,10 +1,10 @@
 import type { Item } from "@night-shift/shared";
 import { type Bone, CubicInterpolant, type Group, MathUtils, Matrix4, Quaternion, Vector3 } from "three";
 import { cue } from "../sound/cues";
-import type { ThingView } from "../things/thing-view";
+import type { ThingKind, ThingView } from "../things/thing-view";
 import type { BurstKind, Bursts } from "./bursts";
 import type { Side } from "./feet";
-import { type Hands, type Outside, type Point, pointing, type Shape } from "./hand";
+import { type Hands, type Outside, type Point, pointing, type Shape, TOUCHES } from "./hand";
 import { newPlace, placeOf } from "./limb";
 import { DRINKS, FLIES, HEARD, Meal } from "./meal";
 import { Ribbons } from "./ribbons";
@@ -49,6 +49,18 @@ const HELD: Readonly<Record<Item, Held>> = {
   noodles: { side: "L", of: [0, 0.055, 0], at: [0.085, 0, 0.063], front: [-0.493, 0.087, 0.866], up: [0.174, 0.985, 0], shape: "grips", closes: cup(0.0335, 0.137) },
   coffee: { of: [0, 0.06, 0], at: [0.085, 0, 0.055], front: [-0.071, -0.195, 0.978], up: [0.335, 0.919, 0.208], shape: "grips", closes: cup(0.03, 0.097) },
 };
+
+/** How the right hand comes out of a box with something, if it does not hold that in the same way as somebody who uses it. */
+const FOUND: Readonly<Partial<Record<ThingKind, Held>>> = {
+  usb: { of: [0, 0, 0], at: TOUCHES.plugs, front: [-1, 0, 0], up: [0, 1, 0], shape: "plugs", closes: 1 },
+  lan: { ...HELD.trap, of: [0, 0.013, 0.06] },
+  keyboard: { ...HELD.keyboard, of: [0, 0, -0.05], front: [0, 1, 0], up: [0, 0, -1] },
+  mouse: { of: [0, 0, 0], at: [0.09, 0.005, 0.034], front: [0.25, 1, 0], up: [0, 0, -1], shape: "grips", closes: block(0.031, 0.018, 0.055) },
+  keycaps: { of: [0, 0.012, 0], at: [0.092, 0.01, 0.032], front: [0, 1, 0], up: [0, 0, 1], shape: "grips", closes: 0.58, size: 0.6 },
+  noodles: { ...HELD.noodles, side: "R" },
+};
+/** Seconds in which such a thing is there, for which it stays in the hand of somebody who gets up, and in which it is gone then. */
+const [COMES, STAYS, GOES] = [0.12, 0.45, 0.2];
 
 /**
  * The right arm at one moment, as the chest sees it: the wrist from the shoulder, which way the fingers and the thumb point,
@@ -168,14 +180,16 @@ export class InHand {
   private isShown = true;
   /** Of the mouse, which swings at the end of it. It has to be in the scene. */
   readonly cable: Ribbons;
-  private readonly views = new Map<Item, ThingView>();
+  private readonly views = new Map<Held, ThingView>();
   /** How far each finger closes around each of them. */
-  private readonly closes = new Map<Item, number | readonly number[]>();
+  private readonly closes = new Map<Held, number | readonly number[]>();
   private readonly motions = new Map<Item, CubicInterpolant>();
   private used: { item: Item; since: number } | undefined;
   /** What they used last, and for how long. The hand goes down slowly. */
   private last: { readonly item: Item; readonly since: number } = { item: "coffee", since: 0 };
   private there = 0;
+  /** What they have taken out of a box, for how many seconds, and since when nobody says so any more. */
+  private found: { readonly kind: ThingKind; since: number; left: number } | undefined;
   private readonly meal: Meal;
   private readonly place = newPlace();
   private readonly swung = new CubicInterpolant(new Float32Array(SWUNG.map(([at]) => at)), new Float32Array(SWUNG.flatMap(([, ...at]) => at)), 3, new Float32Array(3));
@@ -187,7 +201,7 @@ export class InHand {
   constructor(
     private readonly bones: Readonly<Record<string, Bone>>,
     private readonly hands: Hands,
-    private readonly make: (item: Item) => ThingView,
+    private readonly make: (kind: ThingKind) => ThingView,
     private readonly bursts: Bursts | undefined,
   ) {
     this.meal = new Meal(bones, hands);
@@ -204,8 +218,8 @@ export class InHand {
   }
 
   /** What is in their hand right now. Until then they have it on their back, see `OnBack`. */
-  get held(): Item | "" {
-    return this.used || this.there > 0.3 ? this.last.item : "";
+  get held(): ThingKind | "" {
+    return this.found?.kind ?? (this.used || this.there > 0.3 ? this.last.item : "");
   }
 
   /** They are down on the floor to lay something there. */
@@ -224,7 +238,7 @@ export class InHand {
 
   /** Writes where in the world the item is that they hold. Of the mouse it is the end that hits. */
   read(to: Vector3): Vector3 {
-    const view = this.views.get(this.last.item);
+    const view = this.views.get(HELD[this.last.item]);
     return this.last.item === "mouse" || !view ? to.copy(this.end) : view.group.getWorldPosition(to);
   }
 
@@ -247,15 +261,16 @@ export class InHand {
       return;
     }
     const { item, since } = this.last;
-    const [view, share] = [this.viewOf(item), smoothstep(this.there, 0, 1)];
+    const held = HELD[item];
+    const [view, share] = [this.viewOf(item, held), smoothstep(this.there, 0, 1)];
     if (item === "noodles") this.meal.eat(view, since, share);
     else if (item === "coffee") this.meal.drink(view, since, share);
     else this.pose(item, since, share);
     group.updateMatrixWorld(true);
 
-    const { side = "R", shape, size = 1 } = HELD[item];
+    const { side = "R", shape, size = 1 } = held;
     const large = size * this.grown(item, since);
-    if (large > 0) this.hands[side].grasp(shape, this.closes.get(item));
+    if (large > 0) this.hands[side].grasp(shape, this.closes.get(held));
     else if (this.used) this.hands[side].grasp("open");
     if (large > 0 && this.isShown) {
       view.group.visible = true;
@@ -265,6 +280,22 @@ export class InHand {
       view.shine(group.position);
     }
     if (this.used) this.tell(item, before, since, view, group);
+  }
+
+  /** Puts what they find into their right hand, which has to be in its place already. It stays there for a moment when they get up. */
+  find(kind: ThingKind | undefined, group: Group, delta: number): void {
+    if (kind && this.found?.kind !== kind) this.found = { kind, since: 0, left: 0 };
+    const { found } = this;
+    if (!found) return;
+    found.since += delta;
+    found.left = kind ? 0 : found.left + delta;
+    if (this.used || found.left > STAYS + GOES) return void (this.found = undefined);
+    const held = FOUND[found.kind] ?? HELD[found.kind as Item];
+    const { group: thing } = this.viewOf(found.kind, held);
+    this.hands.R.grasp(held.shape, this.closes.get(held));
+    thing.visible = this.isShown;
+    thing.scale.setScalar(Math.max(0.001, (held.size ?? 1) * smoothstep(found.since, 0, COMES) * (1 - smoothstep(found.left, STAYS, STAYS + GOES))));
+    this.views.get(held)!.shine(group.position);
   }
 
   /** Lets everybody hear and see what has just happened. */
@@ -340,15 +371,15 @@ export class InHand {
     mouse.lookAt(hand);
   }
 
-  private viewOf(item: Item): ThingView {
-    let view = this.views.get(item);
+  private viewOf(kind: ThingKind, held: Held): ThingView {
+    let view = this.views.get(held);
     if (view) return view;
-    view = this.make(item);
-    this.views.set(item, view);
+    view = this.make(kind);
+    this.views.set(held, view);
     const { group } = view;
-    const { side = "R", of, at, front, up, shape, closes, size = 1 } = HELD[item];
+    const { side = "R", of, at, front, up, shape, closes, size = 1 } = held;
     const hand = this.hands[side];
-    if (item === "mouse") this.cable.mesh.add(group);
+    if (held === HELD.mouse) this.cable.mesh.add(group);
     else {
       const [ahead, above] = [hand.spot(front, new Vector3()).normalize(), hand.spot(up, new Vector3()).normalize()];
       const right = new Vector3().crossVectors(ahead, above).normalize();
@@ -357,7 +388,7 @@ export class InHand {
       this.bones[`hand${side}`]!.add(group);
     }
     const undo = group.quaternion.clone().invert();
-    this.closes.set(item, typeof closes === "number" ? closes : hand.touches(shape, (spot) => closes(goal.copy(spot).sub(group.position).applyQuaternion(undo))));
+    this.closes.set(held, typeof closes === "number" ? closes : hand.touches(shape, (spot) => closes(goal.copy(spot).sub(group.position).applyQuaternion(undo))).map(([, to]) => to));
     return view;
   }
 

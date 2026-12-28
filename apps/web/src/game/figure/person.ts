@@ -16,6 +16,7 @@ import { OnBack } from "./on-back";
 import { OnDoor, OnFriend } from "./palms";
 import { Puppet } from "./puppet";
 import type { MakeThing } from "../things/load-things";
+import type { ThingKind } from "../things/thing-view";
 
 /** Arms and legs reach further than the figure at rest, and most of all when it lies on the floor. */
 const REACH = new Sphere(new Vector3(0, 0.7, -0.3), 1.8);
@@ -122,7 +123,7 @@ export class Person {
     friend.seconds = door.seconds = seconds;
     if (helps) friend.kneelAt(helps);
     if (pushes) door.onto = pushes;
-    const kneelsAt = this.kneelsAt ?? (helps && friend);
+    const kneelsAt: Workable | undefined = this.kneelsAt ?? (helps && friend);
     const standsAt = this.standsAt ?? (pushes && door);
     this.gait.crouches = this.crouches || this.hand.low;
     this.gait.update(motion, this.group, this.looks, seconds, delta);
@@ -130,6 +131,7 @@ export class Person {
     this.hand.update(!kneelsAt && !standsAt && this.life === "up", this.group, delta);
     this.kneel.update(kneelsAt, this.group, seconds, delta);
     this.stand.update(standsAt, this.group, seconds, delta);
+    this.hand.find(kneelsAt?.finds, this.group, delta);
     for (const hand of Object.values(this.hands)) hand.update(delta);
     this.fall.update(this.life !== "up", this.life === "down", seconds, delta);
     // Once they are down on their knee, their feet wait below them for when they get up.
@@ -143,7 +145,8 @@ export class Person {
     this.puppet.wounds = this.wounds < 0.01 ? 0 : this.wounds;
     this.warm(delta);
     const { carries, held } = this.hand;
-    this.back.carries = carries && carries !== held ? [carries, ...this.parts] : this.parts;
+    const all: readonly ThingKind[] = carries ? [carries, ...this.parts] : this.parts;
+    this.back.carries = all.filter((kind) => kind !== held);
     this.back.update(this.group.position, delta);
     const { x, y, z } = this.group.position;
     this.building.people.value[this.number]!.set(x, y, z, 0.8);

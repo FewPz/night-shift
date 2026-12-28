@@ -52,7 +52,8 @@ export const FLIES: Readonly<Record<"noodles" | "coffee", readonly (readonly [at
     ...every(0.08, OPENS - 0.12, DONE + 1, "steam"),
     ...Array.from({ length: BITES }, (_, i) => [0.42, 0.46, 0.5].map((share) => [TAKES + (i + share) * BITE, "drops", 1] as const)).flat(),
   ],
-  coffee: every(0.06, 0.2, DRINKS, "vapour"),
+  // It sinks past the hand before the cup does.
+  coffee: every(0.05, COMES - 0.1, LEAVES - 0.1, "vapour"),
 };
 
 /** How far somebody has got with the bite that they are at, from 0 to 1. */
@@ -76,7 +77,7 @@ export class Meal {
     const [at, ahead, up] = [FORK.at, FORK.way, FORK.up].map((point) => hands.R.spot(point, new Vector3())) as [Vector3, Vector3, Vector3];
     const right = new Vector3().crossVectors(ahead.normalize(), up).normalize();
     const turn = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(right, new Vector3().crossVectors(right, ahead), ahead.clone().negate()));
-    this.pinch = hands.R.touches("pinches", (spot) => way.copy(spot).sub(at).addScaledVector(ahead, clamp(-way.dot(ahead), -0.03, 0.04)).length() - 0.003);
+    this.pinch = hands.R.touches("pinches", (spot) => way.copy(spot).sub(at).addScaledVector(ahead, clamp(-way.dot(ahead), -0.03, 0.04)).length() - 0.003).map(([, to]) => to);
     this.held = { at, turn, end: ahead.clone().multiplyScalar(FORK.long).add(at) };
   }
 

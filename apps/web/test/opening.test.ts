@@ -66,15 +66,38 @@ for (const kind of ["general", "equipment"] as const) {
     });
   });
 
-  test(`hands never jump at a ${kind} box, whatever happens`, () => {
+  test(`hands never jump at a ${kind} box, and never go through it, whatever happens`, () => {
     const long = OPENING_MS[kind] / 1000;
     const times = Array.from({ length: 6 }, (_, i) => 0.6 + ((long - 0.7) * i) / 5);
     for (const ends of [{}, ...times.map((gives) => ({ gives })), ...times.map((slams) => ({ slams }))]) {
       const tips = watchTips();
-      let most = 0;
-      open(kind, (_, bones) => (most = tips(bones)), ends);
+      let [most, deepest] = [0, 0];
+      open(kind, (box, bones, time) => {
+        most = tips(bones);
+        // A lid that slips falls onto them.
+        if (time < (ends.slams ?? Infinity)) for (const side of SIDES) for (const finger of FINGERS) deepest = Math.min(deepest, box.outside(bones[`${finger}3${side}`]!.getWorldPosition(at)));
+      }, ends);
       expect(most).toBeLessThan(FASTEST);
+      expect(deepest).toBeGreaterThan(-0.01);
     }
+  });
+
+  test(`the right hand comes out of a ${kind} box with what is in it, if there is anything for them`, () => {
+    const { finds, hands: { R } } = COURSES[kind];
+    // It is in there when it takes that.
+    const [leaves] = R.at(-1)!;
+    expect(finds).toBeWithin(R.at(-2)![0], leaves);
+    for (const found of ["coffee", undefined] as const) {
+      open(kind, (box, _, time) => {
+        box.found = found;
+        const isThere = time > finds + 0.05 && box.held;
+        if (Math.abs(time - finds) > 0.05) expect(box.finds).toBe(isThere ? found : undefined);
+      });
+    }
+    open(kind, (box) => {
+      box.found = "coffee";
+      expect(box.finds).toBeUndefined();
+    }, { gives: OPENING_MS[kind] / 1000 - 0.1 });
   });
 
   test(`everybody hears once what happens at a ${kind} box`, () => {
