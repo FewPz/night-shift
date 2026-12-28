@@ -1,4 +1,4 @@
-import { bloodOf, type Life } from "@night-shift/shared";
+import { bloodOf, type Life, type Part } from "@night-shift/shared";
 import { type Group, Sphere, Vector3 } from "three";
 import type { BuildingUniforms } from "../building/uniforms";
 import { AtWork, KNEELING, STANDING, type Workable } from "./at-work";
@@ -11,6 +11,7 @@ import { InHand } from "./in-hand";
 import type { LightAround } from "./light-around";
 import type { Figure } from "./load";
 import type { Motion } from "./motion";
+import { OnBack } from "./on-back";
 import { Puppet } from "./puppet";
 import type { MakeThing } from "../things/load-things";
 
@@ -40,8 +41,11 @@ export class Person {
   private readonly kneel: AtWork;
   private readonly stand: AtWork;
   private readonly fall: Fall;
-  /** What they carry, and what they do with it. */
+  /** The item that they carry, and what they do with it. */
   readonly hand: InHand;
+  /** What they carry for a server, apart from what they are plugging in. */
+  parts: readonly Part[] = [];
+  private readonly back: OnBack;
   private readonly hurt: Hurt;
   private readonly bleeding: Bleeding | undefined;
   private readonly friend: Workable = {
@@ -78,12 +82,13 @@ export class Person {
     this.stand = new AtWork(this.puppet.bones, STANDING);
     this.fall = new Fall(this.puppet.bones);
     this.hand = new InHand(this.puppet.bones, make, bursts);
+    this.back = new OnBack(this.puppet.bones, make);
     this.gait.hurt = this.hurt = new Hurt(this.puppet.bones);
     this.bleeding = blood && new Bleeding(blood, this.group, this.puppet.bones);
   }
 
   set shown(value: boolean) {
-    this.puppet.shown = this.hand.shown = value;
+    this.puppet.shown = this.hand.shown = this.back.shown = value;
   }
 
   /** How much of their health is gone, from 0 to 1. */
@@ -123,6 +128,9 @@ export class Person {
     this.wounds += (soaked - this.wounds) * (1 - Math.exp(-3 * delta));
     this.puppet.wounds = this.wounds < 0.01 ? 0 : this.wounds;
     this.puppet.shine();
+    const { carries, held } = this.hand;
+    this.back.carries = carries && carries !== held ? [carries, ...this.parts] : this.parts;
+    this.back.update(this.group.position, delta);
     const { x, y, z } = this.group.position;
     this.building.people.value[this.number]!.set(x, y, z, 0.8);
   }

@@ -1,4 +1,4 @@
-import { FULL_HEALTH } from "@night-shift/shared";
+import { FULL_HEALTH, PARTS } from "@night-shift/shared";
 import { SCREENS } from "@night-shift/shared/map";
 import { useFrame, useThree } from "@react-three/fiber";
 import { type RefObject, Suspense, use, useCallback, useEffect, useRef, useState } from "react";
@@ -430,6 +430,8 @@ function Survivor({ cast, ghost, controls, named, workOf, ...body }: SurvivorPro
       actor.helps = state.helping !== "";
       actor.pushes = state.doing === "escapes";
       Object.assign(actor.hand, { carries: state.item, eats: state.doing === "eats" });
+      const plugs = session.rack(session.rackOf(player.id))?.needs;
+      actor.parts = PARTS.filter((part) => player[part] && part !== plugs);
       actor.crouches = player.isSelf ? (controls.current?.crouches ?? false) : state.crouched;
     }
     const view = body.player.isSelf ? controls.current : null;

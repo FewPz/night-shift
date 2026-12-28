@@ -35,6 +35,7 @@ interface Manner {
   flat?: true;
   /** Where it is in the hand, from the wrist: along the fingers, towards the thumb, and out of the palm. */
   at: Point;
+  /** How it is held before it is used. */
   carried: Arm;
   /** What somebody does to use it, in seconds, after which of them it is not in the hand any more, and until when they are down on the floor. */
   used: readonly Key[];
@@ -107,8 +108,6 @@ const SWUNG: readonly (readonly [at: number, ...Point])[] = [
 ];
 /** Seconds to lift a hand with something in it, and to lower it again. */
 const [LIFTS, LOWERS] = [0.28, 0.4];
-/** How much of the swing of an arm is taken away while something is in the hand. */
-const STEADY = 0.88;
 
 /** Of a hand that hangs: which way its fingers, its thumb and its palm point. */
 type Axes = readonly [fingers: Vector3, thumb: Vector3, palm: Vector3];
@@ -124,7 +123,7 @@ const turnOf = ([fingers, thumb, palm]: Axes) => turnTo(fingers, thumb, palm.clo
 const SIZE = 13;
 const [TURN, ELBOW, BODY] = [3, 7, 10];
 
-/** What somebody has in their right hand, and what they do with it. It changes a body that already stands or walks. For looks only. */
+/** What somebody uses or eats, which is in their right hand for as long as that takes. It changes a body that already stands or walks. For looks only. */
 export class InHand {
   /** What they carry, as the server says. */
   carries: Item | "" = "";
@@ -175,6 +174,11 @@ export class InHand {
     if (item !== "noodles") this.used = { item, since: 0 };
   }
 
+  /** What is in their hand right now. Until then they have it on their back, see `OnBack`. */
+  get held(): Item | "" {
+    return this.used?.item ?? (this.eats ? this.carries : "");
+  }
+
   /** They are down on the floor to lay something there. */
   get low(): boolean {
     return this.used !== undefined && this.used.since < (MANNERS[this.used.item].low ?? 0);
@@ -199,10 +203,9 @@ export class InHand {
     const { used } = this;
     const before = used?.since ?? 0;
     if (used && ((used.since += delta) > MANNERS[used.item].used.at(-1)![0] || !free)) this.used = undefined;
-    const item = this.used ? (this.used.since < MANNERS[this.used.item].gone ? this.used.item : "") : this.carries;
-    if (this.used) this.last = this.used.item;
-    else if (this.carries) this.last = this.carries;
-    const holds = free && (this.used !== undefined || this.carries !== "");
+    const { held } = this;
+    if (held) this.last = held;
+    const holds = free && held !== "";
     this.there = clamp(this.there + (holds ? delta / LIFTS : -delta / LOWERS), 0, 1);
     this.atMouth = clamp(this.atMouth + (this.eats && holds ? delta / 0.35 : -delta / 0.35), 0, 1);
     for (const view of this.views.values()) view.group.visible = false;
@@ -212,7 +215,8 @@ export class InHand {
       return;
     }
     this.pose(group, seconds);
-    if (item && this.isShown && this.there > 0.3) this.show(item, group, delta);
+    const isGone = this.used !== undefined && this.used.since >= MANNERS[this.used.item].gone;
+    if (held && !isGone && this.isShown && this.there > 0.3) this.show(held, group, delta);
     if (!this.used || !this.bursts) return;
     for (const [at, kind, share] of MANNERS[this.used.item].flies ?? []) {
       if (at < before || at >= this.used.since) continue;
@@ -269,7 +273,7 @@ export class InHand {
       const taken = 0.6 * Math.atan2(Math.sin(twist), Math.cos(twist));
       elbow.quaternion.multiply(turned.setFromAxisAngle(along, taken));
       hand.quaternion.premultiply(turned.setFromAxisAngle(along, -taken));
-      const own = side === "L" ? eats * share : share * (this.used || eats > 0 ? 1 : STEADY);
+      const own = side === "L" ? eats * share : share;
       [arm, elbow, hand].forEach((bone, i) => bone.quaternion.slerpQuaternions(before[i]!, turned.copy(bone.quaternion), own));
     }
     group.updateMatrixWorld(true);

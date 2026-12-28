@@ -1,4 +1,4 @@
-import { ITEMS, type RackNeed } from "@night-shift/shared";
+import { ITEMS, PARTS, type RackNeed } from "@night-shift/shared";
 import { BOX_SIZES, type BoxKind, IT_BUILDING, placesAtRack } from "@night-shift/shared/map";
 import { EMPTY_ROOM, MovementWorld, RESTED, RUN_SPEED, WALK_SPEED } from "@night-shift/shared/movement";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
@@ -127,7 +127,8 @@ const MODELS: Record<string, (figure: Figure, uniforms: BuildingUniforms, light:
       // `looks` is for the player whose view it is: the head follows it. `lost` is how much health is gone, `hit` how many seconds ago
       // a blow came, and `from` where it came from, in degrees: 0 from ahead, 90 from the left. `down` lets them fall that many seconds ago.
       // `item` counts from 1 on, in the order of `ITEMS`: they carry it, and use it `used` seconds ago. `eats` is for the noodles.
-      update: ({ speed = 0, seconds = 2, path, looks, crouch = 0, lost = 0, hit = 0, from = 0, down = 0, item = 0, used = 0, eats = 0 }, now, delta) => {
+      // `parts` is 1 for a drive, 2 for a cable and 3 for both.
+      update: ({ speed = 0, seconds = 2, path, looks, crouch = 0, lost = 0, hit = 0, from = 0, down = 0, item = 0, used = 0, eats = 0, parts = 0 }, now, delta) => {
         const comes = hit > 0 && delta > 0 && now >= seconds - hit && now - delta < seconds - hit;
         if (hit === 0 || now >= seconds - hit) one.lost = lost;
         one.crouches = crouch > 0;
@@ -136,6 +137,7 @@ const MODELS: Record<string, (figure: Figure, uniforms: BuildingUniforms, light:
         if (kind && uses && !isUsed) one.hand.use(kind);
         isUsed ||= uses;
         Object.assign(one.hand, { carries: uses ? "" : (kind ?? ""), eats: eats > 0 });
+        one.parts = PARTS.filter((_, i) => parts & (i + 1));
         one.life = down > 0 && now >= seconds - down ? "down" : "up";
         if (comes) {
           const way = group.rotation.y + (from * Math.PI) / 180;
