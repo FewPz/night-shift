@@ -189,6 +189,14 @@ export interface SearchSpot {
   turn: number;
 }
 
+/** A server rack that players bring back. */
+export interface RackSpot {
+  id: string;
+  at: Point3;
+  /** Where its front looks. */
+  facing: Direction;
+}
+
 export interface MapData {
   name: string;
   slabs: readonly Slab[];
@@ -205,7 +213,7 @@ export interface MapData {
   /** Listed from specific to general: the first one that contains a point names it. */
   rooms: readonly MapRoom[];
   elevator: { stops: readonly { floor: string; at: Point3 }[] };
-  racks: readonly { id: string; at: Point3; facing: Direction }[];
+  racks: readonly RackSpot[];
   exits: readonly { id: string; name: string; at: Point3 }[];
   boxes: readonly SearchSpot[];
   survivorSpawns: readonly Point3[];

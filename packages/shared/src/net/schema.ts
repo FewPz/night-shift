@@ -1,6 +1,7 @@
 import { type SchemaType, schema, t } from "@colyseus/schema";
 import type { Life } from "../fight";
 import type { Look } from "../look";
+import type { Part, RackNeed } from "../repair";
 import type { Role } from "../role";
 
 /** Before a match everybody can walk around and choose a role. During the `intro` nobody moves, see `INTRO_MS`. */
@@ -42,16 +43,48 @@ export const PlayerState = schema(
     helping: t.string().default(""),
     /** How far somebody on the floor has been helped up, in percent. */
     helped: t.uint8().default(0),
+    /** The parts that they carry. */
+    usb: t.boolean().default(false),
+    lan: t.boolean().default(false),
+    /** The id of the rack that they work on, and which of the places at it they have. Nobody walks as long as they do that. */
+    repairing: t.string().default(""),
+    place: t.uint8().default(0),
   },
   "PlayerState",
 );
 export type PlayerState = SchemaType<typeof PlayerState>;
+
+export const RackState = schema(
+  {
+    needs: t.string<RackNeed>().default("usb"),
+    /** How far it is repaired, in percent. */
+    done: t.uint8().default(0),
+  },
+  "RackState",
+);
+export type RackState = SchemaType<typeof RackState>;
+
+/** A part that nobody carries. It lies in an open box, or where somebody lost it. */
+export const PartState = schema(
+  {
+    kind: t.string<Part>().default("usb"),
+    x: t.float32().default(0),
+    y: t.float32().default(0),
+    z: t.float32().default(0),
+  },
+  "PartState",
+);
+export type PartState = SchemaType<typeof PartState>;
 
 export const MatchState = schema(
   {
     players: t.map(PlayerState),
     /** How far every box is open that somebody has worked on, in percent. At 100 its lid is up. */
     boxes: t.map("uint8"),
+    /** All of them, by their id on the map. */
+    racks: t.map(RackState),
+    /** Those in a box have its id. What is in a box that is still shut, nobody gets to know. */
+    parts: t.map(PartState),
     phase: t.string<Phase>().default("waiting"),
     /** Until the match is over, whatever has happened by then. */
     secondsLeft: t.uint16().default(0),

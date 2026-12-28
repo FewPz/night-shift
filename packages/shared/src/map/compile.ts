@@ -1,4 +1,5 @@
 import type { Box, RoomLayout, Vec3 } from "../movement/layout";
+import type { MovementWorld } from "../movement/movement-world";
 import { doorsOf } from "./doors";
 import { FIXTURES } from "./fixtures";
 import type {
@@ -11,6 +12,7 @@ import type {
   OpeningKind,
   Point2,
   Point3,
+  RackSpot,
   Ramp,
   Repeat,
   SearchSpot,
@@ -245,14 +247,34 @@ function turnedBox([x, y, z]: Point3, [w, h, d]: readonly [number, number, numbe
 
 export const toVec3 = ([x, y, z]: Point3): Vec3 => ({ x, y, z });
 
-/** Metres from the front of a box to the middle of whoever kneels at it. */
-const KNEELING_DISTANCE = 0.5;
+/** Metres from the front of a box, and of a rack, to the middle of whoever kneels or stands at it. */
+const [KNEELING_DISTANCE, STANDING_DISTANCE] = [0.5, 0.5];
 
 /** Where somebody kneels to search a box. They look at it when they are turned by as much as the box is. */
-export function placeAtBox({ kind, at: [x, y, z], turn }: SearchSpot): Vec3 {
+export const placeAtBox = ({ kind, at, turn }: SearchSpot): Vec3 => inFrontOf(at, turn, BOX_SIZES[kind][2] / 2 + KNEELING_DISTANCE);
+
+/** A place where somebody works, and how much they are turned there, in degrees. */
+export interface WorkPlace extends Vec3 {
+  turn: number;
+}
+/** Those who help at a rack kneel so far to the left or right of its middle and in front of it, turned to it by so many degrees. */
+const BESIDE = { aside: 0.72, far: 0.32, turn: 45 };
+
+/** Where up to three people work on a rack at the same time: one stands at its keys, one kneels to the left of them, and one to the right. */
+export function placesAtRack({ at, facing }: RackSpot): readonly [WorkPlace, WorkPlace, WorkPlace] {
+  const turn = TURNS[facing];
+  const place = (right: number, far: number, more: number) => ({ ...inFrontOf(at, turn, RACK_SIZE.depth / 2 + far, right), turn: turn + more });
+  return [place(0, STANDING_DISTANCE, 0), place(-BESIDE.aside, BESIDE.far, -BESIDE.turn), place(BESIDE.aside, BESIDE.far, BESIDE.turn)];
+}
+
+/** Whether somebody fits in there. What stands beside a rack, such as a wall or a table, takes a place away. */
+export const hasRoom = (world: Pick<MovementWorld, "isClear">, { x, y, z }: Vec3): boolean => world.isClear({ x, y: y + 0.04, z });
+
+/** `right` is as seen by somebody who looks at what is there. */
+function inFrontOf([x, y, z]: Point3, turn: number, far: number, right = 0): Vec3 {
   const angle = (turn * Math.PI) / 180;
-  const far = BOX_SIZES[kind][2] / 2 + KNEELING_DISTANCE;
-  return { x: x + Math.sin(angle) * far, y, z: z + Math.cos(angle) * far };
+  const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+  return { x: x + sin * far + cos * right, y, z: z + cos * far - sin * right };
 }
 
 /** The room a player with their feet at `point` is in: the highest floor that is not above them. */

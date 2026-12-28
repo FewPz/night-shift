@@ -25,6 +25,13 @@ export const ClientMessage = {
   SearchPress: "search-press",
   /** With `true` if a check is on the screen of the player. */
   StopSearch: "stop-search",
+  /** Picks up the part with this id. */
+  Take: "take",
+  /** A `RepairWish`. */
+  Repair: "repair",
+  RepairPress: "repair-press",
+  /** With `true` if a command is on the screen of the player. */
+  StopRepair: "stop-repair",
   /** Begins a match, once there are enough players. */
   Start: "start",
   /** An `AttackWish`, from the ghost. */
@@ -82,11 +89,37 @@ export interface SearchPress {
   at: number;
 }
 
+/** Begins to work on a rack, with whatever it needs next. */
+export interface RepairWish {
+  rack: string;
+  /** Which of the places at it, counted from 0 on as in `placesAtRack`. */
+  place: number;
+  /** Arrows instead of letters. */
+  easy: boolean;
+}
+
+export interface RepairPress {
+  /** A letter from a to z, or an arrow. */
+  key: string;
+  /** Milliseconds since the command appeared on the screen of the player. The server only allows for some delay. */
+  at: number;
+}
+
+/** Somebody missed a command: at which rack, and the session id of whoever it was. */
+export interface RackSpark {
+  rack: string;
+  by: string;
+}
+
 export const ServerMessage = {
   /** A `SearchCheck`, for the player who searches. */
   SearchCheck: "search-check",
   /** The id of a box whose lid has slipped out of somebody's hands. Everybody hears it, and the ghost knows where it was. */
   BoxSlammed: "box-slammed",
+  /** A `RepairCommand`, for the player who repairs. */
+  RepairCommand: "repair-command",
+  /** A `RackSpark`. Everybody hears it, and the ghost knows where it was. */
+  RackSparked: "rack-sparked",
   /** A `TrickPause`, for the ghost. */
   TrickPause: "trick-pause",
   /** A `CableThrow`, for everybody. */
