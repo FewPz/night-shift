@@ -4,10 +4,12 @@ import { loadBuilding } from "../building/building-view";
 import type { BuildingUniforms } from "../building/uniforms";
 import type { Motion } from "./motion";
 import { Blood } from "./blood";
+import { Bursts } from "./bursts";
 import { LightAround } from "./light-around";
 import { type Figure, loadFigure } from "./load";
 import { NightShift } from "./night-shift";
 import { Person } from "./person";
+import { loadThings, type MakeThing } from "../things/load-things";
 
 /** Somebody in the building, whoever it is. Move the `group` to move them, and update them in every frame. */
 export interface Actor {
@@ -21,22 +23,24 @@ export interface Actor {
 
 /** Everybody who can be in the building. `number` says which of the people there they are, from 0 on. */
 export class Cast {
-  /** What they lose of it. It has to be in the scene with them. */
+  /** What they lose of it, and what flies when they use something or are hit. Both have to be in the scene with them. */
   readonly blood = new Blood();
+  readonly bursts = new Bursts();
 
   constructor(
     private readonly uniforms: BuildingUniforms,
     private readonly light: LightAround,
     private readonly figures: Record<"student" | "nightShift", Figure>,
+    readonly make: MakeThing,
   ) {}
 
   /** Until the second student is made, both looks are the same one. */
   survivor(_look: Look, number: number): Person {
-    return new Person(this.figures.student, this.uniforms, this.light, number, this.blood);
+    return new Person(this.figures.student, this.uniforms, this.light, number, this.make, this.blood, this.bursts);
   }
 
   ghost(number: number): NightShift {
-    return new NightShift(this.figures.nightShift, this.uniforms, this.light, number);
+    return new NightShift(this.figures.nightShift, this.uniforms, this.light, number, this.bursts);
   }
 }
 
@@ -46,8 +50,8 @@ const casts = new WeakMap<WebGLRenderer, Promise<Cast>>();
 export function loadCast(renderer: WebGLRenderer): Promise<Cast> {
   let cast = casts.get(renderer);
   if (!cast) {
-    cast = Promise.all([loadBuilding(renderer), loadFigure("student", renderer), loadFigure("night-shift", renderer)]).then(
-      async ([{ uniforms }, student, nightShift]) => new Cast(uniforms, await LightAround.load(uniforms), { student, nightShift }),
+    cast = Promise.all([loadBuilding(renderer), loadFigure("student", renderer), loadFigure("night-shift", renderer), loadThings(renderer)]).then(
+      async ([{ uniforms }, student, nightShift, make]) => new Cast(uniforms, await LightAround.load(uniforms), { student, nightShift }, make),
     );
     casts.set(renderer, cast);
   }

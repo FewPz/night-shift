@@ -532,6 +532,39 @@
     opacity: 1;
     transition: opacity 0.3s 0.55s ease-in;
   }
+  /* Somebody has sprayed at the ghost. The scene behind is blurred as well. */
+  .scene {
+    transition: filter 0.35s;
+  }
+  .scene[data-blurred] {
+    filter: blur(0.55rem) brightness(1.15);
+    transition-duration: 0.08s;
+  }
+  .hud-dust,
+  .hud-stun {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 0.5s;
+  }
+  .hud-dust {
+    background:
+      radial-gradient(ellipse 46% 58% at 38% 44%, #dfe6ea8c, #0000),
+      radial-gradient(ellipse 52% 62% at 70% 62%, #cdd6db73, #0000),
+      #b9c3c833;
+  }
+  /* The screen that it has for a head loses its picture. */
+  .hud-stun {
+    background:
+      repeating-linear-gradient(0deg, #0000 0 0.22rem, #05080c99 0.22rem 0.44rem),
+      radial-gradient(closest-side, #1b2c3a66 30%, #05080cf0 128%);
+    backdrop-filter: grayscale(1) contrast(1.25);
+  }
+  .hud-dust[data-on],
+  .hud-stun[data-on] {
+    opacity: 1;
+    transition-duration: 0.09s;
+  }
   .hud-bar {
     display: block;
     height: 0.7em;
@@ -644,6 +677,51 @@
     filter: grayscale(1) brightness(0.55);
     opacity: 0.5;
   }
+  /* The item that they carry reaches over its frame, and tells what it does. */
+  .hud-item {
+    display: flex;
+    align-items: flex-end;
+    gap: 1.1em;
+    margin-left: 0.9em;
+  }
+  .hud-item .ink {
+    width: 5em;
+  }
+  .hud-item[data-empty] .ink {
+    filter: brightness(0.5);
+    opacity: 0.55;
+  }
+  .hud-item .ink img {
+    position: absolute;
+    inset: -8%;
+    width: 116%;
+    max-width: none;
+    animation: hud-taken 0.35s ease-out;
+  }
+  @keyframes hud-taken {
+    0% {
+      opacity: 0;
+      transform: translateY(-35%) scale(1.35);
+    }
+  }
+  .hud-item dl {
+    display: grid;
+    gap: 0.3em;
+    width: max-content;
+    max-width: 15em;
+    font-size: max(0.95em, 0.85rem);
+    font-weight: 700;
+  }
+  .hud-item dl > div {
+    display: grid;
+    grid-template-columns: 2em 1fr;
+    align-items: center;
+    gap: 0.5em;
+  }
+  .hud-item dt {
+    display: grid;
+    justify-items: center;
+  }
   /* It fills from its lower end. */
   .gauge {
     background: none;
@@ -715,6 +793,9 @@
     width: 1.7em;
     aspect-ratio: 2 / 3;
     background: url("../assets/hud/mouse.webp") center / 100% 100%;
+  }
+  .skill-mouse[data-left] {
+    scale: -1 1;
   }
   .hud-skills [data-waits] > .ink {
     filter: grayscale(1) brightness(0.42);
@@ -805,6 +886,31 @@
   }
   .hud-team li[data-life="dead"] .ink {
     filter: grayscale(1) brightness(0.35);
+  }
+  .hud-team li[data-life="escaped"] {
+    color: #7dffb0;
+  }
+  .hud-team li[data-life="escaped"] .ink {
+    opacity: 0.45;
+  }
+
+  /* What is left of the ghost. */
+  .hud-foe {
+    position: absolute;
+    top: 1.3em;
+    left: 50%;
+    width: min(24em, 34vw);
+    translate: -50% 0;
+    color: #ff8d80;
+    font-weight: 700;
+    text-align: center;
+  }
+  .hud-foe .hud-bar {
+    height: 0.55em;
+  }
+  .hud-foe .hud-bar > span {
+    background-color: #e02a35;
+    transition-duration: 0.4s;
   }
 
   /* Black paint is under everything that has to be read. */
@@ -1365,12 +1471,36 @@
     stroke-width: 2.4;
   }
   .alarm-box,
-  .alarm-rack {
+  .alarm-rack,
+  .alarm-exit {
+    display: none;
     fill: currentColor;
   }
-  .alarm:not([data-kind="rack"]) .alarm-rack,
-  .alarm[data-kind="rack"] .alarm-box {
+  .alarm[data-kind="box"] .alarm-box,
+  .alarm[data-kind="rack"] .alarm-rack,
+  .alarm[data-kind="exit"] .alarm-exit {
+    display: block;
+  }
+  /* A way out does not make any noise. */
+  .alarm[data-kind="exit"] {
+    --glow: #7dffb0;
+    font-size: 0.85em;
+  }
+  .alarm[data-kind="exit"] svg {
+    top: -2.7rem;
+    left: -2.7rem;
+    width: 5.4rem;
+    filter: drop-shadow(0 0 6px #22b765);
+  }
+  .alarm[data-kind="exit"] .alarm-wave {
     display: none;
+  }
+  .alarm[data-kind="exit"] .alarm-ground {
+    fill: #06170ec4;
+  }
+  .alarm[data-kind="exit"] .alarm-place {
+    top: 1.75rem;
+    text-shadow: 0 0 0.5em #0c6b38, 0 0 0.2em #000, 0 1px 2px #000;
   }
   .alarm-wave {
     fill: none;
@@ -1520,6 +1650,54 @@
   }
   .form::backdrop {
     background: rgb(3 5 6 / 0.72);
+  }
+  /* What everybody has earned in a match, filled in with a pen. */
+  .results {
+    width: min(34rem, 100vw - 1.5rem);
+    /* Five players are more than a low window has room for. */
+    overflow: auto;
+  }
+  .results table {
+    width: 100%;
+    margin-block: 0.6rem 1rem;
+    border-collapse: collapse;
+  }
+  .results thead {
+    font-size: 0.85em;
+    text-align: left;
+  }
+  .results :is(th, td) {
+    padding: 0.3rem 0.6rem 0.2rem 0;
+    border-bottom: 1px solid #1a1a1a66;
+  }
+  .results :is(th, td):last-child {
+    padding-right: 0;
+    text-align: right;
+  }
+  .results tbody :is(th, td) {
+    color: var(--color-pen);
+    font-family: var(--font-pen);
+    font-size: 1.2em;
+    font-weight: 400;
+    line-height: 1.5;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .results tbody small {
+    display: block;
+    color: var(--color-print);
+    font-family: var(--font-sans);
+    font-size: 0.6em;
+    line-height: 1.4;
+  }
+  .results tbody td:last-child {
+    font-size: 1.5em;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  .results [data-role="ghost"] :is(th, td),
+  .results [data-life="dead"] td:nth-child(2) {
+    color: var(--color-red-pen);
   }
   .form-title {
     padding-bottom: 0.35rem;

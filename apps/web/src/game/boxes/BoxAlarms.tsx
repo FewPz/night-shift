@@ -2,9 +2,9 @@ import { SURVIVOR_COUNT } from "@night-shift/shared";
 import { type Ref, useImperativeHandle, useRef } from "react";
 import { write } from "./SearchPrompt";
 
-/** Where a noise came from, as the screen shows it. */
+/** Where a noise came from or a way out is, as the screen shows it. */
 export interface AlarmState {
-  kind: "box" | "rack";
+  kind: "box" | "rack" | "exit";
   /** On the screen, in pixels. */
   x: number;
   y: number;
@@ -23,7 +23,10 @@ export interface AlarmsHandle {
   tell(news: string): void;
 }
 
-/** What the ghost gets to see when the lid of a box slips out of somebody's hands, or sparks fly out of a server: that they did, and where. */
+/**
+ * What the ghost gets to see when the lid of a box slips out of somebody's hands, or sparks fly out of a server: that they did, and
+ * where. In the finale, survivors see the ways out in the same way.
+ */
 export function BoxAlarms({ ref }: { ref: Ref<AlarmsHandle> }) {
   const root = useRef<HTMLDivElement>(null);
   const news = useRef<HTMLParagraphElement>(null);
@@ -66,6 +69,7 @@ export function BoxAlarms({ ref }: { ref: Ref<AlarmsHandle> }) {
               <circle r="27" className="alarm-ground" />
               <path className="alarm-box" fillRule="evenodd" d="M-14 0H14V11A3 3 0 0 1 11 14H-11A3 3 0 0 1 -14 11ZM-3 3V7H3V3ZM-15.4 -3.4 11 -13.6 12.6 -9.4 -13.8 0.8Z" />
               <path className="alarm-rack" fillRule="evenodd" d="M-12 -17H12V-7H-12ZM-12 -5H12V5H-12ZM-12 7H12V17H-12ZM-8 -14V-10H-4V-14ZM-8 -2V2H-4V-2ZM-8 10V14H-4V10Z" />
+              <path className="alarm-exit" fillRule="evenodd" d="M-15 -16H5V-9H1V-12H-11V12H1V9H5V16H-15ZM4 -7 16 0 4 7V2.6H-6V-2.6H4Z" />
               <path className="alarm-arrow" d="M0 -48 9 -34H-9Z" />
             </svg>
             <p className="alarm-place" />

@@ -19,8 +19,8 @@ const SKILLS = [
 /** Milliseconds for which the page says that something did not work here. */
 const REFUSED_MS = 1800;
 
-/** The skills of the ghost with their keys, and the screens that it can choose from. */
-export function GhostTricks({ session }: { session: MatchSession }) {
+/** The skills of the ghost with their keys, and the screens that it can choose from. `blocked` says that somebody has thrown keys at it. */
+export function GhostTricks({ session, blocked }: { session: MatchSession; blocked: boolean }) {
   const [pauses, setPauses] = useState<Partial<Record<Trick, { until: number; long: number }>>>({});
   const [refusedAt, setRefusedAt] = useState(Number.NEGATIVE_INFINITY);
   const [chooses, setChooses] = useState(false);
@@ -80,13 +80,13 @@ export function GhostTricks({ session }: { session: MatchSession }) {
           </li>
         </ol>
       )}
-      {now - refusedAt < REFUSED_MS && <p role="status" className="hud-refused">ใช้ตรงนี้ไม่ได้</p>}
+      {(blocked || now - refusedAt < REFUSED_MS) && <p role="status" className="hud-refused">{blocked ? "ใช้สกิลไม่ได้ชั่วคราว" : "ใช้ตรงนี้ไม่ได้"}</p>}
       <ul className="hud-skills">
         {SKILLS.map(({ trick, name, picture, button }) => {
           const { until, long } = (trick && pauses[trick]) ?? { until: 0, long: 1 };
           const left = until - now;
           return (
-            <li key={name} data-skill={trick} data-waits={left > 0 || undefined} data-chosen={(trick === "screen" && chooses) || undefined}>
+            <li key={name} data-skill={trick} data-waits={left > 0 || (blocked && trick !== undefined) || undefined} data-chosen={(trick === "screen" && chooses) || undefined}>
               <span className="ink" style={ink(picture)} />
               {left > 0 && (
                 <>

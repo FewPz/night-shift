@@ -1,4 +1,4 @@
-import { Bone, Group, Skeleton, SkinnedMesh, type Sphere, type Vector3 } from "three";
+import { AdditiveBlending, Bone, type Color, Group, MeshBasicMaterial, Skeleton, SkinnedMesh, type Sphere, type Vector3 } from "three";
 import viewList from "../../assets/light/views.json";
 import type { Cell } from "../building/light-map";
 import type { BuildingUniforms } from "../building/uniforms";
@@ -58,15 +58,31 @@ export class Puppet {
     for (const mesh of this.meshes) mesh.visible = value;
   }
 
+  /** One more copy of it that shines through walls. It moves along, and whoever has it says when it can be seen. */
+  through(color: string): Group {
+    const copy = new Group();
+    const material = new MeshBasicMaterial({ color, transparent: true, opacity: 0.32, depthTest: false, depthWrite: false, blending: AdditiveBlending, fog: false });
+    for (const { geometry, skeleton, boundingSphere } of this.meshes) {
+      const mesh = new SkinnedMesh(geometry, material);
+      mesh.boundingSphere = boundingSphere;
+      mesh.bind(skeleton);
+      mesh.renderOrder = 5;
+      copy.add(mesh);
+    }
+    this.group.add(copy);
+    return copy;
+  }
+
   /** Draws nothing of it that is lower than this, or all of it. */
   cutAt(height = LOWEST): void {
     this.uniforms.lowest.value = height;
   }
 
-  /** Takes the light of the lamps and the reflections from where it stands now, or from another place on the floor. */
-  shine(position = this.group.position): void {
+  /** Takes the light of the lamps and the reflections from where it stands now, or from another place on the floor. `more` comes from all sides. */
+  shine(position = this.group.position, more?: Color): void {
     const { around, feet, view, viewLight } = this.uniforms;
     const room = this.light.read(position, around.value);
+    if (more) for (const side of around.value) side.add(more);
     feet.value = position.y;
     view.value = viewAt(room, position);
     viewLight.value.copy(this.building.zoneLight.value[VIEWS[view.value]!.room]!);

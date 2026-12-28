@@ -38,6 +38,9 @@ const VIEWS = viewList as unknown as Cell[];
 /** How fast lamps go out and come back when the ghost plays with them, in shares a second. */
 const LAMPS_FOLLOW = 14;
 
+/** In the finale every room is lit by an alarm: how much brighter than its lamps, the share of the other two colours, and in how many seconds it comes. */
+const ALARM = { bright: 2.1, rest: 0.045, comes: 2.6 };
+
 /** The building as three.js draws it. */
 export class BuildingView {
   readonly group = new Group();
@@ -50,6 +53,9 @@ export class BuildingView {
   /** Numbers of the room without light, and of the one where a screen flickers, or 0. */
   private haunted = { dark: 0, wavers: 0 };
   private last = 0;
+  /** Enough servers run again, and the light of the rooms turns red. */
+  finale = false;
+  private alarmed = 0;
 
   constructor(
     private readonly map: CompiledMap,
@@ -119,14 +125,23 @@ export class BuildingView {
 
   /** Lets the lamps flicker. Called once for every frame. */
   update(seconds: number): void {
-    const share = 1 - Math.exp(-LAMPS_FOLLOW * Math.max(0, Math.min(0.1, seconds - this.last)));
+    const passed = Math.max(0, Math.min(0.1, seconds - this.last));
+    const share = 1 - Math.exp(-LAMPS_FOLLOW * passed);
     this.last = seconds;
     const { dark, wavers } = this.haunted;
+    this.alarmed = Math.max(0, Math.min(1, this.alarmed + (this.finale ? passed : -passed) / ALARM.comes));
+    // It breathes once in three seconds. Anything that flashes could cause seizures.
+    const alarm = ALARM.bright * (0.8 + 0.2 * Math.sin(seconds * 2.1));
+    const { rooms } = this.map.data;
     this.lamps.forEach((lamp, zone) => {
       // Slower than three times a second, because more of it can cause seizures.
       const wanted = zone !== 0 && zone === dark ? 0 : zone !== 0 && zone === wavers ? 0.55 + 0.45 * Math.sin(seconds * 9) : 1;
       lamp.left += (wanted - lamp.left) * share;
       lamp.light.copy(lamp.full).multiplyScalar(lamp.left * (lamp.at?.(seconds) ?? 1));
+      if (this.alarmed === 0 || zone === 0 || zone > rooms.length) return;
+      const { x, y, z } = lamp.full;
+      const bright = Math.max(x, y, z) * alarm * lamp.left;
+      lamp.light.lerp(red.set(bright, bright * ALARM.rest, bright * ALARM.rest), this.alarmed);
     });
   }
 
@@ -135,6 +150,8 @@ export class BuildingView {
     return spaceAt(this.map.data, x, y, z);
   }
 }
+
+const red = new Vector3();
 
 function geometryOf(data: DrawData): BufferGeometry {
   const geometry = new BufferGeometry();
