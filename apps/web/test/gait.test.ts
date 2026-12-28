@@ -7,7 +7,7 @@ import { Hurt } from "../src/game/figure/hurt";
 import { measureMotion, newMotion } from "../src/game/figure/motion";
 import { Facing } from "../src/game/match/facing";
 
-const file = await Bun.file(new URL("../src/assets/figures/student.bin", import.meta.url)).arrayBuffer();
+const file = Bun.gunzipSync(await Bun.file(new URL("../src/assets/figures/student.bin", import.meta.url)).arrayBuffer()).buffer;
 const info = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, new DataView(file).getUint32(0, true)))) as FigureInfo;
 const SIDES = ["L", "R"] as const;
 /** What a shoe rolls over, seen from the ankle: its heel and its toes. */

@@ -1,6 +1,7 @@
 // Works out the light of the whole building with the graphics card: bun run light [quick]
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { chromium } from "@playwright/test";
 import { IT_BUILDING } from "@night-shift/shared/map";
 import { buildBuilding } from "../../apps/web/src/game/building/build";
@@ -108,7 +109,7 @@ const pictures = await Promise.all([
   compress({ width, height, pixels: amounts, quick }), compress({ width, height, pixels: ways, quick }),
   compress({ width: sheetWidth, height: sheetHeight, pixels: sheet, quick }),
 ]);
-const files = { "amounts.ktx2": pictures[0]!, "way.ktx2": pictures[1]!, "views.ktx2": pictures[2]!, "light.bin": file, "probes.bin": probes };
+const files = { "amounts.ktx2": pictures[0]!, "way.ktx2": pictures[1]!, "views.ktx2": pictures[2]!, "light.bin": gzipSync(file, { level: 9 }), "probes.bin": gzipSync(probes, { level: 9 }) };
 for (const [name, content] of Object.entries(files)) await Bun.write(join(OUTPUT, name), content);
 await Bun.write(join(OUTPUT, "views.json"), `${JSON.stringify(cells)}\n`);
 const megabytes = Object.entries(files).map(([name, { length }]) => `${name} ${(length / 1e6).toFixed(2)} MB`).join(", ");

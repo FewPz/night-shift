@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, ClampToEdgeWrapping, NoColorSpace, type Texture, type WebGLRenderer } from "three";
+import { fetchPacked } from "../../lib/fetch-packed";
 import { loadTexture } from "../building/textures";
 import { type Bone, type FigureInfo, VERTEX_BYTES } from "./format";
 
@@ -33,7 +34,7 @@ export function loadFigure(name: string, renderer: WebGLRenderer): Promise<Figur
 
 async function load(name: string, renderer: WebGLRenderer): Promise<Figure> {
   const [file, color, slope] = await Promise.all([
-    fetch(urlOf(`${name}.bin`)).then((response) => response.arrayBuffer()), loadTexture(urlOf(`${name}.color.ktx2`), renderer), loadTexture(urlOf(`${name}.slope.ktx2`), renderer),
+    fetchPacked(urlOf(`${name}.bin`)), loadTexture(urlOf(`${name}.color.ktx2`), renderer), loadTexture(urlOf(`${name}.slope.ktx2`), renderer),
   ]);
   slope.colorSpace = NoColorSpace;
   for (const texture of [color, slope]) {

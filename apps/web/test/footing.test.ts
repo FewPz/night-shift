@@ -7,7 +7,7 @@ import { measureMotion, newMotion } from "../src/game/figure/motion";
 import { Prowl } from "../src/game/figure/prowl";
 import { Facing } from "../src/game/match/facing";
 
-const file = await Bun.file(new URL("../src/assets/figures/night-shift.bin", import.meta.url)).arrayBuffer();
+const file = Bun.gunzipSync(await Bun.file(new URL("../src/assets/figures/night-shift.bin", import.meta.url)).arrayBuffer()).buffer;
 const info = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, new DataView(file).getUint32(0, true)))) as FigureInfo;
 const FRAME = 1 / 60;
 /** What a foot stands on, seen from the ankle: its heel and its toes. */

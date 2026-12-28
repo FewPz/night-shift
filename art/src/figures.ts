@@ -3,6 +3,7 @@
 // `quick` is coarser and for trying things out. `only` builds some modules of a figure that has them.
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { ATLAS } from "../../apps/web/src/game/figure/format";
 import { assemble } from "./figure/assemble";
 import { BONES } from "./figure/bones";
@@ -27,7 +28,8 @@ const say = (text: string) => console.log(`[figures] ${text}, after ${((performa
 await mkdir(output, { recursive: true });
 const wanted = FIGURES.filter((name) => words.includes(name));
 for (const name of wanted.length > 0 ? wanted : FIGURES) {
-  const { file, color, slope, triangles } = name === "student" ? await student() : await assemble(name, { quick, only: option("only")?.split(","), say });
+  const { file: loose, color, slope, triangles } = name === "student" ? await student() : await assemble(name, { quick, only: option("only")?.split(","), say });
+  const file = gzipSync(loose, { level: 9 });
   await Promise.all([Bun.write(join(output, `${name}.bin`), file), Bun.write(join(output, `${name}.color.ktx2`), color), Bun.write(join(output, `${name}.slope.ktx2`), slope)]);
   say(`${name} with ${triangles} triangles, ${[file, color, slope].map(({ length }) => `${(length / 1000).toFixed(0)} KB`).join(" + ")}`);
 }
