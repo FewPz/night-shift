@@ -29,6 +29,7 @@
     "figures": "bun art/src/figures.ts",
     "light": "bun art/src/light.ts",
     "ink": "bun art/src/ink.ts",
+    "sounds": "bun art/src/sounds.ts",
     "e2e": "bun run --filter @night-shift/e2e e2e",
     "db:generate": "bun run --filter @night-shift/api db:generate",
     "db:migrate": "bun run --filter @night-shift/api db:migrate"

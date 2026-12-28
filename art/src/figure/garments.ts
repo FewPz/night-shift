@@ -1,8 +1,9 @@
-// The clothes of the students, as a tailor would cut them: a shirt body, a sleeve and a trouser
-// leg. The other sleeve and leg are mirror images.
+// The clothes of the students, as a tailor would cut them: a shirt body, a sleeve, a trouser leg
+// and a skirt. The other sleeve and leg are mirror images.
 import { add, scale, subtract, unit, cross, type Vec2, type Vec3 } from "../../../apps/web/src/game/building/mesh";
-import { ARM, LEG, onArm, pusher, SLEEVE_ARM, TORSO } from "./body";
-import type { Cloth } from "./cloth";
+import { ARM, both, ELBOW, LEG, onArm, pusher, SLEEVE_ARM, TORSO } from "./body";
+import type { Bending, Cloth, Tube } from "./cloth";
+import { step } from "../noise";
 
 export type Ring = (u: number) => Vec3;
 
@@ -172,8 +173,18 @@ export const sleeve: Cloth = {
   seed: 23,
 };
 
+/** The same sleeve after the elbow has bent. Its folds are no finer than the triangles that have to show them. */
+export const bentSleeve: Cloth = { ...sleeve, levels: [[56, 124, 1000]] };
+export const bendElbow = (from: Tube): Bending => ({
+  from,
+  body: (share) => {
+    const turn = ELBOW.turn(share * ELBOW.most);
+    return { touch: pusher(SLEEVE_ARM.map((cone, i) => (i < 3 ? cone : { ...cone, a: turn(cone.a), b: turn(cone.b) })), 0.003), hold: (at) => (at[1] < ELBOW.at[1] ? turn(at) : at) };
+  },
+});
+
 /** One half of the trousers: above the crotch it ends at the middle of the body. */
-const aroundLeg = (y: number, x: number, outer: number, inner: number, front: number, back: number, z = 0): Ring => evenly((turn) => {
+export const aroundLeg = (y: number, x: number, outer: number, inner: number, front: number, back: number, z = 0): Ring => evenly((turn) => {
   const [c, s] = [Math.cos(turn * 2 * Math.PI), Math.sin(turn * 2 * Math.PI)];
   return [Math.max(0, x + c * (c > 0 ? outer : inner)), y, z - s * (s > 0 ? front : back)];
 });
@@ -208,6 +219,38 @@ export const leg: Cloth = {
   stiff: 0.55,
   levels: [[48, 96, 1000], [96, 192, 340], [144, 288, 110]],
   seed: 37,
+};
+
+/** Without its pleats. */
+const skirtShape = loft([
+  aroundBody({ y: flat(1.028), w: 0.151, front: 0.101, back: 0.103, n: 2 }),
+  aroundBody({ y: flat(0.985), w: 0.159, front: 0.107, back: 0.114, n: 2 }),
+  aroundBody({ y: flat(0.93), w: 0.173, front: 0.113, back: 0.13, n: 2.1 }),
+  aroundBody({ y: flat(0.88), w: 0.18, front: 0.119, back: 0.138, n: 2.1 }),
+  aroundBody({ y: flat(0.8), w: 0.187, front: 0.13, back: 0.146, n: 2.1 }),
+  aroundBody({ y: flat(0.65), w: 0.2, front: 0.15, back: 0.161, n: 2.1 }),
+  aroundBody({ y: flat(0.5), w: 0.213, front: 0.17, back: 0.177, n: 2.1 }),
+  aroundBody({ y: flat(0.37), w: 0.225, front: 0.187, back: 0.193, n: 2.1 }),
+]);
+export const PLEATS = 20;
+/** They are sewn flat down to here. */
+export const SEWN_DOWN = 0.9;
+
+export const skirt: Cloth = {
+  // Every pleat comes out slowly, and goes back at once below the next one.
+  cut: (u, v) => {
+    const at = skirtShape(u, v);
+    const phase = (u * PLEATS) % 1;
+    const out = (phase < 0.75 ? phase / 0.75 : (1 - phase) / 0.25) - 0.5;
+    const facing = unit(cross(subtract(skirtShape(u + 0.01, v), skirtShape(u - 0.01, v)), subtract(skirtShape(u, Math.min(1, v + 0.01)), skirtShape(u, Math.max(0, v - 0.01)))));
+    return add(at, facing, out * (0.002 + 0.013 * step(SEWN_DOWN, 0.45, at[1])));
+  },
+  loose: () => [0.004, 0.004],
+  held: (u, v) => skirtShape(u, v)[1] > SEWN_DOWN,
+  touch: pusher(both(LEG), 0.008),
+  stiff: 0.4,
+  levels: [[80, 60, 700], [160, 120, 260]],
+  seed: 53,
 };
 
 export type { Vec2 };

@@ -1,12 +1,19 @@
-import { AdditiveBlending, Bone, type Color, Group, MeshBasicMaterial, Skeleton, SkinnedMesh, type Sphere, type Vector3 } from "three";
+import { AdditiveBlending, Bone, type Color, Group, MeshBasicMaterial, SkinnedMesh, type Sphere, Vector3 } from "three";
 import viewList from "../../assets/light/views.json";
 import type { Cell } from "../building/light-map";
 import type { BuildingUniforms } from "../building/uniforms";
 import { figureMaterials, figureUniforms, LOWEST } from "./figure-material";
+import { Ground } from "./footing";
+import { Joints } from "./joints";
 import type { LightAround } from "./light-around";
 import type { Figure } from "./load";
+import { Skirt } from "./skirt";
+import { Strand } from "./strand";
 
 const VIEWS = viewList as unknown as Cell[];
+/** Long hair that is tied behind the head, and the back that it falls on. */
+const HAIR = { tail: new Vector3(0.001, -0.073, -0.001), stiff: 70, calm: 5, air: 0.8 };
+const BACK = { at: new Vector3(0, 1.38, 0.122), out: new Vector3(0, 0.3, 0.954), to: 4 };
 
 /** A figure on its bones, in the light of the place where it stands. Move the `group` to move it. */
 export class Puppet {
@@ -14,6 +21,9 @@ export class Puppet {
   readonly bones: Readonly<Record<string, Bone>>;
   private readonly uniforms = figureUniforms();
   private readonly meshes: SkinnedMesh[] = [];
+  /** The skirt and the long hair of the second student. */
+  private readonly ground = new Ground();
+  private readonly loose: readonly (Skirt | Strand)[];
 
   constructor(
     figure: Figure,
@@ -30,7 +40,12 @@ export class Puppet {
     });
     this.bones = Object.fromEntries(bones.map((bone) => [bone.name, bone]));
     this.group.updateMatrixWorld(true);
-    const skeleton = new Skeleton(bones);
+    const { tail1, tail2, tail3, tail4, chest } = this.bones;
+    this.loose = tail1 ? [
+      new Skirt(this.bones),
+      new Strand([tail1, tail2!, tail3!, tail4!], { ...HAIR, on: { bone: chest!, ...BACK } }),
+    ] : [];
+    const skeleton = new Joints(bones, figure.bends);
     const materials = figureMaterials(figure, building, this.uniforms);
     for (const [geometry, material] of [[figure.body, materials.body], [figure.hair, materials.hair]] as const) {
       if (geometry.index!.count === 0) continue;
@@ -38,9 +53,17 @@ export class Puppet {
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.boundingSphere = reach.clone();
       mesh.bind(skeleton);
+      if (geometry.morphAttributes.position) mesh.morphTargetInfluences = skeleton.folds;
       this.meshes.push(mesh);
       this.group.add(mesh);
     }
+  }
+
+  /** Lets hang down what is loose on it, when everything else is in its place. */
+  hang(delta: number): void {
+    if (this.loose.length === 0) return;
+    this.ground.follow(this.group);
+    for (const one of this.loose) one.update(this.ground, delta);
   }
 
   /** How bright its screens and little lamps are, where 1 is as bright as they are painted. */
@@ -62,8 +85,8 @@ export class Puppet {
   through(color: string): Group {
     const copy = new Group();
     const material = new MeshBasicMaterial({ color, transparent: true, opacity: 0.32, depthTest: false, depthWrite: false, blending: AdditiveBlending, fog: false });
-    for (const { geometry, skeleton, boundingSphere } of this.meshes) {
-      const mesh = new SkinnedMesh(geometry, material);
+    for (const { geometry, skeleton, boundingSphere, morphTargetInfluences } of this.meshes) {
+      const mesh = Object.assign(new SkinnedMesh(geometry, material), { morphTargetInfluences });
       mesh.boundingSphere = boundingSphere;
       mesh.bind(skeleton);
       mesh.renderOrder = 5;

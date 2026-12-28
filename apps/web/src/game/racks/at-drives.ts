@@ -1,24 +1,28 @@
-import { type Object3D, Vector3 } from "three";
-import type { Workable } from "../figure/at-work";
+import { MathUtils, type Object3D, Quaternion, Vector3 } from "three";
+import { type Hold, newEffort, type Workable } from "../figure/at-work";
+import { OUT, type Side } from "../figure/feet";
+import { aiming, TOUCHES } from "../figure/hand";
+import { cue } from "../sound/cues";
 
-const SIDES = ["L", "R"] as const;
-/** Metres from the middle of a rack to the hand that is next to its keys and to the other one, and how high above the floor each of them reaches. */
-const ASIDE = { near: 0.05, far: 0.18 } as const;
-const HEIGHTS = { near: [0.56, 0.66], far: [0.38, 0.54] } as const;
-/** The handles of the drives, and how far one is pulled out, in metres. */
-const [FACE, PULLED] = [0.268, 0.06];
-/** How fast a hand gets to another drive, and pulls it and lets it go again, in shares a second. */
-const [FOLLOWS, PULLS] = [9, 3.2];
+/** Where the drives are that a hand gets to, in metres from the middle of the rack and above the floor, and where their front is. */
+const [ASIDE, HEIGHTS, FACE] = [[0.075, 0.16], [0.47, 0.63], 0.2575] as const;
+/** That hand is turned like this. The tip of its middle finger touches the drives. */
+const PRESSES = { aims: [-4, -40, 60], touches: [0.182, 0.008, 0.049], closes: [0.9, 0.8, 1.05, 1, 0.9] } as const;
+/** From one drive to the next it goes so far back, for so many seconds. Two of them are at least so far from each other. */
+const [BACK, HOPS, APART] = [0.045, 0.3, 0.05];
+/** The other hand holds on to the tray of the keys above them, from the side. */
+const STEADIES = { at: [0.216, 0.982, 0.41], aims: [5, 90, 180], touches: TOUCHES.holds, closes: [1, 0.12, 0.12, 0.12, 0.12] } as const;
+/** How much they lean into it. */
+const WEIGHT = 0.35;
 
-/** What somebody has their hands on who kneels beside the keys of a rack: the drives of the servers under them. `side` is -1 to the left of the keys. */
+/** What somebody has their hands on who kneels beside the keys of a rack: the drives of the servers under them, which they press in. `side` is -1 to the left of the keys. */
 export class AtDrives implements Workable {
-  pulls = 0;
-  private readonly at = { L: new Vector3(), R: new Vector3() };
-  private readonly goals = { L: new Vector3(), R: new Vector3() };
-  /** How far each hand is with its pull, from 1 to 0. */
-  private readonly pull = { L: 0, R: 0 };
-  private next: "L" | "R" = "L";
-  /** Seconds until the next pull. */
+  readonly effort = newEffort();
+  private readonly at = new Vector3();
+  private readonly from = new Vector3();
+  private readonly to = new Vector3();
+  /** Seconds since the hand left the last drive, and until it leaves this one. */
+  private since = HOPS;
   private pause = 0;
 
   constructor(
@@ -27,45 +31,53 @@ export class AtDrives implements Workable {
     private readonly side: -1 | 1,
     private readonly rack: Pick<Workable, "isSlammed">,
   ) {
-    for (const hand of SIDES) {
-      this.choose(hand);
-      this.at[hand].copy(this.goals[hand]);
-    }
+    this.choose();
+    this.from.copy(this.to);
   }
 
   get isSlammed(): boolean {
     return this.rack.isSlammed;
   }
 
-  /** They pull at a drive, and take another one with the other hand. */
+  /** They take another drive. */
   tap(): void {
-    this.pull[this.next] = 1;
-    this.pulls++;
-    this.next = this.next === "L" ? "R" : "L";
-    this.choose(this.next);
+    this.from.copy(this.at);
+    this.since = 0;
+    this.choose();
+    // It rattles first, and snaps in when the hand is there.
+    cue("drive", this.front.getWorldPosition(heard));
   }
 
-  grip(hand: "L" | "R", out: Vector3): Vector3 {
-    out.copy(this.at[hand]).z += PULLED * Math.sin(Math.PI * this.pull[hand]);
-    return this.front.localToWorld(out);
+  hold(side: Side, out: Hold): void {
+    const steadies = OUT[side] === this.side;
+    const { aims: [pitch, yaw, roll], touches, closes } = steadies ? STEADIES : PRESSES;
+    const [x, y, z] = STEADIES.at;
+    this.front.localToWorld(steadies ? out.at.set(x * this.side, y, z) : out.at.copy(this.at));
+    aiming(side, pitch, yaw, roll, out.turn).premultiply(this.front.getWorldQuaternion(whole));
+    [out.shape, out.touches, out.closes] = [steadies ? "holds" : "flat", touches, closes];
+    if (!steadies) this.effort.sees.copy(out.at);
   }
 
   /** `works` says whether somebody is there. */
   update(works: boolean, delta: number): void {
     if (!works) return;
-    for (const hand of SIDES) {
-      this.pull[hand] = Math.max(0, this.pull[hand] - PULLS * delta);
-      this.at[hand].lerp(this.goals[hand], 1 - Math.exp(-FOLLOWS * delta));
-    }
     this.pause -= delta;
-    if (this.pause > 0) return;
-    this.tap();
-    this.pause = 0.5 + Math.random() * 1.1;
+    if (this.pause <= 0) {
+      this.tap();
+      this.pause = 0.5 + Math.random() * 1.1;
+    }
+    this.since += delta;
+    const share = Math.min(1, this.since / HOPS);
+    this.at.lerpVectors(this.from, this.to, MathUtils.smootherstep(share, 0, 1)).z += BACK * Math.sin(Math.PI * share);
+    this.effort.back = -WEIGHT * MathUtils.pingpong(MathUtils.clamp((this.since - 0.7 * HOPS) / HOPS, 0, 2), 1);
   }
 
-  private choose(hand: "L" | "R"): void {
-    const place = (hand === "R") === this.side < 0 ? "near" : "far";
-    const [low, high] = HEIGHTS[place];
-    this.goals[hand].set(this.side * (ASIDE[place] + (Math.random() - 0.5) * 0.05), low + (high - low) * Math.random(), FACE);
+  private choose(): void {
+    const { side, to, from } = this;
+    do to.set(side * MathUtils.lerp(...ASIDE, Math.random()), MathUtils.lerp(...HEIGHTS, Math.random()), FACE);
+    while (to.distanceTo(from) < APART);
   }
 }
+
+const whole = new Quaternion();
+const heard = new Vector3();

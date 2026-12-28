@@ -1,0 +1,129 @@
+import type { Item } from "@night-shift/shared";
+import { IT_BUILDING, toVec3 } from "@night-shift/shared/map";
+import { useFrame } from "@react-three/fiber";
+import { useEffect, useState } from "react";
+import { type Camera, MathUtils, Vector3 } from "three";
+import { wallBetween } from "../boxes/sight";
+import type { NightShift } from "../figure/night-shift";
+import type { MatchSession, RosterEntry } from "../match/match-session";
+import type { OwnRepair } from "../match/own-repair";
+import type { OwnSearch } from "../match/own-search";
+import { PUSHES } from "../racks/at-keys";
+import type { RackView } from "../racks/rack-view";
+import { type Cue, listen } from "./cues";
+import { floorAt } from "./floor";
+import { Happenings } from "./happenings";
+import { Told } from "./hearing";
+import { Heart } from "./heart";
+import { speakers } from "./speakers";
+import { Surroundings } from "./surroundings";
+import { AFRAID, type Sound, SOUNDS } from "./table";
+
+const BOXES = new Map(IT_BUILDING.data.boxes.map(({ id, at }) => [id, new Vector3().copy(toVec3(at))]));
+/** Whoever hears a strength of this or more hears somebody run. */
+const RUNS = 0.7;
+/** Seconds that a lid needs to fall, and cables to get to somebody, from the last blow to the end, and until everything is where it was before a match. */
+const [FALLS, FLIES, ENDS, SETTLES] = [0.14, 0.13, 1, 1.5];
+/** The height of the chest of the ghost, in metres. */
+const CHEST = 1.2;
+
+/** What is heard of a cue. */
+function soundOf(cue: Cue, { x, y, z }: Vector3, strength: number): Sound | undefined {
+  if (cue === "step") return `${strength < RUNS ? "walk" : "run"}-${floorAt(x, y, z)}`;
+  // Every bite tells of itself, and the fire is there a moment later.
+  return isQuiet(cue) ? undefined : cue;
+}
+const isQuiet = (cue: Cue): cue is Extract<Item, "noodles" | "coffee" | "firewall"> => cue === "noodles" || cue === "coffee" || cue === "firewall";
+
+interface MatchSoundsProps {
+  session: MatchSession;
+  roster: readonly RosterEntry[];
+  /** What the player does at a box and at a rack. */
+  own: OwnSearch;
+  repair: OwnRepair;
+  racks: ReadonlyMap<string, RackView>;
+  ghost: NightShift;
+  /** The head of the player. */
+  eyes: Vector3;
+}
+
+/** Everything that can be heard in a match. It has to come after everybody who moves something. */
+export function MatchSounds({ session, roster, own, repair, racks, ghost, eyes }: MatchSoundsProps) {
+  const { finale } = session;
+  useEffect(() => {
+    speakers.play(finale ? "finale" : "match");
+    return () => speakers.play("launch");
+  }, [finale]);
+  const [now] = useState(() => ({
+    happenings: new Happenings(session, (rack) => (racks.get(rack)?.plugShare ?? 0) >= PUSHES[1]),
+    surroundings: new Surroundings(), heart: new Heart(), told: new Told(),
+    /** How the last command ended. */
+    end: "",
+  }));
+
+  useEffect(() => {
+    speakers.prepare(Object.keys(SOUNDS) as Sound[]);
+    const hear = (sound: Sound, at: Vector3, strength = 1, late = 0) => {
+      if (now.told.isNew(sound, at, performance.now() / 1000)) speakers.mixer?.play(sound, { at: at.clone(), strength, late });
+    };
+    const detach = [
+      listen((cue, at, strength) => {
+        // When a match begins or ends, all lids fall shut at once, and nobody has done that.
+        if (cue === "lid-shut" && performance.now() / 1000 - now.happenings.putBackAt < SETTLES) return;
+        const sound = soundOf(cue, at, strength);
+        if (sound) hear(sound, at, strength, sound === "slam" ? FALLS : 0);
+      }),
+      session.onBoxSlammed((id) => hear("slam", BOXES.get(id)!, 1, FALLS)),
+      session.onCables(({ x, y, z, caught }) => {
+        hear("cables", ghost.readHand(new Vector3()));
+        if (caught) hear("caught", new Vector3(x, y, z), 1, FLIES);
+      }),
+      session.onSearchCheck(() => BOXES.has(own.box) && speakers.mixer?.play("latch", { at: BOXES.get(own.box), faster: 0.75 })),
+      session.onRepairCommand(() => speakers.mixer?.play("asks")),
+      session.onTrickPause(({ failed }) => failed && speakers.mixer?.play("refused")),
+      session.onMatchOver((result) => {
+        const { mixer } = speakers;
+        if (!mixer || result.end === "ghost-left") return;
+        now.happenings.end(mixer, session.getSnapshot().roster, result);
+        const score = result.players.find(({ id }) => id === session.selfId)?.score ?? 0;
+        mixer.play(score > 0 ? "won" : "lost", { late: ENDS });
+      }),
+    ];
+    return () => {
+      for (const stop of detach) stop();
+      speakers.silence();
+    };
+  }, [session, own, ghost, now]);
+
+  useFrame(({ camera, clock }, delta) => {
+    const { mixer } = speakers;
+    if (!mixer) return;
+    const time = performance.now() / 1000;
+    const { phase } = session.getSnapshot();
+    now.happenings.hear(mixer, roster, phase, time, clock.elapsedTime);
+    now.surroundings.hear(mixer, eyes, { now: time, clock: clock.elapsedTime, darkRoom: session.haunting.darkRoom, finale });
+
+    const end = repair.card(performance.now())?.end ?? "";
+    if (end !== now.end && end) mixer.play(end === "missed" ? "wrong" : "right");
+    now.end = end;
+
+    const self = roster.find(({ isSelf }) => isSelf);
+    const hunts = self?.role === "ghost" && session.sees;
+    const flees = self?.role === "survivor" && self.life === "up" && roster.some(({ role }) => role === "ghost");
+    const fear = phase !== "playing" ? 0 : hunts ? 0.5 + 0.5 * session.seek : flees ? fearOf(ghost, eyes, camera) : 0;
+    const beat = now.heart.beat(fear, time, delta);
+    if (beat > 0) mixer.play("heart", { strength: beat });
+    mixer.update(eyes, camera);
+  });
+  return null;
+}
+
+/** How near the ghost is, from 0 to 1, as long as a survivor can see that themselves. */
+function fearOf({ group: { position }, under }: NightShift, eyes: Vector3, camera: Camera): number {
+  chest.copy(position).y += CHEST;
+  const far = chest.distanceTo(eyes);
+  if (under > 0 || far > AFRAID || wallBetween(camera.position, chest)) return 0;
+  const { x, y, z } = chest.project(camera);
+  return Math.max(Math.abs(x), Math.abs(y)) < 1 && z < 1 ? MathUtils.mapLinear(far, 0, AFRAID, 1, 0.3) : 0;
+}
+const chest = new Vector3();

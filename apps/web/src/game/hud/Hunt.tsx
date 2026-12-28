@@ -2,9 +2,9 @@ import { useEffect, useRef } from "react";
 import type { MatchSession } from "../match/match-session";
 
 /** Seconds until the edges are red, and until nothing is left of it. */
-const [COMES, GOES] = [0.3, 2.5];
+export const [COMES, GOES] = [0.3, 2.5];
 /** How often a second it beats, like a heart, and how much. Slow enough for everybody's eyes. */
-const [BEATS, STRENGTH] = [1.3, 0.16];
+export const [BEATS, STRENGTH] = [1.3, 0.16];
 
 /**
  * The edges of the screen turn red while the ghost sees somebody, more so the more blood seek it has, and everything goes

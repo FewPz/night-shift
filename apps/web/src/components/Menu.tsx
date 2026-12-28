@@ -11,6 +11,7 @@ import { DutySlip } from "./DutySlip";
 import { FormDialog, NameDialog } from "./FormDialog";
 import { Phrases } from "./Phrases";
 import { DoorSign, SlideSign } from "./signs";
+import { Volumes } from "./Volumes";
 
 const MenuScene = lazy(() => import("../game/scene/MenuScene"));
 
@@ -113,6 +114,7 @@ export function Menu({ enterRoom }: { enterRoom: (code: string) => Promise<void>
           ) : (
             <div className="empty-slot" />
           )}
+          <Volumes />
         </div>
       </nav>
 

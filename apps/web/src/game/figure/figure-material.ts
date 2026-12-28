@@ -84,6 +84,10 @@ vMaterial = int(aMaterial + 0.5);
 vRest = position;
 vAt = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vFacing = mat3(modelMatrix) * objectNormal;
+#ifndef STRANDS
+  // Shadows are looked up a little in front of the side that is seen, which can be the inside of a cloth.
+  if (dot(transformedNormal, mvPosition.xyz) > 0.25 * length(mvPosition.xyz)) transformedNormal = -transformedNormal;
+#endif
 `;
 
 const FRAGMENT_PARS = /* glsl */ `
@@ -225,8 +229,9 @@ vec2 spotX = dFdx(vSpot);
 vec2 spotY = dFdy(vSpot);
 vec3 acrossY = cross(stepY, flatNormal);
 vec3 acrossX = cross(flatNormal, stepX);
-// Pictures of figures are twice as wide as they are high.
-vec3 right = (acrossY * spotX.x + acrossX * spotY.x) * 2.0;
+// Not every picture is as wide as it is high.
+vec2 pictureSize = vec2(textureSize(figureSlope, 0));
+vec3 right = (acrossY * spotX.x + acrossX * spotY.x) * (pictureSize.x / pictureSize.y);
 vec3 below = acrossY * spotX.y + acrossX * spotY.y;
 float longest = max(dot(right, right), dot(below, below));
 float shorten = longest > 0.0 ? inversesqrt(longest) * faceDirection : 0.0;

@@ -1,0 +1,181 @@
+import { describe, expect, test } from "bun:test";
+import { IT_BUILDING } from "@night-shift/shared/map";
+import type { Phase } from "@night-shift/shared/net";
+import { Vector3 } from "three";
+import type { RosterEntry } from "../src/game/match/match-session";
+import { Happenings } from "../src/game/sound/happenings";
+import { Heart } from "../src/game/sound/heart";
+import { Surroundings } from "../src/game/sound/surroundings";
+import type { Sound } from "../src/game/sound/table";
+
+const FINE = { life: "up", health: 100, stamina: 1, crouched: false, helping: "", doing: "", stun: 0 };
+const PLACE = { x: 20, y: 0, z: 20 };
+
+/** A match with a ghost and two others, without a server. */
+function newMatch() {
+  const bodies: Record<string, typeof FINE> = { ghost: { ...FINE, health: 300 }, one: { ...FINE }, two: { ...FINE } };
+  const session = {
+    bodyOf: (id: string) => bodies[id],
+    readPose: (_: string, pose: object) => Boolean(Object.assign(pose, PLACE)),
+    breath: { stamina: 1, breathless: false },
+    haunting: { darkRoom: "", lockedDoor: "", screen: "", emerges: false, lift: "waits", liftAt: 0 },
+    things: new Map<string, typeof PLACE>(),
+    set: { traps: new Map<string, typeof PLACE>(), fires: new Map<string, typeof PLACE>() },
+    racks: new Map([[IT_BUILDING.data.racks[0]!.id, { needs: "repair" }]]),
+    finale: false,
+  };
+  const roster = [["ghost", "ghost"], ["one", "survivor"], ["two", "survivor"]].map(([id, role]) => ({ id, role, look: id === "two" ? "skirt" : "trousers", isSelf: id === "one" })) as unknown as RosterEntry[];
+  const pushed = new Set<string>();
+  const happenings = new Happenings(session as never, (rack) => pushed.has(rack));
+  let heard: Sound[] = [];
+  const mixer = { play: (sound: Sound) => void heard.push(sound), hold: (_: string, sound: Sound) => void heard.push(sound) };
+  let now = 100;
+  const tell = (what: () => void) => {
+    heard = [];
+    what();
+    // The ghost breathes whenever it wants.
+    return heard.filter((sound) => sound !== "breath-ghost").sort();
+  };
+  return {
+    bodies, session, pushed,
+    /** What is heard in the next picture. */
+    next: (phase: Phase = "playing", pause = 0.02) => tell(() => happenings.hear(mixer, roster, phase, (now += pause), now)),
+    end: (life: string) => tell(() => happenings.end(mixer, roster, { end: "all-dead", players: [{ id: "one", life }] } as never)),
+  };
+}
+
+describe("what has happened", () => {
+  test("a blow, a fall and help are heard once", () => {
+    const { bodies, next } = newMatch();
+    expect(next()).toEqual([]);
+    bodies.two!.health = 50;
+    expect(next()).toEqual(["hit", "hurt-woman"]);
+    expect(next()).toEqual([]);
+    Object.assign(bodies.two!, { health: 0, life: "down" });
+    expect(next()).toEqual(["fall", "groan-woman", "hit"]);
+    Object.assign(bodies.two!, { health: 50, life: "up" });
+    expect(next()).toEqual(["effort-woman"]);
+    bodies.ghost!.health = 200;
+    expect(next()).toEqual(["shock"]);
+  });
+
+  test("a door creaks as often as somebody leans against it", () => {
+    const { bodies, next } = newMatch();
+    const hear = (seconds: number) => Array.from({ length: seconds * 50 }, () => next()).flat();
+    expect(hear(3)).toEqual([]);
+    bodies.one!.doing = "escapes";
+    expect(hear(6)).toEqual(["strain", "strain", "strain", "strain"]);
+    bodies.one!.doing = "";
+    expect(hear(3)).toEqual([]);
+  });
+
+  test("the last blow is heard, and nothing when everybody is put back after it", () => {
+    const { bodies, session, next, end } = newMatch();
+    bodies.one!.health = 25;
+    session.things.set("usb 1", PLACE);
+    session.haunting.darkRoom = "207";
+    next();
+    expect(end("dead")).toEqual(["dies-man", "fall", "hit"]);
+    expect(next()).toEqual([]);
+    bodies.one!.health = 100;
+    session.things.clear();
+    session.haunting.darkRoom = "";
+    expect(next("waiting")).toEqual([]);
+  });
+
+  test("whoever has just come in, or was away, hears nothing of what was before", () => {
+    const { bodies, session, next } = newMatch();
+    session.haunting.darkRoom = "207";
+    session.set.traps.set("1", PLACE);
+    expect(next()).toEqual([]);
+    session.haunting.darkRoom = "";
+    session.set.traps.clear();
+    bodies.one!.health = 10;
+    expect(next("playing", 30)).toEqual([]);
+  });
+
+  test("things tell where they are laid and taken, but not what lies in a box that opens", () => {
+    const { session, next } = newMatch();
+    next();
+    session.things.set(IT_BUILDING.data.boxes[0]!.id, PLACE);
+    expect(next()).toEqual([]);
+    session.things.clear();
+    expect(next()).toEqual(["take"]);
+    session.things.set("usb 1", PLACE);
+    expect(next()).toEqual(["drop"]);
+    session.set.traps.set("1", PLACE);
+    expect(next()).toEqual([]);
+    session.set.traps.clear();
+    expect(next()).toEqual(["snare"]);
+  });
+
+  test("a part goes in once, whether the picture or the server is the first to know", () => {
+    const { session, pushed, next } = newMatch();
+    const { id } = IT_BUILDING.data.racks[0]!;
+    const needs = (part: string) => void session.racks.set(id, { needs: part });
+    needs("usb");
+    expect(next()).toEqual([]);
+    pushed.add(id);
+    expect(next()).toEqual(["part-in"]);
+    needs("lan");
+    expect(next()).toEqual([]);
+    pushed.clear();
+    expect(next()).toEqual([]);
+    needs("repair");
+    expect(next()).toEqual(["part-in"]);
+    expect(next()).toEqual([]);
+    // It is put back when a match is over.
+    needs("usb");
+    expect(next("waiting")).toEqual([]);
+  });
+
+  test("the lift, a door, a server and the finale", () => {
+    const { session, next } = newMatch();
+    next();
+    session.haunting.lift = "leaves";
+    expect(next()).toEqual(["lift-closes", "lift-moves"]);
+    expect(next()).toEqual(["lift-moves"]);
+    Object.assign(session.haunting, { lift: "waits", liftAt: 1 });
+    expect(next()).toEqual(["lift-opens", "lift-rings"]);
+    session.haunting.lockedDoor = IT_BUILDING.layout.doors![0]!.id;
+    expect(next()).toEqual(["cables-grow", "door-shuts"]);
+    session.racks.set(IT_BUILDING.data.racks[0]!.id, { needs: "nothing" });
+    expect(next()).toEqual(["server-starts"]);
+    for (let i = 0; i < 3; i++) next("playing", 0.9);
+    expect(next()).toEqual(["server-runs"]);
+    session.finale = true;
+    expect(next()).toEqual(["exit-opens", "exit-opens", "server-runs"]);
+  });
+});
+
+test("the heart comes quickly, goes slowly, and beats as often as the edges of the screen", () => {
+  const heart = new Heart();
+  const beats = (fear: number, from: number, seconds: number) =>
+    Array.from({ length: seconds * 60 }, (_, i) => heart.beat(fear, from + i / 60, 1 / 60)).filter((loud) => loud > 0);
+  expect(beats(0, 0, 5)).toEqual([]);
+  expect(beats(1, 5, 10).length).toBe(13);
+  const last = beats(0, 15, 10);
+  expect(last.length).toBeLessThanOrEqual(4);
+  expect(last).toEqual([...last].sort((a, b) => b - a));
+});
+
+test("the building sounds where people are", () => {
+  const flickers = IT_BUILDING.data.rooms.find(({ light }) => light.flicker)!;
+  const ears = new Vector3((flickers.x[0] + flickers.x[1]) / 2, flickers.y + 1.6, (flickers.z[0] + flickers.z[1]) / 2);
+  const around = new Surroundings();
+  let held: { key: string; sound: Sound; strength?: number }[] = [];
+  const mixer = { play: () => {}, hold: (key: string, sound: Sound, how?: { strength?: number }) => void held.push({ key, sound, strength: how?.strength }) };
+  const at = (now: number, darkRoom = "", finale = false) => {
+    held = [];
+    around.hear(mixer, ears, { now, clock: now, darkRoom, finale });
+    return held;
+  };
+  const kinds = (all: typeof held) => new Set(all.map(({ sound }) => sound));
+  expect(kinds(at(1))).toEqual(new Set(["room", "wind", "lamp"]));
+  expect(new Set(at(2).map(({ key }) => key)).size).toBe(held.length);
+  expect(kinds(at(3, flickers.id))).toEqual(new Set(["room", "wind"]));
+  const alarm = (now: number) => at(now, "", true).find(({ sound }) => sound === "alarm")!.strength!;
+  expect(alarm(4)).toBe(1);
+  expect(alarm(60)).toBeLessThan(0.5);
+  expect(kinds(at(61)).has("alarm")).toBe(false);
+});

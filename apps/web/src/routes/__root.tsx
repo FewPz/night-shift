@@ -1,4 +1,6 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { speakers } from "../game/sound/speakers";
 import appCss from "../styles/app.css?url";
 
 export const Route = createRootRoute({
@@ -14,6 +16,7 @@ export const Route = createRootRoute({
 });
 
 function RootComponent() {
+  useEffect(() => speakers.attach(), []);
   return (
     <html lang="th">
       <head>

@@ -115,8 +115,8 @@ function hardware(): Patch[] {
   tube(rods, rod([[-0.0185, HASP.y, HASP.z], [0.0185, HASP.y, HASP.z]], 0.0034), { region: REGIONS.rods, follow: only("lid"), sides: 6, spot: along(0, 0.2) });
   const loop: Vec3[] = [[0, STAPLE.y + 0.0085, STAPLE.z + 0.001], [0, STAPLE.y + 0.0085, STAPLE.out + 0.006], [0, STAPLE.y + 0.0045, STAPLE.out], [0, STAPLE.y - 0.0045, STAPLE.out], [0, STAPLE.y - 0.0085, STAPLE.out + 0.006], [0, STAPLE.y - 0.0085, STAPLE.z + 0.001]];
   tube(rods, rod(loop, 0.0024), { region: REGIONS.rods, follow: only("base"), sides: 5, up: [1, 0, 0], spot: along(0.2, 0.5) });
-  tube(rods, rod(shackle(), SHACKLE), { region: REGIONS.rods, follow: only("hasp"), sides: 6, up: [0, 0, 1], spot: along(0.5, 1) });
-  tube(rods, rod([inLock(0.0125, 0.016, 0), inLock(0.0125, 0.0205, 0)], SHACKLE), { region: REGIONS.rods, follow: only("hasp"), sides: 6, up: [0, 0, 1], spot: along(0.9, 1) });
+  tube(rods, rod(shackle(), SHACKLE), { region: REGIONS.rods, follow: only("padlock"), sides: 6, up: [0, 0, 1], spot: along(0.5, 1) });
+  tube(rods, rod([inLock(0.0125, 0.016, 0), inLock(0.0125, 0.0205, 0)], SHACKLE), { region: REGIONS.rods, follow: only("padlock"), sides: 6, up: [0, 0, 1], spot: along(0.9, 1) });
   for (const { side, lifted } of HANDLES) {
     const bail = (z: number, down: number): Vec3 => [side * (BODY.x + 0.0072 + Math.sin(lifted) * down), HANDLE.y + 0.009 - Math.cos(lifted) * down, z];
     const { half } = HANDLE;
@@ -130,7 +130,7 @@ function hardware(): Patch[] {
   }
 
   const lock = newPatch("padlock", "coat");
-  block(lock, LOCK, LOCK_HALF, LOCK_WINDOWS, REGIONS.padlock, only("hasp"), lockBody);
+  block(lock, LOCK, LOCK_HALF, LOCK_WINDOWS, REGIONS.padlock, only("padlock"), lockBody);
 
   const hinges = newPatch("hinge", "coat");
   for (const x of HINGES) {

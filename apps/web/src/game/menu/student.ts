@@ -1,6 +1,5 @@
-import type { Object3D } from "three";
 import type { Vec3 } from "../building/mesh";
-import type { Actor } from "../figure/cast";
+import type { Person } from "../figure/person";
 import { Sway } from "../scene/sway";
 import { lastFail } from "./cues";
 
@@ -24,33 +23,30 @@ const LOOKS_AWAY = [0.45, 2.7] as const;
 
 /** A student who would rather not be here: hardly moves, watches us, and turns around when the lamp has failed. */
 export class Student {
-  private readonly bent: readonly (readonly [bone: Object3D, by: Vec3])[];
-  private readonly arms: readonly (readonly [bone: Object3D, to: Vec3])[];
-  private readonly looking: readonly (readonly [bone: Object3D, share: number])[];
   private readonly gaze = new Sway(38, 10.5, AWAY, TO_US);
 
-  constructor(private readonly actor: Actor, at: Vec3) {
-    const { group } = actor;
+  constructor(private readonly person: Person, at: Vec3) {
+    const { group } = person;
     group.position.set(...at);
     group.rotation.y = (TURNED * Math.PI) / 180;
     const bones = <T>(values: Readonly<Record<string, T>>) => Object.entries(values).map(([name, value]) => [group.getObjectByName(name)!, value] as const);
-    this.bent = bones(BENT);
-    this.arms = bones(ARMS);
-    this.looking = bones(LOOKING);
+    const [bent, arms, looking] = [bones(BENT), bones(ARMS), bones(LOOKING)];
     this.gaze.value = TO_US;
+    person.poses = () => {
+      for (const [{ rotation }, [x, y, z]] of bent) rotation.set(rotation.x + x, rotation.y + y, rotation.z + z);
+      for (const [{ rotation }, to] of arms) rotation.set(...to);
+      // Looks around less than somebody who waits for a lift.
+      for (const [{ rotation }, share] of looking) rotation.y = rotation.y * 0.2 + this.gaze.value * share;
+    };
   }
 
   get group() {
-    return this.actor.group;
+    return this.person.group;
   }
 
   update(seconds: number, delta: number): void {
-    this.actor.update(STILL, seconds, delta);
-    for (const [{ rotation }, [x, y, z]] of this.bent) rotation.set(rotation.x + x, rotation.y + y, rotation.z + z);
-    for (const [{ rotation }, to] of this.arms) rotation.set(...to);
     const { since } = lastFail(seconds);
-    const gaze = this.gaze.update(since > LOOKS_AWAY[0] && since < LOOKS_AWAY[1] ? AWAY : TO_US, delta);
-    // Looks around less than somebody who waits for a lift.
-    for (const [{ rotation }, share] of this.looking) rotation.y = rotation.y * 0.2 + gaze * share;
+    this.gaze.update(since > LOOKS_AWAY[0] && since < LOOKS_AWAY[1] ? AWAY : TO_US, delta);
+    this.person.update(STILL, seconds, delta);
   }
 }

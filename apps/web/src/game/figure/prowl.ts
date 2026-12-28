@@ -1,6 +1,7 @@
 import { ATTACK } from "@night-shift/shared";
 import { type Bone, CatmullRomCurve3, MathUtils, type Object3D, Quaternion, Vector3 } from "three";
 import { Sway } from "../scene/sway";
+import { cue } from "../sound/cues";
 import { Dive } from "./dive";
 import { Footing, type Side } from "./footing";
 import type { Motion } from "./motion";
@@ -153,7 +154,9 @@ export class Prowl {
     this.struck = Math.min(this.struck + delta, WHOLE);
     this.thrown = Math.min(this.thrown + delta, THROWN);
     const lunge = this.struck < PULLED + 0.12 ? 0.36 * (1 - walking) : 0;
+    const [left, right] = [this.footing.wayOf("L"), this.footing.wayOf("R")];
     this.footing.update(motion, fast, aims, this.swerve, lunge, delta);
+    if (this.under === 0) this.tell(group.position, left < 1 && this.footing.wayOf("L") === 1, right === 1 && this.footing.wayOf("R") < 1, delta);
 
     const raised = Math.sin((between(0, SWING.up, this.struck) * Math.PI) / 2) * (1 - between(SWING.up, HITS, this.struck));
     const fallen = between(SWING.up, HITS, this.struck) ** 1.4 * (1 - smoothstep(this.struck, PULLED + 0.05, WHOLE));
@@ -168,6 +171,16 @@ export class Prowl {
     this.liftBlade(lerp(0.03, 0.06, walking));
     this.dive.update(dives, delta);
     for (const strand of this.strands) strand.update(this.footing.ground, delta);
+  }
+
+  /** Lets everybody hear it: the left foot that lands, the right one that is dragged along, and what it does with the weapon. */
+  private tell(at: Vector3, lands: boolean, drags: boolean, delta: number): void {
+    const loud = lerp(0.35, 1, smoothstep(this.pace, 0.3, 4));
+    if (lands) cue("stomp", at, loud);
+    if (drags) cue("drag", at, loud);
+    const comes = (moment: number) => this.struck > moment && this.struck - delta <= moment;
+    if (comes(0)) cue("growl", at);
+    if (comes(SWING.up)) cue("swing", at);
   }
 
   /** Hips, back, neck and head. */

@@ -1,4 +1,5 @@
 // How a figure is stored. The tool in `art` writes these files and the game reads them.
+import type { Look } from "@night-shift/shared";
 import type { Vec3 } from "../building/mesh";
 
 /** Size of the two pictures that every figure has: colour with roughness, and slopes. */
@@ -19,6 +20,8 @@ export interface Bone {
   /** Number of the bone that it hangs on, or -1. */
   parent: number;
   at: Vec3;
+  /** Only somebody who looks like this has it. These come after all others. */
+  look?: Look;
 }
 
 /** Vertices and triangles that follow each other. */
@@ -28,6 +31,10 @@ export interface Part {
   mirrored: boolean;
   vertices: readonly [first: number, count: number];
   corners: readonly [first: number, count: number];
+  /** What changes in it when a joint is bent by an angle, in radians. It is stored behind the corners, from this byte on. */
+  bend?: { joint: string; angle: number; first: number };
+  /** Only somebody who looks like this has it. */
+  look?: Look;
 }
 
 export interface FigureInfo {
@@ -46,3 +53,5 @@ export interface FigureInfo {
  * (2 x 16), place on the cloth (2 x 16), bones (4 x 8) and their shares (4 x 8).
  */
 export const VERTEX_BYTES = 28;
+/** Bytes of a vertex that changes: how far it moves (3 x 16 bits), and what is added to its normal (3 x 8), where 127 is 2. */
+export const BEND_BYTES = 9;

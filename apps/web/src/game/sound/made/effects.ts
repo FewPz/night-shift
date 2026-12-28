@@ -1,0 +1,247 @@
+import { add, by, chances, dies, echo, filter, finish, level, noise, pitches, seamless, settled, swells, tone, type Wave, wave } from "./kit";
+import { BREATHES } from "../table";
+import { felt, pitchOf } from "./instruments";
+
+const { PI, exp, max, min, sin, tanh } = Math;
+
+const random = chances(1977);
+const some = (from: number, to: number) => from + (to - from) * random();
+/** Several takes of one sound, so that nobody hears the same one twice in a row. */
+const takes = (count: number, make: (n: number) => Wave): Wave[] => Array.from({ length: count }, (_, n) => make(n));
+const hiss = (seconds: number) => noise(seconds, random);
+/** From 0 to 1 between two moments. */
+const between = (from: number, to: number, t: number) => max(0, min(1, (t - from) / (to - from)));
+/** Goes up and down without a pattern, about so many times a second, from 0 to 1. */
+function wavers(seconds: number, often: number): (t: number) => number {
+  const points = Array.from({ length: Math.ceil(seconds * often) + 2 }, random);
+  return (t) => {
+    const place = min(max(t, 0) * often, points.length - 2);
+    const share = place - Math.floor(place);
+    return points[Math.floor(place)]! + (points[Math.floor(place) + 1]! - points[Math.floor(place)]!) * share * share * (3 - 2 * share);
+  };
+}
+
+/** Something small and hard is struck: a few pitches that do not belong together and are gone at once. */
+const knock = (hz: number, rings: number, partials: readonly number[] = [1, 1.71, 2.83]): Wave =>
+  wave(rings * 9, (t) => min(1, t / 0.0004) * partials.reduce((sum, ratio) => sum + sin(2 * PI * hz * ratio * t) * exp((-t * ratio) / rings) / ratio, 0));
+/** Something heavy is struck: a low pitch that falls. */
+const thump = (hz: number, rings: number, falls = 1.4): Wave => by(tone(rings * 7, (t) => hz * (1 + falls * exp(-t / 0.02))), dies(rings, 0.003));
+const burst = (kind: "low" | "band" | "high", hz: number, rings: number, q?: number): Wave => filter(by(hiss(rings * 8), dies(rings, 0.0008)), kind, hz, q);
+/** Many small ones, one after another. */
+const scatter = (seconds: number, count: number, at: (n: number) => number, make: (n: number) => Wave, loud: (t: number) => number = () => 1): Wave =>
+  add(seconds, ...Array.from({ length: count }, (_, n) => at(n)).map((t, n) => [make(n), loud(t) * some(0.3, 1), t] as const));
+
+/** The hum of the mains and of what hangs on it. It does the same every second. */
+const mains = (seconds: number, falls: number, most: number) =>
+  pitches(seconds, Array.from({ length: most }, (_, i) => i + 1).flatMap((n) => [[0, 1], [n, 0.07], [-n, 0.07]].map(([off, loud]) => ({ hz: 100 * n + off!, loud: loud! / n ** falls, from: (n * n) / 6 }))));
+
+/** Air that a fan moves, and the beat of its blades. At full speed that does the same every second. */
+const air = (seconds: number, speed: (t: number) => number): Wave => by(filter(filter(hiss(seconds), "low", (t) => 250 + 900 * speed(t)), "high", 120), (t) => speed(t) ** 2);
+const blades = (seconds: number, speed: (t: number) => number): Wave =>
+  add(
+    seconds,
+    [filter(by(tone(seconds, (t) => 118 * speed(t), (turns) => tanh(1.6 * sin(2 * PI * turns))), speed), "low", 700), 0.075],
+    [by(tone(seconds, (t) => 353 * speed(t)), (t) => speed(t) ** 3), 0.012],
+  );
+
+const beep = (hz: number, seconds: number) => by(tone(seconds, hz, (turns) => tanh(1.3 * sin(2 * PI * turns))), (t) => min(1, t / 0.006, (seconds - t) / 0.02));
+
+/** Everything that code can make as well as a microphone. `static`, `lift-moves`, `server-runs`, `wind`, `room`, `lamp` and `alarm` can be repeated without a seam. */
+export const EFFECTS = {
+  // Bodies.
+  heart: () => {
+    const beat = (hz: number, rings: number) => thump(hz, rings, 0.6).map((x) => tanh(2.5 * x));
+    return [finish(filter(add(0.75, [beat(50, 0.055)], [beat(62, 0.04), 0.55, 0.27]), "low", 380))];
+  },
+  hit: () => takes(3, (n) => finish(add(0.4, [thump(62 + 6 * n, 0.05)], [burst("low", 1100 + 250 * n, 0.018), 1.1], [burst("band", 2400, 0.007, 1.2), 0.5], [burst("low", 500, 0.05), 0.4, 0.035]))),
+  slurp: () =>
+    takes(3, (n) => {
+      const long = 0.62 + 0.14 * n;
+      const [wet, moves] = [wavers(long, 38), wavers(long, 9)];
+      const air = by(hiss(long), (t) => (0.12 + wet(t) ** 3) * between(0, 0.07, t) * between(long, long - 0.05, t) * (0.6 + 0.4 * (t / long)));
+      const mouth = add(long, [filter(air, "band", (t) => 650 + 750 * (t / long) + 260 * moves(t), 2.6)], [filter(air, "band", (t) => 2100 + 900 * (t / long) + 500 * moves(t), 3), 0.5], [filter(air, "high", 4200), 0.05]);
+      return finish(add(long + 0.1, [mouth], [lips(), 0.35, long - 0.03]), { from: 0.02 });
+    }),
+  sip: () =>
+    takes(3, (n) => {
+      const long = 0.55 + 0.12 * n;
+      const gurgles = scatter(long, 22, () => some(0.02, long - 0.06), () => bubble(some(320, 780), some(0.012, 0.03)), (t) => 0.4 + 0.6 * (t / long));
+      const wet = wavers(long, 26);
+      const air = filter(by(hiss(long), (t) => (0.25 + wet(t) ** 2) * between(0, 0.09, t) * between(long, long - 0.08, t)), "band", (t) => 1250 + 420 * (t / long), 3.4);
+      return finish(add(long, [air], [gurgles, 0.5]), { from: 0.02 });
+    }),
+  swallow: () => takes(3, (n) => finish(add(0.4, [bubble(150 + 14 * n, 0.03, 1.2)], [burst("low", 420, 0.02), 0.5], [bubble(210 + 20 * n, 0.024, 2.4), 0.8, 0.13 + 0.02 * n], [burst("band", 900, 0.006), 0.25, 0.14 + 0.02 * n]))),
+  cloth: () => takes(3, (n) => finish(filter(by(hiss(0.5), swells(0.13, 0.07)), "band", (t) => 700 + 1500 * swells(0.14 + 0.03 * n, 0.09)(t), 0.8), { from: 0.02, to: 0.1 })),
+
+  // The ghost.
+  stomp: () => takes(3, (n) => finish(add(0.5, [thump(44 + 4 * n, 0.07, 0.9)], [burst("low", 520 + 90 * n, 0.03), 0.8, 0.004], [burst("band", 1500, 0.008), 0.18, 0.002]))),
+  drag: () =>
+    takes(3, (n) => {
+      const [rough, slow] = [wavers(0.6, 55), wavers(0.6, 8)];
+      // It comes in two tugs, as the foot does.
+      const tugs = (t: number) => swells(0.12, 0.09)(t) + 0.8 * swells(0.38 + 0.03 * n, 0.1)(t);
+      const scrape = by(hiss(0.6), (t) => (0.3 + rough(t) ** 2) * tugs(t));
+      const plugs = scatter(0.6, 5, () => some(0.05, 0.5), () => knock(some(1700, 3100), 0.003));
+      return finish(add(0.6, [filter(scrape, "band", (t) => 480 + 500 * slow(t), 0.9)], [filter(scrape, "high", 2600), 0.1], [plugs, 0.05]), { from: 0.03, to: 0.08 });
+    }),
+  swing: () => takes(2, (n) => finish(filter(by(hiss(0.36), (t) => swells(0.12, 0.055)(t)), "band", (t) => 480 + (1300 + 200 * n) * swells(0.11, 0.06)(t), 1.5), { from: 0.02, to: 0.06 })),
+  cables: () =>
+    takes(2, (n) => {
+      const flutter = wavers(0.8, 48);
+      const flies = filter(by(hiss(0.45), (t) => swells(0.08, 0.07)(t) * (0.35 + 0.65 * flutter(t))), "band", (t) => 700 + 2300 * between(0, 0.13, t), 1.3);
+      const rattles = scatter(0.8, 26, () => 0.1 + 0.5 * random() ** 1.6, () => knock(some(900, 2600), 0.004), (t) => exp(-(t - 0.1) / 0.18));
+      return finish(add(0.8, [flies, 1.6], [rattles, 0.3], [burst("band", 1500 + 200 * n, 0.01), 0.5, 0.13]));
+    }),
+  caught: () => {
+    const [creaks, rough] = [wavers(0.7, 30), wavers(0.7, 5)];
+    const tight = filter(by(hiss(0.7), (t) => creaks(t) ** 4 * between(0.05, 0.14, t) * between(0.68, 0.45, t)), "band", (t) => 620 + 500 * rough(t), 7);
+    return [finish(add(0.75, [burst("band", 1300, 0.012), 0.9], [thump(75, 0.04), 0.8], [tight, 2.2]))];
+  },
+  shock: () =>
+    takes(3, (n) => {
+      const [torn, breaks] = [wavers(0.5, 70), wavers(0.5, 24)];
+      const buzz = tone(0.5, (t) => 100 + 70 * breaks(t), (turns) => tanh(5 * sin(2 * PI * turns)));
+      const broken = by(buzz, (t) => (breaks(t) > 0.45 ? torn(t) : 0) * exp(-t / 0.16));
+      return finish(filter(add(0.5, [thump(80 + 8 * n, 0.05)], [burst("low", 1500, 0.02), 0.8], [broken, 0.5], [by(hiss(0.5), (t) => (breaks(t) > 0.5 ? 0.35 : 0) * exp(-t / 0.13)), 0.6]), "low", 4200));
+    }),
+  // The screens.
+  static: () => {
+    const torn = wavers(3.7, 14);
+    const snow = by(hiss(3.7), (t) => 0.5 + 0.5 * torn(t));
+    return [level(add(3, [seamless(filter(filter(snow, "low", 3800), "high", 500), 0.7), 0.5], [settled(filter(mains(6, 1.1, 14), "low", 1300)), 0.035]))];
+  },
+  dives: () => [
+    finish(add(1.5, [filter(by(hiss(1.2), (t) => between(0, 0.1, t) * between(1.2, 0.7, t)), "band", (t) => 90 + 2400 * exp(-t / 0.28), 1.6), 1.3], [by(tone(1.4, (t) => 30 + 85 * exp(-t / 0.35)), (t) => between(0, 0.12, t) * between(1.4, 0.6, t)), 0.7]), { from: 0.03, to: 0.2 }),
+  ],
+  emerges: () => {
+    const crackles = scatter(1.7, 70, () => 1.15 * random() ** 0.5, () => burst("band", some(900, 4200), some(0.001, 0.005)), (t) => 0.1 + 0.9 * (t / 1.15) ** 2);
+    const rises = filter(by(hiss(1.3), (t) => (t / 1.15) ** 2 * between(1.28, 1.15, t)), "band", (t) => 140 + 1500 * between(0, 1.15, t) ** 2, 1.4);
+    return [finish(add(2, [rises], [crackles, 0.5], [thump(38, 0.16, 1), 0.9, 1.13], [burst("low", 900, 0.05), 0.8, 1.13]), { from: 0.05, to: 0.25 })];
+  },
+  // What it does to the building.
+  "lamps-out": () => {
+    const falls = filter(by(tone(1.1, (t) => 100 * (0.35 + 0.65 * exp(-t / 0.35)), (turns) => tanh(3 * sin(2 * PI * turns))), (t) => 0.4 * exp(-t / 0.3) * between(1.1, 0.8, t)), "low", 750);
+    return [finish(add(1.6, [thump(68, 0.06)], [burst("low", 1600, 0.012), 0.8], [knock(430, 0.02, [1, 1.6, 2.3]), 0.3], [falls, 0.8, 0.02], [knock(2350, 0.05, [1, 1.33]), 0.035, 0.42], [knock(2080, 0.05, [1, 1.33]), 0.025, 0.71]), { to: 0.2 })];
+  },
+  "lamps-on": () => {
+    const tries = [0, 0.34, 0.95].map((at) => [add(0.3, [knock(2200, 0.018, [1, 1.4]), 0.25], [by(mains(0.16, 0.9, 12), dies(0.04)), 0.12]), 1, at] as const);
+    return [finish(filter(add(1.7, ...tries, [by(mains(0.7, 1, 10), (t) => between(0, 0.05, t) * between(0.7, 0.1, t)), 0.09, 1]), "low", 4500), { to: 0.2 })];
+  },
+  "cables-grow": () => {
+    const crawls = scatter(1.5, 60, (n) => 0.02 + (n / 60) ** 0.8 * 1.15 + some(0, 0.03), () => filter(by(hiss(0.09), swells(0.03, some(0.008, 0.02))), "band", some(500, 2100), 2.5), (t) => 0.4 + 0.6 * t);
+    return [finish(add(1.5, [crawls], [thump(70, 0.05), 0.3, 1.2], [burst("band", 900, 0.02), 0.4, 1.2]), { to: 0.1 })];
+  },
+  "lift-moves": () => {
+    const shakes = wavers(5, 6);
+    const motor = wave(4, (t) => (0.85 + 0.15 * sin(PI * t) * sin(5 * PI * t)) * (sin(2 * PI * 48 * t) + 0.5 * sin(2 * PI * 96.5 * t + 1) + 0.3 * sin(2 * PI * 145 * t) + 0.12 * sin(2 * PI * 289 * t)));
+    const rumbles = add(5, [filter(filter(hiss(5), "low", 240), "low", 240), 1.6], [filter(by(hiss(5), (t) => shakes(t) ** 3), "band", 760, 5), 0.25]);
+    return [level(add(4, [motor, 0.3], [seamless(rumbles, 1)]))];
+  },
+  "lift-rings": () => [finish(by(add(2, [knock(612, 0.42, [1, 2.41, 3.9])], [knock(608.6, 0.36, [1, 2.4]), 0.6]), (t) => between(0, 0.004, t)), { to: 0.4 })],
+
+  // Items. Each begins when somebody clicks, and hits when the server says so.
+  duster: () => {
+    const shakes = wavers(0.8, 60);
+    const mist = by(hiss(0.8), (t) => between(0.15, 0.17, t) * (t < 0.52 ? 1 - 0.35 * between(0.17, 0.52, t) : 0.65 * exp(-(t - 0.52) / 0.03)) * (0.85 + 0.15 * shakes(t)));
+    return [finish(add(0.8, [filter(filter(mist, "band", 4300, 0.6), "low", 7500), 0.5], [filter(mist, "band", 850, 1), 0.35], [knock(1500, 0.004), 0.12, 0.14], [knock(1150, 0.004), 0.08, 0.53]))];
+  },
+  keycaps: () => {
+    const falls = Array.from({ length: 17 }, () => ({ at: some(0.27, 0.62), hz: some(1500, 3300) }));
+    // Each of them jumps a few times, and every time less.
+    const jumps = falls.flatMap(({ at, hz }) => [0, 1, 2, 3].map((n) => ({ at: at + 0.16 * (1 - 0.55 ** n), hz, loud: 0.55 ** n })));
+    return [finish(add(1.2, [filter(by(hiss(0.3), swells(0.16, 0.05)), "band", 900, 1.2), 0.3], ...jumps.map(({ at, hz, loud }) => [knock(hz * some(0.97, 1.03), some(0.0025, 0.005)), loud * some(0.12, 0.4), at] as const)))];
+  },
+  keyboard: () => {
+    const plate = add(0.4, [knock(390, 0.02, [1, 1.87, 3.1, 4.6])], [burst("low", 2600, 0.01), 1.3], [thump(110, 0.03), 0.9]);
+    const loose = scatter(0.7, 14, () => 0.05 + 0.45 * random() ** 1.5, () => knock(some(1600, 3100), 0.004), (t) => exp(-t / 0.2));
+    return [finish(add(1, [filter(by(hiss(0.4), swells(0.2, 0.06)), "band", (t) => 400 + 1800 * between(0.05, 0.25, t), 1.4), 0.7], [plate, 1, 0.3], [loose, 0.22, 0.31]))];
+  },
+  mouse: () => {
+    const whirls = filter(by(hiss(0.4), (t) => 0.6 * swells(0.09, 0.035)(t) + swells(0.25, 0.04)(t)), "band", (t) => 700 + 1100 * (swells(0.09, 0.05)(t) + 1.3 * swells(0.25, 0.05)(t)), 1.8);
+    return [finish(add(0.8, [whirls, 0.8], [knock(820, 0.008, [1, 1.9, 2.7]), 0.8, 0.33], [burst("low", 2100, 0.012), 1.2, 0.33], [thump(95, 0.035), 0.8, 0.33], [knock(1700, 0.004), 0.12, 0.47], [knock(1900, 0.004), 0.06, 0.55]))];
+  },
+  trap: () => [finish(add(0.9, [filter(by(hiss(0.4), swells(0.2, 0.09)), "band", 1100, 1), 0.12], [knock(760, 0.006), 0.6, 0.36], [burst("low", 900, 0.012), 0.6, 0.36], [knock(1750, 0.008, [1, 1.52, 2.2]), 0.5, 0.52], [knock(1420, 0.012, [1, 1.52]), 0.4, 0.6]))],
+  snare: () => {
+    const flutter = wavers(1, 34);
+    const lashes = filter(by(hiss(0.9), (t) => exp(-t / 0.2) * (0.3 + 0.7 * flutter(t))), "band", (t) => 900 + 1500 * exp(-t / 0.1), 1.2);
+    const current = filter(by(mains(0.9, 0.7, 24), (t) => (flutter(t) > 0.4 ? 1 : 0.15) * exp(-t / 0.25)), "low", 2200);
+    return [finish(add(1, [burst("low", 3200, 0.008), 1.4], [knock(980, 0.02, [1, 1.47, 2.1, 2.9]), 0.9], [thump(70, 0.06), 0.9], [lashes, 0.9, 0.01], [current, 0.16, 0.04]))];
+  },
+  fire: () => {
+    const [licks, roars] = [wavers(2.5, 9), wavers(2.5, 3)];
+    const lasts = (t: number) => between(0, 0.12, t) * between(2.35, 1.75, t);
+    const roar = filter(by(hiss(2.5), (t) => lasts(t) * (0.45 + 0.35 * licks(t) + 0.5 * roars(t) + 0.8 * exp(-t / 0.2))), "low", (t) => 330 + 700 * exp(-t / 0.18) + 160 * licks(t));
+    const crackles = scatter(2.5, 58, () => some(0.1, 2.1), () => add(0.05, [burst("band", some(1100, 3600), some(0.0008, 0.003))]), lasts);
+    return [finish(add(2.5, [roar, 1.5], [crackles, 0.55]), { from: 0.02, to: 0.15 })];
+  },
+
+  // Servers.
+  spark: () =>
+    takes(2, () => {
+      const [arcs, burns] = [wavers(0.9, 28), wavers(0.9, 9)];
+      // The mains break through a hundred times a second.
+      const arc = by(hiss(0.9), (t) => (arcs(t) * burns(t) > 0.22 ? 1 : 0.02) * max(0, sin(2 * PI * 50 * t) ** 2 - 0.35) * exp(-t / 0.24));
+      const late = scatter(1.2, 9, () => some(0.5, 1.1), () => burst("band", some(1800, 4200), 0.002), (t) => exp(-(t - 0.5) / 0.3));
+      return finish(filter(add(1.25, [burst("low", 4200, 0.007), 1.3], [thump(90, 0.03), 0.6], [filter(arc, "high", 900), 1.1], [late, 0.4]), "low", 6000));
+    }),
+  "server-starts": () => {
+    const speed = (t: number) => (t < 0.12 ? 0 : (1 - exp(-(t - 0.12) / 0.75)) * (1 + 0.16 * swells(1.5, 0.5)(t)));
+    return [finish(add(4, [knock(900, 0.006), 0.3], [burst("low", 1400, 0.01), 0.3], [by(add(4, [air(4, speed)], [blades(4, speed)]), (t) => between(4, 2.7, t))], [beep(784, 0.09), 0.05, 1.75], [beep(1046, 0.12), 0.05, 1.88]), { to: 0.4 })];
+  },
+  "server-runs": () => [level(add(4, [seamless(air(5, () => 1), 1)], [settled(blades(8, () => 1))]))],
+  asks: () => [finish(filter(add(0.3, [beep(587, 0.05)], [beep(587, 0.07), 1, 0.11]), "low", 1600))],
+  right: () => [finish(filter(add(0.35, [beep(587, 0.06)], [beep(880, 0.12), 0.9, 0.08]), "low", 1900), { to: 0.05 })],
+  wrong: () => [finish(filter(add(0.45, [beep(147, 0.16)], [beep(139, 0.22), 1, 0.17]).map((x) => tanh(3 * x)), "low", 900), { to: 0.05 })],
+  refused: () => [finish(add(0.15, [knock(310, 0.012, [1, 1.5])], [burst("low", 700, 0.01), 0.7]))],
+
+  // The building.
+  wind: () => {
+    const [blows, whistles, turns] = [wavers(17, 0.45), wavers(17, 0.6), wavers(17, 0.9)];
+    const gusts = filter(filter(by(hiss(17), (t) => 0.25 + 0.75 * blows(t) ** 1.5), "low", (t) => 180 + 420 * blows(t)), "high", 70);
+    const cracks = filter(by(hiss(17), (t) => whistles(t) ** 3), "band", (t) => 480 + 330 * turns(t), 11);
+    return [level(seamless(add(17, [gusts], [cracks, 0.5]), 3))];
+  },
+  room: () => {
+    const moves = wavers(12, 0.5);
+    return [level(add(10, [seamless(add(12, [filter(filter(hiss(12), "low", 140), "low", 210)], [filter(by(hiss(12), (t) => 0.5 + 0.5 * moves(t)), "band", 310, 1.5), 0.05]), 2)], [tone(10, 50), 0.01]))];
+  },
+  lamp: () => {
+    const buzz = filter(by(hiss(5), (t) => max(0, sin(2 * PI * 50 * t) ** 2 - 0.6)), "band", 2600, 1);
+    return [level(add(4, [settled(filter(mains(8, 0.9, 30), "low", 1900)), 0.4], [seamless(buzz, 1), 0.35]))];
+  },
+  drip: () =>
+    takes(5, (n) => {
+      const drop = add(0.4, [bubble(760 + 170 * n, some(0.018, 0.035), 5)], [burst("high", 2500, 0.0015), 0.12], [bubble(1050 + 140 * n, 0.012, 7), 0.3, some(0.05, 0.1)]);
+      return finish(add(1.6, [drop], [echo(drop, 1.2, 2600), 0.35]), { to: 0.3 });
+    }),
+  alarm: () => {
+    // Two old sirens that are not quite in tune, far down a corridor.
+    const [both, turns] = [2 * BREATHES, (2 * PI) / BREATHES];
+    const wails = (hz: number, late: number) => tone(both, (t) => hz * (1 + 0.24 * sin(turns * (t - late))), (n) => tanh(1.5 * sin(2 * PI * n)));
+    const heard = filter(by(add(both, [wails(935 / BREATHES, 0)], [wails(942 / BREATHES, 0.05), 0.8]), (t) => 0.68 + 0.32 * sin(turns * t)), "low", 950);
+    return [level(settled(add(both, [heard, 0.5], [echo(heard, 2, 1100), 0.6])))];
+  },
+
+  // Pages.
+  button: () => takes(2, (n) => finish(add(0.12, [knock(1250 + 180 * n, 0.003)], [burst("low", 900, 0.006), 0.8], [knock(900, 0.003), 0.25, 0.055]))),
+  paper: () =>
+    takes(3, (n) => {
+      const slides = (t: number) => swells(0.09, 0.05)(t) + 0.7 * swells(0.25 + 0.04 * n, 0.06)(t);
+      const crackles = scatter(0.5, 80, () => some(0.02, 0.42), () => burst("band", some(1400, 5200), some(0.0008, 0.004), 1.2), slides);
+      return finish(filter(add(0.5, [crackles], [filter(by(hiss(0.5), slides), "band", 3000, 0.6), 0.2]), "low", 7000), { from: 0.01, to: 0.08 });
+    }),
+  // The last sound of a match, for whoever has won, and for whoever has not.
+  won: () => [finish(add(7, [felt(pitchOf(50)), 0.8], [felt(pitchOf(57)), 0.6, 0.35], [felt(pitchOf(62)), 0.55, 0.7], [felt(pitchOf(66)), 0.5, 1.25], [felt(pitchOf(69)), 0.4, 1.9]), { to: 1.5 })],
+  lost: () => [finish(add(7, [felt(pitchOf(38)), 1], [felt(pitchOf(39)), 0.45, 0.03], [felt(pitchOf(50)), 0.35, 1.1], [felt(pitchOf(56)), 0.3, 1.9], [thump(34, 0.5, 0.4), 0.5]), { to: 1.5 })],
+} satisfies Record<string, () => Wave[]>;
+
+/** A bubble bursts: its pitch rises, the faster the more `rises`. */
+function bubble(hz: number, rings: number, rises = 3): Wave {
+  return by(tone(rings * 7, (t) => hz * (1 + rises * t)), dies(rings, 0.0015));
+}
+
+/** Lips part. */
+function lips(): Wave {
+  return add(0.08, [bubble(560, 0.012, 9)], [burst("band", 1900, 0.004), 0.6]);
+}
+

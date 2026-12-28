@@ -23,14 +23,27 @@ const [ray, hit] = [new Ray(), new Vector3()];
 const [frustum, matrix, sphere] = [new Frustum(), new Matrix4(), new Sphere(new Vector3(), AROUND)];
 const spots = new WeakMap<SearchBox, Spot[]>();
 
-/** A wall between two places, if there is one. The one that is most likely is tried first, because that is much faster. */
-export function wallBetween(eye: Vector3, place: Vector3, likely?: Box3): Box3 | undefined {
+/** Tells of a wall whether it is between two places. */
+function between(eye: Vector3, place: Vector3): (wall: Box3) => boolean {
   const far = eye.distanceTo(place);
   ray.origin.copy(eye);
   ray.direction.subVectors(place, eye).divideScalar(far);
   // A camera that was pushed into a wall still shows what is behind it.
-  const isBetween = (wall: Box3) => ray.intersectBox(wall, hit) !== null && hit.distanceTo(eye) < far && !wall.containsPoint(eye);
+  return (wall) => ray.intersectBox(wall, hit) !== null && hit.distanceTo(eye) < far && !wall.containsPoint(eye);
+}
+
+/** A wall between two places, if there is one. The one that is most likely is tried first, because that is much faster. */
+export function wallBetween(eye: Vector3, place: Vector3, likely?: Box3): Box3 | undefined {
+  const isBetween = between(eye, place);
   return likely && isBetween(likely) ? likely : walls.find(isBetween);
+}
+
+/** How many walls and floors are between two places. Nobody has to know about more than `most`. */
+export function wallsBetween(eye: Vector3, place: Vector3, most: number): number {
+  const isBetween = between(eye, place);
+  let count = 0;
+  for (const wall of walls) if (isBetween(wall) && ++count === most) break;
+  return count;
 }
 
 /** Tells whether a camera can see a box, which has to stay where it is. Most of them are in other rooms. */
