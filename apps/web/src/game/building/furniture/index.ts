@@ -50,12 +50,12 @@ export function placeFurniture(data: MapData, mesh: MeshWriter): Lamp[] {
   const zones = zonesOf(data);
   const made = new Map<string, Model>();
   const counts = new Map<FixtureKind, number>();
-  const place = (model: Model, [x, y, z]: Vec3, turn: number, lights: readonly Shining[], fromCeiling = false, flat = false) => {
+  const place = (model: Model, [x, y, z]: Vec3, turn: number, lights: readonly Shining[], fromCeiling = false, flat = false, rack?: number) => {
     const angle = (turn * Math.PI) / 180;
     // Just in front of it, because walls belong to no room.
     const room = spaceAt(data, x + Math.sin(angle) * 0.25, y + (fromCeiling ? -0.7 : 0.4), z + Math.cos(angle) * 0.25);
     const placement = standing([x, y, z], turn);
-    mesh.stamp(model, room, placement, flat);
+    mesh.stamp(model, room, placement, flat, rack);
     for (const { at: [lx, ly, lz], towards, size: [w, h], candela, zone } of lights) {
       const facing: Vec3 = towards === "floor" ? [0, -1, 0] : scale(placement.z, towards === "front" ? 1 : -1);
       const middle = add(add(add([x, y + ly, z], placement.x, lx), placement.z, lz), facing, 0.03);
@@ -82,7 +82,7 @@ export function placeFurniture(data: MapData, mesh: MeshWriter): Lamp[] {
   }
   data.racks.forEach(({ at, facing }, i) => {
     const model = MeshWriter.model((part) => void serverRack(part, randomFrom(i + 1)));
-    place(model, at, TURNS[facing], RACK_LIGHTS.map((light) => ({ ...light, zone: zones.racks + i })));
+    place(model, at, TURNS[facing], RACK_LIGHTS.map((light) => ({ ...light, zone: zones.racks + i })), false, false, i);
   });
   return lamps;
 }

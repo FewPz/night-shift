@@ -9,7 +9,7 @@ const COMMON = /* wgsl */ `
 struct Params {
   start: u32, count: u32, rays: u32, seed: u32,
   item: u32, charts: u32, lamps: u32, zones: u32,
-  extra: vec4f,
+  firstRack: u32, racks: u32, spareA: u32, spareB: u32,
 }
 struct Half { low: vec3f, link: u32, high: vec3f, count: u32 }
 struct Node { a: Half, b: Half }
@@ -56,6 +56,12 @@ fn enter(low: vec3f, high: vec3f, source: vec3f, inv: vec3f, limit: f32) -> f32 
   return select(FAR, near, near <= far);
 }
 
+/**
+ * The owner that light is worked out for. A match only has some of the server racks. Each of them stops light on its
+ * way to itself, and for everything else they are not there: the page draws the shadow of those that are.
+ */
+var<private> me: u32 = NONE;
+
 fn trace(source: vec3f, way: vec3f, limit: f32, any: bool) -> Hit {
   let inv = 1.0 / select(way, vec3f(1e-9), abs(way) < vec3f(1e-9));
   var hit = Hit(limit, 0.0, 0.0, NONE, false);
@@ -73,6 +79,7 @@ fn trace(source: vec3f, way: vec3f, limit: f32, any: bool) -> Hit {
       let first = select(node.b.link, node.a.link, half == 0u);
       for (var i = first; i < first + count; i++) {
         let shape = shapes[i];
+        if (shape.owner - P.firstRack < P.racks && shape.owner != me) { continue; }
         let p = cross(way, shape.ac);
         let det = dot(shape.ab, p);
         if (abs(det) < 1e-10) { continue; }
@@ -190,6 +197,7 @@ fn seen(at: u32) -> bool { return atomicLoad(&marks[at]) != 0u; }
   if (!seen(at)) { return; }
   begin(at);
   let place = places[at];
+  me = place.owner;
   let zones = owners[place.owner];
 
   // Texels are averages over their area, unless part of it lies inside something.
@@ -273,6 +281,7 @@ const GATHER = /* wgsl */ `
   if (atomicLoad(&marks[at]) == 0u) { return; }
   begin(at);
   let place = places[at];
+  me = place.owner;
   let zones = owners[place.owner];
   let mine = vec3u(zones & 255u, (zones >> 8u) & 255u, (zones >> 16u) & 255u);
   let axes = around(place.normal);

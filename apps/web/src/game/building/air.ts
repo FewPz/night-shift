@@ -158,7 +158,9 @@ export class Air {
     let free = 0;
     for (const lamp of this.carried) if (lamp.intensity > 0 && free < 3) this.carry(lamp, free++);
 
-    const ranked = this.data.lamps.map((lamp) => ({ lamp, shows: showing(lamp, this.eye) })).sort((a, b) => b.shows - a.shows);
+    // Those of server racks that do not stand in this match would only take the place of others.
+    const ranked = this.data.lamps.filter(({ zone }) => this.zones[zone]!.lengthSq() > 0)
+      .map((lamp) => ({ lamp, shows: showing(lamp, this.eye) })).sort((a, b) => b.shows - a.shows);
     // The last one fades out before another one takes its place, so that nothing ever jumps.
     const least = ranked[LAMPS - free]?.shows ?? 0;
     for (let i = free; i < LAMPS; i++) {

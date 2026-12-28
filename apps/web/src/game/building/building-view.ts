@@ -28,7 +28,7 @@ import type { Cell } from "./light-map";
 import { moodSky, moodZones } from "./mood";
 import type { DrawData, GlassData, Prepared } from "./prepare";
 import { skyMesh } from "./sky";
-import { flickering, spaceAt } from "./spaces";
+import { flickering, spaceAt, zonesOf } from "./spaces";
 import { surfaceMaterial } from "./surface-material";
 import { cutViews, loadStacks, loadTexture } from "./textures";
 import { type BuildingUniforms, buildingUniforms } from "./uniforms";
@@ -45,6 +45,8 @@ export class BuildingView {
   readonly air: Air;
   /** The lamps of every zone with their usual colour, how they burn if not steadily, and how much of it the ghost leaves. */
   private readonly lamps: { light: Vector3; full: Vector3; left: number; at: ((seconds: number) => number) | undefined }[];
+  /** What is drawn of every place for a server rack. */
+  private readonly racks: Mesh[][];
   /** Numbers of the room without light, and of the one where a screen flickers, or 0. */
   private haunted = { dark: 0, wavers: 0 };
   private last = 0;
@@ -62,6 +64,7 @@ export class BuildingView {
     const stained = [false, true].map((charted) => surfaceMaterial(this.uniforms, colors.length, charted, true));
     // First only how far away everything is, so that nothing is painted that something else hides.
     const distance = new MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 2 });
+    this.racks = map.data.racks.map(() => []);
     for (const data of prepared.meshes) {
       const mesh = new Mesh(geometryOf(data), materials[Number(data.charted)]);
       mesh.castShadow = mesh.receiveShadow = data.room !== 0;
@@ -69,7 +72,9 @@ export class BuildingView {
       const before = new Mesh(mesh.geometry, distance);
       before.renderOrder = -2;
       this.add(before);
+      if (data.rack !== undefined) this.racks[data.rack]!.push(mesh, before);
     }
+    this.stand([]);
     const glass = new Mesh(glassGeometry(prepared.glass), glassMaterial(this.uniforms, colors.length));
     glass.renderOrder = 1;
     this.add(glass);
@@ -95,6 +100,16 @@ export class BuildingView {
   haunt(darkRoom: string, waveringRoom: string): void {
     const numberOf = (id: string) => this.map.data.rooms.findIndex((room) => room.id === id) + 1;
     this.haunted = { dark: numberOf(darkRoom), wavers: numberOf(waveringRoom) };
+  }
+
+  /** Shows the server racks with these ids. The others are gone, and so is their light. */
+  stand(ids: readonly string[]): void {
+    const { data } = this.map;
+    data.racks.forEach(({ id }, i) => {
+      const stands = ids.includes(id);
+      for (const mesh of this.racks[i]!) mesh.visible = stands;
+      if (!stands) this.lampOf(zonesOf(data).racks + i).setScalar(0);
+    });
   }
 
   /** The usual colour of the lamps of a zone, for whoever changes it. */

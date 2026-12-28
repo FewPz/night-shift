@@ -32,7 +32,8 @@ export function zoneColors(data: MapData): Vec3[] {
   colors[candles] = [1, 0.36, 0.085];
   colors[spotlight] = [1, 0.88, 0.7];
   colors[emergency] = [0.74, 0.9, 1];
-  colors.fill(RACK_COLORS.waits, racks);
+  // Racks only give light where one stands.
+  colors.fill([0, 0, 0], racks);
   return colors;
 }
 
