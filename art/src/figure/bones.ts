@@ -26,7 +26,8 @@ export function skeleton(hanging: readonly (readonly [name: string, parent: stri
   const numbers = new Map(hanging.map(([name], i) => [name, i]));
   return hanging.map(([name, parent, at]) => ({ name, parent: numbers.get(parent) ?? -1, at }));
 }
-export const BONES: Bone[] = skeleton(HANGING);
+/** The bones of everybody, and behind them those that only the second student has. */
+export const studentBones = (more: typeof HANGING): Bone[] => skeleton([...HANGING, ...more]).map((bone, i) => (i < HANGING.length ? bone : { ...bone, look: "skirt" }));
 export type BoneName = "hips" | "spine" | "chest" | "neck" | "head" | "armR" | "elbowR" | "handR" | "legR" | "kneeR" | "footR" | "armL" | "legL" | "tie";
 
 /** Up to four bones and how much a place follows each of them. */

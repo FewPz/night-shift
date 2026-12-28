@@ -1,9 +1,10 @@
 // Writes a figure as the game reads it.
 import { ATLAS, BEND_BYTES, type Bone, type FigureInfo, MATERIALS, type Part, VERTEX_BYTES } from "../../../apps/web/src/game/figure/format";
 import type { Patch } from "./patch";
+import type { Size } from "./places";
 
 /** Puts all patches into one file. Mirrored ones count twice, because the game draws them twice. */
-export function packFigure(list: readonly Patch[], relief: number, bones: readonly Bone[]): { file: Uint8Array; triangles: number } {
+export function packFigure(list: readonly Patch[], relief: number, bones: readonly Bone[], size: Size = ATLAS): { file: Uint8Array; triangles: number } {
   const largest = (sizes: readonly (readonly number[])[]) => sizes.reduce((most, size) => size.reduce((a, b) => Math.max(a, Math.abs(b)), most), 1e-6);
   const reach = largest(list.flatMap(({ at }) => at));
   const cloth = largest(list.flatMap(({ metres }) => metres));
@@ -20,6 +21,7 @@ export function packFigure(list: readonly Patch[], relief: number, bones: readon
     if (patch.at.length > 65535) throw new Error(`${patch.name} has too many corners: ${patch.at.length}`);
     parts.push({
       material: patch.material, mirrored: patch.mirrored, vertices: [first, patch.at.length], corners: [index.length, patch.index.length],
+      ...(patch.look && { look: patch.look }),
       ...(patch.bend && { bend: { joint: patch.bend.joint, angle: patch.bend.angle, first: bent } }),
     });
     patch.bend?.at.forEach((by, i) => {
@@ -33,7 +35,7 @@ export function packFigure(list: readonly Patch[], relief: number, bones: readon
       at.forEach((value, k) => vertices.setInt16(to + k * 2, Math.round((value / reach) * 32767), true));
       vertices.setInt16(to + 6, MATERIALS.indexOf(patch.material), true);
       patch.facing[i]!.forEach((value, k) => vertices.setInt8(to + 8 + k, Math.round(Math.max(-1, Math.min(1, value)) * 127)));
-      patch.spot[i]!.forEach((value, k) => vertices.setUint16(to + 12 + k * 2, Math.round((Math.max(0, Math.min(ATLAS[k]!, value)) / ATLAS[k]!) * 65535), true));
+      patch.spot[i]!.forEach((value, k) => vertices.setUint16(to + 12 + k * 2, Math.round((Math.max(0, Math.min(size[k]!, value)) / size[k]!) * 65535), true));
       patch.metres[i]!.forEach((value, k) => vertices.setInt16(to + 16 + k * 2, Math.round((value / cloth) * 32767), true));
       const hold = patch.hold[i]!.filter(([, share]) => share > 0.002).sort((a, b) => b[1] - a[1]).slice(0, 4);
       const total = hold.reduce((sum, [, share]) => sum + share, 0);

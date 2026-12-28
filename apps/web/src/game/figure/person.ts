@@ -38,6 +38,8 @@ export class Person {
   crouches = false;
   /** Where they look, if somebody knows it. Otherwise they glance around by themselves. */
   looks: Look | undefined;
+  /** Turns bones on top of all that they do by themselves. Hair and skirt come after that. */
+  poses: (() => void) | undefined;
   private readonly puppet: Puppet;
   private readonly gait: Gait;
   private readonly kneel: AtWork;
@@ -145,6 +147,8 @@ export class Person {
     this.back.update(this.group.position, delta);
     const { x, y, z } = this.group.position;
     this.building.people.value[this.number]!.set(x, y, z, 0.8);
+    this.poses?.();
+    this.puppet.hang(delta);
   }
 
   /** Lets them glow while they begin to feel better. */

@@ -43,7 +43,7 @@ export interface Cone {
 }
 const cone = (a: Vec3, b: Vec3, ra: number, rb: number): Cone => ({ a, b, ra, rb });
 const flip = ({ a, b, ra, rb }: Cone): Cone => ({ a: [-a[0], a[1], a[2]], b: [-b[0], b[1], b[2]], ra, rb });
-const both = (cones: readonly Cone[]): Cone[] => cones.flatMap((one) => [one, flip(one)]);
+export const both = (cones: readonly Cone[]): Cone[] => cones.flatMap((one) => [one, flip(one)]);
 
 export const TORSO: readonly Cone[] = [
   ...both([

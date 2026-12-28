@@ -6,8 +6,6 @@ import { toByte } from "../image";
 import { type Tube, along } from "./cloth";
 import { type Patch, onSheet, type Region } from "./patch";
 
-const [WIDTH, HEIGHT] = ATLAS;
-
 /** What a painter decides about a place. It starts as smooth grey. */
 export interface Dab {
   /** In linear light. */
@@ -46,7 +44,7 @@ export class Sheet {
   private readonly painted: Uint8Array<ArrayBuffer>;
 
   /** Of the whole pictures, or only of a part of them. */
-  constructor(private readonly window: Region = { x: 0, y: 0, w: WIDTH, h: HEIGHT }) {
+  constructor(private readonly window: Region = { x: 0, y: 0, w: ATLAS[0], h: ATLAS[1] }) {
     this.data = new Float32Array(window.w * window.h * CHANNELS);
     this.painted = new Uint8Array(window.w * window.h);
   }
@@ -135,8 +133,8 @@ export class Sheet {
       // How the surface runs when the picture goes right and down.
       const across = scale(add(scale(e1, cy - ay), e2, -(by - ay)), 1 / area);
       const down = scale(add(scale(e2, bx - ax), e1, -(cx - ax)), 1 / area);
-      for (let y = Math.max(0, Math.floor(Math.min(ay, by, cy) - 1)); y <= Math.min(HEIGHT - 1, Math.ceil(Math.max(ay, by, cy) + 1)); y++) {
-        for (let x = Math.max(0, Math.floor(Math.min(ax, bx, cx) - 1)); x <= Math.min(WIDTH - 1, Math.ceil(Math.max(ax, bx, cx) + 1)); x++) {
+      for (let y = Math.max(region.y, Math.floor(Math.min(ay, by, cy) - 1)); y <= Math.min(region.y + region.h - 1, Math.ceil(Math.max(ay, by, cy) + 1)); y++) {
+        for (let x = Math.max(region.x, Math.floor(Math.min(ax, bx, cx) - 1)); x <= Math.min(region.x + region.w - 1, Math.ceil(Math.max(ax, bx, cx) + 1)); x++) {
           const [px, py] = [x + 0.5 - ax, y + 0.5 - ay];
           const s = (px * (cy - ay) - py * (cx - ax)) / area;
           const t = (py * (bx - ax) - px * (by - ay)) / area;
@@ -211,13 +209,14 @@ export class Sheet {
 
   /** Lets the colours run over their edges, so that nothing else shows at the seams from afar. */
   private spill(): void {
+    const { w, h } = this.window;
     let edge: number[] = [];
     for (let i = 0; i < this.painted.length; i++) if (this.painted[i]) edge.push(i);
     for (let turn = 0; turn < 12; turn++) {
       const next: number[] = [];
       for (const from of edge) {
-        const x = from % WIDTH;
-        for (const [near, valid] of [[from - 1, x > 0], [from + 1, x < WIDTH - 1], [from - WIDTH, from >= WIDTH], [from + WIDTH, from < WIDTH * (HEIGHT - 1)]] as const) {
+        const x = from % w;
+        for (const [near, valid] of [[from - 1, x > 0], [from + 1, x < w - 1], [from - w, from >= w], [from + w, from < w * (h - 1)]] as const) {
           if (!valid || this.painted[near]) continue;
           this.painted[near] = 1;
           this.data.copyWithin(near * CHANNELS, from * CHANNELS, (from + 1) * CHANNELS);
@@ -232,7 +231,7 @@ export class Sheet {
   bytes(): { color: Uint8Array; slope: Uint8Array; relief: number } {
     this.spill();
     const { data } = this;
-    const count = WIDTH * HEIGHT;
+    const count = this.painted.length;
     const steepest = new Float32Array(count);
     for (let i = 0; i < count; i++) steepest[i] = Math.max(Math.abs(data[i * CHANNELS + 3]!), Math.abs(data[i * CHANNELS + 4]!));
     const relief = Math.max(0.05, steepest.sort()[Math.floor(count * 0.992)]!);

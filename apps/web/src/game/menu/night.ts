@@ -4,6 +4,7 @@ import type { BuildingView } from "../building/building-view";
 import type { Vec3 } from "../building/mesh";
 import type { Actor } from "../figure/cast";
 import { NightShift } from "../figure/night-shift";
+import type { Person } from "../figure/person";
 import { AT_REST, type Change, CHANGES, flicker, lastFail, type Levels, levelsAt } from "./cues";
 import { Lights } from "./lights";
 import { STILL, Student } from "./student";
@@ -42,7 +43,7 @@ export class Night {
 
   constructor(
     private readonly building: BuildingView,
-    students: Readonly<Record<Look, Actor>>,
+    students: Readonly<Record<Look, Person>>,
     private readonly ghost: Actor,
   ) {
     this.lights = new Lights(building);

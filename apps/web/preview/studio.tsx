@@ -1,4 +1,4 @@
-import { ITEMS, PARTS, type RackNeed } from "@night-shift/shared";
+import { ITEMS, type Look, LOOKS, PARTS, type RackNeed } from "@night-shift/shared";
 import { BOX_SIZES, type BoxKind, IT_BUILDING, placesAtRack } from "@night-shift/shared/map";
 import { EMPTY_ROOM, MovementWorld, RESTED, RUN_SPEED, WALK_SPEED } from "@night-shift/shared/movement";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
@@ -217,10 +217,10 @@ function Studio() {
       return [position.x + a * Math.cos(turn) + d * Math.sin(turn), position.y + b, position.z - a * Math.sin(turn) + d * Math.cos(turn)];
     };
     /** Loads a model, and puts it somewhere, turned by so many degrees. */
-    const bring = async (name: string, at: Point, turn: number) => {
+    const bring = async (name: string, at: Point, turn: number, look: Look) => {
       floor ??= await MovementWorld.create(EMPTY_ROOM);
       make ??= await loadThings(gl);
-      const model = MODELS[name]!(await loadFigure(THINGS[name as ThingKind]?.figure ?? name, gl), view.uniforms, around);
+      const model = MODELS[name]!(await loadFigure(THINGS[name as ThingKind]?.figure ?? name, gl, look), view.uniforms, around);
       model.group.position.set(...at);
       model.group.rotation.y = (turn * Math.PI) / 180;
       return model;
@@ -241,12 +241,13 @@ function Studio() {
        * Puts a model somewhere, turned by so many degrees, and lets it do something for `state.seconds`. With a `rack`, which is a
        * number from 1 on, a student works on that one: `needs` counts from 0 for the drive to 3 for a server that runs, `done` is in
        * percent, `held` is how many people are there, and `sparked` is how many seconds ago a command was missed. It is the only server
-       * that stands from then on.
+       * that stands from then on. Every student in the picture has the `look` with this number.
        */
       show: async (name: string, at: Point, turn: number, state: State) => {
+        const look = LOOKS[state["look"] ?? 0]!;
         const spot = IT_BUILDING.data.racks[(state["rack"] ?? 0) - 1];
         const { x, y, z, turn: turned } = spot ? placesAtRack(spot)[0] : { x: at[0], y: at[1], z: at[2], turn };
-        const model = await bring(name, [x, y, z], turned);
+        const model = await bring(name, [x, y, z], turned, look);
         studio.clear();
         scene.add(model.group);
         if (model.person) scene.add(model.person.hand.cable.mesh);
@@ -258,7 +259,7 @@ function Studio() {
           for (const [i, place] of placesAtRack(spot).entries()) {
             rack.workers[i] = i < (state["held"] ?? 1);
             if (i === 0 || !rack.workers[i]) continue;
-            const helper = new Person(await loadFigure("student", gl), view.uniforms, around, i, make, undefined, bursts);
+            const helper = new Person(await loadFigure("student", gl, look), view.uniforms, around, i, make, undefined, bursts);
             helper.group.position.set(place.x, place.y, place.z);
             helper.group.rotation.y = (place.turn * Math.PI) / 180;
             helper.kneelsAt = rack.hands[i];
@@ -270,7 +271,7 @@ function Studio() {
         if (stands) stands.standsAt = rack?.workers[0] ? rack.hands[0] : undefined;
         // `person` is for how many seconds somebody has been searching it.
         if (box && state["person"]) {
-          const person = new Person(await loadFigure("student", gl), view.uniforms, around, 0, make, undefined, bursts);
+          const person = new Person(await loadFigure("student", gl, look), view.uniforms, around, 0, make, undefined, bursts);
           const far = BOX_SIZES[box.kind][2] / 2 + 0.5;
           person.group.position.set(at[0] - Math.sin(model.group.rotation.y) * far, at[1], at[2] - Math.cos(model.group.rotation.y) * far);
           person.group.rotation.y = model.group.rotation.y + Math.PI;
@@ -295,7 +296,7 @@ function Studio() {
       },
       /** Puts one more model beside whatever is there, and turns some of its bones by hand after what it does. It does not move any more. */
       add: async (name: string, at: Point, turn: number, state: State, turns: Record<string, Point> = {}) => {
-        const model = await bring(name, at, turn);
+        const model = await bring(name, at, turn, LOOKS[state["look"] ?? 0]!);
         scene.add(model.group);
         for (let time = 0; time < (state["seconds"] ?? 2) - 1e-6; time += FRAME) model.update(state, time, FRAME);
         model.group.position.set(...at);

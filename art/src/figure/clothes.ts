@@ -137,7 +137,7 @@ export function clothes({ shirt, sleeve, bentSleeve, leg: trouser }: Fallen): Pa
   grid(bent, SLEEVE_COLUMNS, SLEEVE_ROWS, (u, v) => onBent(u + SLEEVE_SEAM, v), { region: REGIONS.sleeve, follow: arm, metres: [0, 0], closed: true });
   arms.bend = bendTo(arms, bent, (at) => step(0.17, 0.11, Math.hypot(...subtract(at, JOINTS.elbow))));
 
-  const legs = newPatch("leg", "trousers", true);
+  const legs: Patch = { ...newPatch("leg", "trousers", true), look: "trousers" };
   const onLeg = onTube(trouser);
   const rows = 40;
   grid(legs, 28, rows, (u, v) => {

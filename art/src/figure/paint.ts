@@ -7,11 +7,13 @@ import { JOINTS } from "./body";
 import { base, color, creased, drops, layer, line, over, peak, seam, tideMark, times, truth, wipe } from "./brushes";
 import { SEWN_ON, SLEEVE_COLUMNS, SLEEVE_SEAM, TUCK } from "./clothes";
 import type { Tube } from "./cloth";
+import { PLEATS, SEWN_DOWN } from "./garments";
 import type { Grown } from "./grow";
 import { hairline } from "./hair";
 import { HAND_PICTURE } from "./hand";
 import type { Patch } from "./patch";
 import { REGIONS } from "./regions";
+import { SHIN_SIZE, SKIRT_COLUMNS, SKIRT_SIZE, SOCK } from "./skirt";
 import { type Dab, type Painter, type Piece, Sheet } from "./sheet";
 
 const COTTON = color("#dcdedc");
@@ -42,8 +44,8 @@ function cotton(dab: Dab, x: number, y: number, seed: number, fold: number): voi
 }
 
 /** The pieces of the pictures that are painted at the same time. */
-export type PieceName = "shirt" | "sleeve" | "leg" | "head" | "hand" | "shoe" | "small";
-export const PIECES: readonly PieceName[] = ["shirt", "sleeve", "leg", "head", "hand", "shoe", "small"];
+export type PieceName = "shirt" | "sleeve" | "leg" | "skirt" | "shin" | "head" | "hand" | "shoe" | "small";
+export const PIECES: readonly PieceName[] = ["shirt", "sleeve", "leg", "skirt", "shin", "head", "hand", "shoe", "small"];
 /** What a piece needs: the cloth as it fell, or the triangles that lie on the picture. */
 export interface Canvas {
   piece: PieceName;
@@ -53,7 +55,7 @@ export interface Canvas {
 
 export function canvasFor(piece: PieceName, raw: Grown, patches: readonly Patch[]): Canvas {
   const patch = patches.find(({ name }) => name === piece);
-  return { piece, ...(patch && { patch }), ...((piece === "shirt" || piece === "sleeve" || piece === "leg") && { tube: raw[piece] }) };
+  return { piece, ...(patch && { patch }), ...((piece === "shirt" || piece === "sleeve" || piece === "leg" || piece === "skirt") && { tube: raw[piece] }) };
 }
 
 export function paint({ piece, tube, patch }: Canvas): Piece {
@@ -64,7 +66,8 @@ export function paint({ piece, tube, patch }: Canvas): Piece {
   if (tube) {
     if (piece === "shirt") sheet.cloth(tube, region, (u, v) => [u, TUCK + (1 - v) * (1 - TUCK)], shirtGrid(patch), 52, shirtPainter);
     if (piece === "sleeve") sheet.cloth(tube, region, (u, v) => [u + SLEEVE_SEAM, v], patch, SLEEVE_COLUMNS, sleevePainter);
-    if (piece === "leg") sheet.cloth(tube, region, (u, v) => [u, v], legGrid(patch), 28, legPainter);
+    if (piece === "leg") sheet.cloth(tube, region, (u, v) => [u, v], withoutHem(patch, 28), 28, legPainter);
+    if (piece === "skirt") sheet.cloth(tube, region, (u, v) => [u, v], withoutHem(patch, SKIRT_COLUMNS), SKIRT_COLUMNS, skirtPainter);
   } else {
     if (piece === "head") {
       sheet.patch(patch, region, headPainter, truth(head), ([x, , z]) => Math.hypot(x, z - 0.012));
@@ -72,6 +75,7 @@ export function paint({ piece, tube, patch }: Canvas): Piece {
     }
     // Fingers move, so half of the shade between them has to do.
     if (piece === "hand") sheet.patch(patch, region, handPainter, (at) => ({ open: 0.5 + 0.5 * truth(hand)(at).open }), () => 0);
+    if (piece === "shin") sheet.patch(patch, region, shinPainter, () => ({ open: 1 }), () => 0);
     if (piece === "shoe") sheet.patch(patch, region, shoePainter, truth(shoe), (at) => inShoe(...at)[1]);
   }
   sheet.emboss(region, METRES[piece]);
@@ -79,7 +83,7 @@ export function paint({ piece, tube, patch }: Canvas): Piece {
 }
 /** How large the pieces are in the world. */
 const METRES: Record<Exclude<PieceName, "small">, readonly [number, number]> = {
-  shirt: [1.02, 0.56], sleeve: [0.42, 0.57], leg: [0.5, 1.02], head: [0.48, 0.36], hand: [HAND_PICTURE[0] * 1.07, HAND_PICTURE[1] * 1.04], shoe: [0.32, 0.33],
+  shirt: [1.02, 0.56], sleeve: [0.42, 0.57], leg: [0.5, 1.02], skirt: SKIRT_SIZE, shin: SHIN_SIZE, head: [0.48, 0.36], hand: [HAND_PICTURE[0] * 1.07, HAND_PICTURE[1] * 1.04], shoe: [0.32, 0.33],
 };
 
 function paintSmall(): Sheet {
@@ -127,7 +131,7 @@ function shirtGrid(patch: Patch): Patch {
   return { ...patch, facing: patch.facing.map((_, i) => patch.facing[(rows - 1 - Math.floor(i / wide)) * wide + (i % wide)]!) };
 }
 /** Without the row that is turned in at the hem. */
-const legGrid = (patch: Patch): Patch => ({ ...patch, facing: patch.facing.slice(0, patch.facing.length - 29) });
+const withoutHem = (patch: Patch, columns: number): Patch => ({ ...patch, facing: patch.facing.slice(0, patch.facing.length - columns - 1) });
 
 const shirtPainter: Painter = ({ at: [x, y, z], u, v, fold }, dab) => {
   const up = TUCK + (1 - v) * (1 - TUCK);
@@ -324,6 +328,60 @@ const legPainter: Painter = ({ at: [x, y, z], u, v, fold }, dab) => {
   over(dab, GRIME, step(0.5, 0.85, rough(around * 15, y * 9, 93, 4) + low * 0.42 - 0.22) * low * 0.6);
   over(dab, DUST, step(0.984, 0.994, v) * 0.35 * noise(around * 260, 1, 4));
   times(dab, 1 - 0.3 * tideMark(around * 1.2 + 4, y, 97, 0.38));
+};
+
+const skirtPainter: Painter = ({ at: [x, y, z], u, v, fold }, dab) => {
+  const around = u * SKIRT_SIZE[0];
+  base(dab, BLACK_CLOTH);
+  dab.rough = 0.84;
+  const cloudy = rough(around * 6, y * 5, 201, 4);
+  times(dab, 0.85 + 0.3 * cloudy);
+  over(dab, DUST, fold * 0.05);
+  creased(dab, around, y, 203, 0.3 + 0.6 * peak(y, 0.68, 0.12) + 0.5 * step(0.8, 0.95, y));
+
+  // Every pleat is pressed into an edge, which rubs off its colour, and goes back into the shade behind it. Over the hips it is sewn down.
+  const pleat = (u * PLEATS) % 1;
+  const edge = ((pleat - 0.75) / PLEATS) * SKIRT_SIZE[0];
+  over(dab, DUST, line(edge, 0.0018) * 0.1 * noise(u * 40, y * 60, 205));
+  dab.height += line(edge, 0.002) * 0.0004;
+  times(dab, 1 - 0.4 * step(0, 0.008, edge) * step(0.018, 0.012, edge));
+  if (y > SEWN_DOWN) seam(dab, edge + 0.0035, y, BLACK_CLOTH);
+  // The hem is turned up inside.
+  const low = (1 - v) * SKIRT_SIZE[1];
+  seam(dab, low - 0.032, around, BLACK_CLOTH);
+  dab.height += layer(0.033 - low, 0.0003);
+  over(dab, DUST, step(0.004, 0.001, low) * 0.35 * noise(around * 260, 1, 4));
+
+  // Dust from kneeling and sitting, and mud from the floor.
+  const speck = 0.55 + 0.45 * noise(around * 120, y * 120, 7);
+  const knee = z < 0 ? peak(y, 0.47, 0.08) * peak(Math.abs(x), 0.1, 0.06) : 0;
+  const seat = z > 0 ? peak(y, 0.84, 0.07) * peak(Math.abs(x), 0.07, 0.08) : 0;
+  const dusty = rough(around * 8, y * 8, 209, 5) * 0.8 + 0.06 + knee * 0.32 + seat * 0.3 + step(0.55, 0.36, y) * 0.2;
+  over(dab, DUST, step(0.5, 1.15, dusty) * 0.5 * speck * (0.55 + 0.45 * noise(around * 34, y * 240, 6)));
+  over(dab, GRIME, step(0.55, 0.85, rough(around * 15, y * 9, 211, 4)) * step(0.5, 0.37, y) * 0.35);
+  times(dab, 1 - 0.3 * tideMark(around * 1.2 + 4, y, 213, 0.38));
+};
+
+/** A bare leg, and the sock on its foot. */
+const shinPainter: Painter = ({ at, u }, dab) => {
+  const [x, y, z] = at;
+  const around = u * SHIN_SIZE[0];
+  if (y < SOCK) {
+    base(dab, BLACK_CLOTH);
+    dab.rough = 0.92;
+    const rib = Math.sin(u * 64 * 2 * Math.PI) * step(SOCK - 0.024, SOCK - 0.02, y);
+    dab.height += rib * 0.00025;
+    times(dab, 0.95 + 0.12 * rib);
+    over(dab, DUST, 0.1 + 0.25 * step(0.5, 0.85, rough(around * 14, y * 14, 221, 4)));
+    return;
+  }
+  skin(dab, at, 223);
+  // Knees are rough and red, and the shin is paler than the calf.
+  const knee = step(0.02, -0.03, z) * peak(y, 0.487, 0.032) * peak(x, 0.095, 0.03);
+  flushed(dab, 0.9 * knee);
+  times(dab, 1 + 0.05 * step(0, -0.03, z) * step(0.46, 0.4, y));
+  dab.height -= knee * (1 - Math.abs(noise(x * 160, y * 420, 225) - 0.5) * 2) ** 3 * 0.0004;
+  over(dab, SOIL, step(0.5, 0.95, rough(around * 16, y * 14, 227, 5) + 0.28 * knee + 0.12 * step(0.3, 0.2, y)) * 0.4);
 };
 
 /** Blood below the skin shows where it is thin: nose, cheeks, ears, knuckles. */

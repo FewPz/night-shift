@@ -2,21 +2,21 @@
 import { add, cross, scale, subtract, unit, type Vec3 } from "../../../apps/web/src/game/building/mesh";
 import { randomFrom } from "../surface";
 import { FACE, scalp } from "./anatomy";
-import { only } from "./bones";
+import { type Follow, only } from "./bones";
 import { grid, newPatch, type Patch } from "./patch";
 import { REGIONS } from "./regions";
 
-const MIDDLE: Vec3 = add(FACE, [0, 0.03, 0.012]);
-const RAD = Math.PI / 180;
+export const MIDDLE: Vec3 = add(FACE, [0, 0.03, 0.012]);
+export const RAD = Math.PI / 180;
 
 /** From the crown down, and around the head from the face over the right ear, both in degrees. */
-const direction = (down: number, around: number): Vec3 => {
+export const direction = (down: number, around: number): Vec3 => {
   const [a, b] = [down * RAD, around * RAD];
   return [Math.sin(a) * Math.sin(b), Math.cos(a), -Math.sin(a) * Math.cos(b)];
 };
 
 /** Reads a curve that is given by points, smoothly. */
-function curve(points: readonly (readonly [number, number])[], x: number): number {
+export function curve(points: readonly (readonly [number, number])[], x: number): number {
   let i = 0;
   while (i < points.length - 2 && points[i + 1]![0] < x) i++;
   const [[x0, y0], [x1, y1]] = [points[i]!, points[i + 1]!];
@@ -28,7 +28,7 @@ const EDGE = [[0, 61], [25, 64], [44, 73], [57, 90], [70, 103], [83, 101], [96, 
 /** How far the hair stands off: long on top, and cut short at the sides. */
 const VOLUME = [[0, 0.025], [40, 0.02], [70, 0.0075], [100, 0.006], [130, 0.009], [180, 0.014]] as const;
 
-const sideways = (around: number) => Math.abs(((((around + 180) % 360) + 360) % 360) - 180);
+export const sideways = (around: number) => Math.abs(((((around + 180) % 360) + 360) % 360) - 180);
 const thickness = (t: number, around: number): number => {
   const own = curve(VOLUME, sideways(around));
   const rim = 0.017 + (own - 0.017) * Math.min(1, t * 1.7);
@@ -36,7 +36,7 @@ const thickness = (t: number, around: number): number => {
 };
 
 /** The place on the scalp in a direction. */
-function onScalp(way: Vec3): number {
+export function onScalp(way: Vec3): number {
   let far = 0.17;
   for (let i = 0; i < 24; i++) {
     const [x, y, z] = add(MIDDLE, way, far);
@@ -75,6 +75,25 @@ const STYLES: readonly Style[] = [
   { count: 62, t: [0.25, 0.93], around: [115, 245], metres: [0.026, 0.042], width: [0.011, 0.019], sweep: 0.12, root: 0.85, tip: 0.0028 },
 ];
 
+/** A place on a lock, with the way out of the head and the way along it. */
+export interface LockPoint {
+  at: Vec3;
+  out: Vec3;
+  along: Vec3;
+}
+/** Lays a thin strip of hair along a path, a little higher in its middle. `strip` is the part of the picture that it shows. */
+export function lay(patch: Patch, path: readonly LockPoint[], half: (v: number) => number, [left, wide]: readonly [number, number], follow: Follow): void {
+  const segments = path.length - 1;
+  grid(patch, 2, segments, (u, v) => {
+    const { at, out, along } = path[Math.round(v * segments)]!;
+    const side = unit(cross(along, out));
+    return add(add(at, side, (u * 2 - 1) * half(v)), out, u === 0.5 ? half(v) * 0.42 : 0);
+  }, { region: REGIONS.hair, follow, metres: [0, 0], flip: true, spot: (u, v) => [left + wide * u, 0.04 + 0.95 * v] });
+}
+/** A head of hair is lit as a whole. Every lock for itself would look like a strip of paper. */
+export const litAsOne = ({ at, facing }: Patch, middleOf: (at: Vec3) => Vec3 = () => MIDDLE): void =>
+  at.forEach((point, i) => (facing[i] = unit(add(scale(unit(subtract(point, middleOf(point))), 0.75), facing[i]!, 0.35))));
+
 export function hair(): Patch[] {
   const cap = newPatch("cap", "hair");
   const rows = 15;
@@ -103,7 +122,7 @@ export function hair(): Patch[] {
       const lift = 0.0015 + random() * 0.0035;
       const flick = (random() - 0.35) * 0.006;
       let way = direction(down, around);
-      const path: { at: Vec3; out: Vec3; along: Vec3 }[] = [];
+      const path: LockPoint[] = [];
       for (let k = 0; k <= segments; k++) {
         const share = k / segments;
         const t = hairline(add(MIDDLE, way, 0.09));
@@ -119,16 +138,10 @@ export function hair(): Patch[] {
       }
       const strip = 0.24 + random() * 0.1;
       const from = random() * (0.98 - strip);
-      grid(locks, 2, segments, (u, v) => {
-        const { at, out, along } = path[Math.round(v * segments)]!;
-        const side = unit(cross(along, out));
-        const half = (width / 2) * (v < 0.1 ? 0.7 : 1 - 0.75 * v ** 2.4);
-        return add(add(at, side, (u * 2 - 1) * half), out, u === 0.5 ? half * 0.42 : 0);
-      }, { region: REGIONS.hair, follow: only("head"), metres: [0, 0], flip: true, spot: (u, v) => [from + strip * u, 0.04 + 0.95 * v] });
+      lay(locks, path, (v) => (width / 2) * (v < 0.1 ? 0.7 : 1 - 0.75 * v ** 2.4), [from, strip], only("head"));
     }
   }
-  // A head of hair is lit as a whole. Every lock for itself would look like a strip of paper.
-  for (const { at, facing } of [cap, locks]) at.forEach((point, i) => (facing[i] = unit(add(scale(unit(subtract(point, MIDDLE)), 0.75), facing[i]!, 0.35))));
-  return [cap, locks];
+  for (const patch of [cap, locks]) litAsOne(patch);
+  return [cap, locks].map((patch) => ({ ...patch, look: "trousers" }));
 }
 
