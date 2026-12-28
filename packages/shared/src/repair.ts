@@ -11,8 +11,8 @@ export type Part = (typeof PARTS)[number];
 /** What a rack needs next. One that needs `nothing` runs. */
 export type RackNeed = Part | "repair" | "nothing";
 
-/** So many racks have to run. */
-export const RACKS_NEEDED = 3;
+/** So many racks stand in the building, at other places in every match, and so many of them have to run. */
+export const [RACKS_PER_MATCH, RACKS_NEEDED] = [4, 3];
 /** Milliseconds for plugging in a part, and for the repair after that when one person does it alone. */
 export const PLUG_MS: Readonly<Record<Part, number>> = { usb: 2000, lan: 3000 };
 export const REPAIR_MS = 60_000;

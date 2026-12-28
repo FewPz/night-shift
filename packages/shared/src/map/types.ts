@@ -189,7 +189,7 @@ export interface SearchSpot {
   turn: number;
 }
 
-/** A server rack that players bring back. */
+/** A place for a server rack that players bring back. A match only has racks at some of them. */
 export interface RackSpot {
   id: string;
   at: Point3;

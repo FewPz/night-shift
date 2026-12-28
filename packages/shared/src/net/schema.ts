@@ -81,7 +81,7 @@ export const MatchState = schema(
     players: t.map(PlayerState),
     /** How far every box is open that somebody has worked on, in percent. At 100 its lid is up. */
     boxes: t.map("uint8"),
-    /** All of them, by their id on the map. */
+    /** Those that stand there in this match, by the id of their place on the map. */
     racks: t.map(RackState),
     /** Those in a box have its id. What is in a box that is still shut, nobody gets to know. */
     parts: t.map(PartState),

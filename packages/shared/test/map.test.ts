@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { SERVER_TICK_RATE } from "../src";
-import { type Door, doorsOf, SCREENS, BOX_SIZES, compileMap, FIXTURES, hasRoom, IT_BUILDING, isDoor, type MapRoom, placeAtBox, placesAtRack, type Point3, roomAt, type SearchSpot, toVec3 } from "../src/map";
+import { PARTS, RACKS_PER_MATCH, SERVER_TICK_RATE } from "../src";
+import {
+  type Door, doorsOf, SCREENS, BOX_SIZES, compileMap, FIXTURES, hasRoom, IT_BUILDING, isDoor, type MapRoom, placeAtBox, placesAtRack, type Point3, RACK_GAP, RACK_SIZE, type RackSpot, roomAt, type SearchSpot,
+  storeyOf, toVec3, TURNS,
+} from "../src/map";
 import { GHOST_GAIT, type MoveState, MovementWorld, PLAYER_RADIUS, RESTED, RUN_SPEED, SURVIVOR_GAIT, type Vec3 } from "../src/movement";
 
 const { data, layout } = IT_BUILDING;
@@ -14,6 +17,8 @@ const dt = 1 / SERVER_TICK_RATE;
 /** Distance between the points where the tests check if a player can stand. */
 const GRID = 0.25;
 const SEARCH_HEIGHT = 0.6;
+/** A rack at every place where one can stand, or at none of them. */
+const [ALL_RACKS, NO_RACKS] = [{ has: () => true }, { has: () => false }];
 let world: MovementWorld;
 /** The same building without the boxes that players search. */
 let cleared: MovementWorld;
@@ -88,20 +93,23 @@ function nearestReachable([x, y, z]: Point3): number {
   return nearest;
 }
 
+/** Something that stands somewhere, and which way its front looks. */
+type Standing = Pick<SearchSpot, "at" | "turn">;
+
 /** A place measured from the middle of a box: along its front, up from its floor, and out to the side that it looks to. */
-function beside({ at: [x, y, z], turn }: SearchSpot, along: number, up: number, out: number): Vec3 {
+function beside({ at: [x, y, z], turn }: Standing, along: number, up: number, out: number): Vec3 {
   const [sin, cos] = [Math.sin((turn * Math.PI) / 180), Math.cos((turn * Math.PI) / 180)];
   return { x: x + along * cos + out * sin, y: y + up, z: z - along * sin + out * cos };
 }
 
 /** How far a ray gets from there in the direction that the box looks to or, with -1, in the other one. */
-function freeFrom(spot: SearchSpot, [along, up, out]: Point3, way: 1 | -1, far: number): number {
+function freeFrom(spot: Standing, [along, up, out]: Point3, way: 1 | -1, far: number): number {
   const angle = (spot.turn * Math.PI) / 180;
   return cleared.raycast(beside(spot, along, up, out), { x: way * Math.sin(angle), y: 0, z: way * Math.cos(angle) }, far);
 }
 
 /** The ways around a box that are 1.2 metres wide, as sets of places that somebody can reach from each other. */
-function wideWays(world: MovementWorld, { at: [x, y, z] }: SearchSpot): Set<string>[] {
+function wideWays(world: MovementWorld, { at: [x, y, z] }: Standing): Set<string>[] {
   const STEP = GRID / 2;
   const cells = Array.from({ length: 33 }, (_, i) => i - 16);
   const around = (far: number, place: string) => {
@@ -123,6 +131,23 @@ function wideWays(world: MovementWorld, { at: [x, y, z] }: SearchSpot): Set<stri
   // A spot in a corner is no way.
   return ways.filter(({ size }) => size > 4);
 }
+
+/** Whether somebody could walk from one of these ways to another before something stood there, and cannot now. */
+const cuts = (before: readonly Set<string>[], after: readonly Set<string>[]) =>
+  before.some((way) => after.filter((left) => [...left].some((place) => way.has(place))).length > 1);
+
+/** What everything has to keep away from, and by how many metres. */
+const KEPT: readonly [Point3, number][] = [
+  ...doors.map(({ x, y, z, w }): [Point3, number] => [[x, y, z], w / 2 + 0.3]),
+  ...[...data.exits, ...data.elevator.stops].map(({ at }): [Point3, number] => [at, 2]),
+  ...[...data.survivorSpawns, data.ghostSpawn].map((at): [Point3, number] => [at, 2]),
+];
+/** Whether something that is so wide and so deep comes too close to one of these places. */
+const isInTheWay = (spot: Standing, [w, d]: readonly [number, number], kept = KEPT) =>
+  kept.some(([[x, y, z], far]) => Math.abs(y - spot.at[1]) < 1 && spread(w / 2).some((along) => [-d / 2, d / 2].some((out) => {
+    const edge = beside(spot, along, 0, out);
+    return Math.hypot(edge.x - x, edge.z - z) < far;
+  })));
 
 /** From one end of a length to the other, in equal steps. */
 const spread = (half: number, steps = 6) => Array.from({ length: steps + 1 }, (_, i) => half * ((2 * i) / steps - 1));
@@ -152,6 +177,8 @@ function run(start: Point3, waypoints: readonly (readonly [number, number])[], s
 beforeAll(async () => {
   world = await MovementWorld.create(layout);
   cleared = await MovementWorld.create(compileMap({ ...data, boxes: [] }).layout);
+  // More than there ever are, so that every one of them is looked at.
+  for (const each of [world, cleared]) each.standOnly(ALL_RACKS);
   reachable = explore(toVec3(data.survivorSpawns[0]!));
 });
 afterAll(() => {
@@ -161,9 +188,10 @@ afterAll(() => {
 
 describe("the map file", () => {
   test("has what a match needs", () => {
-    expect(data.racks).toHaveLength(4);
+    expect(data.racks).toHaveLength(12);
     expect(data.boxes.filter(({ kind }) => kind === "general")).toHaveLength(12);
-    expect(data.boxes.filter(({ kind }) => kind === "equipment")).toHaveLength(8);
+    // Every rack of a match can get its drive and its cable.
+    expect(data.boxes.filter(({ kind }) => kind === "equipment")).toHaveLength(PARTS.length * RACKS_PER_MATCH);
     expect(data.exits).toHaveLength(2);
     expect(data.survivorSpawns).toHaveLength(4);
   });
@@ -193,9 +221,7 @@ describe("the boxes that players search", () => {
     expect(new Set(data.boxes.map(({ id }) => id)).size).toBe(data.boxes.length);
     const rooms = data.boxes.filter(({ kind }) => kind === "equipment").map(({ at }) => roomAt(data, toVec3(at)));
     expect(new Set(rooms.map((room) => room?.id)).size).toBeGreaterThanOrEqual(6);
-    // The foyer and the auditorium lie a little higher than the rest of the ground floor.
-    const storeys = rooms.map((room) => (room!.y < 1 ? "ground floor" : room!.y < 3 ? "mezzanine" : "second floor"));
-    expect(new Set(storeys).size).toBe(3);
+    expect(new Set(rooms.map((room) => storeyOf(room!.y))).size).toBe(3);
   });
 
   test("stand flat on a floor and stick in nothing", () => {
@@ -223,42 +249,71 @@ describe("the boxes that players search", () => {
   });
 
   test("narrow no way to less than 1.2 metres", () => {
-    expect(boxesWhere((box) => {
-      const after = wideWays(world, box);
-      return wideWays(cleared, box).some((before) => after.filter((way) => [...way].some((place) => before.has(place))).length > 1);
-    })).toEqual([]);
+    expect(boxesWhere((box) => cuts(wideWays(cleared, box), wideWays(world, box)))).toEqual([]);
   });
 
   test("keep away from doors, racks, exits, lifts and spawns", () => {
-    const { racks, exits, elevator, survivorSpawns, ghostSpawn } = data;
-    const kept: [Point3, number][] = [
-      ...doors.map(({ x, y, z, w }): [Point3, number] => [[x, y, z], w / 2 + 0.3]),
-      ...racks.map(({ at }): [Point3, number] => [at, 1.4]),
-      ...[...exits, ...elevator.stops].map(({ at }): [Point3, number] => [at, 2]),
-      ...[...survivorSpawns, ghostSpawn].map((at): [Point3, number] => [at, 2]),
-    ];
-    expect(boxesWhere((box, [w, , d]) =>
-      kept.some(([[x, y, z], far]) => Math.abs(y - box.at[1]) < 1 && spread(w / 2).some((along) => [-d / 2, d / 2].some((out) => {
-        const edge = beside(box, along, 0, out);
-        return Math.hypot(edge.x - x, edge.z - z) < far;
-      }))),
-    )).toEqual([]);
+    const racks = data.racks.map(({ at }): [Point3, number] => [at, 1.4]);
+    expect(boxesWhere((box, [w, , d]) => isInTheWay(box, [w, d], [...KEPT, ...racks]))).toEqual([]);
   });
 });
 
 describe("the racks", () => {
-  test("have their own ids, and room for somebody at their keys", () => {
-    expect(new Set(data.racks.map(({ id }) => id)).size).toBe(data.racks.length);
-    expect(data.racks.filter((rack) => !hasRoom(world, placesAtRack(rack)[0])).map(({ id }) => id)).toEqual([]);
+  const { width, height, depth } = RACK_SIZE;
+  /** The ids of the racks for which something is not as it should be. */
+  const racksWhere = (wrong: (rack: Standing) => boolean) => data.racks.filter(({ at, facing }) => wrong({ at, turn: TURNS[facing] })).map(({ id }) => id);
+
+  test("have their own ids and rooms, and as many places on every storey", () => {
+    for (const names of [data.racks.map(({ id }) => id), data.racks.map(({ at }) => roomAt(data, toVec3(at))?.id)]) expect(new Set(names).size).toBe(data.racks.length);
+    const storeys = data.racks.map(({ at }) => storeyOf(at[1]));
+    expect([0, 1, 2].map((storey) => storeys.filter((other) => other === storey).length)).toEqual([4, 4, 4]);
   });
 
-  test("have as many places as the walls beside them leave", () => {
-    expect(data.racks.map((rack) => [rack.id, placesAtRack(rack).map((place) => hasRoom(world, place))])).toEqual([
-      ["auditorium", [true, true, true]],
-      ["inter", [true, true, false]],
-      ["lab-203", [true, true, false]],
-      ["m21", [true, false, true]],
-    ]);
+  test("have as many places for people as what stands beside them leaves", () => {
+    const [all, left, right] = [[true, true, true], [true, true, false], [true, false, true]];
+    expect(Object.fromEntries(data.racks.map((rack) => [rack.id, placesAtRack(rack).map((place) => hasRoom(world, place))]))).toEqual({
+      auditorium: all, common: right, lobby: all, "room-111": left, m21: right, m03: all, m05: left, atrium: all, inter: left, "lab-203": left, "room-209": all, pb2: right,
+    });
+  });
+
+  test("stand flat on a floor and stick in nothing, with a wall right behind them", () => {
+    cleared.standOnly(NO_RACKS);
+    const [across, deep] = [spread(width / 2), spread(depth / 2)];
+    expect(racksWhere((rack) => across.some((along) => deep.some((out) => Math.abs(cleared.raycast(beside(rack, along, 0.4, out), { x: 0, y: -1, z: 0 }, 1) - 0.4) > 0.005)))).toEqual([]);
+    expect(racksWhere((rack) => across.some((along) => [0.02, height / 2, height].some((up) => freeFrom(rack, [along, up, -depth / 2], 1, depth) < depth)))).toEqual([]);
+    // The page draws their shadow on it.
+    expect(racksWhere((rack) => across.some((along) => [0.3, height].some((up) => Math.abs(freeFrom(rack, [along, up, -depth / 2], -1, 1) - RACK_GAP) > 0.01)))).toEqual([]);
+    cleared.standOnly(ALL_RACKS);
+  });
+
+  test("narrow no way to less than 1.2 metres, and keep away from doors, exits, lifts and spawns", () => {
+    expect(racksWhere((rack) => {
+      const after = wideWays(cleared, rack);
+      cleared.standOnly(NO_RACKS);
+      const before = wideWays(cleared, rack);
+      cleared.standOnly(ALL_RACKS);
+      return cuts(before, after);
+    })).toEqual([]);
+    expect(racksWhere((rack) => isInTheWay(rack, [width, depth]))).toEqual([]);
+  });
+
+  test("are only in the way where they stand in this match, also for the ghost", () => {
+    /** How far somebody gets who walks at a rack from in front of it, measured from its middle. */
+    const left = ({ at, facing }: RackSpot, gait = SURVIVOR_GAIT) => {
+      const rack = { at, turn: TURNS[facing] };
+      const [from, to] = [beside(rack, 0, 0.02, 1.2), beside(rack, 0, 0, 0)];
+      const state: MoveState = { ...from, vx: 0, vy: 0, vz: 0, grounded: true, ...RESTED };
+      for (let i = 0; i < 40; i++) world.step(state, { moveX: (to.x - from.x) * 100, moveZ: (to.z - from.z) * 100, run: false }, dt, [], gait);
+      return Math.hypot(state.x - to.x, state.z - to.z);
+    };
+    const [rack, other] = data.racks as readonly [RackSpot, RackSpot];
+    world.standOnly(new Set([rack.id]));
+    for (const gait of [SURVIVOR_GAIT, GHOST_GAIT]) {
+      expect(left(rack, gait)).toBeGreaterThan(depth / 2 + PLAYER_RADIUS);
+      expect(left(other, gait)).toBeLessThan(depth / 2);
+    }
+    world.standOnly(ALL_RACKS);
+    expect(left(other)).toBeGreaterThan(depth / 2 + PLAYER_RADIUS);
   });
 
   test("have places far enough from each other that nobody is pushed out of theirs", () => {

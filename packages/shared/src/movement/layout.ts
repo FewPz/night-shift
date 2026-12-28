@@ -24,6 +24,8 @@ export interface RoomLayout {
   wedges?: readonly (readonly Vec3[])[];
   /** What fills a doorway while it is locked. They are all open at first. */
   doors?: readonly { id: string; box: Box }[];
+  /** What only stands there in some matches. Nothing of it does at first. */
+  racks?: readonly { id: string; box: Box }[];
   spawns: readonly Vec3[];
 }
 

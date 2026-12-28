@@ -113,7 +113,8 @@ export class MovementWorld {
   /** One capsule is enough: it is moved to whichever player is being stepped. */
   private readonly capsule: RAPIER.Collider;
 
-  private readonly doors = new Map<string, RAPIER.Collider>();
+  private readonly doors: ReadonlyMap<string, RAPIER.Collider>;
+  private readonly racks: ReadonlyMap<string, RAPIER.Collider>;
 
   private constructor(layout: RoomLayout) {
     for (const { center, size } of layout.solids) {
@@ -136,12 +137,14 @@ export class MovementWorld {
       if (!wedge) throw new Error("A wedge's corners do not form a solid");
       this.world.createCollider(wedge);
     }
-    for (const { id, box: { center, size } } of layout.doors ?? []) {
-      const door = RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2)
-        .setTranslation(center.x, center.y, center.z)
-        .setCollisionGroups(NOTHING);
-      this.doors.set(id, this.world.createCollider(door));
-    }
+    const comeAndGo = (things: RoomLayout["doors"] = []) =>
+      new Map(things.map(({ id, box: { center, size } }) => {
+        const thing = RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2)
+          .setTranslation(center.x, center.y, center.z)
+          .setCollisionGroups(NOTHING);
+        return [id, this.world.createCollider(thing)];
+      }));
+    [this.doors, this.racks] = [comeAndGo(layout.doors), comeAndGo(layout.racks)];
     this.capsule = this.world.createCollider(
       RAPIER.ColliderDesc.capsule(PLAYER_HEIGHT / 2 - PLAYER_RADIUS, PLAYER_RADIUS),
     );
@@ -153,10 +156,12 @@ export class MovementWorld {
 
   /** Locks the door with this id, and opens all others. */
   lockOnly(id: string): void {
-    for (const [other, door] of this.doors) {
-      const groups = other === id ? DOOR : NOTHING;
-      if (door.collisionGroups() !== groups) door.setCollisionGroups(groups);
-    }
+    put(this.doors, DOOR, (other) => other === id);
+  }
+
+  /** Puts these racks where they stand, and takes all others away. */
+  standOnly(racks: { has(id: string): boolean }): void {
+    put(this.racks, ALL, (id) => racks.has(id));
   }
 
   step(state: MoveState, command: MoveCommand, dt: number, others: readonly Vec3[] = [], gait: Gait = SURVIVOR_GAIT): void {
@@ -255,6 +260,14 @@ export class MovementWorld {
 
   dispose(): void {
     this.world.free();
+  }
+}
+
+/** Those that are there get these groups. The others are in nobody's way. */
+function put(things: ReadonlyMap<string, RAPIER.Collider>, groups: number, isThere: (id: string) => boolean): void {
+  for (const [id, thing] of things) {
+    const wanted = isThere(id) ? groups : NOTHING;
+    if (thing.collisionGroups() !== wanted) thing.setCollisionGroups(wanted);
   }
 }
 
