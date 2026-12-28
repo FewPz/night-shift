@@ -82,9 +82,9 @@ A change is finished when all of this passes and somebody has played it.
 
 ## The plan for the next phases
 
-Joining and moving (phases 0 and 1) are done. Of phase 2 the building, the characters and the boxes
-stand; details of the building and a smaller download are left. Phase 3 is built, and its numbers
-have to be played. The rest follows the same steps.
+Joining and moving (phases 0 and 1) are done, and so are the ghost and the survivors (phase 3). Of
+phase 2 the building, the characters and the boxes stand, and a smaller download is left. The rest
+follows the same steps.
 The columns can be worked on at the same time, as soon as the contract of the phase stands.
 
 | Phase | Design and contract | Models | Game server |
