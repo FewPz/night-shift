@@ -122,6 +122,23 @@ for (const pictures of [60, 30]) {
     }
   });
 
+  test(`no leg stays out at the side when they go another way, at ${pictures} pictures a second`, () => {
+    for (const acts of Object.values(HURRIES)) {
+      const out = { L: 0, R: 0 };
+      go(acts, pictures, ({ bones }) => {
+        const ahead = new Vector3(0, 0, -1).applyQuaternion(bones["hips"]!.getWorldQuaternion(new Quaternion()));
+        const long = Math.hypot(ahead.x, ahead.z);
+        for (const side of SIDES) {
+          const leg = bones[`foot${side}`]!.getWorldPosition(new Vector3()).sub(bones[`leg${side}`]!.getWorldPosition(new Vector3()));
+          const aside = Math.atan2(Math.abs(leg.z * ahead.x - leg.x * ahead.z) / long, -leg.y);
+          out[side] = aside > 0.35 ? out[side] + 1 / pictures : 0;
+          // In seconds. It pushes them the other way, and has to come along after that.
+          expect(out[side]).toBeLessThan(0.2);
+        }
+      });
+    }
+  });
+
   test(`no joint jumps from one picture to the next, at ${pictures} pictures a second`, () => {
     for (const [acts, lost] of Object.values({ ...WALKS, ...RUNS, ...HURRIES }).flatMap((acts) => [[acts, 0], [acts, 0.75]] as const)) {
       const was = new Map<Bone, Quaternion>();
@@ -138,7 +155,7 @@ for (const pictures of [60, 30]) {
         if (hips) expect(Math.abs(y - hips) * pictures).toBeLessThan(2.4);
         hips = y;
       }, lost);
-      // In radians a second. The knee of somebody who runs does 23.
+      // In radians a second. The knee of somebody who runs does 26.
       expect(fastest).toBeLessThan(30);
     }
   });

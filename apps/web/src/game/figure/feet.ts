@@ -20,10 +20,12 @@ const HOME = { aside: 0.1, back: 0.02, turned: 0.12 } as const;
 const NARROW = [0.62, 0.35] as const;
 /** When a foot lands, in the cycle of the steps. */
 const LANDS = { L: 0.5, R: 0 } as const;
-/** Whole cycles a second: when they hardly move, at a walk, at a jog, at a run, and at most. */
-const CADENCE = [1.05, 1.31, 1.55, 1.67, 3] as const;
+/** Whole cycles a second: when they hardly move, at a walk, at a jog, at a run, and at most. A jog has long steps, not many. */
+const CADENCE = [1.05, 1.31, 1.25, 1.67, 3] as const;
 /** For which part of the cycle a foot carries the body in the same four ways. At a jog and at a run there are moments when none does. */
-const CARRIES = [0.55, 0.51, 0.38, 0.29] as const;
+const CARRIES = [0.55, 0.51, 0.36, 0.27] as const;
+/** How high a foot is lifted in the same four ways, in metres. */
+const LIFTS = [0.04, 0.06, 0.18, 0.24] as const;
 /** The part of its way under the body that a foot has in front of the hips. */
 const FRONT = 0.45;
 /** They never put a foot further ahead than this, in metres. */
@@ -37,6 +39,12 @@ const TWIST = 0.87;
 /** How far to the side the legs begin, and how far away from there a foot can stand flat on the floor, and on its toes. */
 const HIP = 0.084;
 const FAR = [0.43, 0.57] as const;
+/** Whoever goes another way than a moment ago lifts a foot that is further away than this, before the leg is stretched. */
+const STRAINED = 0.38;
+/** So many times less far does a leg go to the side than to the front and back. */
+const SPREAD = 1.9;
+/** They do so once the other foot is so far on its way. */
+const SOON = 0.5;
 /** They are somewhere else after more than so many metres in one picture. */
 const JUMP = 0.5;
 /** How loud a step is for somebody who sneaks, how much a walk adds to that, and a run to a walk. */
@@ -292,18 +300,19 @@ export class Feet {
       const way = this.ahead(oldest) + ((1 - FRONT) * carries + 0.12) * stride;
       rate = (speed * left) / Math.max(way, 0.02);
     }
-    return clamp(Math.max(rate, CADENCE[0] + 0.12 * Math.abs(this.turn) + 0.4 * Math.hypot(pull.forward, pull.side)), usual * 0.8, CADENCE[4]);
+    return clamp(Math.max(rate, CADENCE[0] + 0.12 * Math.abs(this.turn) + 0.45 * Math.hypot(pull.forward, pull.side)), usual * 0.8, CADENCE[4]);
   }
 
   private swing(side: Side, rate: number, carries: number, delta: number): void {
     const { spring, turn } = this;
     const foot = this.feet[side];
-    const pace = this.walks ? Math.min(rate / (1 - foot.lifted), 1 / QUICK) : (1 + 0.08 * Math.abs(turn)) / STEP;
+    const hurry = this.feet[OTHER[side]].way === 1 && this.isLeft(OTHER[side]) ? 1.4 : 1;
+    const pace = this.walks ? Math.min((rate * hurry) / (1 - foot.lifted), 1 / QUICK) : (1 + 0.08 * Math.abs(turn)) / STEP;
     // It lands where the body will be when half of its weight is over it, or between two pictures a little earlier.
     const left = (1 - foot.way) / pace - delta;
     const ahead = left + (this.walks ? Math.min((FRONT * carries) / usualRate(this.speed), LONG / this.speed) : 0);
     const lead = clamp(turn * Math.min(ahead, this.walks ? 0.1 : 0.2), -TWIST, TWIST);
-    const high = lerp(lerp(0.04, 0.06, Math.min(this.speed / WALK_SPEED, 1)), 0.19, spring);
+    const high = lerp(lerp(lerp(LIFTS[0], LIFTS[1], Math.min(this.speed / WALK_SPEED, 1)), LIFTS[2], jogs(this.speed)), LIFTS[3], this.running);
     foot.aim(this.aim(side, ahead, lead), lead + this.straight(side), delta);
     foot.way = Math.min(1, foot.way + pace * delta);
     foot.swing(high, spring);
@@ -326,9 +335,10 @@ export class Feet {
     const straight = this.straight(side);
     const turned = clamp(foot.turned, straight - TWIST, straight + TWIST);
     if (turned !== foot.turned) foot.pivot(yaw, turned);
-    // Where the leg would not get there it is dragged along.
+    if (this.walks && (isFree || carries < 0.5 || feet[OTHER[side]].way > SOON) && this.isLeft(side)) return foot.lift(Math.min(this.since(side), 0.6));
     const out = HIP * OUT[side];
     const [x, z] = [foot.at.x - body.x - out * Math.cos(yaw), foot.at.z - body.z + out * Math.sin(yaw)];
+    // Where the leg would not get there it is dragged along.
     const most = lerp(FAR[0], FAR[1], clamp(-foot.pitch / 0.7, 0, 1));
     const excess = 1 - most / Math.hypot(x, z);
     if (excess > 0) {
@@ -336,6 +346,16 @@ export class Feet {
       foot.at.x -= x * share;
       foot.at.z -= z * share;
     }
+  }
+
+  /** Whether the body goes away from a foot that is far from it already. */
+  private isLeft(side: Side): boolean {
+    const { yaw, body, flow } = this;
+    const { at } = this.feet[side];
+    const out = HIP * OUT[side];
+    const [x, z] = [at.x - body.x - out * Math.cos(yaw), at.z - body.z + out * Math.sin(yaw)];
+    const [sin, cos] = [Math.sin(yaw + this.swerve), Math.cos(yaw + this.swerve)];
+    return Math.hypot(x * sin + z * cos, (x * cos - z * sin) * SPREAD) > STRAINED && x * flow.x + z * flow.z < 0;
   }
 
   /** Whether somebody who stands should take a step. The foot that is further away goes first. */
