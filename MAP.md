@@ -160,7 +160,22 @@ south.
 - **Boxes to search**, 20: 12 ordinary ones with an item each, and 8 with server equipment, which is
   exactly one drive and one cable for each of the four racks. Their places are under `boxes` in the
   map file.
-- **Start**: survivors stand together in the lobby, the ghost in lab 207 on floor 2.
+- **Start**, 12 places in 12 rooms, under `spawns` in the map file. In every match, chance puts everybody
+  into another one: first the ghost, and then the survivors more than 20 metres away from it.
+
+  | Storey | Rooms |
+  | --- | --- |
+  | 1 | Lobby, common room, auditorium |
+  | M | Atrium, M04, M21, M23 |
+  | 2 | Inter Zone, labs 207 and 203, Project Based 1, balcony |
+
+  `turn` is where they look, and they need a free way ahead. After the comic the camera goes once around
+  everybody, so two metres around each place have to be free as well.
+- **Line-up**: before a match everybody stands in the lobby and gets ready, and the map is behind them.
+  Every map has its own, under `lineUp` in the map file: five places for survivors with the one in front
+  first, one for the ghost, the camera, and a lamp for each side. Survivors do not see the ghost there,
+  only a cloud with two eyes. The tests of `packages/shared` say if somebody stands in a wall, cannot be
+  seen, or has no room around them at the start.
 
 ### 3.4 What differs from the real building, and why
 

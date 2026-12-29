@@ -43,10 +43,17 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 ## Phase 3: Ghost and survivors · done
 
 - [x] Health: survivors 100, ghost 300
+- [x] Survivors jog at their normal speed, leaning ahead with bent elbows, run with Shift, and walk only
+      when they crouch
 - [x] Crouch with C, and stamina for running. No action on Ctrl
 - [x] The ghost is slightly faster than survivors
 - [x] Attack of the ghost: reach, pause, hits judged by the server with allowance for delay
 - [x] Four blows bring a survivor down, and teammates can revive them
+- [x] The last blow brings a survivor to their knees, and the ghost holds them there while the camera goes
+      close. It has 3.5 s: E kills, and walking away or waiting lets them fall. Whoever lies there already
+      it kills with one press of E. Only a stun stops that before the last stab, and the ghost has its
+      hands free after 3.8 s. Alone they bleed out after 45 s, or after 10 s once nobody is left who could
+      help
 - [x] Whoever is hurt bends over and holds their belly. From the third blow on they bleed, and the
       drops stay on the floor for a while, so the ghost can follow them
 - [x] A match lasts 15 minutes at most, and everybody sees how much is left (brought forward from
@@ -59,7 +66,9 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
       as a warning
 - [x] HUD drawn with ink, with a face for every player (`bun run ink`)
 - [x] A comic at the start of a match shows each side what to do, and covers how everybody is taken
-      to their places
+      to their places. Then the camera goes once around everybody, and the name of the map comes in
+- [x] Everybody starts in another room, drawn by chance for every match, and the survivors too far away
+      from the ghost for it to see them
 - [x] After a stun, the ghost cannot be stunned for 8 seconds
 - [x] Ghost gone for more than 30 s: the match is cancelled. Survivor gone as long: counts as dead
 - [x] Nobody took the ghost: it is drawn by chance when the match starts
@@ -89,7 +98,8 @@ The lift can be used by everybody since then: it takes along whoever stands in f
 - [x] While repairing, a command appears every 6 to 10 s and has to be typed within 3 s
 - [x] Very fast: +5 %. Wrong or too late: −10 %, sparks, a noise, and the ghost sees the place
 - [x] First rack: short commands. Second: longer ones. Third: two letters are covered after 0.9 s
-- [x] No walking while typing, Tab stops, and it works with a Thai keyboard (`event.code`)
+- [x] No walking while typing, W A S D stops at any other time, and it works with a Thai keyboard
+      (`event.code`)
 - [x] Easy mode with 4 arrow keys instead of typing, in the menu
 - [x] The server draws the commands and judges them
 - [x] Racks show how far they are. The HUD has a picture for each of them, the same for both sides: red
@@ -127,7 +137,8 @@ parts for the servers:
 - [x] G drops the item. Its model floats over the floor and turns, large and with a thin beam of light
       over it, and anybody can pick it up with E. What is in an open box floats over that in the same
       way. The beam is white and blue over what hits the ghost, purple over what is laid down, and green
-      over what somebody eats or drinks. Whoever dies or leaves drops theirs as well
+      over what somebody eats or drinks. What E would take has a white line around it, and a label says
+      what it is and does. Whoever dies or leaves drops theirs as well
 - [x] The item in the HUD, with a picture drawn with ink
 - [x] What the ghost sees of it: a blurred screen, skills that are blocked, and a picture that breaks up
       while it is stunned
@@ -168,6 +179,9 @@ while the api is away.
 - [x] Sounds and music, our own or free to use, listed in `CREDITS.md`, with a volume for each in the menus
 - [x] Second look for the student model
 - [x] Hands that take hold of what they open, use, eat and drink, with dust, steam and warmth to see
+- [x] Line-up before a match with the map behind it. Everybody has a pose while they wait, and another one
+      once they are ready. The match begins five seconds after the last one is. Survivors only see a
+      cloud with two eyes where the ghost stands
 - [ ] Listen to all of it. So far nobody has: the levels were only measured. They are in
       `apps/web/src/game/sound/table.ts`
 - [ ] Keep the arm of whoever is helped up from going through the skirt of the second student
@@ -190,4 +204,5 @@ while the api is away.
 - [ ] Is a repair too fast with three people? It takes 60 s alone, and 20 s with three
 - [ ] Does the ghost keep the blade of the paper cutter as its weapon?
 - [ ] Is an item gone once it was used? For now it is
+- [ ] Should a match also begin if one person does not get ready? For now everybody in the room has to
 - [ ] Exact numbers for phase 3: damage and pause of an attack, time to revive, length of stamina

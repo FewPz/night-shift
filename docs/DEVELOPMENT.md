@@ -53,7 +53,7 @@ Both sides show `SERVER_TO_SERVER_SECRET`, so no page can send a score. `bun run
 
 [MAP.md](../MAP.md) describes the building, its rooms and how to change the map.
 `packages/shared/src/map/it-building.json` is the only file with walls, floors, rooms, furniture,
-lamps, racks, boxes, exits and spawns. The game-server collides with it and the browser draws it.
+lamps, racks, boxes, exits, spawns and the line-up before a match. The game-server collides with it and the browser draws it.
 
 The results of these commands are in git, so nobody needs to run them just to start the game:
 
