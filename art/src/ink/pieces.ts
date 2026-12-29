@@ -244,6 +244,20 @@ export const PIECES: Record<string, Piece> = {
     },
     wear: { eaten: 0.2, shift: 1.5, stains: 0 },
   },
+  /** Over the head of whoever is ready, with a brush that was almost dry in the end. */
+  check: {
+    width: 320, height: 280, scale: 0.4,
+    paint: (brush) => {
+      for (let i = 0; i < 40; i++) {
+        const r = (k: number) => random(i * 11 + k);
+        const off = r(0) * 2 - 1;
+        const at = ([x, y]: Point): Point => [x + off * 11, y + off * 13 + (r(1) - 0.5) * 5];
+        const way = ([[36, 132], [80, 170], [122, 236], [176, 136], [296, 28]] as Point[]).map(at);
+        stroke(brush, way, 9 + 13 * r(2), css(BLOOD), 0.03 + 0.05 * r(3), 1 - 0.3 * r(4) * Math.abs(off));
+      }
+    },
+    wear: { eaten: 0.16, shift: 1.5, stains: 0.2 },
+  },
   /** Runs down over a portrait. */
   blood: {
     width: 640, height: 720, scale: 0.4,

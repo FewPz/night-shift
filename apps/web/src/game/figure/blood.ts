@@ -163,6 +163,10 @@ const WOUND = new Vector3(0, -0.16, -0.17);
 const DRIPS = [0.06, 0.22] as const;
 /** Below the belly of somebody who lies on the floor. */
 const BELOW = new Vector3(0.04, 0, -0.16);
+/** Where somebody falls whom the ghost has stabbed. */
+const LAST = new Vector3(0.22, 0, 0.02);
+/** Blood comes out of a stab along the blade, and up. */
+const [OUT_OF, UPWARDS] = [0.55, 0.6];
 /** Whoever is suddenly so many metres away did not walk there. */
 const JUMP = 0.5;
 
@@ -197,7 +201,17 @@ export class Bleeding {
     this.blood.splash(this.at, this.way, this.floor);
   }
 
-  update(lost: number, life: Life, delta: number): void {
+  /** A blade goes into the belly of somebody who faces whoever has it. After the last one they fall. */
+  stab(isLast: boolean): void {
+    const { rotation, position } = this.group;
+    this.bones["chest"]!.localToWorld(this.at.copy(WOUND));
+    this.way.set(-Math.sin(rotation.y) * OUT_OF, UPWARDS, -Math.cos(rotation.y) * OUT_OF);
+    this.blood.splash(this.at, this.way, this.floor);
+    if (isLast && this.isLevel) this.blood.spread(this.group.localToWorld(this.at.copy(LAST)), position.y);
+  }
+
+  /** `isHeld` for somebody whom the ghost holds upright. */
+  update(lost: number, life: Life, delta: number, isHeld = false): void {
     const { group, was, at, way } = this;
     const { position } = group;
     way.subVectors(position, was);
@@ -208,7 +222,7 @@ export class Bleeding {
     way.multiplyScalar(walks ? 1 / Math.max(delta, 0.001) : 0);
     if (life === "down" && this.life === "up" && this.isLevel) this.blood.spread(group.localToWorld(at.copy(BELOW)), position.y);
     this.life = life;
-    if (life !== "up" || !bloodOf(lost)) return;
+    if ((life !== "up" && !isHeld) || !bloodOf(lost)) return;
     this.waits -= delta * lost;
     if (this.waits > 0) return;
     this.waits = between(...DRIPS);

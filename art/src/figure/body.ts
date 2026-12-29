@@ -75,7 +75,7 @@ const { knee, ankle } = JOINTS;
 /** The right leg, with its half of the hips and the top of the shoe. */
 export const LEG: readonly Cone[] = [
   cone([0.066, 1.0, 0.004], [0.076, 0.9, 0.006], 0.082, 0.087),
-  cone([0.072, 0.9, 0.045], [0.076, 0.84, 0.042], 0.077, 0.072),
+  cone([0.072, 0.9, 0.045], [0.076, 0.84, 0.042], 0.072, 0.069),
   cone([0.076, 0.9, 0.004], [0.088, 0.7, 0], 0.084, 0.07),
   cone([0.088, 0.7, 0], add(knee, [0, 0.03, 0]), 0.07, 0.053),
   cone(add(knee, [0, 0.03, 0]), add(knee, [0, -0.05, 0.006]), 0.053, 0.049),

@@ -161,6 +161,10 @@ float bloodAt(vec3 at) {
     // It soaks into shirt and trousers, further down than up.
     vec2 off = (at.xy - vec2(0.02, 1.05)) / vec2(1.0, at.y < 1.05 ? 1.9 : 0.9);
     blood = 1.0 - length(off) / ((0.05 + 0.12 * wounds) * (0.55 + 0.9 * ragged));
+    // The last blow opens the forehead, from where it runs down over the face, and they spit some.
+    float face = cut(at.xy * 2.0, vec2(-0.08, 3.33), vec2(0.03, 3.3), ragged);
+    face = max(face, 1.0 - length((at.xy - vec2(0.004, 1.532)) / vec2(1.0, 1.4)) / (0.034 * (0.5 + ragged)));
+    blood = max(blood, face * smoothstep(0.8, 1.0, wounds));
   }
   // Hands and cuffs, which have been there.
   float hand = smoothstep(0.94, 0.86, at.y) * smoothstep(0.25, 0.28, abs(at.x));

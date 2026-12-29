@@ -1,9 +1,10 @@
-import { type Group, MathUtils, Sphere, SpotLight, Vector3 } from "three";
+import { type Bone, type Group, MathUtils, Sphere, SpotLight, Vector3 } from "three";
 import type { BuildingUniforms } from "../building/uniforms";
 import { Sway } from "../scene/sway";
 import { BurningEyes } from "./burning-eyes";
 import type { Bursts } from "./bursts";
 import type { Motion } from "./motion";
+import type { Held } from "./kill";
 import type { LightAround } from "./light-around";
 import type { Figure } from "./load";
 import { chance, Prowl } from "./prowl";
@@ -61,6 +62,11 @@ export class NightShift {
   dives = false;
   /** Something has hit it so hard that it cannot move. */
   stunned = false;
+  /** Holds the weapon up, as it does in the line-up when it is ready. */
+  rears = false;
+  /** What it does with somebody whom it has in its hands, and their neck. */
+  held: Held | undefined;
+  neck: Bone | undefined;
   private bent = 0;
   /** How far a blow throws its upper body back. */
   private readonly flinch = new Sway(150, 13, -0.3, 0.7);
@@ -96,6 +102,8 @@ export class NightShift {
 
   update(motion: Motion, seconds: number, delta: number): void {
     this.shown = true;
+    [this.prowl.rears, this.prowl.held] = [this.rears, this.held];
+    if (this.held && this.neck) this.group.worldToLocal(this.neck.getWorldPosition(this.prowl.throat));
     this.prowl.update(motion, this.group, seconds, delta, this.dives);
     this.suffer(seconds, delta);
     this.puppet.shine();
@@ -143,7 +151,8 @@ export class NightShift {
 
   /** Nobody sees it until it is updated again. */
   leave(): void {
-    this.shown = this.dives = this.stunned = this.exposed = false;
+    this.shown = this.dives = this.stunned = this.exposed = this.rears = false;
+    this.held = undefined;
     this.seek = 0;
     this.eyes.putOut();
     this.light.intensity = 0;

@@ -134,21 +134,39 @@ test("a skirt does not slide up on whoever sneaks", async () => {
   }
 });
 
+/** How far it is from a place to the cloth of a skirt in one direction, or no number if there is none. */
+function toCloth(whereIs: (name: string) => Vector3, at: Vector3, way: Vector3): number {
+  const [line, hit] = [new Ray(at, way), new Vector3()];
+  const far = Array.from({ length: 5 * 16 }, (_, i) => {
+    const [ring, one, next] = [Math.floor(i / 16), i % 16, (i + 1) % 16];
+    const [a, b, c, d] = [[ring, one], [ring, next], [ring + 1, one], [ring + 1, next]].map(([r, knot]) => whereIs(`skirt${r}-${knot}`)) as [Vector3, Vector3, Vector3, Vector3];
+    return (line.intersectTriangle(a, b, c, false, hit) ?? line.intersectTriangle(b, c, d, false, hit))?.distanceTo(at) ?? Number.POSITIVE_INFINITY;
+  });
+  return Math.min(...far);
+}
+
+test("no knee comes out at the side of a skirt, however fast somebody goes", async () => {
+  for (const speed of [2.3, 3.4, 4.6]) {
+    const { bones, skirt, ground, whereIs } = await inSkirt();
+    const [gait, group] = [new Gait(bones, 0), new Group()];
+    for (let frame = 0; frame < 600; frame++) {
+      group.position.z -= speed / 60;
+      gait.update({ speed, forward: speed, side: 0, turn: 0 }, group, undefined, frame / 60, 1 / 60);
+      ground.follow(group);
+      skirt.update(ground, 1 / 60);
+      // A knee is 5 cm thick. While it is lower than the hem there is no cloth beside it.
+      if (frame > 60) for (const [knee, out] of [["kneeL", -1], ["kneeR", 1]] as const) expect(toCloth(whereIs, whereIs(knee), new Vector3(out, 0, 0))).toBeGreaterThan(0.05);
+    }
+  }
+});
+
 test("a skirt covers the raised knee of whoever kneels at a box", async () => {
   const { bones, skirt, ground, whereIs } = await inSkirt();
   const [gait, group] = [new Gait(bones, 0), new Group()];
   const work = new AtWork(bones, { L: new Hand(bones, "L"), R: new Hand(bones, "R") }, KNEELING);
   const box = { isSlammed: false, effort: newEffort(), hold: () => {} };
-  const [line, hit] = [new Ray(), new Vector3()];
   /** Whether cloth is between the knee and somebody who looks from there. */
-  const isHidden = (from: Vector3) => {
-    line.set(whereIs("kneeL"), from);
-    return Array.from({ length: 5 * 16 }, (_, i) => {
-      const [ring, one, next] = [Math.floor(i / 16), i % 16, (i + 1) % 16];
-      const [a, b, c, d] = [[ring, one], [ring, next], [ring + 1, one], [ring + 1, next]].map(([r, knot]) => whereIs(`skirt${r}-${knot}`)) as [Vector3, Vector3, Vector3, Vector3];
-      return line.intersectTriangle(a, b, c, false, hit) ?? line.intersectTriangle(b, c, d, false, hit);
-    }).some(Boolean);
-  };
+  const isHidden = (from: Vector3) => toCloth(whereIs, whereIs("kneeL"), from) < Number.POSITIVE_INFINITY;
   for (let frame = 0; frame < 600; frame++) {
     gait.update({ speed: 0, forward: 0, side: 0, turn: 0 }, group, undefined, frame / 60, 1 / 60);
     // They pull at it with all of their weight.

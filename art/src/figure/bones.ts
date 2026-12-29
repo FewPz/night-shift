@@ -90,12 +90,14 @@ export const fingers = (at: Vec3, digit?: number): Hold => {
   return [["handR", left], ...hold];
 };
 
-export const leg: Follow = ([x, y]) => {
-  const swing = step(0.99, 0.835, y);
-  // In the middle both legs pull equally, so that the seam between them stays closed.
-  const mine = 0.5 + 0.5 * step(0, 0.05, x);
+export const leg: Follow = ([x, y, z]) => {
+  // What somebody sits on stays behind when the leg goes forwards.
+  const behind = step(-0.03, 0.08, z);
+  // The seam in the middle stays with the hips, down to where the legs part, so that it never opens.
+  const seam = step(0.055, 0, x) * step(0.755, 0.835, y);
+  const own = step(0.97 - 0.02 * behind, 0.85 - 0.1 * behind, y) * (1 - seam);
   const bent = step(0.56, 0.42, y);
-  return bent > 0 ? [["legR", mine * (1 - bent)], ["kneeR", mine * bent], ["legL", 1 - mine]] : [["hips", 1 - swing], ["legR", swing * mine], ["legL", swing * (1 - mine)]];
+  return [["hips", 1 - own], ["legR", own * (1 - bent)], ["kneeR", own * bent]];
 };
 
 export const neck: Follow = ([, y, z]) => {

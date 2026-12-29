@@ -1,4 +1,4 @@
-import { AdditiveBlending, Bone, type Color, Group, MeshBasicMaterial, SkinnedMesh, type Sphere, Vector3 } from "three";
+import { AdditiveBlending, Bone, type BufferGeometry, type Color, DoubleSide, Group, InstancedBufferGeometry, type Material, MeshBasicMaterial, SkinnedMesh, type Sphere, Vector3 } from "three";
 import viewList from "../../assets/light/views.json";
 import type { Cell } from "../building/light-map";
 import type { BuildingUniforms } from "../building/uniforms";
@@ -16,6 +16,27 @@ const HAIR = { tail: new Vector3(0.001, -0.073, -0.001), stiff: 70, calm: 5, air
 const BACK = { at: new Vector3(0, 1.38, 0.122), out: new Vector3(0, 0.3, 0.954), to: 4 };
 export const tiedHair = ({ tail1, tail2, tail3, tail4, chest }: Readonly<Record<string, Bone>>): Strand =>
   new Strand([tail1!, tail2!, tail3!, tail4!], { ...HAIR, on: { bone: chest!, ...BACK } });
+
+/**
+ * The line around something is made of white copies of it, which are moved to all sides by a share of half the height of the
+ * screen. They are so many metres behind it that only their edges are seen.
+ */
+const LINE = { copies: 12, wide: 0.006, behind: 0.2 };
+const line = new MeshBasicMaterial({ color: "#f8f3e4", side: DoubleSide, transparent: true, depthWrite: false, fog: false, toneMapped: false });
+line.onBeforeCompile = (shader) => {
+  shader.vertexShader = shader.vertexShader.replace("#include <project_vertex>", /* glsl */ `#include <project_vertex>
+    vec4 behind = projectionMatrix * (mvPosition - vec4(0.0, 0.0, ${LINE.behind}, 0.0));
+    float side = float(gl_InstanceID) * ${((2 * Math.PI) / LINE.copies).toFixed(4)};
+    gl_Position.xy += vec2(cos(side) * projectionMatrix[0][0] / projectionMatrix[1][1], sin(side)) * ${LINE.wide} * gl_Position.w;
+    gl_Position.z = behind.z / behind.w * gl_Position.w;`);
+};
+
+/** The same shape, drawn so many times at once. */
+function repeated(geometry: BufferGeometry, times: number): InstancedBufferGeometry {
+  const all = Object.assign(new InstancedBufferGeometry(), { instanceCount: times }).setIndex(geometry.index);
+  for (const [name, attribute] of Object.entries(geometry.attributes)) all.setAttribute(name, attribute);
+  return all;
+}
 
 /** A figure on its bones, in the light of the place where it stands. Move the `group` to move it. */
 export class Puppet {
@@ -81,13 +102,21 @@ export class Puppet {
 
   /** One more copy of it that shines through walls. It moves along, and whoever has it says when it can be seen. */
   through(color: string): Group {
+    return this.copy(new MeshBasicMaterial({ color, transparent: true, opacity: 0.32, depthTest: false, depthWrite: false, blending: AdditiveBlending, fog: false }), 5);
+  }
+
+  /** The same for a white line around it. Whatever changes its shape, such as a bent elbow, is missing there. */
+  outline(): Group {
+    return this.copy(line, 3, LINE.copies);
+  }
+
+  private copy(material: Material, order: number, times = 1): Group {
     const copy = new Group();
-    const material = new MeshBasicMaterial({ color, transparent: true, opacity: 0.32, depthTest: false, depthWrite: false, blending: AdditiveBlending, fog: false });
     for (const { geometry, skeleton, boundingSphere, morphTargetInfluences } of this.meshes) {
-      const mesh = Object.assign(new SkinnedMesh(geometry, material), { morphTargetInfluences });
+      const mesh = Object.assign(new SkinnedMesh(times > 1 ? repeated(geometry, times) : geometry, material), { morphTargetInfluences });
       mesh.boundingSphere = boundingSphere;
       mesh.bind(skeleton);
-      mesh.renderOrder = 5;
+      mesh.renderOrder = order;
       copy.add(mesh);
     }
     this.group.add(copy);

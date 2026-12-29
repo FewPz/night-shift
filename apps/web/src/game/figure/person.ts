@@ -9,12 +9,15 @@ import { Gait, type Look } from "./gait";
 import { Hand, type Hands } from "./hand";
 import { Hurt } from "./hurt";
 import { InHand } from "./in-hand";
+import { type Held, STABS, stabsAt } from "./kill";
 import type { LightAround } from "./light-around";
 import type { Figure } from "./load";
 import type { Motion } from "./motion";
 import { OnBack } from "./on-back";
 import { OnDoor, OnFriend } from "./palms";
 import { Puppet } from "./puppet";
+import { type Line, Stance } from "./stance";
+import { cue } from "../sound/cues";
 import type { MakeThing } from "../things/load-things";
 import type { ThingKind } from "../things/thing-view";
 
@@ -36,7 +39,11 @@ export class Person {
   /** They push something open that is right in front of them. This moves a place in the world onto it. */
   pushes: ((at: Vector3) => void) | undefined;
   life: Life = "up";
+  /** The ghost has them in its hands. */
+  held: Held | undefined;
   crouches = false;
+  /** How they stand in the line-up before a match. */
+  line: Line | undefined;
   /** Where they look, if somebody knows it. Otherwise they glance around by themselves. */
   looks: Look | undefined;
   /** Turns bones on top of all that they do by themselves. Hair and skirt come after that. */
@@ -55,9 +62,12 @@ export class Person {
   private readonly bleeding: Bleeding | undefined;
   private readonly friend: OnFriend;
   private readonly door: OnDoor;
+  private readonly stance: Stance;
   private readonly hands: Hands;
   /** For how many seconds they have been down there. */
   private knelt = 0;
+  /** How many stabs have hit them. */
+  private stabs = 0;
   private wounds = 0;
   /** Seconds since they felt better. */
   private healed = GLOWS;
@@ -84,12 +94,17 @@ export class Person {
     this.fall = new Fall(this.puppet.bones);
     this.hand = new InHand(this.puppet.bones, hands, make, bursts);
     this.back = new OnBack(this.puppet.bones, make);
+    this.stance = new Stance(this.puppet.bones, hands);
     this.gait.hurt = this.hurt = new Hurt(this.puppet.bones);
     this.bleeding = blood && new Bleeding(blood, this.group, this.puppet.bones);
   }
 
   get head(): Bone {
     return this.puppet.bones["head"]!;
+  }
+
+  get neck(): Bone {
+    return this.puppet.bones["neck"]!;
   }
 
   set shown(value: boolean) {
@@ -132,13 +147,21 @@ export class Person {
     this.kneel.update(kneelsAt, this.group, seconds, delta);
     this.stand.update(standsAt, this.group, seconds, delta);
     this.hand.find(kneelsAt?.finds, this.group, delta);
+    if (this.line) this.stance.update(this.line, this.group.position, seconds, delta);
     for (const hand of Object.values(this.hands)) hand.update(delta);
-    this.fall.update(this.life !== "up", this.life === "down", seconds, delta);
+    const stabs = this.held ? stabsAt(this.held.kills) : 0;
+    if (stabs > this.stabs) {
+      this.fall.stab();
+      this.bleeding?.stab(stabs === STABS.length);
+      cue("stab", this.group.position);
+    }
+    this.stabs = stabs;
+    this.fall.update(this.life, this.held, seconds, delta);
     // Once they are down on their knee, their feet wait below them for when they get up.
     this.knelt = kneelsAt || this.life !== "up" ? this.knelt + delta : 0;
     if (this.knelt > 0.5) this.gait.settle(this.group);
     const { lost } = this.hurt;
-    this.bleeding?.update(lost, this.life, delta);
+    this.bleeding?.update(lost, this.life, delta, this.held !== undefined);
     // It takes a moment until the cloth is soaked, and it stays so after a friend has helped them up.
     const soaked = lost > 0 ? Math.max(this.wounds, bloodOf(lost)) : 0;
     this.wounds += (soaked - this.wounds) * (1 - Math.exp(-3 * delta));

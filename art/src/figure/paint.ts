@@ -323,7 +323,7 @@ const legPainter: Painter = ({ at: [x, y, z], u, v, fold }, dab) => {
   const knee = z < 0.02 ? peak(y, 0.455, 0.1) * peak(u, 0.25, 0.16) : 0;
   const seat = z > 0 ? peak(y, 0.9, 0.06) * peak(u, 0.74, 0.16) : 0;
   const low = step(0.34, 0.05, y);
-  const dusty = rough(around * 8, y * 8, 89, 5) * 0.8 + 0.1 + knee * 0.4 + seat * 0.32 + low * 0.34;
+  const dusty = rough(around * 8, y * 8, 89, 5) * 0.8 + 0.1 + knee * 0.2 + seat * 0.14 + low * 0.26;
   over(dab, DUST, step(0.5, 1.15, dusty) * 0.5 * speck * (0.55 + 0.45 * noise(around * 34, y * 240, 6)));
   over(dab, GRIME, step(0.5, 0.85, rough(around * 15, y * 9, 93, 4) + low * 0.42 - 0.22) * low * 0.6);
   over(dab, DUST, step(0.984, 0.994, v) * 0.35 * noise(around * 260, 1, 4));

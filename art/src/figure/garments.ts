@@ -192,29 +192,30 @@ export const aroundLeg = (y: number, x: number, outer: number, inner: number, fr
 const legCut = loft([
   aroundLeg(1.028, 0, 0.151, 0.1, 0.101, 0.103),
   aroundLeg(0.985, 0.01, 0.149, 0.1, 0.106, 0.113),
-  aroundLeg(0.93, 0.03, 0.143, 0.11, 0.11, 0.128),
-  aroundLeg(0.88, 0.05, 0.127, 0.11, 0.109, 0.132),
-  aroundLeg(0.835, 0.075, 0.103, 0.092, 0.106, 0.126),
-  aroundLeg(0.795, 0.088, 0.089, 0.086, 0.103, 0.115),
-  aroundLeg(0.75, 0.09, 0.085, 0.083, 0.099, 0.105),
-  aroundLeg(0.68, 0.092, 0.081, 0.078, 0.093, 0.096),
-  aroundLeg(0.58, 0.094, 0.076, 0.073, 0.086, 0.086),
-  aroundLeg(0.48, 0.096, 0.071, 0.069, 0.079, 0.076),
-  aroundLeg(0.36, 0.098, 0.065, 0.065, 0.071, 0.074, 0.004),
-  aroundLeg(0.22, 0.1, 0.062, 0.062, 0.069, 0.07, 0.004),
-  aroundLeg(0.1, 0.101, 0.061, 0.061, 0.072, 0.068, 0.002),
+  aroundLeg(0.93, 0.03, 0.143, 0.11, 0.11, 0.127),
+  aroundLeg(0.88, 0.05, 0.127, 0.11, 0.109, 0.13),
+  aroundLeg(0.835, 0.075, 0.103, 0.092, 0.105, 0.123),
+  aroundLeg(0.795, 0.088, 0.088, 0.086, 0.101, 0.112),
+  aroundLeg(0.75, 0.09, 0.084, 0.083, 0.097, 0.102),
+  aroundLeg(0.68, 0.092, 0.079, 0.077, 0.091, 0.093),
+  aroundLeg(0.58, 0.094, 0.072, 0.07, 0.082, 0.081),
+  aroundLeg(0.48, 0.096, 0.066, 0.064, 0.074, 0.069),
+  aroundLeg(0.36, 0.098, 0.06, 0.06, 0.063, 0.071, 0.004),
+  aroundLeg(0.22, 0.1, 0.056, 0.056, 0.06, 0.066, 0.004),
+  aroundLeg(0.1, 0.101, 0.055, 0.055, 0.067, 0.062, 0.002),
   // Longer behind than in front, where the shoe holds it up.
   evenly((turn) => {
     const [c, s] = [Math.cos(turn * 2 * Math.PI), Math.sin(turn * 2 * Math.PI)];
-    return [0.101 + c * 0.061, 0.052 + (s > 0 ? 0.022 * s : 0.014 * s), 0.002 - s * (s > 0 ? 0.075 : 0.067)];
+    return [0.101 + c * 0.055, 0.06 + (s > 0 ? 0.018 * s : 0.012 * s), 0.002 - s * (s > 0 ? 0.071 : 0.061)];
   }),
 ]);
 
 export const leg: Cloth = {
   cut: legCut,
-  // Too long by a little, which piles up on the shoes and behind the knees.
-  loose: (u, v) => [v < 0.2 ? 0.008 : 0.016, (v < 0.2 ? 0.01 : v < 0.75 ? 0.014 : 0.024) + 0.05 * Math.exp(-(((v - 0.55) / 0.06) ** 2) - ((u - 0.75) / 0.17) ** 2)],
-  held: (u, v) => v < 0.012 || legCut(u, v)[0] < 1e-4,
+  // It fits around the hips. Below them it is too long by a little, which piles up on the shoes and behind the knees.
+  loose: (u, v) => [0.002 + 0.01 * step(0.4, 0.7, v), (v < 0.75 ? 0.006 : 0.02) + 0.05 * Math.exp(-(((v - 0.55) / 0.06) ** 2) - ((u - 0.75) / 0.17) ** 2)],
+  // Belt and hips carry it, or all of it would hang on the seam in the middle, in folds like a curtain.
+  held: (u, v) => (v < 0.012 || legCut(u, v)[0] < 1e-4 ? 1 : 0.006 * step(0.75, 0.2, v)),
   touch: pusher(LEG, 0.003, 0.012),
   stiff: 0.55,
   levels: [[48, 96, 1000], [96, 192, 340], [144, 288, 110]],

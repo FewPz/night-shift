@@ -45,6 +45,8 @@ const THIN = 0.65;
 const [DEEP, BACK, EDGE] = [0.2, 0.04, 0.2];
 /** Legs that are nearer than this to one another have no clear front, and none at all when they cross. In metres, times the width of the hips. */
 const CROSSED = 0.15 * 0.14;
+/** A long step turns a plate, and what hangs behind it then belongs beside the leg that is further back. So far it turns at most, as a tangent, and so many metres past its line it is clear on which side something belongs. */
+const [TURNS, CLEAR] = [0.75, 0.04];
 /** Numbers for a plate: its left upper corner, the ways from there to the right and down, and what has to be added to them for the last corner. */
 const PLATE = 12;
 
@@ -87,8 +89,10 @@ export class Skirt {
   private readonly long: readonly number[];
   private readonly near: readonly number[];
   private readonly whole: readonly number[];
-  /** Where the knots of a ring belong: to the right of both legs or to the left, and in front of them or behind. Legs can be so fast that they would go through. */
-  private readonly sides: readonly { side: number; front: number }[];
+  /** Which knots of a ring belong to the right of both legs, 1, or to the left, -1. The others belong in front of them or behind. Legs can be so fast that they would go through. */
+  private readonly sides: readonly number[];
+  /** The way to the back, as the hips see it, as long as they are wide. */
+  private readonly back = new Vector3();
   /** What a knot lies on, counted from 1 on, and where on it, to the right and down. */
   private readonly lain: Uint8Array;
   private readonly spots: Float64Array;
@@ -107,8 +111,8 @@ export class Skirt {
     this.wide = made.map((at, i) => at.distanceTo(made[this.beside(i, 1)]!));
     this.long = made.map((at, i) => (i < around ? 0 : at.distanceTo(made[i - around]!)));
     this.whole = made.map((_, i) => this.long.reduce((sum, long, k) => (k <= i && (i - k) % around === 0 ? sum + long : sum), 0));
-    this.sides = made.slice(0, around).map(({ x, z }) => (Math.abs(z) < 0.03 ? { side: Math.sign(x), front: 0 } : { side: 0, front: -Math.sign(z) }));
-    this.near = this.whole.map((far, i) => far * (NEAR[0] + NEAR[1] * this.sides[i % around]!.front));
+    this.sides = made.slice(0, around).map(({ x, z }) => (Math.abs(z) < 0.03 ? Math.sign(x) : 0));
+    this.near = this.whole.map((far, i) => far * (NEAR[0] - (this.sides[i % around] ? 0 : NEAR[1] * Math.sign(made[i % around]!.z))));
     this.lain = new Uint8Array(length);
     this.spots = new Float64Array(length * 2);
     this.carry(HOME);
@@ -182,9 +186,11 @@ export class Skirt {
 
   /** Takes a step, which ends after a share of this frame. `rate` is one over the seconds that the frame takes, or 0 if nothing moves. */
   private swing(share: number, time: number, rate: number, clings: number): void {
-    const { at, was, speed, wants, wanted, around, wide, long, near, whole, plates, before, inside, lain, spots } = this;
+    const { at, was, speed, wants, wanted, around, wide, long, near, whole, plates, before, inside, back, lain, spots } = this;
     const { length } = wide;
     for (let k = 0; k < inside.length; k++) inside[k] = lerp(before[k]!, plates[k]!, share);
+    across.fromArray(inside, 3);
+    back.crossVectors(down.fromArray(inside, 6), across).setLength(across.length());
     was.set(at);
     const keeps = Math.exp(-(CALM + AIR) * time);
     const along = (rate * CALM) / (CALM + AIR);
@@ -261,13 +267,14 @@ export class Skirt {
 
   /** Pushes the middle of four knots, of which some can be the same, out of the body and up from the floor. */
   private clear(a: number, b: number, c: number, d: number, strength: number): void {
-    const { at, inside, around, sides } = this;
+    const { at, inside, back, made, around, sides } = this;
     const x = (at[a * 3]! + at[b * 3]! + at[c * 3]! + at[d * 3]!) / 4;
     const y = (at[a * 3 + 1]! + at[b * 3 + 1]! + at[c * 3 + 1]! + at[d * 3 + 1]!) / 4;
     const z = (at[a * 3 + 2]! + at[b * 3 + 2]! + at[c * 3 + 2]! + at[d * 3 + 2]!) / 4;
     let px = x, py = y, pz = z;
     // Between two of them it is in front or behind.
-    const belongs = sides[(sides[a % around]!.front === 0 ? b : a) % around]!;
+    const one = (sides[a % around] ? b : a) % around;
+    const [side, home] = [sides[one]!, made[one]!];
     for (let k = 0; k < inside.length; k += PLATE) {
       const qx = px - inside[k]!, qy = py - inside[k + 1]!, qz = pz - inside[k + 2]!;
       let right = 0.5, below = 0.5, rx = 0, ry = 0, rz = 0, dx = 0, dy = 0, dz = 0;
@@ -288,15 +295,16 @@ export class Skirt {
       const { thick } = INSIDE[k / PLATE]!;
       const least = lerp(thick[0], thick[1], below) * (1 - (1 - THIN) * 4 * right * (1 - right));
       // The way to where it belongs: straight out of the plate, or past one of the legs.
-      const { side, front } = belongs;
+      const apart = rx * inside[3]! + ry * inside[4]! + rz * inside[5]!;
+      const faces = side ? 0 : home.x * clamp((rx * back.x + ry * back.y + rz * back.z) / Math.max(apart, 1e-6), -TURNS, TURNS) - home.z;
+      const front = Math.sign(faces);
       const nx = front ? (ry * dz - rz * dy) * front : rx * side, ny = front ? (rz * dx - rx * dz) * front : ry * side, nz = front ? (rx * dy - ry * dx) * front : rz * side;
       const long = Math.sqrt(nx * nx + ny * ny + nz * nz);
       let wx = ox, wy = oy, wz = oz, by = least / Math.max(far, 1e-6) - 1;
       if (right > 0 && right < 1 && below > 0 && below < 1 && long > 1e-3 && (side || ox * nx + oy * ny + oz * nz < 0)) {
         [wx, wy, wz] = [nx, ny, nz];
         const inner = Math.min(below, 1 - below, side ? EDGE : Math.min(right, 1 - right)) / EDGE;
-        const apart = (rx * inside[3]! + ry * inside[4]! + rz * inside[5]!) / CROSSED;
-        by = Math.min(BACK * clamp(Math.min(inner, apart), 0, 1), side ? thick[1] + long * (side > 0 ? 1 - right : right) : least + far) / long;
+        by = Math.min(BACK * clamp(Math.min(inner, apart / CROSSED, side ? 1 : Math.abs(faces) / CLEAR), 0, 1), side ? thick[1] + long * (side > 0 ? 1 - right : right) : least + far) / long;
       }
       if (by <= 0) continue;
       px += wx * by;

@@ -15,8 +15,8 @@ export interface Cloth {
   cut: (u: number, v: number) => Vec3;
   /** How much longer it is than that, around and along. */
   loose: (u: number, v: number) => readonly [around: number, along: number];
-  /** Sewn on: stays where it is. */
-  held: (u: number, v: number) => boolean;
+  /** Sewn on: stays where it is. A number below 1 is how far it goes back to its place in every step, where a body carries it. */
+  held: (u: number, v: number) => boolean | number;
   /** Moves point `i` out of the body, and tells whether it touched it. */
   touch: (at: Float32Array, i: number) => boolean;
   /** From 0 for silk to 1 for canvas. */
@@ -40,11 +40,13 @@ export function letFall({ cut, loose, held, touch: out, stiff, levels, seed }: C
     const count = around * rows;
     const shape = new Float32Array(count * 3);
     const free = new Uint8Array(count);
+    const kept = new Float32Array(count);
     for (let row = 0; row < rows; row++) {
       for (let i = 0; i < around; i++) {
         const [u, v] = [i / around, row / (rows - 1)];
         shape.set(cut(u, v), (row * around + i) * 3);
-        free[row * around + i] = held(u, v) ? 0 : 1;
+        kept[row * around + i] = Number(held(u, v));
+        free[row * around + i] = kept[row * around + i] === 1 ? 0 : 1;
       }
     }
     const p = tube ? finer(tube, around, rows) : shape.slice();
@@ -64,8 +66,9 @@ export function letFall({ cut, loose, held, touch: out, stiff, levels, seed }: C
       wide[i] = length(i, next(i, 1)) * (1 + ease);
       if (row < rows - 1) {
         long[i] = length(i, i + around) * (1 + stretch);
-        down[i] = Math.hypot(wide[i]!, long[i]!);
-        up[i] = down[i]!;
+        down[i] = up[i] = Math.hypot(wide[i]!, long[i]!);
+        // Straight cloth would fold where a body carries it: there it is cut to that shape.
+        if (kept[i]! > 0 && kept[i]! < 1) [down[i], up[i]] = [length(i, next(i, 1) + around), length(next(i, 1), i + around)];
       }
     }
     for (let i = 0; i < count; i++) {
@@ -116,6 +119,7 @@ export function letFall({ cut, loose, held, touch: out, stiff, levels, seed }: C
           before[k] = now;
         }
         p[i * 3 + 1] = p[i * 3 + 1]! + weight;
+        for (let k = i * 3; kept[i]! > 0 && k < i * 3 + 3; k++) p[k] = p[k]! + (shape[k]! - p[k]!) * kept[i]!;
       }
       for (let turn = step * 2; turn < step * 2 + 2; turn++) {
         const back = turn % 2 === 1;

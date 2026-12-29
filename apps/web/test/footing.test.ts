@@ -12,6 +12,8 @@ const info = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, new Dat
 const FRAME = 1 / 60;
 /** What a foot stands on, seen from the ankle: its heel and its toes. */
 const SOLE = [[0, -0.09, 0], [0, -0.086, -0.207]] as const;
+/** The point of its blade, seen from its fist. */
+const POINT = new Vector3(0.034, -0.291, -0.487);
 
 /** What the player wants from a moment on: the way, and how fast. */
 type Act = readonly [from: number, x: number, z: number, speed: number];
@@ -93,7 +95,6 @@ test("its cables lie on the floor from the beginning, and do not fly around in a
 });
 
 test("it goes through the floor head first, leaves nothing above it, and stands there again", () => {
-  const POINT = new Vector3(0.034, -0.291, -0.487);
   const seen: { time: number; head: number; feet: number; highest: number }[] = [];
   let under = 0;
   go([[0, 0, 0, 0]], (bone, prowl, time) => {
