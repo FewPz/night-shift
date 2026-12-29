@@ -11,7 +11,7 @@ import type { Shaped } from "./solid";
 const FOLDER = join(CACHE, "figures");
 const RECIPES = {
   cloth: ["cloth.ts", "body.ts", "garments.ts", "cloth.worker.ts"],
-  solid: ["solid.ts", "body.ts", "anatomy.ts", "solid.worker.ts"],
+  solid: ["solid.ts", "body.ts", "anatomy.ts", "face.ts", "first-head.ts", "second-head.ts", "solid.worker.ts"],
 };
 
 async function make<T>(kind: keyof typeof RECIPES, name: string, quick: boolean, from: Tube | undefined, keep: (made: T) => Record<string, Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>>, read: (kept: Record<string, unknown>) => T): Promise<T> {
@@ -33,7 +33,8 @@ async function make<T>(kind: keyof typeof RECIPES, name: string, quick: boolean,
 
 export interface Grown extends Fallen {
   skirt: Tube;
-  head: Shaped;
+  firstHead: Shaped;
+  secondHead: Shaped;
   shoe: Shaped;
 }
 
@@ -44,6 +45,6 @@ export async function grow(quick: boolean): Promise<Grown> {
     return { around: around!, rows: rows!, at: at as Float32Array };
   });
   const solid = (name: string) => make<Shaped>("solid", name, quick, undefined, ({ position, normal, index }) => ({ position: Float32Array.from(position), normal: Float32Array.from(normal), index: Uint32Array.from(index) }), (kept) => kept as unknown as Shaped);
-  const [shirt, sleeve, leg, skirt, head, shoe] = await Promise.all([cloth("shirt"), cloth("sleeve"), cloth("leg"), cloth("skirt"), solid("head"), solid("shoe")]);
-  return { shirt, sleeve, bentSleeve: await cloth("bentSleeve", sleeve), leg, skirt, head, shoe };
+  const [shirt, sleeve, leg, skirt, firstHead, secondHead, shoe] = await Promise.all([cloth("shirt"), cloth("sleeve"), cloth("leg"), cloth("skirt"), solid("firstHead"), solid("secondHead"), solid("shoe")]);
+  return { shirt, sleeve, bentSleeve: await cloth("bentSleeve", sleeve), leg, skirt, firstHead, secondHead, shoe };
 }

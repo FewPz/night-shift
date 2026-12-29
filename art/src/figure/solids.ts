@@ -1,12 +1,16 @@
 // Lays the skin of head and shoes flat, and puts in the eyes.
-import { add, type Vec3 } from "../../../apps/web/src/game/building/mesh";
+import { add, unit, type Vec3 } from "../../../apps/web/src/game/building/mesh";
 import type { MaterialName } from "../../../apps/web/src/game/figure/format";
-import { EYE, EYEBALL, FACE, inShoe, lids, SHOE, sole } from "./anatomy";
+import type { Look } from "@night-shift/shared";
+import { EYE, EYEBALL, FACE, inShoe, SHOE, sole } from "./anatomy";
 import { type Follow, neck, only } from "./bones";
+import type { Head } from "./face";
+import { FIRST } from "./first-head";
 import { handSkin } from "./hand";
 import { grid, newPatch, onSheet, type Patch, type Region } from "./patch";
 import { REGIONS } from "./regions";
-import type { Shaped } from "./solid";
+import { SECOND } from "./second-head";
+import { outwards, type Shaped } from "./solid";
 
 /** How far the picture of something round goes past its seam, so that no triangle is cut. */
 const OVERLAP = 0.06;
@@ -60,13 +64,31 @@ export function layFlat({ position, normal, index }: Shaped, lay: Lay): Patch {
   return patch;
 }
 
-/** Around the head with more room for the face, and down it. The seam is at the back. */
+/** Around a head and down it, with more room for the skin that is seen than for what is below hair or collar. The seam is at the back. */
 export function onHead([x, y, z]: Vec3): readonly [turn: number, v: number] {
   const angle = Math.atan2(x, -(z - 0.012)) / Math.PI;
-  return [0.5 + (1.32 * angle - 0.32 * angle ** 3) / 2, (1.728 - (y - 0.3 * z)) / 0.36];
+  const down = (1.606 - (y - 0.22 * z)) / 0.105;
+  return [0.5 + (1.5 * angle - 0.5 * angle ** 3) / 2, 0.5 + 0.5 * Math.tanh(down * 0.98) / Math.tanh(2.2 * 0.98)];
 }
 
-export function solids(head: Shaped, shoe: Shaped): Patch[] {
+/** The lashes of the upper lid. They grow out of its edge, and bend up. */
+function lashes({ earless, lids, lash: [length, up] }: Head): Patch {
+  const lash = newPatch("lash", "hair", true);
+  const middle = add(FACE, EYE);
+  grid(lash, 12, 3, (u, v) => {
+    const x = -0.0112 + 0.0248 * u;
+    const y = lids(x)[0] + 0.0005;
+    let z = -0.03;
+    for (let i = 0; i < 40; i++) z += 0.8 * earless(middle[0] + x, middle[1] + y, middle[2] + z);
+    const root = add(middle, [x, y, z + 0.0003]);
+    const [side, , ahead] = outwards(earless, ...root);
+    const long = length * (0.6 + 0.4 * u) * (1 - 0.75 * (1 - u) ** 5);
+    return add(add(root, unit([side + (u - 0.45) * 0.5, 0, ahead]), v * long), [0, 1, 0], up * (long / length) * v ** 1.5 - 0.0003);
+  }, { region: REGIONS.hair, follow: only("head"), metres: [0, 0], spot: (u, v) => [0.1 + u * 0.34, 0.6 + 0.39 * v] });
+  return lash;
+}
+
+export function solids(firstHead: Shaped, secondHead: Shaped, shoe: Shaped): Patch[] {
   const eye = newPatch("eye", "eye", true);
   const middle = add(FACE, EYE);
   grid(eye, 16, 7, (u, v) => {
@@ -76,20 +98,13 @@ export function solids(head: Shaped, shoe: Shaped): Patch[] {
     region: REGIONS.eye, follow: only("head"), metres: [0, 0], closed: true, flip: true,
     spot: (u, v) => [0.5 + 0.5 * v * Math.cos(u * 2 * Math.PI), 0.5 + 0.5 * v * Math.sin(u * 2 * Math.PI)],
   });
-  const lash = newPatch("lash", "hair", true);
-  grid(lash, 9, 2, (u, v) => {
-    const x = (u - 0.5) * 0.0272;
-    const y = lids(x)[0] + 0.0002;
-    const r = EYEBALL + 0.0018;
-    const root = add(middle, [x, y, -Math.sqrt(Math.max(0, r * r - x * x - y * y))]);
-    const long = 0.0066 * (0.55 + 0.45 * u) * (1 - (2 * u - 1) ** 6 * 0.6);
-    return add(root, [x * 0.22, 0.0022 * v * v - 0.0004, -0.9], v * long);
-  }, { region: REGIONS.hair, follow: only("head"), metres: [0, 0], spot: (u, v) => [0.1 + u * 0.09, 0.45 + 0.55 * v] });
+
+  const skull = (shaped: Shaped, name: "firstHead" | "secondHead", look: Look): Patch => ({
+    ...layFlat(shaped, { name, material: "skin", mirrored: false, region: REGIONS[name], follow: neck, metres: [0.42, 0.27], around: true, spot: onHead }), look,
+  });
 
   return [
-    layFlat(head, {
-      name: "head", material: "skin", mirrored: false, region: REGIONS.head, follow: neck, metres: [0.48, 0.36], around: true, spot: onHead,
-    }),
+    skull(firstHead, "firstHead", "trousers"), skull(secondHead, "secondHead", "skirt"),
     handSkin(),
     layFlat(shoe, {
       name: "shoe", material: "leather", mirrored: true, region: REGIONS.shoe, follow: only("footR"), metres: [0.32, 0.33], around: true,
@@ -100,6 +115,7 @@ export function solids(head: Shaped, shoe: Shaped): Patch[] {
         return [Math.atan2(x - middleOfSole, y - 0.035) / (2 * Math.PI) + 0.5, (z + facing[2] * 0.022 - SHOE.toe + 0.024) / (SHOE.heel - SHOE.toe + 0.048)];
       },
     }),
-    eye, lash,
+    eye,
+    { ...lashes(FIRST), look: "trousers" }, { ...lashes(SECOND), look: "skirt" },
   ];
 }

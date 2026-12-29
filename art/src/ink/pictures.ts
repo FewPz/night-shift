@@ -36,6 +36,8 @@ export interface Picture {
 
 const [BLACK, WHITE] = ["#060606", "#f4f4f4"];
 const student = (camera: Place, lamp: Place, more: Partial<Pose> = {}): Pose => ({ model: "student", state: { seconds: 2 }, camera, to: [0, 1.553, 0], wide: 18, lamp, ...more });
+/** Like the second student, whose head goes with every hair and mask that is drawn on it. */
+const second = { state: { seconds: 2, look: 1 } } satisfies Partial<Pose>;
 const FACE: Ink = { line: 1.9, dark: 0.45, local: 0.5 };
 const PORTRAIT = { heavy: 1, size: 384 } as const;
 const SKILL = { heavy: 1.25, size: 288 } as const;
@@ -189,10 +191,10 @@ export const PICTURES: Record<string, Picture> = {
   },
   // The five students. Everybody in a room has another face.
   "student-1": { pose: student([-0.8, 1.65, 1.5], [-1.6, 2.3, 1.2]), ink: FACE, ...PORTRAIT },
-  "student-2": { pose: student([0.62, 1.63, 1.55], [1.8, 2.2, 1]), ink: FACE, over: glasses([277, 283, 41], [360, 283, 39]), ...PORTRAIT },
-  "student-3": { pose: student([0.55, 1.6, 1.6], [1.5, 2.4, 1.4], { bald: true }), ink: FACE, ...long, ...PORTRAIT },
-  "student-4": { pose: student([-0.95, 1.65, 1.35], [-1, 2.3, 1.7], { bald: true }), ink: FACE, over: knot, ...PORTRAIT },
-  "student-5": { pose: student([-0.4, 1.58, 1.65], [-1.9, 2, 0.9], { bald: true }), ink: FACE, over: masked, ...PORTRAIT },
+  "student-2": { pose: student([0.62, 1.63, 1.55], [1.8, 2.2, 1], second), ink: FACE, over: glasses([277, 283, 41], [360, 283, 39]), ...PORTRAIT },
+  "student-3": { pose: student([0.55, 1.6, 1.6], [1.5, 2.4, 1.4], { ...second, bald: true }), ink: FACE, ...long, ...PORTRAIT },
+  "student-4": { pose: student([-0.95, 1.65, 1.35], [-1, 2.3, 1.7], { ...second, bald: true }), ink: FACE, over: knot, ...PORTRAIT },
+  "student-5": { pose: student([-0.4, 1.58, 1.65], [-1.9, 2, 0.9], { ...second, bald: true }), ink: FACE, over: masked, ...PORTRAIT },
   run: {
     pose: { model: "night-shift", state: { seconds: 3.1, speed: 5.5 }, camera: [1.9, 0.9, 1.9], to: [-0.05, 0.96, -0.05], wide: 44, lamp: [2.2, 2.6, 2] },
     ink: { line: 2.6, dark: 0.33, local: 0.35, blue: 2.4 },
