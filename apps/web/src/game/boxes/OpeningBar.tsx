@@ -7,7 +7,10 @@ export interface BarHandle {
   hide(): void;
 }
 
-/** How far the player is with a box or a server. It is moved without React, because it moves in every frame. */
+/** The keys that end whatever it is, as they lie on the keyboard. */
+export const WalkKeys = () => <span className="walk-keys">{["W", "A", "S", "D"].map((key) => <kbd key={key}>{key}</kbd>)}</span>;
+
+/** How far the player is with what they stand still for. It is moved without React, because it moves in every frame. */
 export function OpeningBar({ ref }: { ref: Ref<BarHandle> }) {
   const root = useRef<HTMLDivElement>(null);
   const paint = useRef<HTMLDivElement>(null);
@@ -39,7 +42,7 @@ export function OpeningBar({ ref }: { ref: Ref<BarHandle> }) {
         <div ref={paint} className="opening-paint" />
       </div>
       <p className="opening-hint">
-        <kbd>Tab</kbd> เลิก
+        <WalkKeys /> ยกเลิก
       </p>
     </div>
   );

@@ -62,13 +62,15 @@ describe("the tricks of the ghost", () => {
     expect(state.darkRoom).toBe("207");
   });
 
-  test("none of them work after it was hit with keycaps", () => {
-    ghost.blocked = true;
-    use("power");
-    use("cables", { yaw: 0 });
-    use("screen", { screen: "lobby" });
-    expect([state.darkRoom, state.screen, shown, told]).toEqual(["", "", [], []]);
-    ghost.blocked = false;
+  test("none of them work after it was hit with keycaps, or while it kills somebody", () => {
+    for (const held of [{ blocked: true }, { blocked: false, helping: "survivor" }]) {
+      Object.assign(ghost, held);
+      use("power");
+      use("cables", { yaw: 0 });
+      use("screen", { screen: "lobby" });
+      expect([state.darkRoom, state.screen, shown, told]).toEqual(["", "", [], []]);
+    }
+    ghost.helping = "";
     use("power");
     expect(state.darkRoom).toBe("207");
   });

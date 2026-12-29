@@ -60,7 +60,7 @@
     { "id": "auditorium-slope", "x": [-14, 0], "z": [20, 29.5], "y": [-0.4, 0.6], "up": "north", "m": "beigeTile", "smooth": true },
     { "id": "stage-steps-west", "x": [-13.6, -12.2], "z": [29.5, 31], "y": [-0.4, 0.5], "up": "south", "m": "woodPlank", "side": "wainscot" },
     { "id": "stage-steps-east", "x": [-1.8, -0.4], "z": [29.5, 31], "y": [-0.4, 0.5], "up": "south", "m": "woodPlank", "side": "wainscot" },
-    { "id": "atrium-stairs", "x": [12, 15], "z": [33, 41], "y": [1.2, 4.8], "up": "north", "m": "whiteStone", "side": "parapet" },
+    { "id": "atrium-stairs", "x": [12.02, 14.98], "z": [33, 41], "y": [1.2, 4.8], "up": "north", "m": "whiteStone", "side": "parapet" },
     { "id": "third-floor-stairs", "x": [15.3, 17.3], "z": [33, 41], "y": [4.8, 8.7], "up": "south", "m": "tealTile", "side": "parapet", "hangs": 0.4 },
     { "id": "common-stairs", "x": [7, 8.9], "z": [2.2, 11.8], "y": [0, 4.8], "up": "north", "m": "woodPlank", "side": "wall" },
     { "id": "fire-stairs", "x": [1, 9], "z": [58.1, 60.5], "y": [1.2, 4.8], "up": "west", "m": "concrete", "side": "concrete" }
@@ -294,6 +294,7 @@
 
     { "kind": "closedMainDoor", "at": [21.2, 12.3], "y": 0, "turn": 180 },
     { "kind": "portal", "at": [21.2, 13], "y": 0, "turn": 180 },
+    { "kind": "portalPost", "at": [19.11, 13], "y": 0, "repeat": { "nx": 2, "dx": 4.18 } },
     { "kind": "linkedChairs", "at": [26.2, 14.05], "y": 0, "turn": -29 },
     { "kind": "linkedChairs", "at": [28, 15.35], "y": 0, "turn": -43 },
     { "kind": "linkedChairs", "at": [29.5, 17.15], "y": 0, "turn": -56 },
@@ -309,7 +310,8 @@
     { "kind": "steelDoors", "at": [32.3, 29.9], "y": 0, "turn": 180 },
     { "kind": "plant", "at": [33, 28.6], "y": 0 },
     { "kind": "reception", "at": [14.4, 18.3], "y": 0, "turn": 180 },
-    { "kind": "shelf", "at": [13.4, 20.28], "y": 0, "turn": 180, "repeat": { "nx": 2, "dx": 1.25 } },
+    { "kind": "shelf", "at": [13.4, 20.28], "y": 0, "turn": 180 },
+    { "kind": "fallenShelf", "at": [14.65, 19.38], "y": 0, "turn": 180 },
     { "kind": "noticeStand", "at": [12.7, 17.4], "y": 0, "turn": 200 },
     { "kind": "liftPortal", "at": [14.5, 25], "y": 0 },
     { "kind": "bin", "at": [12.45, 25.35], "y": 0 },
@@ -734,6 +736,33 @@
     { "id": "lab-203", "kind": "equipment", "at": [2.7, 4.8, 57.5], "turn": 173 },
     { "id": "corridor-2", "kind": "equipment", "at": [22.5, 4.8, 49.6], "turn": 81 }
   ],
-  "survivorSpawns": [[21, 0, 23.5], [23, 0, 23.5], [25, 0, 23.5], [27, 0, 23.5]],
-  "ghostSpawn": [8, 4.8, 23.6]
+  "spawns": [
+    { "at": [23.5, 0, 20], "turn": 270 },
+    { "at": [3, 0, 7], "turn": 150 },
+    { "at": [-6.5, 0.42, 21.75], "turn": 345 },
+    { "at": [17.75, 1.2, 37], "turn": 210 },
+    { "at": [3.5, 1.2, 42.5], "turn": 0 },
+    { "at": [30.5, 1.2, 51], "turn": 270 },
+    { "at": [30.75, 1.2, 32.75], "turn": 270 },
+    { "at": [4, 4.8, 10.5], "turn": 60 },
+    { "at": [3.25, 4.8, 26.25], "turn": 90 },
+    { "at": [3.75, 4.8, 54], "turn": 180 },
+    { "at": [30.5, 4.8, 43.25], "turn": 180 },
+    { "at": [13.75, 4.8, 17.75], "turn": 225 }
+  ],
+  "lineUp": {
+    "survivors": [
+      { "at": [22.05, 0, 24.3], "turn": 12 },
+      { "at": [23.3, 0, 23.8], "turn": 350 },
+      { "at": [21, 0, 23.2], "turn": 68 },
+      { "at": [24.2, 0, 22.7], "turn": 330 },
+      { "at": [22.75, 0, 22.4], "turn": 20 }
+    ],
+    "ghost": { "at": [26, 0, 21.6], "turn": 345 },
+    "camera": { "at": [22.6, 1.15, 29.7], "look": [23.05, 1.2, 22], "fov": 30 },
+    "lamp": {
+      "survivor": { "at": [21, 4.6, 28.6], "look": [22.6, 1, 23.2] },
+      "ghost": { "at": [25.2, 3.8, 25.4], "look": [26, 1, 21.6] }
+    }
+  }
 }

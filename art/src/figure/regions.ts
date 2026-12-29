@@ -1,6 +1,8 @@
 import type { Region } from "./patch";
 
-/** Where everything lies on the pictures of a figure. */
+/** Size of the pictures of a student. Below what everybody has lies what only the second one has. */
+export const SHEET = [2048, 2048] as const;
+/** Where everything lies on them. */
 export const REGIONS = {
   leg: { x: 0, y: 0, w: 512, h: 1024 },
   shirt: { x: 512, y: 0, w: 1024, h: 560 },
@@ -18,5 +20,7 @@ export const REGIONS = {
   button: { x: 1976, y: 912, w: 72, h: 56 },
   loop: { x: 1904, y: 968, w: 72, h: 56 },
   knot: { x: 1976, y: 968, w: 72, h: 56 },
+  skirt: { x: 0, y: 1024, w: 1536, h: 672 },
+  shin: { x: 1536, y: 1024, w: 352, h: 576 },
 } satisfies Record<string, Region>;
 export type RegionName = keyof typeof REGIONS;

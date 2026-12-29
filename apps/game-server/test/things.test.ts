@@ -23,6 +23,7 @@ const carries = ({ usb, lan }: PlayerState) => [usb, lan];
 
 beforeEach(() => {
   state = new MatchState();
+  state.phase = "playing";
   shut = [];
   things = new Things(state, (boxId) => shut.push(boxId));
 });

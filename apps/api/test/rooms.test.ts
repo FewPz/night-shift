@@ -1,23 +1,18 @@
 import { beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { JOIN_TOKEN_TTL_SECONDS, parseRoomCode } from "@night-shift/shared";
 import { JOIN_TOKEN_AUDIENCE, JOIN_TOKEN_ISSUER } from "@night-shift/shared/join-token";
+import { eq } from "drizzle-orm";
 import { jwtVerify } from "jose";
 import { players, sessions } from "../src/db/schema";
 import { generateRoomCode, saveRoom } from "../src/modules/rooms";
 import { createTestApp, createTestDatabase, JOIN_TOKEN_SECRET } from "./setup";
 
 let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
-let createBrowser: ReturnType<typeof createTestApp>["createBrowser"];
+let { createBrowser, signIn } = {} as ReturnType<typeof createTestApp>;
 beforeAll(async () => {
   ({ db } = await createTestDatabase());
-  ({ createBrowser } = createTestApp(db));
+  ({ createBrowser, signIn } = createTestApp(db));
 });
-
-async function signIn(name = "ผู้เล่น") {
-  const send = createBrowser();
-  const { body } = await send("POST", "/guests", { name });
-  return { send, player: body as { id: string; name: string } };
-}
 
 describe("guests", () => {
   test("creates a player and remembers them with an httpOnly cookie", async () => {
@@ -37,6 +32,25 @@ describe("guests", () => {
     expect(token.length).toBeGreaterThan(40);
     const hashes = (await db.select().from(sessions)).map((row) => row.tokenHash);
     expect(hashes).not.toContain(token);
+  });
+
+  test("a session gets its full time again when somebody comes back, but not with every request", async () => {
+    const { send, player } = await signIn();
+    const inDays = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+    const isTheirs = eq(sessions.playerId, player.id);
+    const end = async () => (await db.select().from(sessions).where(isTheirs))[0]!.expiresAt;
+    const first = await end();
+    expect((await send("GET", "/me")).headers.get("set-cookie")).toBeNull();
+    expect(await end()).toEqual(first);
+
+    await db.update(sessions).set({ expiresAt: inDays(2) }).where(isTheirs);
+    const back = await send("GET", "/me");
+    expect(back.body).toEqual(player);
+    expect((await end()).getTime()).toBeGreaterThan(inDays(29.9).getTime());
+    // The browser has to keep the cookie for longer as well.
+    expect(back.headers.get("set-cookie")).toMatch(/^nightShiftSession=[^;]{40,}; Max-Age=2592000;.* HttpOnly/);
+    const again = await send("GET", "/me");
+    expect([again.body, again.headers.get("set-cookie")]).toEqual([player, null]);
   });
 
   test("is not disturbed by the cookies of another project on the same host", async () => {

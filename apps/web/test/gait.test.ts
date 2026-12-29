@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { RUN_SPEED, WALK_SPEED } from "@night-shift/shared/movement";
+import { CROUCH_SPEED, RUN_SPEED, WALK_SPEED } from "@night-shift/shared/movement";
 import { Bone, Euler, Group, Quaternion, Vector3 } from "three";
 import type { FigureInfo } from "../src/game/figure/format";
 import { Gait } from "../src/game/figure/gait";
@@ -7,7 +7,7 @@ import { Hurt } from "../src/game/figure/hurt";
 import { measureMotion, newMotion } from "../src/game/figure/motion";
 import { Facing } from "../src/game/match/facing";
 
-const file = await Bun.file(new URL("../src/assets/figures/student.bin", import.meta.url)).arrayBuffer();
+const file = Bun.gunzipSync(await Bun.file(new URL("../src/assets/figures/student.bin", import.meta.url)).arrayBuffer()).buffer;
 const info = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, new DataView(file).getUint32(0, true)))) as FigureInfo;
 const SIDES = ["L", "R"] as const;
 /** What a shoe rolls over, seen from the ankle: its heel and its toes. */
@@ -18,13 +18,14 @@ type Act = readonly [from: number, x: number, z: number, speed: number, view?: n
 /** A quarter of a circle to the right, in one second. */
 const curve = (speed: number): Act[] =>
   Array.from({ length: 21 }, (_, i) => [0.4 + i / 20, Math.sin((i * Math.PI) / 40), -Math.cos((i * Math.PI) / 40), speed]);
-const WALKS: Record<string, readonly Act[]> = {
-  "walk straight on": [[0, 0, -1, WALK_SPEED]],
-  "walk around a curve": [[0, 0, -1, WALK_SPEED], ...curve(WALK_SPEED)],
-  "start to walk and stop": [[0, 0, 0, 0], [0.4, 0, -1, WALK_SPEED], [1.6, 0, 0, 0]],
+const walks = (speed: number): Record<string, readonly Act[]> => ({
+  "walk straight on": [[0, 0, -1, speed]],
+  "walk around a curve": [[0, 0, -1, speed], ...curve(speed)],
+  "start to walk and stop": [[0, 0, 0, 0], [0.4, 0, -1, speed], [1.6, 0, 0, 0]],
   "turn to the right on the spot": [[0, 0, 0, 0], [0.3, 0, 0, 0, -1.6]],
   "turn around on the spot": [[0, 0, 0, 0], [0.3, 0, 0, 0, 3.1]],
-};
+});
+const [SNEAKS, WALKS] = [walks(CROUCH_SPEED), walks(WALK_SPEED)];
 const RUNS: Record<string, readonly Act[]> = {
   "run straight on": [[0, 0, -1, RUN_SPEED]],
   "run around a curve": [[0, 0, -1, RUN_SPEED], ...curve(RUN_SPEED)],
@@ -105,18 +106,18 @@ function slide(acts: readonly Act[], pictures: number, lost = 0): number {
 
 for (const pictures of [60, 30]) {
   test(`feet stay where they stand, at ${pictures} pictures a second`, () => {
-    for (const acts of Object.values({ ...WALKS, ...RUNS })) for (const lost of [0, 0.75]) expect(slide(acts, pictures, lost)).toBeLessThan(0.02);
+    for (const acts of [SNEAKS, WALKS, RUNS].flatMap((all) => Object.values(all))) for (const lost of [0, 0.75]) expect(slide(acts, pictures, lost)).toBeLessThan(0.02);
     // Here the body turns away faster than the next foot can land, so that the last one is dragged along a little.
     for (const acts of Object.values(HURRIES)) expect(slide(acts, pictures)).toBeLessThan(0.2);
   });
 
-  test(`whoever walks always has a foot on the floor, at ${pictures} pictures a second`, () => {
-    for (const acts of Object.values(WALKS)) {
+  test(`whoever sneaks always has a foot on the floor, and nobody has one in it, at ${pictures} pictures a second`, () => {
+    for (const [acts, highest] of [SNEAKS, WALKS].flatMap((all) => Object.values(all).map((acts) => [acts, all === SNEAKS ? 0.01 : 0.08] as const))) {
       go(acts, pictures, (student) => {
-        const lowest = SIDES.map((side) => Math.min(...soleOf(student, side).map(({ y }) => y)));
-        expect(Math.min(...lowest)).toBeLessThan(0.01);
-        // And no foot is in the floor.
-        expect(Math.min(...lowest)).toBeGreaterThan(-0.015);
+        const lowest = Math.min(...SIDES.flatMap((side) => soleOf(student, side).map(({ y }) => y)));
+        // Whoever goes at their usual speed jogs, and leaves the floor for a moment.
+        expect(lowest).toBeLessThan(highest);
+        expect(lowest).toBeGreaterThan(-0.015);
       });
     }
   });
@@ -133,8 +134,8 @@ for (const pictures of [60, 30]) {
           was.set(bone, bone.quaternion.clone());
         }
         const { y } = bones["hips"]!.position;
-        // In metres a second.
-        if (hips) expect(Math.abs(y - hips) * pictures).toBeLessThan(2);
+        // In metres a second. A blow alone does 1.8, and may come while they go down on a foot.
+        if (hips) expect(Math.abs(y - hips) * pictures).toBeLessThan(2.4);
         hips = y;
       }, lost);
       // In radians a second. The knee of somebody who runs does 23.

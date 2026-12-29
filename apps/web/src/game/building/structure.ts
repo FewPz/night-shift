@@ -340,15 +340,42 @@ function side(data: MapData, mesh: MeshWriter, options: SideOptions): void {
   }
 }
 
+/** Everything of a straight wall that is not an opening or its glass. */
+function solidParts(wall: Wall): Rect[] {
+  const start = isAlongX(wall.from, wall.to) ? wall.from[0] : wall.from[1];
+  return wallParts(wall)
+    .filter((part) => !part.glass)
+    .map((part) => ({ from: start + part.from, to: start + part.to, bottom: wall.y + part.bottom, top: wall.y + part.top }));
+}
+
+/** What the covers leave of the parts, in as few pieces as possible along the wall. */
+function uncovered(parts: readonly Rect[], covers: readonly Rect[]): Rect[] {
+  return parts.flatMap((part) => {
+    const near = covers.filter((cover) => overlap([part.from, part.to], [cover.from, cover.to]) && overlap([part.bottom, part.top], [cover.bottom, cover.top]));
+    const rows = cuts([part.bottom, part.top], near.flatMap((cover) => [cover.bottom, cover.top]));
+    return rows.slice(1).flatMap((top, i) => {
+      const bottom = rows[i]!;
+      const beside = near.filter((cover) => within((bottom + top) / 2, [cover.bottom, cover.top]));
+      const lines = cuts([part.from, part.to], beside.flatMap((cover) => [cover.from, cover.to]));
+      return lines.slice(1)
+        .map((to, k) => ({ from: lines[k]!, to, bottom, top }))
+        .filter(({ from, to }) => !beside.some((cover) => within((from + to) / 2, [cover.from, cover.to])));
+    });
+  });
+}
+
 function buildWall({ map, mesh }: Builder, wall: Wall): void {
   const { data } = map;
   const { from, to, y, h, m, far = m, thick = WALL_THICKNESS, dado, rail } = wall;
   const axis = isAlongX(from, to) ? "x" : "z";
   const [start, end] = axis === "x" ? [from[0], to[0]] : [from[1], to[1]];
   const plane = axis === "x" ? from[1] : from[0];
-  const parts = wallParts(wall)
-    .filter((part) => !part.glass)
-    .map((part) => ({ from: start + part.from, to: start + part.to, bottom: y + part.bottom, top: y + part.top }));
+  // Where walls overlap, such as those of two storeys, only the later one is drawn. Two surfaces in one place flicker.
+  const later = data.walls.slice(data.walls.indexOf(wall) + 1).filter(
+    (other) => !other.rise && other.m !== "glass" && (other.thick ?? WALL_THICKNESS) === thick &&
+      (axis === "x" ? isAlongX(other.from, other.to) && other.from[1] === plane : other.from[0] === plane && other.to[0] === plane),
+  );
+  const parts = uncovered(solidParts(wall), later.flatMap(solidParts));
   const low = h < 2;
 
   for (const facing of [-1, 1] as const) {
@@ -589,6 +616,17 @@ function buildStairs({ map: { data }, mesh }: Builder, { x, z, y, up, m, side: e
   const columns = steps(width, 0.55);
   // The slope that people walk on passes through the middle of every step.
   const levelOf = (i: number) => bottom + (i + 0.6) * height;
+
+  // A flight that stands on the floor is closed at its back as well, unless another floor begins there.
+  const head = add(add(origin, along, run), across, width / 2);
+  const [bx, , bz] = add(head, along, 0.05);
+  if (!hangs && !data.slabs.some((slab) => within(bx, slab.x) && within(bz, slab.z) && within((bottom + top) / 2, [slab.top - slab.thick, slab.top]))) {
+    const [axis, at, [from, to]] = alongX ? (["z", head[0], z] as const) : (["x", head[2], x] as const);
+    side(data, mesh, {
+      axis, at, facing: along[0] + along[2] > 0 ? 1 : -1, from, to, bottom, top, look: bottom + 1,
+      layers: [{ finish: finishOf(edge), parts: [{ from, to, bottom, top }] }],
+    });
+  }
 
   for (let i = 0; i < count; i++) {
     const level = levelOf(i);

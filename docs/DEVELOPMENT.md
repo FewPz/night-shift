@@ -32,14 +32,28 @@ Each app answers `GET /health`.
 - `bun run e2e`: plays the game with five browsers. Starts `bun run dev` if it is not running,
   and uses the installed Edge (`E2E_BROWSER=chrome` for Chrome). `E2E_URL` tests a game that runs
   somewhere else
-- `bun run textures`, `bun run figures`, `bun run light`, `bun run ink`: build what the
-  game shows, see below
+- `bun run textures`, `bun run figures`, `bun run light`, `bun run ink`, `bun run sounds`: build
+  what the game shows and plays, see below
+
+## Results of matches
+
+When a match is over, the game-server sends how it was to `POST /internal/matches` of the api, which keeps it.
+It finds the api at `API_INTERNAL_URL`, just as the api finds the game-server at `GAME_SERVER_INTERNAL_URL`.
+Both sides show `SERVER_TO_SERVER_SECRET`, so no page can send a score. `bun run dev` adds the variable to an
+`.env` that does not have it yet.
+
+- Every match has a `matchId`, and the api keeps it once, however often it comes.
+- If the api is away, the game-server tries again for about five minutes, and the players notice nothing. What
+  the api refuses is not sent again. Whatever is lost in the end is in the log of the game-server.
+- The api only keeps what became of everybody. Statistics and the leaderboard are worked out from that every
+  time, in `apps/api/src/modules/matches.ts`, so another decision there also changes what is long over.
+- Cancelled matches (`ghost-left`) are in the history of a player, and count nowhere.
 
 ## The building and its pictures
 
 [MAP.md](../MAP.md) describes the building, its rooms and how to change the map.
 `packages/shared/src/map/it-building.json` is the only file with walls, floors, rooms, furniture,
-lamps, racks, boxes, exits and spawns. The game-server collides with it and the browser draws it.
+lamps, racks, boxes, exits, spawns and the line-up before a match. The game-server collides with it and the browser draws it.
 
 The results of these commands are in git, so nobody needs to run them just to start the game:
 
@@ -49,12 +63,16 @@ The results of these commands are in git, so nobody needs to run them just to st
 | `bun run figures [name …] [quick]` | `apps/web/src/assets/figures` | people, boxes and items in `art/src/figure` |
 | `bun run light [quick]` | `apps/web/src/assets/light` | the map, or anything in `apps/web/src/game/building` that moves, adds or removes geometry or lamps |
 | `bun run ink [name …]` | `apps/web/src/assets/hud` and `intro` | the drawings of the HUD and of the comic before a match in `art/src/ink`, or the figures that they show |
+| `bun run sounds [name …]` | `apps/web/src/assets/sounds` | the cuts of the recordings in `art/src/sounds.ts` |
 
 - They draw and calculate in the installed Edge without a window. `light` needs a graphics card
   with WebGPU.
 - `quick` is for trying things out. Commit only results that were made without it.
 - `textures` downloads its scans once into `art/.cache`, which is not in git, and checks them
   against `art/sources.lock.json`. New sources need a line in [CREDITS.md](../CREDITS.md).
+- `sounds` needs ffmpeg instead, and the recordings that CREDITS.md names, unpacked by hand into
+  `art/.cache/nox-sound`. All other sounds and the music are made in the browser, by
+  `apps/web/src/game/sound/made`. How loud everything is, and how far it reaches, is in `sound/table.ts`.
 - If the light does not belong to the building any more, the game stops with
   "the light is out of date", and `bun run test` fails.
 - Colours, stains, how strong the lamps and the moon are (`mood.ts`) and the haze (`air.ts`) can

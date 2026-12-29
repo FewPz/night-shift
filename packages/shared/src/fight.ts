@@ -4,7 +4,8 @@ import type { Role } from "./role";
 // at once what it can know. Every number is a first guess until enough matches were played.
 
 /** `down`: on the floor until somebody helps. `dead` and `escaped`: out of this match, and only watching. */
-export type Life = "up" | "down" | "dead" | "escaped";
+export const LIVES = ["up", "down", "dead", "escaped"] as const;
+export type Life = (typeof LIVES)[number];
 
 export const FULL_HEALTH: Readonly<Record<Role, number>> = { survivor: 100, ghost: 300 };
 
@@ -32,7 +33,17 @@ export const MOST_ATTACK_DELAY_MS = 350;
 
 /** Milliseconds after which somebody on the floor dies. It stands still while somebody helps. */
 export const BLEED_OUT_MS = 45_000;
+/** They have at most so many once nobody is left who could help. In these the ghost can still come to them. */
+export const LAST_BREATH_MS = 10_000;
 export const REVIVE = { ms: 5000, reach: 1.4, height: 1, health: 50 } as const;
+/**
+ * Whoever its last blow brings down, the ghost holds on their knees in front of it, so many metres away. It has them after `takes`
+ * milliseconds, and lets go by itself after `lasts`. Then they fall so many metres further away. Whoever lies there already it lifts
+ * up again, from as far away as a friend could help them.
+ */
+export const GRIP = { far: 0.75, takes: 600, lasts: 3500, falls: 0.55 } as const;
+/** Whom it holds it can kill: milliseconds until the last stab, and until it has its hands free. */
+export const KILL = { hits: 1900, ms: 3800 } as const;
 
 /** Milliseconds after a stun is over in which the ghost cannot be stunned again. */
 export const STUN_REST_MS = 8000;

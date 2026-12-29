@@ -1,17 +1,19 @@
 // Dresses the figure: the fallen cloth with few triangles, and everything that is too stiff to
 // fall, such as collar, cuffs, tie and belt.
 import { add, cross, dot, scale, subtract, unit, type Vec3 } from "../../../apps/web/src/game/building/mesh";
-import { ARM, onArm } from "./body";
-import { arm, leg, only, trunk } from "./bones";
+import { bendTo } from "./bend";
+import { ARM, JOINTS, onArm } from "./body";
+import { leg, only, sewnAt } from "./bones";
 import type { Tube } from "./cloth";
 import { aroundBody, aroundLimb, away, type Ring } from "./garments";
 import { grid, newPatch, onTube, type Patch } from "./patch";
 import { REGIONS } from "./regions";
-import { step } from "../noise";
+import { clamp, step } from "../noise";
 
 export interface Fallen {
   shirt: Tube;
   sleeve: Tube;
+  bentSleeve: Tube;
   leg: Tube;
 }
 
@@ -22,11 +24,15 @@ const corner = (value: number, by: number) => Math.sign(value) * Math.abs(value)
 export const TUCK = 0.03;
 /** The side seam of the sleeve is below the arm, where nobody sees its two ends. */
 export const SLEEVE_SEAM = 0.5;
-const SLEEVE_ROWS = 46;
+const SLEEVE_ROWS = 62;
+export const SLEEVE_COLUMNS = 28;
 /** The row along which it is sewn to the shirt. Those before it are out of sight. */
-const SEWN_ROW = 3;
+const SEWN_ROW = 4;
 /** The same as a share of its length. */
 export const SEWN_ON = SEWN_ROW / SLEEVE_ROWS;
+
+/** Below the arm the sleeve only comes out of the shirt, or it would leave a dent beside it that everybody can see. */
+const aboveArmpit = ([, y]: Vec3) => step(1.25, 1.3, y);
 
 /**
  * Sews the sleeves on. Shirt and sleeve fell on their own, and the round end of the shirt hangs
@@ -44,8 +50,7 @@ export function sewn<T extends Fallen>(fallen: T): T {
       const here = onSleeve(i / points, SEWN_ON);
       const { height, up } = above(here);
       const along = unit(subtract(onSleeve(i / points, SEWN_ON + 0.03), here));
-      // Below the arm it stays inside of the shirt.
-      return { here, along, up, pull: (height - 0.002) * step(-0.026, -0.013, height) };
+      return { here, along, up, pull: (height - 0.002) * step(-0.026, -0.013, height) * aboveArmpit(here) };
     });
     for (let i = 0; i < at.length; i += 3) {
       const side = at[i]! < 0 ? -1 : 1;
@@ -68,7 +73,7 @@ export function sewn<T extends Fallen>(fallen: T): T {
       if (near > 0.13) continue;
       const inside = step(0.001, 0.02, beyond / total);
       move = scale(move, (1 / total) * step(0.085 + 0.045 * inside, 0.004, near));
-      if (pass === passes) move = add(move, up, (-0.011 * inside * step(0.13, 0.06, near)) / total);
+      if (pass === passes) move = add(move, up, (-0.011 * inside * step(0.13, 0.06, near) * aboveArmpit(point)) / total);
       at[i]! += move[0] * side;
       at[i + 1]! += move[1];
       at[i + 2]! += move[2];
@@ -102,30 +107,37 @@ function smoothAlong({ around, rows, at }: Tube, seam: readonly Vec3[]): void {
   }
 }
 
-export function clothes({ shirt, sleeve, leg: trouser }: Fallen): Patch[] {
+export function clothes({ shirt, sleeve, bentSleeve, leg: trouser }: Fallen): Patch[] {
   const body = newPatch("shirt", "shirt");
-  const onShirt = onTube(shirt);
+  const [onShirt, onSleeve] = [onTube(shirt), onTube(sleeve)];
+  const { trunk, arm } = sewnAt(Array.from({ length: 60 }, (_, i) => onSleeve(i / 60, SEWN_ON)));
   grid(body, 52, 32, (u, v) => onShirt(u, TUCK + v * (1 - TUCK)), {
     region: REGIONS.shirt, follow: trunk, metres: [1, 0.52], closed: true, spot: (u, v) => [u, 1 - v],
   });
 
   const arms = newPatch("sleeve", "shirt", true);
-  const onSleeve = onTube(sleeve);
   const above = heightAbove(onShirt);
-  grid(arms, 26, SLEEVE_ROWS, (u, v) => {
+  grid(arms, SLEEVE_COLUMNS, SLEEVE_ROWS, (u, v) => {
     const row = Math.round(v * SLEEVE_ROWS);
     const at = onSleeve(u + SLEEVE_SEAM, v);
-    if (row > SEWN_ROW + 2) return at;
+    if (v > 0.86) return inCuff(at, v > 0.945);
+    if (row > SEWN_ROW + 9) return at;
+    // Below the arm the sleeve only comes out of the shirt, and its seam is inside.
+    const seen = step(0, 0.006, above(onSleeve(u + SLEEVE_SEAM, (SEWN_ROW + 4) / SLEEVE_ROWS)).height);
+    const below = above(at);
+    const inside = add(at, below.up, Math.min(0, -0.005 - below.height) * step(SEWN_ROW + 9, SEWN_ROW + 4, row));
     // The rows before the seam hang below it, out of sight.
     const from = row < SEWN_ROW ? onSleeve(u + SLEEVE_SEAM, SEWN_ON) : at;
     const { height, up } = above(from);
-    if (height < -0.01) return at;
-    const least = 0.002 + 0.002 * Math.max(0, row - SEWN_ROW);
-    const wanted = row > SEWN_ROW ? Math.max(least, height) : least;
-    return add(from, up, wanted - height - 0.006 * Math.max(0, SEWN_ROW - row));
+    const least = 0.002 + 0.002 * clamp(row - SEWN_ROW, 0, 2);
+    const outside = add(from, up, (row > SEWN_ROW ? Math.max(least, height) : least) - height - 0.006 * Math.max(0, SEWN_ROW - row));
+    return add(scale(inside, 1 - seen), outside, seen);
   }, { region: REGIONS.sleeve, follow: arm, metres: [0.42, 0.56], closed: true });
+  const [bent, onBent] = [newPatch("bent", "shirt"), onTube(bentSleeve)];
+  grid(bent, SLEEVE_COLUMNS, SLEEVE_ROWS, (u, v) => onBent(u + SLEEVE_SEAM, v), { region: REGIONS.sleeve, follow: arm, metres: [0, 0], closed: true });
+  arms.bend = bendTo(arms, bent, (at) => step(0.17, 0.11, Math.hypot(...subtract(at, JOINTS.elbow))));
 
-  const legs = newPatch("leg", "trousers", true);
+  const legs: Patch = { ...newPatch("leg", "trousers", true), look: "trousers" };
   const onLeg = onTube(trouser);
   const rows = 40;
   grid(legs, 28, rows, (u, v) => {
@@ -198,6 +210,13 @@ function collar(): Patch[] {
 
 /** Rings along the forearm. */
 const aroundWrist = (metres: number, r: number): Ring => aroundLimb(onArm(metres), away(ARM.fore), ARM.fore, [r, r * 1.05, r, r * 1.05]);
+
+/** The end of the sleeve is gathered into its cuff, and what does not hang over it right before that is in there, too. */
+function inCuff(at: Vec3, isEnd: boolean): Vec3 {
+  const axis = onArm(0.285 + dot(subtract(at, JOINTS.elbow), ARM.fore));
+  const far = Math.hypot(...subtract(at, axis));
+  return isEnd || far < 0.046 ? add(axis, subtract(at, axis), Math.min(1, 0.0335 / far)) : at;
+}
 
 function cuff(): Patch {
   const patch = newPatch("cuff", "shirt", true);

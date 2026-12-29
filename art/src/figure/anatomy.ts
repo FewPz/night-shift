@@ -3,6 +3,7 @@
 import { add, cross, dot, scale, subtract, unit, type Vec3 } from "../../../apps/web/src/game/building/mesh";
 import { ARM, JOINTS } from "./body";
 import { ball, blend, carve, type Distance, egg, limb } from "./solid";
+import { step } from "../noise";
 
 /** Between the eyes and the ears. Everything about the head is measured from here. */
 export const FACE: Vec3 = [0, 1.6, -0.002];
@@ -113,19 +114,13 @@ export const HAND = (() => {
   const palm = unit(cross(thumb, down));
   return { down, thumb, palm: palm[0] < 0 ? palm : scale(palm, -1) };
 })();
-/** How far down the hand a place is, along the fingers even where they are bent. */
-export function downHand(at: Vec3): number {
-  const from = subtract(at, JOINTS.wrist);
-  const along = dot(from, HAND.down);
-  return along + 0.8 * Math.max(0, dot(from, HAND.palm) - 0.008) * Math.min(1, Math.max(0, (along - 0.085) / 0.03));
-}
-const inHand = (along: number, thumb: number, palm: number): Vec3 => add(add(add(JOINTS.wrist, HAND.down, along), HAND.thumb, thumb), HAND.palm, palm);
+export const inHand = (along: number, thumb: number, palm: number): Vec3 => add(add(add(JOINTS.wrist, HAND.down, along), HAND.thumb, thumb), HAND.palm, palm);
 
-interface Bone { a: Vec3; b: Vec3; ra: number; rb: number }
-const chain = (points: readonly (readonly [Vec3, number])[]): Bone[] => points.slice(1).map(([b, rb], i) => ({ a: points[i]![0], ra: points[i]![1], b, rb }));
+export interface FingerBone { a: Vec3; b: Vec3; ra: number; rb: number }
+const chain = (points: readonly (readonly [Vec3, number])[]): FingerBone[] => points.slice(1).map(([b, rb], i) => ({ a: points[i]![0], ra: points[i]![1], b, rb }));
 
 /** A finger that hangs loosely, from its knuckle on. */
-function finger(knuckle: readonly [along: number, thumb: number], lengths: readonly number[], radius: number, curl: number): Bone[] {
+function finger(knuckle: readonly [along: number, thumb: number], lengths: readonly number[], radius: number, curl: number): FingerBone[] {
   const points: [Vec3, number][] = [[inHand(knuckle[0], knuckle[1], 0.001), radius * 1.12]];
   let [along, palm, angle] = [knuckle[0], 0.001, curl * 0.5];
   lengths.forEach((length, i) => {
@@ -136,29 +131,46 @@ function finger(knuckle: readonly [along: number, thumb: number], lengths: reado
   });
   return chain(points);
 }
-const FINGERS = [
+/** The bones of the thumb, and of the fingers from the index finger to the little one. */
+export const DIGITS = [
+  chain([[inHand(0.018, 0.021, 0.007), 0.0135], [inHand(0.051, 0.0415, 0.017), 0.0112], [inHand(0.082, 0.0475, 0.0265), 0.0095], [inHand(0.104, 0.0455, 0.034), 0.0078]]),
   finger([0.092, 0.0275], [0.041, 0.024, 0.019], 0.0083, 0.46),
   finger([0.096, 0.0092], [0.045, 0.028, 0.021], 0.0085, 0.54),
   finger([0.09, -0.0088], [0.042, 0.026, 0.02], 0.0081, 0.6),
   finger([0.08, -0.0258], [0.033, 0.019, 0.017], 0.0071, 0.66),
 ];
-const THUMB = chain([[inHand(0.018, 0.021, 0.007), 0.0135], [inHand(0.051, 0.0415, 0.017), 0.0112], [inHand(0.082, 0.0475, 0.0265), 0.0095], [inHand(0.104, 0.0455, 0.034), 0.0078]]);
-const PALM = FINGERS.map(([first], i): Bone => ({ a: inHand(0.004, [0.0155, 0.006, -0.006, -0.0145][i]!, 0), b: first!.a, ra: 0.0145, rb: 0.0112 }));
+const [THUMB, ...FINGERS] = DIGITS as [FingerBone[], ...FingerBone[][]];
+const PALM = FINGERS.map(([first], i): FingerBone => ({ a: inHand(0.004, [0.0155, 0.006, -0.006, -0.0145][i]!, 0), b: first!.a, ra: 0.0145, rb: 0.0112 }));
+
+/** Which way the bones of every digit go, after the way of what is before them. */
+const WAYS = DIGITS.map((bones, digit) => {
+  const ways = bones.map(({ a, b }) => unit(subtract(b, a)));
+  return [digit === 0 ? ways[0]! : HAND.down, ...ways];
+});
+/** Which way every joint of the digits looks: halfway between the bones that meet there. */
+const BENDS = WAYS.map((ways) => ways.slice(1).map((way, i) => unit(add(way, ways[i]!))));
+/** How many metres a place is beyond each of the three joints of a digit. */
+export const beyondJoints = (at: Vec3, digit: number): number[] => DIGITS[digit]!.map(({ a }, i) => dot(subtract(at, a), BENDS[digit]![i]!));
+/** How far a place is from the skin of every digit. Fingers go on in the palm. */
+export const nearDigits = ([x, y, z]: Vec3): number[] => DIGITS.map((bones, i) => Math.min(nearest(x, y, z, bones), i > 0 ? near(x, y, z, PALM[i - 1]!) : 9));
+/** How far a place is from the ball of the thumb. */
+export const nearBall = ([x, y, z]: Vec3): number => near(x, y, z, THUMB[0]!);
 
 /** The balls of the thumb and of the little finger. */
-const PADS: Bone[] = [
+const PADS: FingerBone[] = [
   { a: inHand(0.02, 0.017, 0.008), b: inHand(0.055, 0.03, 0.0095), ra: 0.014, rb: 0.0115 },
   { a: inHand(0.025, -0.016, 0.008), b: inHand(0.06, -0.021, 0.0075), ra: 0.012, rb: 0.0105 },
 ];
-const FOREARM: Bone = { a: inHand(-0.05, 0, 0), b: inHand(0.012, 0, 0), ra: 0.0275, rb: 0.0235 };
-const near = (x: number, y: number, z: number, bone: Bone) => limb(x, y, z, bone.a, bone.b, bone.ra, bone.rb);
-const nearest = (x: number, y: number, z: number, bones: readonly Bone[]) => {
+const FOREARM: FingerBone = { a: inHand(-0.05, 0, 0), b: inHand(0.012, 0, 0), ra: 0.0275, rb: 0.0235 };
+const near = (x: number, y: number, z: number, bone: FingerBone) => limb(x, y, z, bone.a, bone.b, bone.ra, bone.rb);
+/** A digit, a little thicker at its joints. */
+const nearest = (x: number, y: number, z: number, bones: readonly FingerBone[]) => {
   let least = 9;
-  for (let i = 0; i < bones.length; i++) least = Math.min(least, near(x, y, z, bones[i]!));
+  for (let i = 0; i < bones.length; i++) least = blend(least, near(x, y, z, bones[i]!), 0.003);
   return least;
 };
 
-export const hand: Distance = (x, y, z) => {
+const palmAndThumb: Distance = (x, y, z) => {
   let palm = 9;
   for (let i = 0; i < PALM.length; i++) palm = blend(palm, near(x, y, z, PALM[i]!), 0.014);
   for (let i = 0; i < PADS.length; i++) palm = blend(palm, near(x, y, z, PADS[i]!), 0.012);
@@ -167,32 +179,42 @@ export const hand: Distance = (x, y, z) => {
   const q = dot(subtract([x, y, z], JOINTS.wrist), HAND.thumb);
   const r = dot(subtract([x, y, z], JOINTS.wrist), HAND.palm);
   const wrist = arm + 0.0045 * (r * r - q * q) / (r * r + q * q + 1e-6);
-  let all = blend(palm, wrist, 0.02);
-  for (let i = 0; i < FINGERS.length; i++) all = blend(all, nearest(x, y, z, FINGERS[i]!), 0.0055);
-  return blend(all, nearest(x, y, z, THUMB), 0.01);
+  return blend(blend(palm, wrist, 0.02), nearest(x, y, z, THUMB), 0.01);
+};
+/** The hand with its thumb and only one more digit. Beside each other fingers are too close to be told apart. */
+export const withDigit = (digit: number): Distance => (x, y, z) => {
+  const palm = palmAndThumb(x, y, z);
+  return digit > 0 ? blend(palm, nearest(x, y, z, DIGITS[digit]!), 0.0055) : palm;
+};
+export const hand: Distance = (x, y, z) => {
+  const palm = palmAndThumb(x, y, z);
+  // There is some skin between two fingers, but not any further than where they begin.
+  const web = 0.0001 + 0.004 * step(0.112, 0.1, dot(subtract([x, y, z], JOINTS.wrist), HAND.down));
+  let all = 9;
+  for (let i = 0; i < FINGERS.length; i++) all = blend(all, blend(palm, nearest(x, y, z, FINGERS[i]!), 0.0055), web);
+  return all;
 };
 
-/** 1 on a finger nail, and 0 beside it. */
-export function nails(at: Vec3, facing: Vec3): number {
-  let on = 0;
-  for (const [tip, way] of NAILS) {
-    const from = subtract(at, tip);
-    const [along, up] = [dot(from, way.along), dot(from, way.up)];
-    const across = Math.sqrt(Math.max(0, dot(from, from) - along * along - up * up));
-    if (along < -0.0085 || along > 0.0075 || up < 0 || across > 0.0062) continue;
-    const edge = Math.max(across / 0.0056, Math.abs(along + 0.0005) / 0.0068);
-    on = Math.max(on, Math.min(1, Math.max(0, (1.06 - edge) / 0.12)) * Math.min(1, Math.max(0, dot(facing, way.up) * 3 - 0.6)));
-  }
-  return on;
+/** The thumb is turned to the side. */
+const THUMB_BACK = unit(add(scale(HAND.palm, -0.75), HAND.thumb, 0.66));
+/** Where the back of a digit looks at a place where it goes that way. Some fingers are curled so far that they point to the palm there. */
+export const backOf = (digit: number, way: Vec3): Vec3 => unit(digit === 0 ? add(THUMB_BACK, way, -dot(THUMB_BACK, way)) : cross(way, HAND.thumb));
+/** The same at a place that is so many metres `beyond` its joints. */
+export const backAt = (digit: number, beyond: readonly number[]): Vec3 => backOf(digit, WAYS[digit]!.reduce((before, way, i) => {
+  const turned = step(-0.007, 0.007, beyond[i - 1]!);
+  return add(scale(before, 1 - turned), way, turned);
+}));
+/** 1 on the nail of a digit, and 0 beside it. */
+export function nail(at: Vec3, facing: Vec3, digit: number): number {
+  const way = WAYS[digit]!.at(-1)!;
+  const up = backOf(digit, way);
+  const from = subtract(at, DIGITS[digit]!.at(-1)!.b);
+  const [along, high] = [dot(from, way), dot(from, up)];
+  const across = Math.sqrt(Math.max(0, dot(from, from) - along * along - high * high));
+  if (high < 0) return 0;
+  const edge = Math.max(across / 0.0056, Math.abs(along + 0.0005) / 0.0068);
+  return Math.min(1, Math.max(0, (1.06 - edge) / 0.12)) * Math.min(1, Math.max(0, dot(facing, up) * 3 - 0.6));
 }
-/** The last bone of every finger, and which way its back looks. */
-const NAILS = [...FINGERS, THUMB].map((bones, i) => {
-  const { a, b } = bones.at(-1)!;
-  const along = unit(subtract(b, a));
-  // The thumb is turned to the side.
-  const back = i === 4 ? unit(add(scale(HAND.palm, -0.75), HAND.thumb, 0.66)) : scale(HAND.palm, -1);
-  return [b, { along, up: unit(add(back, along, -dot(back, along))) }] as const;
-});
 
 /** The height below which a sleeve is close to its cuff. */
 export const CUFF_EDGE = 0.92;

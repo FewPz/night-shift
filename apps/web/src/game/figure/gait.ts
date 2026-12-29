@@ -32,8 +32,9 @@ export class Gait {
   private readonly feet = new Feet();
   private readonly legs: Record<Side, Limb>;
   private readonly rest: Vector3;
-  /** How much of a walk it is, and how much of a run for the arms. They stay up in a curve. */
+  /** How much of a walk it is, how much of a jog or a run, and how far the arms are up for that. They stay up in a curve. */
   private moving = 0;
+  private hurries = 0;
   private raised = 0;
   /** Which leg is in front, and which one carries: more than 0 for the right one. */
   private ahead = 0;
@@ -47,7 +48,7 @@ export class Gait {
   private low = 0;
   /** What a wound does to them. */
   hurt: Hurt | undefined;
-  private readonly lean = new Sway(80, 14, -0.24, 0.16);
+  private readonly lean = new Sway(80, 14, -0.36, 0.16);
   private readonly bank = new Sway(80, 14, -0.16, 0.16);
   private readonly lead = new Sway(160, 24, -0.5, 0.5);
   private readonly gaze = { yaw: new Sway(150, 24, -ASIDE, ASIDE), pitch: new Sway(150, 24, -UPWARDS, UPWARDS) };
@@ -76,7 +77,7 @@ export class Gait {
     const { bones, feet } = this;
     feet.update(group, delta);
     const { turn } = motion;
-    const { forward, running, pull, phase } = feet;
+    const { forward, running, spring, pull, phase } = feet;
     const follow = (rate: number) => 1 - Math.exp(-rate * delta);
     const time = seconds + this.seed * 7.3;
     this.moving += (smoothstep(feet.speed, 0.15, 1.9) - this.moving) * follow(12);
@@ -85,15 +86,17 @@ export class Gait {
     const circle = phase * 2 * Math.PI;
     this.ahead += (Math.cos(circle) * moving - this.ahead) * follow(40);
     this.aside += (Math.sin(circle) * moving - this.aside) * follow(40);
-    this.raised += (running - this.raised) * follow(4);
+    this.hurries += (Math.min(1, spring * 2) - this.hurries) * follow(8);
+    this.raised += (Math.min(1, spring * 1.5) - this.raised) * follow(6);
+    const { hurries } = this;
     const { ahead, aside, raised } = this;
     const breath = Math.sin(time * lerp(1.7, 4.2, running));
     // Nobody stands quite still, least of all in a place like this.
     const drift = Math.sin(time * 0.43) * 0.6 + Math.sin(time * 0.71 + 2) * 0.4;
     const shiver = Math.sin(time * 31) * Math.max(0, Math.sin(time * 0.37) - 0.55) * 0.004;
 
-    // They lean into what makes them faster, slower, or go around a curve.
-    const lean = this.lean.update(-forward * 0.022 - still * 0.035 - pull.forward * 0.06, delta);
+    // They lean into what makes them faster, slower, or go around a curve. Whoever is in a hurry goes with the head ahead.
+    const lean = this.lean.update(-forward * 0.022 - hurries * 0.2 - still * 0.035 - pull.forward * 0.06, delta);
     const bank = this.bank.update(-pull.side * 0.045, delta);
     const tilt = lean * 0.35;
     const stepping = Math.sign(feet.wayOf("L") - 1) - Math.sign(feet.wayOf("R") - 1);
@@ -107,11 +110,12 @@ export class Gait {
     const { low } = this;
     this.watch(look, time, still, turn, delta);
     const [yaw, pitch] = [this.gaze.yaw.value, this.gaze.pitch.value];
-    const chestYaw = feet.swerve * 0.3 + lead * 0.4 + yaw * 0.2 - ahead * lerp(0.08, 0.14, running);
+    const chestYaw = feet.swerve * 0.3 + lead * 0.4 + yaw * 0.2 - ahead * lerp(0.08, lerp(0.26, 0.2, running), hurries);
     bones.hips.rotation.set(tilt, hipsYaw, bank * 0.5 + aside * 0.045 + (drift * 0.014 - shift * 0.02) * still);
     const back = (chestYaw - hipsYaw) / 2;
-    bones.spine.rotation.set(lean * 0.4, back, -aside * 0.04 - drift * 0.016 * still);
-    bones.chest.rotation.set(lean * 0.3 - 0.02 + breath * 0.008 + shiver + pitch * 0.15, back, bank * 0.4 - aside * 0.015);
+    // Whoever is in a hurry throws their weight over the foot that lands.
+    bones.spine.rotation.set(lean * 0.4, back, -aside * lerp(0.04, 0.08, hurries) - drift * 0.016 * still);
+    bones.chest.rotation.set(lean * 0.3 - 0.02 + breath * 0.008 + shiver + pitch * 0.15, back, bank * 0.4 - aside * lerp(0.015, 0.045, hurries));
     const neck = yaw + lead - chestYaw;
     bones.neck.rotation.set(-lean * 0.45 - 0.03 + pitch * 0.3, neck * 0.42, drift * 0.02 * still - bank * 0.3);
     bones.head.rotation.set(-lean * 0.45 + 0.04 + Math.sin(time * 0.53) * 0.035 * still + pitch * 0.55, neck * 0.58, -bank * 0.4);
@@ -125,13 +129,14 @@ export class Gait {
     bones.neck.rotation.x += low * CROUCH.neck;
     bones.head.rotation.x += low * CROUCH.neck;
 
-    // Up over the leg that carries at a walk, and down on it at a run.
-    const bob = lerp(-0.041 + 0.031 * Math.cos((phase - 0.28) * 4 * Math.PI), -0.058 - 0.02 * Math.cos((phase - 0.13) * 4 * Math.PI), running);
+    // Up over the leg that carries at a walk, and down on it at a jog and at a run.
+    const hops = lerp(-0.045 - 0.03 * Math.cos((phase - 0.19) * 4 * Math.PI), -0.058 - 0.02 * Math.cos((phase - 0.13) * 4 * Math.PI), running);
+    const bob = lerp(-0.041 + 0.031 * Math.cos((phase - 0.28) * 4 * Math.PI), hops, hurries);
     // The hips are slower than the rest: they stay behind when the body gets faster, and go on when it stops.
     bones.hips.position.set(
       aside * lerp(0.018, 0.008, running) + (shift * 0.03 - drift * 0.012) * still - clamp(pull.side, -2.5, 2.5) * 0.03,
       this.rest.y + lerp(-0.01 - Math.abs(shift) * 0.012, bob, moving) - Math.min(Math.abs(pull.forward), 2.5) * 0.004 - low * CROUCH.down,
-      this.rest.z + clamp(pull.forward, -2.5, 2.5) * 0.03 + low * CROUCH.behind,
+      this.rest.z + clamp(pull.forward, -2.5, 2.5) * 0.03 + low * CROUCH.behind - hurries * 0.03,
     );
     if (this.hurt) {
       const { level, tilt, shift: thrown } = this.hurt;
@@ -145,9 +150,12 @@ export class Gait {
       const out = OUT[side];
       // The arms go against the legs, and further back than to the front.
       const swing = ahead * out;
-      const arm = -swing * lerp(0.27, 0.62, raised) - lerp(0.06, 0.2, raised) * moving;
+      const arm = -swing * lerp(0.27, 0.62, raised) - lerp(0.06, 0.2, raised) * moving - lean * 0.7 * hurries;
       const bent = lerp(0.24, lerp(0.22, 1.5, raised), moving) + Math.max(0, -swing) * lerp(0.16, 0.24, raised);
-      bones[`arm${side}`].rotation.set(arm + 0.05 * still + shiver, out * (0.12 + 0.1 * raised), -out * (0.15 - 0.012 * breath * still - 0.05 * raised));
+      // An elbow that goes back goes outwards as well, or the hand would go through the hip.
+      const back = Math.max(0, swing) * raised;
+      const close = 0.15 - 0.012 * breath * still - 0.05 * raised - 0.28 * back;
+      bones[`arm${side}`].rotation.set(arm + 0.05 * still + shiver, out * (0.12 + 0.1 * raised), -out * close);
       bones[`elbow${side}`].rotation.set(bent, 0, -out * 0.25 * raised);
       bones[`hand${side}`].rotation.set(0.04, 0, out * 0.05);
     }

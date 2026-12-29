@@ -1,3 +1,4 @@
+import type { Role } from "../role";
 import type { FixtureKind } from "./fixtures";
 
 /**
@@ -197,6 +198,23 @@ export interface RackSpot {
   facing: Direction;
 }
 
+/** Where somebody stands and which way they look. */
+export interface Standing {
+  at: Point3;
+  turn: number;
+}
+
+/** What everybody sees before a match: themselves, in front of what this map looks like. */
+export interface LineUp {
+  /** The first place is the one in front. All of them could be survivors until chance picks a ghost. */
+  survivors: readonly Standing[];
+  ghost: Standing;
+  /** From where they are seen, and how much of it from top to bottom, in degrees. */
+  camera: { at: Point3; look: Point3; fov: number };
+  /** High above them. It shines on the side that sees it, because the others do not get to see the ghost. */
+  lamp: Readonly<Record<Role, { at: Point3; look: Point3 }>>;
+}
+
 export interface MapData {
   name: string;
   slabs: readonly Slab[];
@@ -216,6 +234,7 @@ export interface MapData {
   racks: readonly RackSpot[];
   exits: readonly { id: string; name: string; at: Point3 }[];
   boxes: readonly SearchSpot[];
-  survivorSpawns: readonly Point3[];
-  ghostSpawn: Point3;
+  /** Where somebody can be when a match begins. Chance picks another one for everybody, so there are more than players. */
+  spawns: readonly Standing[];
+  lineUp: LineUp;
 }

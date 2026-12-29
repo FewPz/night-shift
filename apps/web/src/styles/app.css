@@ -35,6 +35,7 @@
   --color-print: #1a1a1a;
   --color-pen: #172f80;
   --color-red-pen: #951c18;
+  --color-blood: #c41622;
   --color-marker: #f2cf63;
 }
 
@@ -127,12 +128,12 @@
   .menu button:disabled {
     --dark: #8c8c8c;
   }
-  .menu button:focus-visible {
+  .menu :is(button, a):focus-visible {
     --shade: 0.15;
     z-index: 1;
   }
   @media (hover: hover) {
-    .menu button:not(:disabled):hover {
+    .menu :is(button:not(:disabled), a):hover {
       --shade: 0.15;
     }
   }
@@ -286,6 +287,51 @@
     }
   }
 
+  /* How loud everything is: a knob of the same metal as the covers, in a slot. */
+  .volumes {
+    align-items: center;
+    gap: 1.3em;
+    padding-inline: 0.85em;
+  }
+  .menu .volumes:is(:hover, :focus-within) {
+    --shade: 0.15;
+  }
+  .over-match .volumes {
+    pointer-events: auto;
+  }
+  .volumes label {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.6em;
+    font-size: 1.1em;
+  }
+  .volumes input {
+    --metal: linear-gradient(#dfe2e0, #c9cecb 30%, #bcc1bf 75%, #9da3a1);
+    --edges: 0 0 0 1px #0a0c0c99, 0 0.1em 0.4em #000a;
+    flex: 1;
+    width: 0;
+    height: 1.9em;
+    appearance: none;
+    background: linear-gradient(90deg, var(--color-sign) var(--full), #0a0c0c59 0) center / 100% 0.42em no-repeat;
+    cursor: pointer;
+  }
+  .volumes input::-webkit-slider-thumb {
+    appearance: none;
+    width: 0.85em;
+    height: 1.55em;
+    background: var(--metal);
+    box-shadow: var(--edges);
+  }
+  .volumes input::-moz-range-thumb {
+    width: 0.85em;
+    height: 1.55em;
+    border: 0;
+    border-radius: 0;
+    background: var(--metal);
+    box-shadow: var(--edges);
+  }
+
   .role-switch {
     position: absolute;
     bottom: var(--edge);
@@ -404,6 +450,20 @@
     min-height: 2em;
     padding-top: 0.4em;
   }
+  .slip-files {
+    display: grid;
+    gap: 0.4em;
+    margin-top: 0.7em;
+  }
+  .slip-files a {
+    display: grid;
+    align-items: center;
+    min-height: max(2.6em, 2.75rem);
+    padding-inline: 0.9em;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+  }
 
   /* The same things over a match. Between them the scene can be clicked. */
   .over-match {
@@ -470,10 +530,10 @@
 
   /* What a player has to know during a match. The pictures are drawn by `bun run ink`. */
   .hud,
+  .choice,
   .action-hint,
-  .match-news,
-  .match-waits {
-    --blood: #c41622;
+  .thing-label,
+  .match-news {
     pointer-events: none;
     color: #ece6d2;
     font-size: clamp(0.95rem, 0.75rem + 0.45vw, 1.45rem);
@@ -490,11 +550,13 @@
     font-size: clamp(0.65rem, 0.875vw, 1.25rem);
   }
   /* The menu needs the same places. */
-  main:has(> .over-match:not([data-hidden])) > :is(.hud, .action-hint) {
+  main:has(> .over-match:not([data-hidden])) > :is(.hud, .choice, .action-hint, .thing-label) {
     opacity: 0;
   }
   /* Keys are typed on scraps of paper. */
   .hud kbd,
+  .opening kbd,
+  .choice kbd,
   .action-hint kbd:not(:empty) {
     display: inline-block;
     min-width: 1.9em;
@@ -805,7 +867,7 @@
   }
   /* The frame fills with blood again until the skill can be used. */
   .skill-pause {
-    background: linear-gradient(var(--blood) 0 0) bottom / 100% calc(15.500% + var(--done) * 70%) no-repeat;
+    background: linear-gradient(var(--color-blood) 0 0) bottom / 100% calc(15.500% + var(--done) * 70%) no-repeat;
     mask: url("../assets/hud/frame.webp") center / 100% 100%;
     aspect-ratio: 1;
   }
@@ -823,7 +885,7 @@
     transform: scaleX(0.8);
   }
   .hud-skills [data-chosen] .ink {
-    filter: drop-shadow(0 0 0.5em var(--blood));
+    filter: drop-shadow(0 0 0.5em var(--color-blood));
   }
   .hud-screens {
     position: absolute;
@@ -987,44 +1049,319 @@
     translate: -50% 0;
     opacity: 0;
   }
-  .action-hint[data-shown] {
+  .action-hint[data-shown],
+  .thing-label[data-shown] {
     opacity: 1;
   }
-  .match-news,
-  .match-waits {
+  /* What E would take, over the thing itself. */
+  .thing-label {
     position: absolute;
+    top: 0;
+    left: 0;
+    display: grid;
+    justify-items: center;
+    gap: 0.1em;
+    width: max-content;
+    padding: 0.4em 1em 0.5em;
+    border: 1.5px solid #ece6d2b3;
+    background: #060807b3;
+    opacity: 0;
+  }
+  .thing-label span {
+    font-size: 0.85em;
+  }
+  .match-news {
+    position: absolute;
+    top: 16vh;
     left: 50%;
     width: max-content;
     max-width: 90vw;
+    padding-inline: 3.4em;
     translate: -50% 0;
+    font-size: clamp(1.1rem, 0.85rem + 0.7vw, 1.9rem);
     text-align: center;
   }
-  .match-news {
-    top: 16vh;
-    padding-inline: 3.4em;
-    font-size: clamp(1.1rem, 0.85rem + 0.7vw, 1.9rem);
+
+  /* Before a match: everybody stands in the scene, and at the edges is what they need until it begins. */
+  .lobby {
+    position: absolute;
+    inset: 0;
+    /* Names and paint may go beyond the page, which must not scroll to them. */
+    overflow: clip;
+    background:
+      radial-gradient(ellipse 75% 85% at 46% 50%, #0000 50%, #000b 118%),
+      linear-gradient(0deg, #000c, #0000 24%);
+    color: #ece6d2;
+    text-shadow: 0 0 0.6em #000, 0 1px 2px #000;
   }
-  .match-waits {
-    top: 1em;
-    opacity: 0.8;
+  .lobby .hud-connection {
+    top: 0.6em;
+    bottom: auto;
+    left: var(--edge);
+    font-size: 0.85em;
+  }
+  /* Whoever is ready has a mark over their name, and both are over their head. */
+  .lobby-names {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+  .lobby-names li {
+    position: absolute;
+    bottom: 0;
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: center;
+    width: 0;
+    white-space: nowrap;
+  }
+  .lobby-names li[data-self] {
+    color: var(--color-marker);
+  }
+  .lobby-names li[data-away] {
+    opacity: 0.55;
+  }
+  .lobby-name {
+    font-size: 1.15em;
+    font-weight: 700;
+  }
+  .lobby-check {
+    width: 3.2em;
+    aspect-ratio: 8 / 7;
+    background: url("../assets/hud/check.webp") center / 100% 100%;
+    filter: drop-shadow(0 0 0.5em #0009);
+    animation: lobby-check 0.3s ease-out;
+  }
+  @keyframes lobby-check {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+  }
+  .lobby-top {
+    position: absolute;
+    top: 1.1em;
+    left: 50%;
+    display: grid;
+    justify-items: center;
+    translate: -50% 0;
+    font-size: 1.1em;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .lobby-count {
+    color: #e0202c;
+    font-size: 3.6em;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+    line-height: 1.15;
+  }
+  .lobby-role {
+    position: absolute;
+    top: 50%;
+    left: calc(var(--edge) + 1em);
+    display: grid;
+    justify-items: center;
+    width: 8em;
+    text-align: center;
+  }
+  .lobby-role .portrait {
+    width: 5.4em;
+    margin-bottom: 1.6em;
+  }
+  .lobby-role p {
+    font-size: 1.35em;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .lobby-role button,
+  .lobby-leave {
+    min-height: 2.75rem;
+    text-decoration: underline;
+    text-decoration-color: #ece6d266;
+    text-underline-offset: 0.35em;
+  }
+  .lobby-role button:disabled {
+    opacity: 0.7;
+    text-decoration: none;
+  }
+  .lobby-leave {
+    position: absolute;
+    bottom: 1.2em;
+    left: var(--edge);
+    display: grid;
+    align-items: center;
+  }
+  /* One stroke of black paint, and a red one between what is on it. */
+  .lobby-strip {
+    position: absolute;
+    bottom: 1em;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    padding: 0.45em 5.5em 0.5em;
+    translate: -50% 0;
+    background: url("../assets/hud/strip.webp") center / 100% 100%;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .lobby-strip button {
+    display: flex;
+    align-items: center;
+    gap: 0.9em;
+    min-height: 2.75rem;
+  }
+  .lobby-strip button + button {
+    margin-left: 3.4em;
+  }
+  .lobby-strip button + button::before {
+    content: "";
+    width: 0.28em;
+    height: 2.2em;
+    margin-inline: -2.2em 1em;
+    rotate: 16deg;
+    background: var(--color-blood);
+  }
+  .lobby-strip .room-hint {
+    padding: 0.2em 0.8em;
+    background: #ece6d22b;
+    font-size: 0.9em;
+  }
+  .lobby-settings {
+    position: absolute;
+    bottom: 5.4em;
+    left: 50%;
+    display: grid;
+    gap: 1.2em;
+    width: min(34em, 100vw - 2 * var(--edge));
+    max-height: calc(100dvh - 11em);
+    padding: 1.3em;
+    overflow-y: auto;
+    translate: -50% 0;
+    background: #06090af2;
+  }
+  .lobby-settings .keys {
+    position: static;
+    display: grid;
+  }
+  .lobby-go {
+    position: absolute;
+    right: 0;
+    bottom: 0.4em;
+    display: grid;
+    justify-items: center;
+    font-weight: 700;
+  }
+  /* A blot of paint that goes beyond the page. */
+  .lobby-ready {
+    position: relative;
+    isolation: isolate;
+    padding: 0.55em 1.1em 0.6em 1.5em;
+    font-size: 2.6em;
+    font-weight: 700;
+    line-height: 1.5;
+  }
+  .lobby-ready::before,
+  .intro-stage::before {
+    content: "";
+    position: absolute;
+    inset: 0 -0.6em 0 0;
+    z-index: -1;
+    background: url("../assets/ui/wear.webp") 30% 40% / 34rem, var(--color-blood);
+    background-blend-mode: multiply;
+    mask: url("../assets/hud/strip.webp") center / 100% 100%;
+    transition: background-color 0.2s;
+  }
+  /* The brush was dry before it got to the end. */
+  .intro-stage::before {
+    inset: 0 0 0 -1.2em;
+    mask:
+      url("../assets/hud/strip.webp") center / 100% 100%,
+      linear-gradient(90deg, #000 50%, #0000 96%);
+    mask-composite: intersect;
+  }
+  .lobby-ready[data-ready] {
+    color: #2b2625;
+    text-shadow: none;
+  }
+  .lobby-ready[data-ready]::before {
+    background-color: #d9cfc4;
+  }
+  @media (hover: hover) {
+    .lobby :is(button, a):hover:not(:disabled) {
+      filter: brightness(1.2);
+    }
+  }
+  /* Upright windows have room below everybody instead of beside them. */
+  @media (max-aspect-ratio: 5/4) {
+    .lobby-role {
+      top: auto;
+      bottom: 7em;
+    }
+  }
+  @media (max-width: 44rem) {
+    .lobby-names {
+      font-size: 0.7em;
+    }
+    .lobby-strip {
+      bottom: 9em;
+    }
+    .lobby-role {
+      bottom: 14em;
+    }
   }
 
   /* The marks for E and Q, while a box is searched. Sprayed like the icon above the box. */
   /*
    * The comic before a match, in front of everything. Each panel is a picture whose edges are cut here, and in front of it the
    * people, who may reach over them. All sizes follow the page, which is as large as fits. The pictures are drawn by `bun run ink`.
+   * After `--comic` the building can be seen, and then what it is called.
    */
   .intro {
     position: absolute;
     inset: 0;
     z-index: 3;
+    overflow: clip;
+  }
+  .intro-comic {
+    position: absolute;
+    inset: 0;
     display: grid;
     place-items: center;
     background: #000;
+    animation: intro-over 0.7s var(--comic) both;
+  }
+  .intro-stage {
+    position: absolute;
+    bottom: 17vh;
+    left: 0;
+    isolation: isolate;
+    padding: 0.5em 7em 0.55em 1.6em;
+    color: #f4eee0;
+    font-size: clamp(1.4rem, 0.9rem + 1.9vw, 3.4rem);
+    font-weight: 700;
+    line-height: 1.5;
+    white-space: nowrap;
+    text-shadow: 0 0 0.6em #0009, 0 1px 2px #0009;
+    animation: intro-stage 0.9s calc(var(--comic) + 5s) cubic-bezier(0.1, 0.8, 0.2, 1) both;
+  }
+  @keyframes intro-stage {
+    from {
+      translate: -100% 0;
+    }
   }
   .intro:not([data-phase="intro"]) {
     pointer-events: none;
     animation: intro-over 0.7s both;
+  }
+  .intro-enter {
+    position: absolute;
+    bottom: 1.2em;
+    left: 50%;
+    translate: -50% 0;
+    padding: 0.3em 1em 0.4em;
+    background: #000c;
+    font-size: clamp(1rem, 0.75rem + 0.6vw, 1.6rem);
+    font-weight: 700;
   }
   .intro-page {
     --pace: 1.2s;
@@ -1349,17 +1686,65 @@
     color: #7fd6a0;
   }
   .opening-hint {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.6em;
     margin-top: 0.45em;
     font-size: 0.85em;
-    text-align: right;
-    opacity: 0.85;
+    font-weight: 700;
+  }
+  .walk-keys {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    gap: 0.12em;
+    font-size: 0.75em;
+  }
+  .walk-keys > :first-child {
+    grid-column: 2;
+  }
+  .walk-keys > :nth-child(2) {
+    grid-column: 1;
   }
   .opening[data-open="true"] .opening-hint {
     visibility: hidden;
   }
-  .opening kbd {
-    font: inherit;
+
+  /* Everything gets darker while the ghost decides what becomes of whom it holds. The bar is the time that it has for that. */
+  .choice {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: auto auto;
+    place-content: end center;
+    place-items: center;
+    gap: 0.8em 1.6em;
+    padding-bottom: 15vh;
+    background: radial-gradient(ellipse 75% 90% at 50% 55%, #04060a40, #04060ac7);
     font-weight: 700;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .choice[data-shown] {
+    opacity: 1;
+  }
+  .choice > p {
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+  }
+  .choice-left {
+    grid-column: 1 / -1;
+    width: min(23em, 70vw);
+    padding: 0.2em 0.55em;
+    background: #060807d9;
+    box-shadow: 0 0 0.5em 0.2em #060807d9;
+  }
+  .choice-left > div {
+    height: 0.32em;
+    background: url("../assets/ui/wear.webp") 30% 40% / 34em, currentColor;
+    background-blend-mode: multiply;
+    transform-origin: left;
   }
 
   /* A command that has to be typed at a server, a scrap of paper for every key. */
@@ -1665,59 +2050,226 @@
     box-shadow: 0 1.5rem 4rem #000;
   }
   /* A ring around it, with the pen. */
-  .form button:focus-visible {
+  .form :focus-visible {
     outline-color: var(--color-pen);
   }
   .form::backdrop {
     background: rgb(3 5 6 / 0.72);
   }
-  /* What everybody has earned in a match, filled in with a pen. */
+  /* What everybody has earned in a match. */
   .results {
     width: min(34rem, 100vw - 1.5rem);
     /* Five players are more than a low window has room for. */
     overflow: auto;
   }
-  .results table {
+  /* A printed table that somebody has filled in with a pen. */
+  .filled-in {
     width: 100%;
     margin-block: 0.6rem 1rem;
     border-collapse: collapse;
   }
-  .results thead {
+  .filled-in thead {
     font-size: 0.85em;
     text-align: left;
   }
-  .results :is(th, td) {
+  .filled-in :is(th, td) {
     padding: 0.3rem 0.6rem 0.2rem 0;
     border-bottom: 1px solid #1a1a1a66;
   }
-  .results :is(th, td):last-child {
+  .filled-in :is(th, td):last-child {
     padding-right: 0;
     text-align: right;
+    white-space: nowrap;
   }
-  .results tbody :is(th, td) {
+  .filled-in tbody :is(th, td) {
     color: var(--color-pen);
     font-family: var(--font-pen);
-    font-size: 1.2em;
+    font-size: 1.05em;
     font-weight: 400;
     line-height: 1.5;
     text-align: left;
     overflow-wrap: anywhere;
+
+    @variant sm {
+      font-size: 1.2em;
+    }
   }
-  .results tbody small {
+  .filled-in tbody small {
     display: block;
     color: var(--color-print);
     font-family: var(--font-sans);
-    font-size: 0.6em;
+    font-size: 0.7em;
     line-height: 1.4;
+
+    @variant sm {
+      font-size: 0.6em;
+    }
   }
-  .results tbody td:last-child {
-    font-size: 1.5em;
+  .filled-in tbody td:last-child {
+    font-size: 1.3em;
     font-variant-numeric: tabular-nums;
     text-align: right;
+
+    @variant sm {
+      font-size: 1.5em;
+    }
   }
-  .results [data-role="ghost"] :is(th, td),
-  .results [data-life="dead"] td:nth-child(2) {
+  .filled-in [data-role="ghost"] :is(th, td),
+  .filled-in [data-life="dead"] td:nth-child(2) {
     color: var(--color-red-pen);
+  }
+
+  /* The files of the night shift: sheets like that in a binder, in front of the picture of the launch page. */
+  .binder {
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    min-height: 100dvh;
+    padding: 1rem 0.75rem 3rem;
+  }
+  .binder-desk {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    filter: brightness(0.5) blur(3px);
+  }
+  .binder-tabs {
+    display: flex;
+    gap: 0.35rem;
+    width: 100%;
+    max-width: 42rem;
+  }
+  .binder-tabs a {
+    display: grid;
+    align-items: center;
+    min-height: 2.75rem;
+    padding-inline: 0.9rem;
+    border-radius: 0.4rem 0.4rem 0 0;
+    background: #a89c78;
+    color: var(--color-print);
+  }
+  .binder-tabs a:first-child {
+    margin-right: auto;
+    padding-inline: 0.2rem;
+    background: none;
+    color: #d9d6c6;
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+
+    /* In the corner of the window, because the sheets are not equally wide on both pages. */
+    @variant lg {
+      position: absolute;
+      left: 1.5rem;
+    }
+  }
+  .binder-tabs a[aria-current] {
+    background: var(--color-paper);
+    font-weight: 700;
+  }
+  .sheet {
+    --holes: 1.45rem;
+    position: relative;
+    width: 100%;
+    max-width: 42rem;
+    min-height: 36rem;
+    margin: 0;
+    padding-inline: 2.6rem 1.2rem;
+    background-image:
+      radial-gradient(circle at var(--holes) 50%, var(--hole)),
+      var(--light),
+      url("../assets/ui/paper.webp");
+    /* No hole is cut in two at the end of the sheet. */
+    background-repeat: round, repeat, repeat;
+    background-size: 100% 16rem, auto, 30rem;
+    transform: none;
+
+    @variant sm {
+      padding-inline: 3.1rem 1.7rem;
+    }
+  }
+  .remark {
+    margin-top: 1rem;
+    color: var(--color-pen);
+    font-family: var(--font-pen);
+    font-size: 1.2em;
+  }
+  .spread {
+    display: grid;
+    gap: 0.75rem;
+    width: 100%;
+    max-width: 42rem;
+
+    @variant lg {
+      grid-template-columns: 2fr 3fr;
+      gap: 0.25rem;
+      max-width: 72rem;
+
+      > * {
+        max-width: none;
+      }
+      > :first-child {
+        --holes: calc(100% - 1.45rem);
+        padding-inline: 1.7rem 3.1rem;
+      }
+      /* The rings hold both sheets. */
+      > :last-child::before {
+        content: "";
+        position: absolute;
+        inset: 0 auto 0 -1.7rem;
+        width: 3.15rem;
+        background: linear-gradient(
+            #0000 calc(50% - 0.25rem),
+            #f1f3f2 calc(50% - 0.12rem),
+            #868d8b 50%,
+            #2d3130 calc(50% + 0.24rem),
+            #0000 0
+          )
+          0 0 / 100% 16rem round;
+      }
+    }
+  }
+  .file-name {
+    margin-top: 0.6rem;
+    border-bottom: 2px dotted;
+    color: var(--color-pen);
+    font-family: var(--font-pen);
+    font-size: 1.5rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  .file-name small {
+    color: var(--color-print);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+  }
+  .sheet h2:not(.form-title) {
+    margin-top: 1.4rem;
+    font-weight: 700;
+  }
+  .entries div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding-top: 0.2rem;
+    border-bottom: 1px solid #1a1a1a66;
+  }
+  .entries dd {
+    color: var(--color-pen);
+    font-family: var(--font-pen);
+    font-size: 1.4em;
+  }
+  .filled-in .stamp-ink {
+    width: max-content;
+    padding: 0 0.6em;
+    border-width: 4px;
+    color: var(--color-red-pen);
+    font-family: var(--font-sans);
+    font-weight: 700;
+    transform: rotate(-3deg);
+  }
+  /* Marked with a pen for that, and with a word. */
+  .filled-in [data-self] {
+    background: linear-gradient(#0000 6%, #f3dc5a99 6% 90%, #0000 90%);
   }
   .form-title {
     padding-bottom: 0.35rem;
@@ -1788,11 +2340,15 @@
   }
   .form-actions {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
+    gap: 0.5rem 1rem;
     margin-top: 1.5rem;
   }
   .form-cancel {
+    display: grid;
+    align-items: center;
     min-height: 2.75rem;
     margin-left: -0.4rem;
     padding-inline: 0.4rem;

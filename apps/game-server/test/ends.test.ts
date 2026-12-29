@@ -3,11 +3,13 @@ import { IT_BUILDING } from "@night-shift/shared/map";
 import { ClientMessage, type MatchResult, type MatchState, type PlayerState } from "@night-shift/shared/net";
 import { matchMaker } from "colyseus";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { gather, startGameServer } from "./setup";
+import { gather, getReady, startGameServer } from "./setup";
 
 vi.mock("@night-shift/shared", async (original) => ({
   ...(await original<object>()),
+  COUNTDOWN_MS: 0,
   INTRO_MS: 100,
+  LAST_BREATH_MS: 300,
   DOING_MS: { eats: 600, escapes: 600 },
 }));
 
@@ -22,7 +24,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** A match that has begun, and its state on the server, where a test can change it. */
 async function play(survivors: number) {
   const match = await gather(server.url, survivors);
-  match.rooms[0]!.send(ClientMessage.Start);
+  getReady(match.rooms);
   await expect.poll(() => match.rooms[0]!.state.phase).toBe("playing");
   const state = matchMaker.getLocalRoomById(match.roomId).state as MatchState;
   const everybody = match.rooms.map((room) => state.players.get(room.sessionId)!);

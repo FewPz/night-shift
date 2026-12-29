@@ -1,13 +1,16 @@
+import type { Point3 } from "@night-shift/shared/map";
 import type { PerspectiveCamera } from "three";
-import type { Vec3 } from "../building/mesh";
 
-/** A place for the camera. The still pictures were taken from there as well. */
-interface Shot {
-  at: Vec3;
+/** A place for the camera. */
+interface View {
+  at: Point3;
   /** What is in the middle of the picture, as far away as whoever stands there. */
-  look: Vec3;
-  /** From the top of the still picture to its bottom, in degrees. */
+  look: Point3;
+  /** From the top of the picture to its bottom, in degrees. */
   fov: number;
+}
+/** For the launch page. The still pictures were taken from there as well. */
+interface Shot extends View {
   /** Width of the still picture for a height of 1. */
   aspect: number;
 }
@@ -30,19 +33,27 @@ export class Hand {
    * from which the scene fades in.
    */
   update(seconds: number, delta: number, pointer: { x: number; y: number }): void {
+    const { aspect } = this.camera;
+    const shot = aspect < UPRIGHT_UNTIL ? UPRIGHT : WIDE;
+    // Like a picture that covers the page: narrow pages lose the sides, very wide ones top and bottom.
+    this.point(shot, Math.min(1, shot.aspect / aspect), seconds, delta, pointer);
+  }
+
+  /** `share` is how much more or less than the whole height of the view this page shows. */
+  point({ at, look, fov }: View, share: number, seconds: number, delta: number, pointer: { x: number; y: number }): void {
     const { camera, lean } = this;
-    const { at, look, fov, aspect } = camera.aspect < UPRIGHT_UNTIL ? UPRIGHT : WIDE;
     const follow = 1 - Math.exp(-1.6 * delta);
     lean.x += (pointer.x - lean.x) * follow;
     lean.y += (pointer.y - lean.y) * follow;
     const awake = 1 - Math.exp(-seconds / 5);
     const aside = lean.x * LEAN[0] + (Math.sin(seconds * 0.21) * 0.07 + Math.sin(seconds * 0.47) * 0.018) * awake;
     const up = lean.y * LEAN[1] + (Math.sin(seconds * 0.33) * 0.03 + Math.sin(seconds * 1.05) * 0.006) * awake;
-    camera.position.set(at[0] + aside, at[1] + up, at[2]);
+    // To the side is along the picture, wherever the camera looks.
+    const [x, z] = [at[0] - look[0], at[2] - look[2]];
+    const far = Math.hypot(x, z);
+    camera.position.set(at[0] + (aside * z) / far, at[1] + up, at[2] - (aside * x) / far);
     camera.lookAt(...look);
-    // Like a picture that covers the page: narrow pages lose the sides, very wide ones top and bottom.
-    const half = Math.tan((fov * Math.PI) / 360) * Math.min(1, aspect / camera.aspect);
-    camera.fov = (Math.atan(half) * 360) / Math.PI;
+    camera.fov = (Math.atan(Math.tan((fov * Math.PI) / 360) * share) * 360) / Math.PI;
     camera.updateProjectionMatrix();
   }
 }

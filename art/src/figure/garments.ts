@@ -1,8 +1,9 @@
-// The clothes of the students, as a tailor would cut them: a shirt body, a sleeve and a trouser
-// leg. The other sleeve and leg are mirror images.
+// The clothes of the students, as a tailor would cut them: a shirt body, a sleeve, a trouser leg
+// and a skirt. The other sleeve and leg are mirror images.
 import { add, scale, subtract, unit, cross, type Vec2, type Vec3 } from "../../../apps/web/src/game/building/mesh";
-import { ARM, LEG, onArm, pusher, SLEEVE_ARM, TORSO } from "./body";
-import type { Cloth } from "./cloth";
+import { ARM, both, ELBOW, LEG, onArm, pusher, SLEEVE_ARM, TORSO } from "./body";
+import type { Bending, Cloth, Tube } from "./cloth";
+import { step } from "../noise";
 
 export type Ring = (u: number) => Vec3;
 
@@ -172,8 +173,18 @@ export const sleeve: Cloth = {
   seed: 23,
 };
 
+/** The same sleeve after the elbow has bent. Its folds are no finer than the triangles that have to show them. */
+export const bentSleeve: Cloth = { ...sleeve, levels: [[56, 124, 1000]] };
+export const bendElbow = (from: Tube): Bending => ({
+  from,
+  body: (share) => {
+    const turn = ELBOW.turn(share * ELBOW.most);
+    return { touch: pusher(SLEEVE_ARM.map((cone, i) => (i < 3 ? cone : { ...cone, a: turn(cone.a), b: turn(cone.b) })), 0.003), hold: (at) => (at[1] < ELBOW.at[1] ? turn(at) : at) };
+  },
+});
+
 /** One half of the trousers: above the crotch it ends at the middle of the body. */
-const aroundLeg = (y: number, x: number, outer: number, inner: number, front: number, back: number, z = 0): Ring => evenly((turn) => {
+export const aroundLeg = (y: number, x: number, outer: number, inner: number, front: number, back: number, z = 0): Ring => evenly((turn) => {
   const [c, s] = [Math.cos(turn * 2 * Math.PI), Math.sin(turn * 2 * Math.PI)];
   return [Math.max(0, x + c * (c > 0 ? outer : inner)), y, z - s * (s > 0 ? front : back)];
 });
@@ -181,33 +192,66 @@ const aroundLeg = (y: number, x: number, outer: number, inner: number, front: nu
 const legCut = loft([
   aroundLeg(1.028, 0, 0.151, 0.1, 0.101, 0.103),
   aroundLeg(0.985, 0.01, 0.149, 0.1, 0.106, 0.113),
-  aroundLeg(0.93, 0.03, 0.143, 0.11, 0.11, 0.128),
-  aroundLeg(0.88, 0.05, 0.127, 0.11, 0.109, 0.132),
-  aroundLeg(0.835, 0.075, 0.103, 0.092, 0.106, 0.126),
-  aroundLeg(0.795, 0.088, 0.089, 0.086, 0.103, 0.115),
-  aroundLeg(0.75, 0.09, 0.085, 0.083, 0.099, 0.105),
-  aroundLeg(0.68, 0.092, 0.081, 0.078, 0.093, 0.096),
-  aroundLeg(0.58, 0.094, 0.076, 0.073, 0.086, 0.086),
-  aroundLeg(0.48, 0.096, 0.071, 0.069, 0.079, 0.076),
-  aroundLeg(0.36, 0.098, 0.065, 0.065, 0.071, 0.074, 0.004),
-  aroundLeg(0.22, 0.1, 0.062, 0.062, 0.069, 0.07, 0.004),
-  aroundLeg(0.1, 0.101, 0.061, 0.061, 0.072, 0.068, 0.002),
+  aroundLeg(0.93, 0.03, 0.143, 0.11, 0.11, 0.127),
+  aroundLeg(0.88, 0.05, 0.127, 0.11, 0.109, 0.13),
+  aroundLeg(0.835, 0.075, 0.103, 0.092, 0.105, 0.123),
+  aroundLeg(0.795, 0.088, 0.088, 0.086, 0.101, 0.112),
+  aroundLeg(0.75, 0.09, 0.084, 0.083, 0.097, 0.102),
+  aroundLeg(0.68, 0.092, 0.079, 0.077, 0.091, 0.093),
+  aroundLeg(0.58, 0.094, 0.072, 0.07, 0.082, 0.081),
+  aroundLeg(0.48, 0.096, 0.066, 0.064, 0.074, 0.069),
+  aroundLeg(0.36, 0.098, 0.06, 0.06, 0.063, 0.071, 0.004),
+  aroundLeg(0.22, 0.1, 0.056, 0.056, 0.06, 0.066, 0.004),
+  aroundLeg(0.1, 0.101, 0.055, 0.055, 0.067, 0.062, 0.002),
   // Longer behind than in front, where the shoe holds it up.
   evenly((turn) => {
     const [c, s] = [Math.cos(turn * 2 * Math.PI), Math.sin(turn * 2 * Math.PI)];
-    return [0.101 + c * 0.061, 0.052 + (s > 0 ? 0.022 * s : 0.014 * s), 0.002 - s * (s > 0 ? 0.075 : 0.067)];
+    return [0.101 + c * 0.055, 0.06 + (s > 0 ? 0.018 * s : 0.012 * s), 0.002 - s * (s > 0 ? 0.071 : 0.061)];
   }),
 ]);
 
 export const leg: Cloth = {
   cut: legCut,
-  // Too long by a little, which piles up on the shoes and behind the knees.
-  loose: (u, v) => [v < 0.2 ? 0.008 : 0.016, (v < 0.2 ? 0.01 : v < 0.75 ? 0.014 : 0.024) + 0.05 * Math.exp(-(((v - 0.55) / 0.06) ** 2) - ((u - 0.75) / 0.17) ** 2)],
-  held: (u, v) => v < 0.012 || legCut(u, v)[0] < 1e-4,
+  // It fits around the hips. Below them it is too long by a little, which piles up on the shoes and behind the knees.
+  loose: (u, v) => [0.002 + 0.01 * step(0.4, 0.7, v), (v < 0.75 ? 0.006 : 0.02) + 0.05 * Math.exp(-(((v - 0.55) / 0.06) ** 2) - ((u - 0.75) / 0.17) ** 2)],
+  // Belt and hips carry it, or all of it would hang on the seam in the middle, in folds like a curtain.
+  held: (u, v) => (v < 0.012 || legCut(u, v)[0] < 1e-4 ? 1 : 0.006 * step(0.75, 0.2, v)),
   touch: pusher(LEG, 0.003, 0.012),
   stiff: 0.55,
   levels: [[48, 96, 1000], [96, 192, 340], [144, 288, 110]],
   seed: 37,
+};
+
+/** Without its pleats. */
+const skirtShape = loft([
+  aroundBody({ y: flat(1.028), w: 0.151, front: 0.101, back: 0.103, n: 2 }),
+  aroundBody({ y: flat(0.985), w: 0.159, front: 0.107, back: 0.114, n: 2 }),
+  aroundBody({ y: flat(0.93), w: 0.173, front: 0.113, back: 0.13, n: 2.1 }),
+  aroundBody({ y: flat(0.88), w: 0.18, front: 0.119, back: 0.138, n: 2.1 }),
+  aroundBody({ y: flat(0.8), w: 0.187, front: 0.13, back: 0.146, n: 2.1 }),
+  aroundBody({ y: flat(0.65), w: 0.2, front: 0.15, back: 0.161, n: 2.1 }),
+  aroundBody({ y: flat(0.5), w: 0.213, front: 0.17, back: 0.177, n: 2.1 }),
+  aroundBody({ y: flat(0.37), w: 0.225, front: 0.187, back: 0.193, n: 2.1 }),
+]);
+export const PLEATS = 20;
+/** They are sewn flat down to here. */
+export const SEWN_DOWN = 0.9;
+
+export const skirt: Cloth = {
+  // Every pleat comes out slowly, and goes back at once below the next one.
+  cut: (u, v) => {
+    const at = skirtShape(u, v);
+    const phase = (u * PLEATS) % 1;
+    const out = (phase < 0.75 ? phase / 0.75 : (1 - phase) / 0.25) - 0.5;
+    const facing = unit(cross(subtract(skirtShape(u + 0.01, v), skirtShape(u - 0.01, v)), subtract(skirtShape(u, Math.min(1, v + 0.01)), skirtShape(u, Math.max(0, v - 0.01)))));
+    return add(at, facing, out * (0.002 + 0.013 * step(SEWN_DOWN, 0.45, at[1])));
+  },
+  loose: () => [0.004, 0.004],
+  held: (u, v) => skirtShape(u, v)[1] > 0.99,
+  touch: pusher(both(LEG), 0.008),
+  stiff: 0.4,
+  levels: [[80, 60, 700], [160, 120, 260]],
+  seed: 53,
 };
 
 export type { Vec2 };

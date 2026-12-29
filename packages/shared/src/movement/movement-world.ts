@@ -252,6 +252,13 @@ export class MovementWorld {
     return hit ? hit.timeOfImpact : maxDistance;
   }
 
+  /** Whether nothing solid is between two points. */
+  isOpen(from: Vec3, to: Vec3): boolean {
+    const [x, y, z] = [to.x - from.x, to.y - from.y, to.z - from.z];
+    const far = Math.sqrt(x * x + y * y + z * z);
+    return far < 0.01 || this.raycast(from, { x: x / far, y: y / far, z: z / far }, far) >= far;
+  }
+
   /** Whether a player fits with their feet at `feet`. */
   isClear(feet: Vec3): boolean {
     const center = { x: feet.x, y: feet.y + CENTER_HEIGHT, z: feet.z };

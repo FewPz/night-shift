@@ -58,6 +58,7 @@ function passCheck(): void {
 
 beforeEach(() => {
   state = new MatchState();
+  state.phase = "playing";
   [checks, slams, opened, found] = [[], [], [], []];
   now = sent = 1000;
   const voice = {

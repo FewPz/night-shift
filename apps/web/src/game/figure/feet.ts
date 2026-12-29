@@ -1,5 +1,6 @@
-import { RUN_SPEED, WALK_SPEED } from "@night-shift/shared/movement";
+import { CROUCH_SPEED, RUN_SPEED, WALK_SPEED } from "@night-shift/shared/movement";
 import { type Group, MathUtils, Quaternion, Vector3 } from "three";
+import { cue } from "../sound/cues";
 import type { Place } from "./limb";
 
 const { clamp, euclideanModulo, lerp, smoothstep } = MathUtils;
@@ -19,10 +20,10 @@ const HOME = { aside: 0.1, back: 0.02, turned: 0.12 } as const;
 const NARROW = [0.62, 0.35] as const;
 /** When a foot lands, in the cycle of the steps. */
 const LANDS = { L: 0.5, R: 0 } as const;
-/** Whole cycles a second: when they hardly move, at a walk, at a run, and at most. */
-const CADENCE = [1.05, 1.31, 1.67, 3] as const;
-/** For which part of the cycle a foot carries the body at the same three speeds. At a run there are moments when none does. */
-const CARRIES = [0.55, 0.51, 0.29] as const;
+/** Whole cycles a second: when they hardly move, at a walk, at a jog, at a run, and at most. */
+const CADENCE = [1.05, 1.31, 1.55, 1.67, 3] as const;
+/** For which part of the cycle a foot carries the body in the same four ways. At a jog and at a run there are moments when none does. */
+const CARRIES = [0.55, 0.51, 0.38, 0.29] as const;
 /** The part of its way under the body that a foot has in front of the hips. */
 const FRONT = 0.45;
 /** They never put a foot further ahead than this, in metres. */
@@ -38,6 +39,8 @@ const HIP = 0.084;
 const FAR = [0.43, 0.57] as const;
 /** They are somewhere else after more than so many metres in one picture. */
 const JUMP = 0.5;
+/** How loud a step is for somebody who sneaks, how much a walk adds to that, and a run to a walk. */
+const LOUD = [0.2, 0.3, 0.5] as const;
 
 /** What the shoe rolls over, as seen from the ankle: its heel, and what is left of the sole when the toes bend. How high, and how far back. */
 const ANKLE = 0.088;
@@ -96,10 +99,10 @@ class Foot {
     this.ends = lerp(this.ends, turned, share);
   }
 
-  swing(high: number, running: number): void {
+  swing(high: number, spring: number): void {
     // At a run it stays behind for longer, and comes to the front fast.
-    const way = this.way ** lerp(1.1, 1.25, running);
-    const done = way * way * (3 - 2 * way - lerp(0.1, 0.35, running) * (1 - way));
+    const way = this.way ** lerp(1.1, 1.25, spring);
+    const done = way * way * (3 - 2 * way - lerp(0.1, 0.35, spring) * (1 - way));
     this.at.lerpVectors(this.from, this.to, done);
     this.turned = lerp(this.began, this.ends, done);
     this.height = high * Math.sin(Math.PI * this.way ** 0.85) ** 1.3;
@@ -130,8 +133,10 @@ export class Feet {
   swerve = 0;
   /** How fast the body turns to the left, in radians a second. */
   turn = 0;
-  /** From a walk to a run. */
+  /** From a jog to a run. */
   running = 0;
+  /** How much spring is in their steps: none at a walk, half of it at a jog, and all of it at a run. */
+  spring = 0;
   private walks = false;
   /** Seconds since they stopped. */
   private stopped = 0;
@@ -190,8 +195,10 @@ export class Feet {
 
     const { speed } = this;
     this.running = smoothstep(speed, WALK_SPEED * 1.1, RUN_SPEED * 0.95);
+    this.spring = lerp(jogs(speed) / 2, 1, this.running);
     const slow = Math.min(speed / WALK_SPEED, 1);
-    const carries = lerp(lerp(CARRIES[0], CARRIES[1], Math.max(slow, Math.min(Math.abs(this.turn) / 4, 1))), CARRIES[2], this.running);
+    const walking = lerp(CARRIES[0], CARRIES[1], Math.max(slow, Math.min(Math.abs(this.turn) / 4, 1)));
+    const carries = lerp(lerp(walking, CARRIES[2], jogs(speed)), CARRIES[3], this.running);
     // Whoever turns back does not stand in between.
     this.stopped = speed > (this.walks ? 0.2 : 0.3) ? 0 : this.stopped + delta;
     const walks = this.stopped < (this.walks ? 0.09 : delta);
@@ -285,21 +292,25 @@ export class Feet {
       const way = this.ahead(oldest) + ((1 - FRONT) * carries + 0.12) * stride;
       rate = (speed * left) / Math.max(way, 0.02);
     }
-    return clamp(Math.max(rate, CADENCE[0] + 0.12 * Math.abs(this.turn) + 0.4 * Math.hypot(pull.forward, pull.side)), usual * 0.8, CADENCE[3]);
+    return clamp(Math.max(rate, CADENCE[0] + 0.12 * Math.abs(this.turn) + 0.4 * Math.hypot(pull.forward, pull.side)), usual * 0.8, CADENCE[4]);
   }
 
   private swing(side: Side, rate: number, carries: number, delta: number): void {
-    const { running, turn } = this;
+    const { spring, turn } = this;
     const foot = this.feet[side];
     const pace = this.walks ? Math.min(rate / (1 - foot.lifted), 1 / QUICK) : (1 + 0.08 * Math.abs(turn)) / STEP;
     // It lands where the body will be when half of its weight is over it, or between two pictures a little earlier.
     const left = (1 - foot.way) / pace - delta;
     const ahead = left + (this.walks ? Math.min((FRONT * carries) / usualRate(this.speed), LONG / this.speed) : 0);
     const lead = clamp(turn * Math.min(ahead, this.walks ? 0.1 : 0.2), -TWIST, TWIST);
-    const high = lerp(lerp(0.04, 0.06, Math.min(this.speed / WALK_SPEED, 1)), 0.19, running);
+    const high = lerp(lerp(0.04, 0.06, Math.min(this.speed / WALK_SPEED, 1)), 0.19, spring);
     foot.aim(this.aim(side, ahead, lead), lead + this.straight(side), delta);
     foot.way = Math.min(1, foot.way + pace * delta);
-    foot.swing(high, running);
+    foot.swing(high, spring);
+    if (foot.way < 1) return;
+    const { speed } = this;
+    const loud = LOUD[0] + LOUD[1] * clamp((speed - CROUCH_SPEED) / (WALK_SPEED - CROUCH_SPEED), 0, 1) + LOUD[2] * clamp((speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED), 0, 1);
+    cue("step", this.goal.set(foot.at.x, this.body.y, foot.at.z), loud);
   }
 
   private stand(side: Side, carries: number, delta: number): void {
@@ -308,7 +319,7 @@ export class Feet {
     const isFree = feet[OTHER[side]].way === 1;
     if (this.walks) {
       const since = this.since(side);
-      if (since >= carries && since < carries + 0.3 && (isFree || this.running > 0.1)) return foot.lift(since);
+      if (since >= carries && since < carries + 0.3 && (isFree || carries < 0.5)) return foot.lift(since);
     } else if (isFree && this.isAstray(side)) return foot.lift(0);
 
     foot.height = 0;
@@ -340,20 +351,20 @@ export class Feet {
 
   /** The heel comes up as the body gets ahead of a foot, and the toes come up before it lands. */
   private roll(side: Side, delta: number): void {
-    const { flow, body, running, yaw } = this;
+    const { flow, body, spring, yaw } = this;
     const foot = this.feet[side];
     const [s, c] = [Math.sin(yaw + foot.turned), Math.cos(yaw + foot.turned)];
     const [x, z] = [foot.at.x - body.x, foot.at.z - body.z];
     // They push themselves off to the side in the same way.
     const along = x * s + z * c;
     const behind = lerp(along, Math.hypot(x, z), 0.8 * smoothstep(along, -0.4, -0.15));
-    let wanted = -0.9 * smoothstep(behind, lerp(0.18, 0.08, running), lerp(0.5, 0.6, running)) + 0.3 * smoothstep(-behind, 0.3, 0.6);
+    let wanted = -0.9 * smoothstep(behind, lerp(0.18, 0.08, spring), lerp(0.5, 0.6, spring)) + 0.3 * smoothstep(-behind, 0.3, 0.6);
     if (foot.way < 1) {
       const onto = clamp((-flow.x * s - flow.z * c) / WALK_SPEED, -0.5, 1);
-      const off = lerp(foot.bent, -lerp(lerp(0.35, 0.8, Math.abs(onto)), 1.25, running), smoothstep(foot.way, 0, 0.25));
-      wanted = lerp(off, lerp(0.33, 0.12, running) * onto, smoothstep(foot.way, lerp(0.1, 0.35, running), 0.88));
+      const off = lerp(foot.bent, -lerp(lerp(0.35, 0.8, Math.abs(onto)), 1.25, spring), smoothstep(foot.way, 0, 0.25));
+      wanted = lerp(off, lerp(0.33, 0.12, spring) * onto, smoothstep(foot.way, lerp(0.1, 0.35, spring), 0.88));
     }
-    foot.pitch += (wanted - foot.pitch) * (1 - Math.exp(-lerp(40, 70, running) * delta));
+    foot.pitch += (wanted - foot.pitch) * (1 - Math.exp(-lerp(40, 70, spring) * delta));
   }
 
   /** How a foot is turned when it stands well. */
@@ -365,7 +376,7 @@ export class Feet {
   private aim(side: Side, seconds: number, lead: number): Vector3 {
     const { flow, drag, goal, body } = this;
     const slow = 1 - Math.min(this.speed / WALK_SPEED, 1);
-    const narrow = lerp(lerp(NARROW[0], 1, slow), NARROW[1], this.running);
+    const narrow = lerp(lerp(NARROW[0], 1, slow), NARROW[1], this.spring);
     goal.set(HOME.aside * OUT[side] * narrow, 0, HOME.back * slow).applyAxisAngle(UP, this.yaw + lead);
     goal.x += body.x + flow.x * seconds - (flow.x - drag.x) * 0.02;
     goal.z += body.z + flow.z * seconds - (flow.z - drag.z) * 0.02;
@@ -373,10 +384,13 @@ export class Feet {
   }
 }
 
+/** Whoever sneaks walks, and everybody who is faster than that is in a hurry: from a walk to a jog. */
+const jogs = (speed: number) => smoothstep(speed, CROUCH_SPEED * 1.15, WALK_SPEED * 0.9);
+
 /** Whole cycles a second at a speed that stays the same. */
 function usualRate(speed: number): number {
-  const [least, walk, run] = CADENCE;
-  return speed < WALK_SPEED ? lerp(least, walk, speed / WALK_SPEED) : lerp(walk, run, (speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED));
+  const [least, walk, jog, run] = CADENCE;
+  return speed < WALK_SPEED ? lerp(lerp(least, walk, speed / WALK_SPEED), jog, jogs(speed)) : lerp(jog, run, (speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED));
 }
 
 /** How far the hips turn for a way that is so far to one side. Backwards they turn away from it. */

@@ -1,10 +1,8 @@
-import { bloodOf, FULL_HEALTH, LEAST_PLAYERS, type MatchEnd, PARTS, type RackNeed, RACKS_NEEDED } from "@night-shift/shared";
+import { bloodOf, FULL_HEALTH, PARTS, type RackNeed, RACKS_NEEDED } from "@night-shift/shared";
 import { IT_BUILDING, roomAt, toVec3 } from "@night-shift/shared/map";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { END_TEXT } from "../../components/MatchResults";
 import { behindThai } from "../../lib/thing-text";
 import { isOut, type MatchSession, type RosterEntry } from "../match/match-session";
-import { useNumbers } from "../match/numbers";
 import { GhostTricks } from "./GhostTricks";
 import { Held, ThingPicture } from "./Held";
 import { Hunt } from "./Hunt";
@@ -14,39 +12,36 @@ import { Portrait } from "./Portrait";
 const NEWS_MS = 6000;
 
 /** What a player has to know about themselves and the others during a match. */
-export function MatchHud({ session }: { session: MatchSession }) {
+export function MatchHud({ session, faces }: { session: MatchSession; faces: ReadonlyMap<string, number> }) {
   const { roster, phase, running, needs } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const self = roster.find(({ isSelf }) => isSelf);
-  const faces = useNumbers(roster);
-  const plays = phase === "playing";
-  const isIn = self !== undefined && !isOut(self.life);
+  if (phase !== "playing" || !self) return null;
+  const isIn = !isOut(self.life);
   return (
     <>
-      {plays && self && (
-        <div className="hud" data-role={self.role}>
-          {self.role === "ghost" ? <Hunt session={session} blurred={self.blurred} /> : (
+      <div className="hud" data-role={self.role}>
+        {self.role === "ghost" ? <Hunt session={session} blurred={self.blurred} /> : (
+          <>
+            <div className="hud-dark" style={{ opacity: 1 - self.health / FULL_HEALTH.survivor }} />
+            <Fallen session={session} self={self} roster={roster} />
+          </>
+        )}
+        <TimeLeft session={session} />
+        <Servers needs={needs} finale={session.finale} />
+        <Team roster={roster} faces={faces} />
+        <div className="hud-self">
+          {isIn && <Self session={session} player={self} face={faces.get(self.id)!} />}
+          {self.role === "ghost" && <GhostTricks session={session} blocked={self.blocked} />}
+          {self.role === "survivor" && isIn && (
             <>
-              <div className="hud-dark" style={{ opacity: 1 - self.health / FULL_HEALTH.survivor }} />
-              <Fallen session={session} self={self} roster={roster} />
+              <Held item={self.item} />
+              <Parts of={self} />
             </>
           )}
-          <TimeLeft session={session} />
-          <Servers needs={needs} finale={session.finale} />
-          <Team roster={roster} faces={faces} />
-          <div className="hud-self">
-            {isIn && <Self session={session} player={self} face={faces.get(self.id)!} />}
-            {self.role === "ghost" && <GhostTricks session={session} blocked={self.blocked} />}
-            {self.role === "survivor" && isIn && (
-              <>
-                <Held item={self.item} />
-                <Parts of={self} />
-              </>
-            )}
-          </div>
-          <Connection session={session} />
         </div>
-      )}
-      <News session={session} role={self?.role} plays={plays} running={running} count={roster.filter(({ connected }) => connected).length} />
+        <Connection session={session} />
+      </div>
+      <News role={self.role} running={running} />
     </>
   );
 }
@@ -125,7 +120,7 @@ function Gauge({ session, role }: { session: MatchSession; role: RosterEntry["ro
 }
 
 /** How long messages need, and how many pictures a second this computer draws. */
-function Connection({ session }: { session: MatchSession }) {
+export function Connection({ session }: { session: MatchSession }) {
   const [text, setText] = useState("");
   useEffect(() => {
     let [frames, since] = [0, performance.now()];
@@ -165,25 +160,26 @@ function Team({ roster, faces }: { roster: readonly RosterEntry[]; faces: Readon
   );
 }
 
-/** For whoever lies on the floor, helps somebody, or only watches. */
+/** For whoever lies on the floor, or only watches. */
 function Fallen({ session, self, roster }: { session: MatchSession; self: RosterEntry; roster: readonly RosterEntry[] }) {
+  const ghost = roster.find(({ helping }) => helping === self.id && self.id === session.victim);
+  if (ghost) return <Message>{self.life === "dead" ? "คุณตายแล้ว" : ghost.kills ? "เวรดึกกำลังสังหารคุณ" : "เวรดึกจับคุณไว้"}</Message>;
   if (isOut(self.life)) {
     const seen = roster.find(({ id }) => id === session.watched);
     if (!seen || seen.isSelf) return <Message>คุณกำลังดูอยู่ รอเกมถัดไป</Message>;
     return <Message>{self.life === "dead" ? "คุณตายแล้ว" : "คุณหนีออกมาได้แล้ว"} กำลังดู {seen.name}</Message>;
   }
-  if (self.life === "down") {
-    return <Message share={self.helped / 100}>{self.helped > 0 ? "เพื่อนกำลังช่วยคุณ" : "คุณล้มแล้ว รอเพื่อนมาช่วย"}</Message>;
-  }
-  const friend = roster.find(({ id }) => id === self.helping);
-  return friend ? <Message share={friend.helped / 100}>กำลังช่วย {friend.name}</Message> : null;
+  if (self.life !== "down") return null;
+  if (self.helped > 0) return <Message share={self.helped / 100}>เพื่อนกำลังช่วยคุณ</Message>;
+  const hopes = roster.some(({ role, life }) => role === "survivor" && life === "up");
+  return <Message>คุณล้มแล้ว {hopes ? "รอเพื่อนมาช่วย" : "ไม่เหลือใครมาช่วย"}</Message>;
 }
 
 function Message({ children, share }: { children: ReactNode; share?: number }) {
   return (
     <div className="hud-message">
       <p role="status">{children}</p>
-      {share !== undefined && share > 0 && (
+      {share !== undefined && (
         <span className="hud-bar">
           <span style={{ width: `${share * 100}%` }} />
         </span>
@@ -192,40 +188,20 @@ function Message({ children, share }: { children: ReactNode; share?: number }) {
   );
 }
 
-interface NewsProps {
-  session: MatchSession;
-  role: RosterEntry["role"] | undefined;
-  plays: boolean;
-  /** The ids of the racks that run. */
-  running: readonly string[];
-  count: number;
-}
-
-/** Says that a match begins, which server runs again, or why the match is over. */
-function News({ session, role, plays, running, count }: NewsProps) {
-  const [end, setEnd] = useState<MatchEnd>();
-  const [old, setOld] = useState(true);
-  useEffect(() => session.onMatchOver((result) => setEnd(result.end)), [session]);
+/** Says that the match has begun, and which server runs again. `running` has the ids of their racks. */
+function News({ role, running }: { role: RosterEntry["role"]; running: readonly string[] }) {
+  const [old, setOld] = useState(false);
   useEffect(() => {
-    if (!plays && !end) return;
     setOld(false);
     const timer = setTimeout(() => setOld(true), NEWS_MS);
     return () => clearTimeout(timer);
-  }, [plays, end, running.length]);
-  useEffect(() => {
-    if (plays) setEnd(undefined);
-  }, [plays]);
-
-  const text = plays
-    ? serverNews(running, role) ?? (role === "ghost" ? "คุณคือเวรดึก อย่าให้ใครออกไปได้" : "เกมเริ่มแล้ว ระวังเวรดึก")
-    : end && END_TEXT[end];
-  if (text && !old) return <p role="status" className="match-news">{text}</p>;
-  if (plays) return null;
-  return <p className="match-waits">{count < LEAST_PLAYERS ? "รอผู้เล่นอีกอย่างน้อย 1 คน" : "รอเริ่มเกม กด Esc เพื่อเปิดเมนู"}</p>;
+  }, [running.length]);
+  if (old) return null;
+  return <p role="status" className="match-news">{serverNews(running, role) ?? (role === "ghost" ? "คุณคือเวรดึก อย่าให้ใครออกไปได้" : "เกมเริ่มแล้ว ระวังเวรดึก")}</p>;
 }
 
 /** What everybody hears about the last server that was brought back, if there is one. */
-function serverNews(running: readonly string[], role: RosterEntry["role"] | undefined): string | undefined {
+function serverNews(running: readonly string[], role: RosterEntry["role"]): string | undefined {
   const last = IT_BUILDING.data.racks.find(({ id }) => id === running.at(-1));
   if (!last) return undefined;
   if (running.length >= RACKS_NEEDED) return `เซิร์ฟเวอร์กลับมาครบแล้ว ${role === "ghost" ? "ประตูหนีเปิด อย่าให้ใครออกไป" : "หนีออกไป หรือกำจัดเวรดึก"}`;

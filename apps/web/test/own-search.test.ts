@@ -12,12 +12,13 @@ const CHECK: SearchCheck = { index: 0, ring: RINGS_MS.equipment[0]!, marks: [0.3
 const [ON_E, ON_Q] = CHECK.marks.map((mark) => WAIT_MS + mark * CHECK.ring) as [number, number];
 
 /** Somebody in front of a box. The server only does what the test says. */
-function setUp() {
+function setUp(ping = 0) {
   const server = { at: "" };
   const sent: string[] = [];
   const slams: string[] = [];
   const session = {
     selfId: "me",
+    ping,
     boxOf: () => server.at,
     search: (id: string) => sent.push(`search ${id}`),
     stopSearch: (jammed: boolean) => sent.push(jammed ? "stop, jammed" : "stop"),
@@ -120,7 +121,7 @@ test("a lid that slips out of somebody else's hands does not bring an old ring b
   expect([own.box, own.ring(9100)]).toEqual(["", undefined]);
 });
 
-test("Tab ends the search quietly, but not while the lid jams", () => {
+test("whoever walks away ends the search quietly, but not while the lid jams", () => {
   const quiet = setUp();
   expect(quiet.own.stop(0)).toBe(false);
   quiet.own.begin(BOX, 0);
@@ -131,6 +132,24 @@ test("Tab ends the search quietly, but not while the lid jams", () => {
   const { own, slams, sent } = jammed();
   own.stop(3500);
   expect([own.box, sent, slams]).toEqual(["", ["stop, jammed"], [BOX]]);
+});
+
+test("whoever walks away and comes back at once is not sent away by what the server says about the first time", () => {
+  const { own, server, update } = setUp(200);
+  own.begin(BOX, 0);
+  update(0);
+  own.stop(50);
+  own.begin(BOX, 100);
+  update(100);
+  // The answers to both of them, and to the end of the first one, come one after the other.
+  for (const [at, now] of [[BOX, 210], ["", 260], [BOX, 310], [BOX, 500]] as const) {
+    server.at = at;
+    update(now);
+    expect(own.kneels).toBe(true);
+  }
+  server.at = "";
+  update(600);
+  expect(own.kneels).toBe(false);
 });
 
 test("nobody stays on their knees when the server does not want them there", () => {

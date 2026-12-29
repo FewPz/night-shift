@@ -75,6 +75,7 @@ function repairing(spot = first): PlayerState {
 
 beforeEach(() => {
   state = new MatchState();
+  state.phase = "playing";
   [commands, sparks] = [[], []];
   now = sent = 1000;
   chance = () => 0;

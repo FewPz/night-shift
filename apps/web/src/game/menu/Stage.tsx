@@ -1,6 +1,6 @@
 import type { Look, Role } from "@night-shift/shared";
 import { useFrame, useThree } from "@react-three/fiber";
-import { use, useEffect, useRef, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { type Material, type Mesh, NoToneMapping, type PerspectiveCamera, type Scene, Vector2, type WebGLRenderer, WebGLRenderTarget } from "three";
 import { loadBuilding } from "../building/building-view";
 import { loadCast } from "../figure/cast";
@@ -8,6 +8,7 @@ import { beamUniforms } from "./beams";
 import { Dust } from "./dust";
 import { Film } from "./film";
 import { Night } from "./night";
+import { usePointer } from "./pointer";
 import { Hand } from "./shot";
 
 const nights = new WeakMap<WebGLRenderer, Promise<Night>>();
@@ -35,19 +36,6 @@ async function warmUp(renderer: WebGLRenderer, scene: Scene, camera: Perspective
   renderer.toneMapping = toneMapping;
   await built;
   film.dispose();
-}
-
-/** Where the mouse is, from -1 to 1 in both directions. Fingers do not move the camera. */
-function usePointer() {
-  const pointer = useRef({ x: 0, y: 0 });
-  useEffect(() => {
-    const follow = ({ pointerType, clientX, clientY }: PointerEvent) => {
-      if (pointerType === "mouse") pointer.current = { x: (clientX / innerWidth) * 2 - 1, y: 1 - (clientY / innerHeight) * 2 };
-    };
-    window.addEventListener("pointermove", follow);
-    return () => window.removeEventListener("pointermove", follow);
-  }, []);
-  return pointer;
 }
 
 /** Pictures that are drawn before the first one is shown, because the graphics card still gets ready during these. */

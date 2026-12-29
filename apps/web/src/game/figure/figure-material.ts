@@ -84,6 +84,10 @@ vMaterial = int(aMaterial + 0.5);
 vRest = position;
 vAt = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vFacing = mat3(modelMatrix) * objectNormal;
+#ifndef STRANDS
+  // Shadows are looked up a little in front of the side that is seen, which can be the inside of a cloth.
+  if (dot(transformedNormal, mvPosition.xyz) > 0.25 * length(mvPosition.xyz)) transformedNormal = -transformedNormal;
+#endif
 `;
 
 const FRAGMENT_PARS = /* glsl */ `
@@ -157,6 +161,10 @@ float bloodAt(vec3 at) {
     // It soaks into shirt and trousers, further down than up.
     vec2 off = (at.xy - vec2(0.02, 1.05)) / vec2(1.0, at.y < 1.05 ? 1.9 : 0.9);
     blood = 1.0 - length(off) / ((0.05 + 0.12 * wounds) * (0.55 + 0.9 * ragged));
+    // The last blow opens the forehead, from where it runs down over the face, and they spit some.
+    float face = cut(at.xy * 2.0, vec2(-0.08, 3.33), vec2(0.03, 3.3), ragged);
+    face = max(face, 1.0 - length((at.xy - vec2(0.004, 1.532)) / vec2(1.0, 1.4)) / (0.034 * (0.5 + ragged)));
+    blood = max(blood, face * smoothstep(0.8, 1.0, wounds));
   }
   // Hands and cuffs, which have been there.
   float hand = smoothstep(0.94, 0.86, at.y) * smoothstep(0.25, 0.28, abs(at.x));
@@ -221,12 +229,18 @@ const NORMAL = /* glsl */ `
 vec3 flatNormal = normalize(vFacing) * faceDirection;
 vec3 stepX = dFdx(vAt);
 vec3 stepY = dFdy(vAt);
+#ifndef STRANDS
+  // Below a raised arm and behind a bent knee, cloth is pulled into another direction than bones turn it. There it faces the way that it lies.
+  vec3 lies = normalize(cross(stepX, stepY));
+  flatNormal = normalize(mix(lies, flatNormal, smoothstep(0.0, 0.6, dot(lies, flatNormal))));
+#endif
 vec2 spotX = dFdx(vSpot);
 vec2 spotY = dFdy(vSpot);
 vec3 acrossY = cross(stepY, flatNormal);
 vec3 acrossX = cross(flatNormal, stepX);
-// Pictures of figures are twice as wide as they are high.
-vec3 right = (acrossY * spotX.x + acrossX * spotY.x) * 2.0;
+// Not every picture is as wide as it is high.
+vec2 pictureSize = vec2(textureSize(figureSlope, 0));
+vec3 right = (acrossY * spotX.x + acrossX * spotY.x) * (pictureSize.x / pictureSize.y);
 vec3 below = acrossY * spotX.y + acrossX * spotY.y;
 float longest = max(dot(right, right), dot(below, below));
 float shorten = longest > 0.0 ? inversesqrt(longest) * faceDirection : 0.0;

@@ -9,6 +9,7 @@ createApp({
   db: connectDatabase(env.databaseUrl),
   gameServer: connectGameServer(env.gameServerUrl, env.serverSecret),
   joinTokenSecret: env.joinTokenSecret,
+  serverSecret: env.serverSecret,
   webOrigin: env.webOrigin,
   secureCookies: env.secureCookies,
 }).listen(env.port);

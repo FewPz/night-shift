@@ -10,6 +10,7 @@ import type { RingHandle } from "../boxes/SkillRing";
 import type { Controls } from "../match/controls";
 import type { MatchSession, Pose, RosterEntry } from "../match/match-session";
 import type { OwnSearch } from "../match/own-search";
+import { hasRoom } from "../things/loose-things";
 
 /** The bar follows what the server says, which comes in steps, in shares a second. */
 const BAR_FOLLOWS = 12;
@@ -49,7 +50,6 @@ export function Searching({ session, roster, boxes, own, controls, eyes, canSear
       if (event.repeat) return;
       const key = SEARCH_KEYS.find((letter) => event.code === `Key${letter}`);
       if (key) own.press(key, event.timeStamp);
-      if (event.code === "Tab" && own.stop(performance.now())) event.preventDefault();
     };
     window.addEventListener("keydown", press);
     const detach = [
@@ -64,6 +64,7 @@ export function Searching({ session, roster, boxes, own, controls, eyes, canSear
 
   useFrame((_, delta) => {
     const time = performance.now();
+    if (own.box && controls.current?.takeLeave()) own.stop(time);
     // Somebody else was faster.
     if (own.box && roster.some(({ id, isSelf }) => !isSelf && session.boxOf(id) === own.box)) own.stop(time);
     if (controls.current && session.readPose(session.selfId, now.pose)) own.update(time, now.pose, controls.current);
@@ -71,9 +72,10 @@ export function Searching({ session, roster, boxes, own, controls, eyes, canSear
       box.worked = session.openedShare(id);
       box.held = false;
     }
-    for (const { id, isSelf } of roster) {
-      const held = boxes.get(isSelf ? (own.kneels ? own.box : "") : session.boxOf(id));
-      if (held) held.held = true;
+    for (const player of roster) {
+      const id = player.isSelf ? (own.kneels ? own.box : "") : session.boxOf(player.id);
+      const [box, kind] = [boxes.get(id), session.things.get(id)?.kind];
+      if (box) Object.assign(box, { held: true, found: kind && hasRoom(player, kind) ? kind : undefined });
     }
 
     const shown = own.ring(time);

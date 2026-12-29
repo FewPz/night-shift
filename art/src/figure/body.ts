@@ -1,6 +1,6 @@
 // The body that the clothes hang on: where its joints are, and how thick it is there. It stands
 // on y = 0 and looks to -z, with its arms a little away from it.
-import { add, dot, scale, subtract, unit, type Vec3 } from "../../../apps/web/src/game/building/mesh";
+import { add, cross, dot, scale, subtract, unit, type Vec3 } from "../../../apps/web/src/game/building/mesh";
 
 /** A joint of the right side. The left one is its mirror image. */
 const shoulder: Vec3 = [0.172, 1.372, 0.012];
@@ -24,6 +24,16 @@ export const JOINTS = {
 };
 export const ARM = { upper: upperArm, fore: forearm };
 
+const hinge = unit(cross(upperArm, forearm));
+/** Turns a direction around the elbow, as somebody bends it. */
+export const bent = (v: Vec3, angle: number): Vec3 => add(add(scale(v, Math.cos(angle)), cross(hinge, v), Math.sin(angle)), hinge, dot(hinge, v) * (1 - Math.cos(angle)));
+export const ELBOW = {
+  at: elbow,
+  /** How far the arm is bent when its sleeve has all of its folds, in radians. */
+  most: 1.9,
+  turn: (angle: number) => (at: Vec3): Vec3 => add(elbow, bent(subtract(at, elbow), angle)),
+};
+
 /** Something round with a thickness at both of its ends. */
 export interface Cone {
   a: Vec3;
@@ -33,7 +43,7 @@ export interface Cone {
 }
 const cone = (a: Vec3, b: Vec3, ra: number, rb: number): Cone => ({ a, b, ra, rb });
 const flip = ({ a, b, ra, rb }: Cone): Cone => ({ a: [-a[0], a[1], a[2]], b: [-b[0], b[1], b[2]], ra, rb });
-const both = (cones: readonly Cone[]): Cone[] => cones.flatMap((one) => [one, flip(one)]);
+export const both = (cones: readonly Cone[]): Cone[] => cones.flatMap((one) => [one, flip(one)]);
 
 export const TORSO: readonly Cone[] = [
   ...both([
@@ -65,7 +75,7 @@ const { knee, ankle } = JOINTS;
 /** The right leg, with its half of the hips and the top of the shoe. */
 export const LEG: readonly Cone[] = [
   cone([0.066, 1.0, 0.004], [0.076, 0.9, 0.006], 0.082, 0.087),
-  cone([0.072, 0.9, 0.045], [0.076, 0.84, 0.042], 0.077, 0.072),
+  cone([0.072, 0.9, 0.045], [0.076, 0.84, 0.042], 0.072, 0.069),
   cone([0.076, 0.9, 0.004], [0.088, 0.7, 0], 0.084, 0.07),
   cone([0.088, 0.7, 0], add(knee, [0, 0.03, 0]), 0.07, 0.053),
   cone(add(knee, [0, 0.03, 0]), add(knee, [0, -0.05, 0.006]), 0.053, 0.049),

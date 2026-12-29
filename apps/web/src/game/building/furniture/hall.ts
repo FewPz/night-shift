@@ -167,6 +167,8 @@ const cone: Draw = (mesh) => {
 
 const LIFT_LIGHTS = [{ at: [0, 1.84, 0.13], towards: "front", size: [0.68, 0.4], candela: 14, zone: "screens" }] as const;
 
+const PORTAL: Finish = { layer: "paintedMetal", color: "#1c1d20", rough: 0.8 };
+
 export const hall: Models = {
   liftPortal: { lights: LIFT_LIGHTS, build: liftPortal(PARTS.steel) },
   liftPortalRed: { lights: LIFT_LIGHTS, build: liftPortal({ layer: "paintedMetal", color: "#8e2b25", rough: 0.8 }) },
@@ -205,18 +207,15 @@ export const hall: Models = {
     },
   },
 
-  shelf: {
-    variants: 4,
-    build: shelf,
-    // It fell against the reception, and most of its books lie below it.
-    odd: [{
-      at: [14.65, 20.28],
-      build(mesh, random) {
-        mesh.within({ x: [1, 0, 0], y: [0, 0.46, 0.888], z: [0, -0.888, 0.46], at: [0, 0, 0.19] }, () => mesh.within(standing([0, 0, -0.19]), () => shelf(mesh, random, 0.3)));
-        for (let i = 0; i < 7; i++) pile(mesh, random, [(random() - 0.5) * 1.3, 0, 0.35 + random() * 0.75], 1 + Math.floor(random() * 3));
-        papers(mesh, random, [0.1, 0, 0.8], 8, 1.3);
-      },
-    }],
+  shelf: { variants: 4, build: shelf },
+
+  // It fell against the reception, and most of its books lie below it.
+  fallenShelf: {
+    build(mesh, random) {
+      mesh.within({ x: [1, 0, 0], y: [0, 0.46, 0.888], z: [0, -0.888, 0.46], at: [0, 0, -0.71] }, () => mesh.within(standing([0, 0, -0.19]), () => shelf(mesh, random, 0.3)));
+      for (let i = 0; i < 7; i++) pile(mesh, random, [(random() - 0.5) * 1.3, 0, -0.55 + random() * 0.75], 1 + Math.floor(random() * 3));
+      papers(mesh, random, [0.1, 0, -0.1], 8, 1.3);
+    },
   },
 
   digitalBoard: {
@@ -293,17 +292,18 @@ export const hall: Models = {
 
   portal: {
     build(mesh) {
-      const shell: Finish = { layer: "paintedMetal", color: "#1c1d20", rough: 0.8 };
       const [half, h, d] = [2.2, 2.9, 0.7];
-      for (const way of [-1, 1]) {
-        const [a, b] = way < 0 ? [-half, -half + 0.22] : [half - 0.22, half];
-        box(mesh, shell, [a, 0, -d], [b, h, d], { soft: 0.006, step: 0.6 });
-        // Joints between the panels.
-        for (const y of [0.97, 1.94]) box(mesh, PARTS.rubber, [a - 0.001, y - 0.003, -d - 0.001], [b + 0.001, y + 0.003, d + 0.001]);
-      }
-      box(mesh, shell, [-half + 0.22, h - 0.38, -d], [half - 0.22, h, d], { soft: 0.006, step: 0.6 });
+      box(mesh, PORTAL, [-half + 0.22, h - 0.38, -d], [half - 0.22, h, d], { soft: 0.006, step: 0.6 });
       for (const x of [-1, 0, 1]) box(mesh, PARTS.rubber, [x - 0.003, h - 0.381, -d - 0.001], [x + 0.003, h + 0.001, d + 0.001]);
       sign(mesh, "main-door", [1.5, 0.21], { y: h - 0.19, out: d + 0.002 });
+    },
+  },
+
+  portalPost: {
+    build(mesh) {
+      box(mesh, PORTAL, [-0.11, 0, -0.7], [0.11, 2.9, 0.7], { soft: 0.006, step: 0.6 });
+      // Joints between the panels.
+      for (const y of [0.97, 1.94]) box(mesh, PARTS.rubber, [-0.111, y - 0.003, -0.701], [0.111, y + 0.003, 0.701]);
     },
   },
 };

@@ -53,6 +53,8 @@ export class BuildingView {
   /** Numbers of the room without light, and of the one where a screen flickers, or 0. */
   private haunted = { dark: 0, wavers: 0 };
   private last = 0;
+  /** Everybody still stands in the line-up. The spotlight is out then, because its beam would cross the picture. */
+  waits = false;
   /** Enough servers run again, and the light of the rooms turns red. */
   finale = false;
   private alarmed = 0;
@@ -133,9 +135,11 @@ export class BuildingView {
     // It breathes once in three seconds. Anything that flashes could cause seizures.
     const alarm = ALARM.bright * (0.8 + 0.2 * Math.sin(seconds * 2.1));
     const { rooms } = this.map.data;
+    const { spotlight } = zonesOf(this.map.data);
     this.lamps.forEach((lamp, zone) => {
+      const isOut = (zone !== 0 && zone === dark) || (this.waits && zone === spotlight);
       // Slower than three times a second, because more of it can cause seizures.
-      const wanted = zone !== 0 && zone === dark ? 0 : zone !== 0 && zone === wavers ? 0.55 + 0.45 * Math.sin(seconds * 9) : 1;
+      const wanted = isOut ? 0 : zone !== 0 && zone === wavers ? 0.55 + 0.45 * Math.sin(seconds * 9) : 1;
       lamp.left += (wanted - lamp.left) * share;
       lamp.light.copy(lamp.full).multiplyScalar(lamp.left * (lamp.at?.(seconds) ?? 1));
       if (this.alarmed === 0 || zone === 0 || zone > rooms.length) return;

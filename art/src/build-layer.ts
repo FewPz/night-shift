@@ -6,7 +6,6 @@ import { encodeToKTX2 } from "ktx2-encoder";
 import type { Rgb } from "./image";
 import { LAYERS } from "./layers";
 import { CACHE } from "./sources";
-import { SIZE } from "./surface";
 
 export interface LayerInfo {
   name: string;
@@ -23,6 +22,8 @@ export interface LayerInfo {
 
 /** Drawn over whole walls, where the blocks of the compressed format show first. */
 const FINER = new Set(["peel", "mould", "moss", "chips"]);
+/** Quality from 1 to 255 and effort of the encoder. The relief is half as wide already, so it stays finer than the colours. */
+const ENCODED = { finer: [255, 2], color: [128, 3], slope: [190, 1] } as const;
 
 declare const self: Worker;
 const OUTPUT = join(import.meta.dir, "../../apps/web/src/assets/textures");
@@ -38,7 +39,7 @@ self.onmessage = async ({ data: name }: MessageEvent<string>) => {
     Bun.write(join(CACHE, "previews", `${name}.color.png`), toPng(color)),
     Bun.write(join(CACHE, "previews", `${name}.slope.png`), toPng(slope)),
   ]);
-  const sizes = await Promise.all([compress(`${name}.color`, color, true, FINER.has(name)), compress(`${name}.slope`, slope, false)]);
+  const sizes = await Promise.all([compress(`${name}.color`, color, FINER.has(name) ? "finer" : "color"), compress(`${name}.slope`, slope, "slope")]);
   const round = (value: number) => Number(value.toFixed(4));
   self.postMessage({
     name,
@@ -51,20 +52,22 @@ self.onmessage = async ({ data: name }: MessageEvent<string>) => {
   } satisfies LayerInfo);
 };
 
-async function compress(file: string, pixels: Uint8Array, isColor: boolean, finer = false): Promise<number> {
+async function compress(file: string, pixels: Uint8Array, kind: keyof typeof ENCODED): Promise<number> {
   const target = Bun.file(join(OUTPUT, `${file}.ktx2`));
   const stamp = Bun.file(join(CACHE, "previews", `${file}.hash`));
-  const hash = `${Bun.hash(pixels).toString(36)}${finer ? " finer" : ""}`;
+  const [qualityLevel, compressionLevel] = ENCODED[kind];
+  const hash = `${Bun.hash(pixels).toString(36)} ${ENCODED[kind]}`;
   if (existsSync(target.name!) && existsSync(stamp.name!) && (await stamp.text()) === hash) return target.size;
 
+  const size = Math.sqrt(pixels.length / 4);
   const encoded = await encodeToKTX2(pixels, {
     isUASTC: false,
-    qualityLevel: finer ? 255 : 190,
-    compressionLevel: finer ? 2 : 1,
-    isPerceptual: isColor,
-    isSetKTX2SRGBTransferFunc: isColor,
+    qualityLevel,
+    compressionLevel,
+    isPerceptual: kind !== "slope",
+    isSetKTX2SRGBTransferFunc: kind !== "slope",
     generateMipmap: true,
-    imageDecoder: async (data) => ({ width: SIZE, height: SIZE, data }),
+    imageDecoder: async (data) => ({ width: size, height: size, data }),
   });
   await Bun.write(target, encoded);
   await Bun.write(stamp, hash);
@@ -73,11 +76,12 @@ async function compress(file: string, pixels: Uint8Array, isColor: boolean, fine
 
 /** For looking at the result. Left without its alpha channel, which would hide the colours. */
 function toPng(pixels: Uint8Array): Uint8Array {
-  const rows = new Uint8Array((SIZE * 3 + 1) * SIZE);
-  for (let y = 0, to = 0; y < SIZE; y++) {
+  const size = Math.sqrt(pixels.length / 4);
+  const rows = new Uint8Array((size * 3 + 1) * size);
+  for (let y = 0, to = 0; y < size; y++) {
     to++;
-    for (let x = 0; x < SIZE; x++) {
-      const from = (y * SIZE + x) * 4;
+    for (let x = 0; x < size; x++) {
+      const from = (y * size + x) * 4;
       rows[to++] = pixels[from]!;
       rows[to++] = pixels[from + 1]!;
       rows[to++] = pixels[from + 2]!;
@@ -92,8 +96,8 @@ function toPng(pixels: Uint8Array): Uint8Array {
     return bytes;
   };
   const header = Buffer.alloc(13);
-  header.writeUInt32BE(SIZE, 0);
-  header.writeUInt32BE(SIZE, 4);
+  header.writeUInt32BE(size, 0);
+  header.writeUInt32BE(size, 4);
   header.set([8, 2, 0, 0, 0], 8);
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),

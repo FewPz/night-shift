@@ -1,4 +1,5 @@
-import { ROLES, type Role } from "@night-shift/shared";
+import { COMIC_MS, ROLES, type Role } from "@night-shift/shared";
+import { IT_BUILDING } from "@night-shift/shared/map";
 import type { Phase } from "@night-shift/shared/net";
 import { type CSSProperties, useState } from "react";
 
@@ -25,10 +26,10 @@ const COMIC: Record<Role, readonly Panel[]> = {
 };
 
 /**
- * Covers everything while the players are taken to where the match begins, and tells them what to do there. It is on the page
- * from the start, so that the pictures are there when they are needed.
+ * Covers everything while the players are taken to where the match begins, and tells them what to do there. Then they see that
+ * place, and what it is called. It is on the page from the start, so that the pictures are there when they are needed.
  */
-export function Intro({ role, phase, onPlay }: { role: Role; phase: Phase; onPlay: () => void }) {
+export function Intro({ role, phase, caught, onPlay }: { role: Role; phase: Phase; caught: boolean; onPlay: () => void }) {
   const [over, setOver] = useState(true);
   if (phase === "intro" && over) setOver(false);
   return (
@@ -37,25 +38,31 @@ export function Intro({ role, phase, onPlay }: { role: Role; phase: Phase; onPla
       aria-label="สิ่งที่ต้องทำ"
       data-phase={phase}
       hidden={over}
+      style={{ "--comic": `${COMIC_MS}ms` } as CSSProperties}
       onClick={onPlay}
       onAnimationEnd={({ target, currentTarget }) => target === currentTarget && setOver(true)}
     >
-      {ROLES.map((side) => (
-        <ol key={side} className="intro-page" data-role={side} hidden={side !== role}>
-          {COMIC[side].map(({ name, text, shout }, i) => (
-            <li key={name} data-panel={name} style={{ "--turn": i } as CSSProperties}>
-              <img className="intro-ground" src={files[`../../assets/intro/${name}.webp`]} alt="" />
-              <img className="intro-people" src={files[`../../assets/intro/${name}-front.webp`]} alt="" />
-              {shout && (
-                <span className="intro-shout" aria-hidden>
-                  {shout.map((letter, k) => <span key={k} data-letter={letter} />)}
-                </span>
-              )}
-              <p>{text}</p>
-            </li>
-          ))}
-        </ol>
-      ))}
+      <div className="intro-comic">
+        {ROLES.map((side) => (
+          <ol key={side} className="intro-page" data-role={side} hidden={side !== role}>
+            {COMIC[side].map(({ name, text, shout }, i) => (
+              <li key={name} data-panel={name} style={{ "--turn": i } as CSSProperties}>
+                <img className="intro-ground" src={files[`../../assets/intro/${name}.webp`]} alt="" />
+                <img className="intro-people" src={files[`../../assets/intro/${name}-front.webp`]} alt="" />
+                {shout && (
+                  <span className="intro-shout" aria-hidden>
+                    {shout.map((letter, k) => <span key={k} data-letter={letter} />)}
+                  </span>
+                )}
+                <p>{text}</p>
+              </li>
+            ))}
+          </ol>
+        ))}
+      </div>
+      <p className="intro-stage">{IT_BUILDING.data.name}</p>
+      {/* Browsers only give the mouse to a page that somebody has clicked on. */}
+      {!caught && <button type="button" className="intro-enter">คลิกเพื่อเข้าไปในตึก</button>}
     </section>
   );
 }

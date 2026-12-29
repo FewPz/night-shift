@@ -1,5 +1,6 @@
 import { Color, Vector3 } from "three";
 import probesUrl from "../../assets/light/probes.bin?url";
+import { fetchPacked } from "../../lib/fetch-packed";
 import { LIGHT_RANGE, LUX, PROBE_BYTES, PROBE_FLOOR, PROBE_SIDES, PROBES, SKY_RANGE, UPPER_STOREY } from "../building/light-map";
 import type { BuildingUniforms } from "../building/uniforms";
 
@@ -16,7 +17,7 @@ export class LightAround {
   ) {}
 
   static async load(uniforms: BuildingUniforms): Promise<LightAround> {
-    records ??= fetch(probesUrl).then(async (response) => new DataView(await response.arrayBuffer()));
+    records ??= fetchPacked(probesUrl).then((file) => new DataView(file));
     return new LightAround(await records, uniforms);
   }
 

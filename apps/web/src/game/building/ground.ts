@@ -24,7 +24,8 @@ const PALM = {
 /** Beside the way to the front door, and where the moon throws their shadows into the hall. */
 const PALMS: readonly Vec2[] = [[14.6, -3.5], [14.6, -10.5], [27.4, -3.5], [27.4, -10.5], [38.5, 13], [44.3, 3], [44.3, 32], [44.3, 50], [44.3, 58]];
 
-const LEVEL = -0.4;
+/** Just below the floor of the auditorium. Two surfaces at the same height flicker. */
+const LEVEL = -0.41;
 /** The part around the building, where the light of the street lamps can be seen. */
 const NEAR = { x: [-16, 56], z: [-14, 70] } as const;
 

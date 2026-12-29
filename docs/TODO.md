@@ -4,8 +4,8 @@ What is done and what is left, phase by phase. [WORKFLOW.md](WORKFLOW.md) says h
 item: contract, game server, model, page. A phase ends with all tests passing and somebody having
 played it. Then it is looked at and approved before the next one begins.
 
-**Next:** phases 4 and 5 are built, and have to be played and approved. Then phase 6. What is left of
-phase 2 can be done beside it.
+**Next:** phases 4 to 6 are built, and so are the sounds and the second student of phase 7. All of it
+has to be played, listened to and approved. What is left of phase 2 can be done beside it.
 
 ## Start on another computer
 
@@ -34,19 +34,26 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 - [x] Main menu, third-person view, torch
 - [x] Searching boxes with bar, checks and the alarm for the ghost (brought forward from phase 4)
 - [x] Drawn whiteboards and floor plan, finer decay, trees and grass outside
-- [ ] Bring the download below 30 MB. The files in `apps/web/src/assets` are about 37 MB: textures
-      21.5, light 8.3, figures 5.5, pictures 2
-- [ ] Remove the first figures and map view that nothing uses any more, in `apps/web/src/game/scene`
+- [x] Bring the download below 30 MB. The files in `apps/web/src/assets` are 27.9 MB: textures 12.6,
+      light 6.8, figures 5.4, pictures 2.2, sounds 0.9
+- [x] Remove the first figures and map view that nothing used any more, in `apps/web/src/game/scene`
 - [ ] Measure the frame rate on an average laptop. The goal is 60 FPS
 - [ ] Play it once more and approve the phase
 
 ## Phase 3: Ghost and survivors · done
 
 - [x] Health: survivors 100, ghost 300
+- [x] Survivors jog at their normal speed, leaning ahead with bent elbows, run with Shift, and walk only
+      when they crouch
 - [x] Crouch with C, and stamina for running. No action on Ctrl
 - [x] The ghost is slightly faster than survivors
 - [x] Attack of the ghost: reach, pause, hits judged by the server with allowance for delay
 - [x] Four blows bring a survivor down, and teammates can revive them
+- [x] The last blow brings a survivor to their knees, and the ghost holds them there while the camera goes
+      close. It has 3.5 s: E kills, and walking away or waiting lets them fall. Whoever lies there already
+      it kills with one press of E. Only a stun stops that before the last stab, and the ghost has its
+      hands free after 3.8 s. Alone they bleed out after 45 s, or after 10 s once nobody is left who could
+      help
 - [x] Whoever is hurt bends over and holds their belly. From the third blow on they bleed, and the
       drops stay on the floor for a while, so the ghost can follow them
 - [x] A match lasts 15 minutes at most, and everybody sees how much is left (brought forward from
@@ -59,7 +66,9 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
       as a warning
 - [x] HUD drawn with ink, with a face for every player (`bun run ink`)
 - [x] A comic at the start of a match shows each side what to do, and covers how everybody is taken
-      to their places
+      to their places. Then the camera goes once around everybody, and the name of the map comes in
+- [x] Everybody starts in another room, drawn by chance for every match, and the survivors too far away
+      from the ghost for it to see them
 - [x] After a stun, the ghost cannot be stunned for 8 seconds
 - [x] Ghost gone for more than 30 s: the match is cancelled. Survivor gone as long: counts as dead
 - [x] Nobody took the ghost: it is drawn by chance when the match starts
@@ -87,10 +96,10 @@ The lift can be used by everybody since then: it takes along whoever stands in f
       storey, and at least one rack stands on each. The blue boxes have exactly enough for all four:
       four drives and four cables
 - [x] While repairing, a command appears every 6 to 10 s and has to be typed within 3 s
-- [x] Very fast: +5 %. Wrong or too late: −10 %, sparks, and the ghost sees the place. What it sounds
-      like comes with phase 7
+- [x] Very fast: +5 %. Wrong or too late: −10 %, sparks, a noise, and the ghost sees the place
 - [x] First rack: short commands. Second: longer ones. Third: two letters are covered after 0.9 s
-- [x] No walking while typing, Tab stops, and it works with a Thai keyboard (`event.code`)
+- [x] No walking while typing, W A S D stops at any other time, and it works with a Thai keyboard
+      (`event.code`)
 - [x] Easy mode with 4 arrow keys instead of typing, in the menu
 - [x] The server draws the commands and judges them
 - [x] Racks show how far they are. The HUD has a picture for each of them, the same for both sides: red
@@ -128,7 +137,8 @@ parts for the servers:
 - [x] G drops the item. Its model floats over the floor and turns, large and with a thin beam of light
       over it, and anybody can pick it up with E. What is in an open box floats over that in the same
       way. The beam is white and blue over what hits the ghost, purple over what is laid down, and green
-      over what somebody eats or drinks. Whoever dies or leaves drops theirs as well
+      over what somebody eats or drinks. What E would take has a white line around it, and a label says
+      what it is and does. Whoever dies or leaves drops theirs as well
 - [x] The item in the HUD, with a picture drawn with ink
 - [x] What the ghost sees of it: a blurred screen, skills that are blocked, and a picture that breaks up
       while it is stunned
@@ -148,19 +158,34 @@ After the items:
 - [ ] Play it and approve the phase
 
 All numbers are first guesses, in `packages/shared/src/items.ts` and `score.ts`. The doors of the exits
-do not swing open. Scores are only shown at the end of a match: keeping them is phase 6.
+do not swing open.
 
-## Phase 6: Results that stay
+## Phase 6: Results that stay · built, not approved yet
 
-- [ ] The game server sends results to the api with the server-to-server secret
-- [ ] `matchId` keeps a match from being counted twice. Pages can never send a score
-- [ ] Statistics, match history and leaderboard in the api
-- [ ] Pages for profile and leaderboard
+- [x] The game server sends results to the api with the server-to-server secret, and tries again for
+      about five minutes if the api is away
+- [x] `matchId` keeps a match from being counted twice. Pages can never send a score
+- [x] Statistics, match history and leaderboard in the api
+- [x] Pages for profile and leaderboard
+- [x] Tests: counting once, cancelled matches, an api that is away, every number of the statistics
+- [ ] Look at it and approve the phase
 
-## Phase 7: Mood and balance
+There are no accounts. Whoever deletes the cookie of the page, or comes with another computer, begins
+again as somebody new. A result only waits in the memory of the game server, so it is lost if that stops
+while the api is away.
 
-- [ ] Sounds and music, our own or free to use, listed in `CREDITS.md`
-- [ ] Second look for the student model
+## Phase 7: Mood and balance · begun
+
+- [x] Sounds and music, our own or free to use, listed in `CREDITS.md`, with a volume for each in the menus
+- [x] Second look for the student model
+- [x] Hands that take hold of what they open, use, eat and drink, with dust, steam and warmth to see
+- [x] Line-up before a match with the map behind it. Everybody has a pose while they wait, and another one
+      once they are ready. The match begins five seconds after the last one is. Survivors only see a
+      cloud with two eyes where the ghost stands
+- [ ] Listen to all of it. So far nobody has: the levels were only measured. They are in
+      `apps/web/src/game/sound/table.ts`
+- [ ] Keep the arm of whoever is helped up from going through the skirt of the second student
+- [ ] Look at it and approve it
 - [ ] Balance after real matches: speeds, times, damage, places of boxes
 
 ## Phase 8: Release
@@ -174,8 +199,10 @@ do not swing open. Scores are only shown at the end of a match: keeping them is 
 ## Still to decide
 
 - [ ] Who wins when the time is up? For now the match ends without a winner
+- [ ] Should statistics count somebody who leaves as dead, and as a victim of the ghost? For now they do
 - [ ] Are the times for opening boxes right? Red 5 s, blue 14 s, 1.3 s pause after a miss
 - [ ] Is a repair too fast with three people? It takes 60 s alone, and 20 s with three
 - [ ] Does the ghost keep the blade of the paper cutter as its weapon?
 - [ ] Is an item gone once it was used? For now it is
+- [ ] Should a match also begin if one person does not get ready? For now everybody in the room has to
 - [ ] Exact numbers for phase 3: damage and pause of an attack, time to revive, length of stamina

@@ -33,8 +33,8 @@ The game is in development. This is what it can do today:
 
 | | |
 | --- | --- |
-| Works | Rooms for five players with a code, choosing a role, a comic that tells each side what to do, the whole building in third person, the torch, searching boxes, eight items to fight, flee and heal with, repairing servers alone or together, the alarm that tells the ghost about a miss, attacks and health, helping others up, a finale with open exits, every way to end a match, scores, the time limit, the lift, a ghost with skills of its own: blood seek, cables that catch people and close doors, cutting the power, and diving through the floor to a screen |
-| Still to come | Match history and leaderboard, sound |
+| Works | Rooms for five players with a code, a line-up in front of the map where everybody chooses a role and gets ready, a comic that tells each side what to do, a look around the place where the match begins, the whole building in third person, the torch, searching boxes, eight items to fight, flee and heal with, repairing servers alone or together, the alarm that tells the ghost about a miss, attacks and health, helping others up, or holding and killing whoever its last blow brought to their knees, a finale with open exits, every way to end a match, scores, statistics, a match history and a leaderboard, sounds and music, the time limit, the lift, a ghost with skills of its own: blood seek, cables that catch people and close doors, cutting the power, and diving through the floor to a screen |
+| Still to come | Balance after more real matches, and a place on the internet to play it |
 
 [docs/WORKFLOW.md](docs/WORKFLOW.md) has the plan for the next phases.
 
@@ -42,16 +42,15 @@ The game is in development. This is what it can do today:
 
 | Key | |
 | --- | --- |
-| W A S D | Walk |
+| W A S D | Walk, or walk away from what you do: searching, repairing, helping, eating or pushing. The ghost lets go of whom it holds |
 | Shift | Run. The ghost gets faster the longer it runs or sees somebody |
 | Mouse | Look around |
 | F | Torch |
 | C | Crouch (survivors) |
-| E | Open a box, pick something up or swap it for what you carry, repair a server, help somebody up, use the lift, push an exit open |
+| E | Open a box, pick something up or swap it for what you carry, repair a server, help somebody up, use the lift, push an exit open. What it would pick up has a white line around it. The ghost kills whom it holds or who lies in front of it |
 | G | Lay down what you carry, the item first (survivors) |
 | E / Q | When the lid jams, press each key on its mark |
 | A to Z | Type the commands of a server. In the menu they can be changed to arrow keys, which is easier |
-| Tab | Stop searching, repairing, helping, eating or pushing |
 | Left mouse button | Use the item (survivors), strike (ghost) |
 | Right mouse button | Throw the cables: they pull somebody closer, or close the door in view (ghost) |
 | Q | Cut the power of the room and of the lift (ghost) |
@@ -70,7 +69,7 @@ bun install
 bun run dev
 ```
 
-Then open <http://localhost:3000>. To see several players on one computer, open the room in different browsers or in a private window. Everything else is in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+Then open <http://localhost:3000>. To see several players on one computer, open the room in different browsers or in a private window. A match needs two of them, and begins five seconds after everybody in the room is ready. Everything else is in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## How it is built
 
@@ -78,14 +77,14 @@ Then open <http://localhost:3000>. To see several players on one computer, open 
 | --- | --- | --- |
 | `apps/web` | Menu and game in the browser | TanStack Start, React Three Fiber, Rapier, Tailwind |
 | `apps/game-server` | Decides everything that happens in a match | Colyseus on Node.js |
-| `apps/api` | Guests, rooms and join tokens | Elysia on Bun, PostgreSQL, Drizzle |
+| `apps/api` | Guests, rooms, join tokens and the results of matches | Elysia on Bun, PostgreSQL, Drizzle |
 | `packages/shared` | Rules, movement and the map, the same for server and page | TypeScript |
-| `art` | Tools that build the models, textures and light | TypeScript, WebGPU |
+| `art` | Tools that build the models, textures, light and recorded sounds | TypeScript, WebGPU |
 
 Browsers only send what a player wants to do. The game server decides what really happens.
 
 ## Credits
 
-The models, signs and stains are our own. The textures are made from CC0 scans by Poly Haven and ambientCG, and the typefaces are under the Open Font License. [CREDITS.md](CREDITS.md) lists all of them, and [MAP.md](MAP.md) describes the building.
+The models, signs and stains are our own. The textures are made from CC0 scans by Poly Haven and ambientCG. The music and most sounds are made in code, and the rest is cut from CC0 recordings by Nox Sound. The typefaces are under the Open Font License. [CREDITS.md](CREDITS.md) lists all of them, and [MAP.md](MAP.md) describes the building.
 
 The ghost, the people, the notices and the events in the game are made up.

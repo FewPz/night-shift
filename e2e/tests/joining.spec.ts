@@ -1,7 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { distance, Player, type Pose } from "./player";
 
-test("five players join through a link and see each other move", async ({ browser }) => {
+// Whoever stays would keep on drawing the building, and slow down the next test.
+test.afterEach(({ browser }) => Promise.all(browser.contexts().map((context) => context.close())));
+
+test("five players join through a link, get ready and see each other move", async ({ browser }) => {
   // Five times the whole building, on one graphics card.
   test.setTimeout(300_000);
   const names = ["หนึ่ง", "สอง", "สาม", "สี่", "ห้า"];
@@ -16,11 +19,27 @@ test("five players join through a link and see each other move", async ({ browse
     for (const name of names) await expect(player.page.getByText(name).first()).toBeVisible();
   }
 
+  // One ghost slot: once taken, nobody else is offered it.
+  await host.page.getByRole("button", { name: "เล่นเป็นเวรดึก" }).click();
+  await expect(guests[0]!.page.getByRole("button", { name: "มีคนเป็นเวรดึกแล้ว" })).toBeDisabled();
+
+  const late = await Player.open(browser, "หก");
+  await late.joinByLink(link);
+  await expect(late.page.getByRole("alert")).toBeVisible();
+
+  // Everybody sees who is ready, and nothing begins as long as one of them is not.
+  for (const guest of guests) await guest.getReady();
+  await expect(host.page.getByRole("img", { name: "พร้อมแล้ว" })).toHaveCount(4);
+  await expect(host.page.getByRole("timer")).toHaveCount(0);
+  await host.getReady();
+  await expect(guests[0]!.page.getByRole("timer")).toHaveText(/^00:0[1-5]$/);
+  await Promise.all(players.map((player) => player.waitUntilPlaying()));
+
   // Everyone takes a turn walking, and all five screens agree on where they end up.
   for (const walker of players) {
     const id = await walker.waitUntilJoined();
     const before = await walker.see(id);
-    await walker.hold(["KeyW"], 700);
+    await walker.walk("KeyW", 0.6);
     await expect(async () => {
       const seen = await Promise.all(players.map((player) => player.see(id)));
       const detail = `${walker.name} from ${JSON.stringify(before)}, seen at ${JSON.stringify(seen)}`;
@@ -28,14 +47,6 @@ test("five players join through a link and see each other move", async ({ browse
       for (const pose of seen) expect(distance(pose, seen[0] ?? null), detail).toBeLessThan(0.05);
     }).toPass({ timeout: 5000 });
   }
-
-  // One ghost slot: once taken, nobody else is offered it.
-  await host.page.getByRole("button", { name: "สลับบท" }).click();
-  await expect(guests[0]!.page.getByRole("button", { name: "มีคนเป็นแล้ว" })).toBeDisabled();
-
-  const late = await Player.open(browser, "หก");
-  await late.joinByLink(link);
-  await expect(late.page.getByRole("alert")).toBeVisible();
 
   // A refresh takes the same seat back.
   const returning = guests[1]!;
@@ -62,9 +73,15 @@ test("opening the room in a second tab moves the player there", async ({ browser
 });
 
 test("moving feels immediate and smooth at 100 ms ping", async ({ browser }) => {
-  const walker = await Player.open(browser, "ไกล", { latency: 100 });
-  await walker.createRoom();
-  await walker.waitUntilInside();
+  test.setTimeout(150_000);
+  const [walker, ghost] = await Promise.all([Player.open(browser, "ไกล", { latency: 100 }), Player.open(browser, "ก้อง")]);
+  await ghost.joinByLink(await walker.createRoom());
+  await Promise.all([walker, ghost].map((player) => player.waitUntilInside()));
+  await ghost.page.getByRole("button", { name: "เล่นเป็นเวรดึก" }).click();
+  for (const player of [walker, ghost]) await player.getReady();
+  await walker.waitUntilPlaying();
+  // The room keeps their place for 30 seconds, and nobody draws a second building while this one is measured.
+  await ghost.page.goto("about:blank");
   const id = await walker.id();
   await walker.page.waitForTimeout(1500);
 

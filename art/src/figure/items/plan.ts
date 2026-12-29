@@ -2,6 +2,7 @@
 // that the game can show each of them by itself. The keyboard and the mouse are those from the trunk.
 import type { Plan } from "../module";
 import { skeleton } from "../bones";
+import { BITE, GRIP, HINGE } from "./noodles";
 
 export default {
   bones: skeleton([
@@ -13,6 +14,10 @@ export default {
     ["snare", "base", [0, 0, 0]],
     ["firewall", "base", [0, 0, 0]],
     ["noodles", "base", [0, 0, 0]],
+    // Where fingers hold the fork, what hangs on its prongs, and where the lid folds back.
+    ["fork", "noodles", GRIP],
+    ["bite", "fork", BITE],
+    ["lid", "noodles", HINGE],
     ["coffee", "base", [0, 0, 0]],
   ]),
   modules: ["duster", "keycaps", "trap", "firewall", "noodles", "coffee"],

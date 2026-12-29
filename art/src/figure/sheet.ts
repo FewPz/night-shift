@@ -6,8 +6,6 @@ import { toByte } from "../image";
 import { type Tube, along } from "./cloth";
 import { type Patch, onSheet, type Region } from "./patch";
 
-const [WIDTH, HEIGHT] = ATLAS;
-
 /** What a painter decides about a place. It starts as smooth grey. */
 export interface Dab {
   /** In linear light. */
@@ -46,7 +44,7 @@ export class Sheet {
   private readonly painted: Uint8Array<ArrayBuffer>;
 
   /** Of the whole pictures, or only of a part of them. */
-  constructor(private readonly window: Region = { x: 0, y: 0, w: WIDTH, h: HEIGHT }) {
+  constructor(private readonly window: Region = { x: 0, y: 0, w: ATLAS[0], h: ATLAS[1] }) {
     this.data = new Float32Array(window.w * window.h * CHANNELS);
     this.painted = new Uint8Array(window.w * window.h);
   }
@@ -118,11 +116,11 @@ export class Sheet {
   }
 
   /**
-   * Paints a patch triangle by triangle. `exact` knows the true direction of the surface. Where two
+   * Paints a patch triangle by triangle. `exact` knows the true direction of the surface, if its corners do not say enough. Where two
    * places share a spot on the picture, such as an ear and the head behind it, the one that lies
    * further `out` is painted.
    */
-  patch({ at, facing, spot, index }: Patch, region: Region, paint: Painter, exact: (at: Vec3) => { facing: Vec3; open: number }, out: (at: Vec3) => number): void {
+  patch({ at, facing, spot, index }: Patch, region: Region, paint: Painter, exact: (at: Vec3) => { facing?: Vec3; open: number }, out: (at: Vec3) => number): void {
     const [left, top] = onSheet(region, 0, 0);
     const [right, bottom] = onSheet(region, 1, 1);
     const before = new Float32Array(this.painted.length).fill(Number.NEGATIVE_INFINITY);
@@ -135,8 +133,8 @@ export class Sheet {
       // How the surface runs when the picture goes right and down.
       const across = scale(add(scale(e1, cy - ay), e2, -(by - ay)), 1 / area);
       const down = scale(add(scale(e2, bx - ax), e1, -(cx - ax)), 1 / area);
-      for (let y = Math.max(0, Math.floor(Math.min(ay, by, cy) - 1)); y <= Math.min(HEIGHT - 1, Math.ceil(Math.max(ay, by, cy) + 1)); y++) {
-        for (let x = Math.max(0, Math.floor(Math.min(ax, bx, cx) - 1)); x <= Math.min(WIDTH - 1, Math.ceil(Math.max(ax, bx, cx) + 1)); x++) {
+      for (let y = Math.max(region.y, Math.floor(Math.min(ay, by, cy) - 1)); y <= Math.min(region.y + region.h - 1, Math.ceil(Math.max(ay, by, cy) + 1)); y++) {
+        for (let x = Math.max(region.x, Math.floor(Math.min(ax, bx, cx) - 1)); x <= Math.min(region.x + region.w - 1, Math.ceil(Math.max(ax, bx, cx) + 1)); x++) {
           const [px, py] = [x + 0.5 - ax, y + 0.5 - ay];
           const s = (px * (cy - ay) - py * (cx - ax)) / area;
           const t = (py * (bx - ax) - px * (by - ay)) / area;
@@ -147,10 +145,10 @@ export class Sheet {
           if (far < before[number]! - 0.0005) continue;
           before[number] = far;
           const base = unit(add(add(scale(facing[a]!, 1 - s - t), facing[b]!, s), facing[c]!, t));
-          const truth = exact(point);
-          const dab: Dab = { color: [0.5, 0.5, 0.5], rough: 0.6, open: truth.open, height: 0 };
-          paint({ at: point, facing: truth.facing, u: (x + 0.5 - left) / (right - left), v: (y + 0.5 - top) / (bottom - top), fold: 0 }, dab);
-          this.put(x, y, dab, ...slopes(truth.facing, base, across, down));
+          const { facing: exactly = base, open } = exact(point);
+          const dab: Dab = { color: [0.5, 0.5, 0.5], rough: 0.6, open, height: 0 };
+          paint({ at: point, facing: exactly, u: (x + 0.5 - left) / (right - left), v: (y + 0.5 - top) / (bottom - top), fold: 0 }, dab);
+          this.put(x, y, dab, ...slopes(exactly, base, across, down));
         }
       }
     }
@@ -192,27 +190,33 @@ export class Sheet {
 
   /** Turns heights into slopes. A region is so many metres wide and high. */
   emboss({ x: x0, y: y0, w, h }: Region, [wide, high]: readonly [number, number]): void {
-    const { data } = this;
-    const height = (x: number, y: number) => data[this.number(Math.min(x0 + w - 1, Math.max(x0, x)), Math.min(y0 + h - 1, Math.max(y0, y))) * CHANNELS + 7]!;
+    const { data, painted } = this;
+    /** A place that is not painted is as high as the one beside it. */
+    const height = (x: number, y: number, own: number) => {
+      const at = this.number(Math.min(x0 + w - 1, Math.max(x0, x)), Math.min(y0 + h - 1, Math.max(y0, y)));
+      return painted[at] ? data[at * CHANNELS + 7]! : own;
+    };
     const [stepX, stepY] = [(2 * wide) / w, (2 * high) / h];
     for (let y = y0; y < y0 + h; y++) {
       for (let x = x0; x < x0 + w; x++) {
         const at = this.number(x, y) * CHANNELS;
-        data[at + 3] = data[at + 3]! - (height(x + 1, y) - height(x - 1, y)) / stepX;
-        data[at + 4] = data[at + 4]! - (height(x, y + 1) - height(x, y - 1)) / stepY;
+        const own = data[at + 7]!;
+        data[at + 3] = data[at + 3]! - (height(x + 1, y, own) - height(x - 1, y, own)) / stepX;
+        data[at + 4] = data[at + 4]! - (height(x, y + 1, own) - height(x, y - 1, own)) / stepY;
       }
     }
   }
 
   /** Lets the colours run over their edges, so that nothing else shows at the seams from afar. */
   private spill(): void {
+    const { w, h } = this.window;
     let edge: number[] = [];
     for (let i = 0; i < this.painted.length; i++) if (this.painted[i]) edge.push(i);
     for (let turn = 0; turn < 12; turn++) {
       const next: number[] = [];
       for (const from of edge) {
-        const x = from % WIDTH;
-        for (const [near, valid] of [[from - 1, x > 0], [from + 1, x < WIDTH - 1], [from - WIDTH, from >= WIDTH], [from + WIDTH, from < WIDTH * (HEIGHT - 1)]] as const) {
+        const x = from % w;
+        for (const [near, valid] of [[from - 1, x > 0], [from + 1, x < w - 1], [from - w, from >= w], [from + w, from < w * (h - 1)]] as const) {
           if (!valid || this.painted[near]) continue;
           this.painted[near] = 1;
           this.data.copyWithin(near * CHANNELS, from * CHANNELS, (from + 1) * CHANNELS);
@@ -227,7 +231,7 @@ export class Sheet {
   bytes(): { color: Uint8Array; slope: Uint8Array; relief: number } {
     this.spill();
     const { data } = this;
-    const count = WIDTH * HEIGHT;
+    const count = this.painted.length;
     const steepest = new Float32Array(count);
     for (let i = 0; i < count; i++) steepest[i] = Math.max(Math.abs(data[i * CHANNELS + 3]!), Math.abs(data[i * CHANNELS + 4]!));
     const relief = Math.max(0.05, steepest.sort()[Math.floor(count * 0.992)]!);

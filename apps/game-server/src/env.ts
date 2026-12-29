@@ -18,6 +18,7 @@ export function loadEnv() {
   return {
     port,
     webOrigin: required("WEB_ORIGIN"),
+    apiUrl: required("API_INTERNAL_URL"),
     joinTokenSecret: requiredSecret("JOIN_TOKEN_SECRET"),
     serverSecret: requiredSecret("SERVER_TO_SERVER_SECRET"),
   };

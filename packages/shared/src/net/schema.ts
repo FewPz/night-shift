@@ -5,7 +5,7 @@ import type { Look } from "../look";
 import type { Part, RackNeed } from "../repair";
 import type { Role } from "../role";
 
-/** Before a match everybody can walk around and choose a role. During the `intro` nobody moves, see `INTRO_MS`. */
+/** Before a match everybody stands in the line-up of the map, chooses a role and says when they are ready. During the `intro` nobody moves either, see `INTRO_MS`. */
 export type Phase = "waiting" | "intro" | "playing";
 /** `leaves` with whoever stands in front of it, `comes` to where it was called, or is `dead` because the ghost cut the power. */
 export type LiftState = "waits" | "leaves" | "comes" | "dead";
@@ -16,6 +16,8 @@ export const PlayerState = schema(
     role: t.string<Role>().default("survivor"),
     look: t.string<Look>().default("trousers"),
     connected: t.boolean().default(true),
+    /** For the next match. */
+    ready: t.boolean().default(false),
     /** See `signalOf`. Only for the others to know. */
     signal: t.uint8().default(3),
     x: t.float32().default(0),
@@ -45,8 +47,10 @@ export const PlayerState = schema(
     blurred: t.boolean().default(false),
     blocked: t.boolean().default(false),
     exposed: t.boolean().default(false),
-    /** The session id of whom they help up. */
+    /** The session id of whom they help up, or hold as the ghost. */
     helping: t.string().default(""),
+    /** As the ghost, they have decided to kill whom they hold. That begins once they have them, see `GRIP`. */
+    kills: t.boolean().default(false),
     /** How far somebody on the floor has been helped up, in percent. */
     helped: t.uint8().default(0),
     /** The parts that they carry. */
@@ -116,6 +120,8 @@ export const MatchState = schema(
     traps: t.map(TrapState),
     fires: t.map(FireState),
     phase: t.string<Phase>().default("waiting"),
+    /** Seconds until a match begins, or 0 as long as somebody is not ready. */
+    startsIn: t.uint8().default(0),
     /** Until the match is over, whatever has happened by then. */
     secondsLeft: t.uint16().default(0),
     /** The id of the room without light, of the locked door and of the screen that flickers, or nothing. */

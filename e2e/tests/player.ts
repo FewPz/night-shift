@@ -7,9 +7,14 @@ export interface Pose {
   yaw: number;
 }
 
+type Place = Omit<Pose, "yaw">;
+
 /** The part of the web app's `MatchSession` that the tests use. */
 interface TestSession {
   selfId: string;
+  /** Where the player looks, in radians. */
+  view: number;
+  world: { raycast(from: Place, way: Place, most: number): number; isClear(feet: Place): boolean };
   readPose(id: string, pose: Pose): boolean;
   getSnapshot(): { phase: string; roster: readonly { id: string; role: string; life: string; health: number }[] };
   haunting: { darkRoom: string; lockedDoor: string; screen: string };
@@ -66,9 +71,19 @@ export class Player {
     return this.id();
   }
 
-  /** The building is loaded and drawn, and keys move the player. */
+  /** The building is loaded and drawn: with everybody in the line-up, or during a match, in which keys move the player. */
   async waitUntilInside(): Promise<void> {
-    await expect(this.page.getByRole("button", { name: "เข้าไปในตึก" })).toBeVisible({ timeout: 120_000 });
+    await expect(this.page.getByRole("button", { name: /^(พร้อม|เข้าไปในตึก)$/ })).toBeVisible({ timeout: 120_000 });
+  }
+
+  /** The match begins a moment after the last one has done this. */
+  async getReady(): Promise<void> {
+    await this.page.getByRole("button", { name: "พร้อม", exact: true }).click();
+  }
+
+  /** Everybody has seen the comic and the place where the match begins, and can move. */
+  async waitUntilPlaying(): Promise<void> {
+    await this.page.waitForFunction(() => window.__matchSession?.getSnapshot().phase === "playing", undefined, { timeout: 60_000 });
   }
 
   id(): Promise<string> {
@@ -94,23 +109,50 @@ export class Player {
     }, id);
   }
 
+  /** Walks to a place, wherever in the building that is, and looks to the north there. */
+  async goTo(goal: Place): Promise<void> {
+    const id = await this.id();
+    const way = await this.page.evaluate(findWay, [id, goal] as const);
+    await this.holdUntil("KeyW", follow, [id, way] as const, 90_000);
+    const { x, y, z } = (await this.see(id))!;
+    await this.page.waitForFunction(follow, [id, [{ x, y, z: z - 1000 }]] as const, { polling: "raf" });
+  }
+
   /** Walks with one key until another player is closer than `gap` along one axis of the map. */
   async walkUpTo(id: string, key: string, axis: "x" | "z", gap: number): Promise<void> {
+    await this.holdUntil(
+      key,
+      ([self, other, along, least]) => {
+        const [from, to] = [self, other].map((player) => {
+          const pose = { x: 0, y: 0, z: 0, yaw: 0 };
+          window.__matchSession!.readPose(player, pose);
+          return pose[along];
+        });
+        return Math.abs(from! - to!) < least;
+      },
+      [await this.id(), id, axis, gap] as const,
+    );
+  }
+
+  /** Walks with one key until they are more than so many metres away from where they were. How long that takes depends on the computer. */
+  async walk(key: string, metres: number): Promise<void> {
+    const id = await this.id();
+    await this.holdUntil(
+      key,
+      ([self, from, least]) => {
+        const pose = { x: 0, y: 0, z: 0, yaw: 0 };
+        window.__matchSession!.readPose(self, pose);
+        return Math.hypot(pose.x - from.x, pose.z - from.z) > least;
+      },
+      [id, (await this.see(id))!, metres] as const,
+    );
+  }
+
+  /** Asks inside the page, because every question from here takes longer on a slow computer. */
+  private async holdUntil<T>(key: string, isDone: (about: T) => boolean, about: T, timeout = 15_000): Promise<void> {
     await this.page.keyboard.down(key);
     try {
-      // Asked inside the page, because every question from here takes longer on a slow computer.
-      await this.page.waitForFunction(
-        ([self, other, along, least]) => {
-          const [from, to] = [self, other].map((player) => {
-            const pose = { x: 0, y: 0, z: 0, yaw: 0 };
-            window.__matchSession!.readPose(player, pose);
-            return pose[along];
-          });
-          return Math.abs(from! - to!) < least;
-        },
-        [await this.id(), id, axis, gap] as const,
-        { polling: "raf", timeout: 15_000 },
-      );
+      await this.page.waitForFunction(isDone as (about: unknown) => boolean, about, { polling: "raf", timeout });
     } finally {
       await this.page.keyboard.up(key);
     }
@@ -121,6 +163,58 @@ export class Player {
     await this.page.waitForTimeout(milliseconds);
     for (const key of keys) await this.page.keyboard.up(key);
   }
+}
+
+/** In the page: the shortest way from a player to a place over everything that they can stand on, a quarter of a metre at a time. */
+function findWay([id, goal]: readonly [string, Place]): Place[] {
+  const { world, readPose } = window.__matchSession!;
+  const GRID = 0.25;
+  const snap = (value: number) => Math.round(value / GRID) * GRID;
+  const keyOf = ({ x, y, z }: Place) => [x / GRID, y * 2, z / GRID].map(Math.round).join();
+  const stand = (x: number, y: number, z: number): Place | undefined => {
+    const floor = y + 0.6 - world.raycast({ x, y: y + 0.6, z }, { x: 0, y: -1, z: 0 }, 1.2);
+    return floor > y - 0.6 && floor < y + 0.6 && world.isClear({ x, y: floor + 0.04, z }) ? { x, y: floor, z } : undefined;
+  };
+  const pose = { x: 0, y: 0, z: 0, yaw: 0 };
+  readPose.call(window.__matchSession, id, pose);
+  const first = stand(snap(pose.x), pose.y, snap(pose.z))!;
+  const before = new Map<Place, Place | undefined>([[first, undefined]]);
+  const seen = new Set([keyOf(first)]);
+  // It gets longer while it is read.
+  for (const point of before.keys()) {
+    if (Math.hypot(point.x - goal.x, point.y - goal.y, point.z - goal.z) < GRID) {
+      const way: Place[] = [];
+      for (let place: Place | undefined = point; place; place = before.get(place)) way.unshift(place);
+      return way;
+    }
+    // Two steps as well, because nobody can stand right in front of a stair.
+    for (const far of [GRID, GRID * 2]) for (const [dx, dz] of [[far, 0], [-far, 0], [0, far], [0, -far]] as const) {
+      const next = stand(point.x + dx, point.y, point.z + dz);
+      if (!next || Math.abs(next.y - point.y) > 0.32 || seen.has(keyOf(next))) continue;
+      seen.add(keyOf(next));
+      before.set(next, point);
+    }
+  }
+  throw new Error(`Nobody can walk from ${JSON.stringify(first)} to ${JSON.stringify(goal)}`);
+}
+
+/** In the page: looks along a way, as with a mouse, and says whether its end is reached. If that is all there is of it, whether they look there. */
+function follow([id, way]: readonly [string, readonly Place[]]): boolean {
+  const session = window.__matchSession!;
+  const pose = { x: 0, y: 0, z: 0, yaw: 0 };
+  session.readPose(id, pose);
+  const far = ({ x, y, z }: Place) => Math.hypot(x - pose.x, y - pose.y, z - pose.z);
+  const nearest = way.reduce((best, place, i) => (far(place) < far(way[best]!) ? i : best), 0);
+  const next = way[Math.min(nearest + 3, way.length - 1)]!;
+  const turn = Math.atan2(pose.x - next.x, pose.z - next.z) - session.view;
+  // In pixels, and not too many at once, because the page takes a jump for an error.
+  let left = -Math.atan2(Math.sin(turn), Math.cos(turn)) / 0.0022;
+  const isThere = way.length > 1 ? far(way.at(-1)!) < 0.3 : Math.abs(left) < 5;
+  for (; Math.abs(left) > 1; left -= Math.sign(left) * Math.min(Math.abs(left), 100)) {
+    const movementX = Math.sign(left) * Math.min(Math.abs(left), 100);
+    document.querySelector("canvas")!.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, buttons: 1, movementX }));
+  }
+  return isThere;
 }
 
 export function distance(a: Pose | null, b: Pose | null): number {
