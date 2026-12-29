@@ -14,7 +14,7 @@ export interface Gait {
   run: number;
   /** Runs only for as long as the breath lasts. */
   tires: boolean;
-  /** Gets faster the longer it runs or sees somebody, see `SEEK`. */
+  /** Gets faster the longer it sees somebody, see `SEEK`. */
   seeks: boolean;
   /** Locked doors do not stop them. */
   passesDoors: boolean;
@@ -25,7 +25,7 @@ export const GHOST_GAIT: Gait = { walk: 2.5, run: 5, tires: false, seeks: true, 
 export const FINALE_GAIT: Gait = { ...GHOST_GAIT, walk: GHOST_GAIT.walk * 1.1, run: GHOST_GAIT.run * 1.1 };
 /** How much faster somebody runs who has just had a coffee. */
 export const HASTE = 1.25;
-/** Blood seek: by how many metres a second it makes the ghost faster, in how many seconds it comes while it runs or sees a survivor, and in how many it goes again. */
+/** Blood seek: by how many metres a second it makes the ghost faster, in how many seconds it comes while it sees a survivor, and in how many it goes again. Running alone does not bring it. */
 export const SEEK = { faster: 1, fills: 10, fades: 6 } as const;
 
 /** Seconds that somebody can run at a stretch, and that they need to get their breath back. */
@@ -296,9 +296,7 @@ function chooseSpeed(state: MoveState, command: MoveCommand, wants: boolean, dt:
     state.stamina = Math.max(0, state.stamina - dt / RUN_SECONDS);
     if (state.stamina === 0) state.slow = BREATHLESS_SECONDS;
   } else state.stamina = Math.min(1, state.stamina + dt / REST_SECONDS);
-  // Running against a wall does not count.
-  const hurries = runs && state.vx * state.vx + state.vz * state.vz > gait.walk * gait.walk;
-  state.seek = gait.seeks && (state.sees || hurries) ? Math.min(1, state.seek + dt / SEEK.fills) : Math.max(0, state.seek - dt / SEEK.fades);
+  state.seek = gait.seeks && state.sees ? Math.min(1, state.seek + dt / SEEK.fills) : Math.max(0, state.seek - dt / SEEK.fades);
   if (state.stun > 0) return 0;
   if (command.crouch) return CROUCH_SPEED;
   return runs ? gait.run * (state.haste > 0 ? HASTE : 1) + state.seek * SEEK.faster : gait.walk;

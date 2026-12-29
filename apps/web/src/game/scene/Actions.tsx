@@ -76,6 +76,12 @@ export function Actions({ session, roster, controls, next, searches, boxes, rack
     return () => window.removeEventListener("keydown", press);
   }, [now]);
 
+  // The match can end in the middle of anything, such as when the last one gets out. Then no further frame takes it off the page.
+  useEffect(() => {
+    const shown = [bar.current, hint.current, choice.current];
+    return () => shown.forEach((one) => one?.hide());
+  }, [bar, hint, choice]);
+
   useFrame(({ camera }) => {
     const { self, other, pressed, drops, tends } = now;
     now.pressed = now.drops = false;

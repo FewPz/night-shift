@@ -60,7 +60,7 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
       phase 5)
 - [x] During a match, neither side sees the names of the other one. Three lamps next to every
       picture show how well somebody is connected
-- [x] Skills that belong to this ghost: blood seek makes it faster while it runs or sees somebody, its
+- [x] Skills that belong to this ghost: blood seek makes it faster while it sees somebody, its
       cables catch somebody or close a door, and it cuts the power of a room and of the lift
 - [x] The ghost dives through the floor to a monitor of its choice. The monitor flickers first
       as a warning

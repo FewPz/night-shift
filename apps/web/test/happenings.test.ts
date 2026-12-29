@@ -4,7 +4,7 @@ import type { Phase } from "@night-shift/shared/net";
 import { Vector3 } from "three";
 import type { RosterEntry } from "../src/game/match/match-session";
 import { Happenings } from "../src/game/sound/happenings";
-import { Heart } from "../src/game/sound/heart";
+import { fearOf, Fright, Heart, Startle } from "../src/game/sound/heart";
 import { Surroundings } from "../src/game/sound/surroundings";
 import type { Sound } from "../src/game/sound/table";
 
@@ -170,6 +170,42 @@ test("the heart comes quickly, goes slowly, and beats as often as the edges of t
   const last = beats(0, 15, 10);
   expect(last.length).toBeLessThanOrEqual(4);
   expect(last).toEqual([...last].sort((a, b) => b - a));
+});
+
+describe("a survivor", () => {
+  const FAR = Number.POSITIVE_INFINITY;
+
+  test("is afraid of a ghost that sees them, wherever they look, and more so the nearer it is", () => {
+    expect(fearOf(FAR, FAR)).toBe(0);
+    const chased = [19, 10, 2].map((metres) => fearOf(FAR, metres));
+    expect(chased[0]).toBeGreaterThan(0.5);
+    expect(chased).toEqual([...chased].sort((a, b) => a - b));
+    // One that has not seen them yet has to be close.
+    expect([fearOf(10, FAR), fearOf(5, FAR) > 0]).toEqual([0, true]);
+  });
+
+  test("has a heart that begins at once, races, and calms down slowly", () => {
+    const fright = new Fright();
+    const beats = (fear: number, seconds: number) => Array.from({ length: seconds * 60 }, () => fright.beat(fear, 1 / 60)).filter((beat) => beat !== undefined);
+    expect(beats(0, 5)).toEqual([]);
+    expect(fright.beat(1, 1 / 60)).toBeDefined();
+    const chased = beats(1, 10);
+    expect(chased.length).toBeGreaterThanOrEqual(22);
+    expect(chased.at(-1)!.strength).toBe(1);
+    // Behind the next corner it still pounds.
+    expect(beats(0, 1).length).toBeGreaterThanOrEqual(2);
+    const calms = beats(0, 5).map(({ strength }) => strength);
+    expect(calms).toEqual([...calms].sort((a, b) => b - a));
+    expect(beats(0, 5)).toEqual([]);
+  });
+
+  test("is startled by the ghost once, and again only after a while without it", () => {
+    const startle = new Startle();
+    expect([startle.meets(FAR, 0), startle.meets(18, 1), startle.meets(9, 2)]).toEqual([false, false, true]);
+    for (let now = 3; now < 40; now++) expect(startle.meets(9, now)).toBe(false);
+    expect([startle.meets(FAR, 45), startle.meets(5, 50)]).toEqual([false, false]);
+    expect(startle.meets(5, 70)).toBe(true);
+  });
 });
 
 test("the building sounds where people are", () => {

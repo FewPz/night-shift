@@ -1,4 +1,4 @@
-// What only this ghost can do, apart from its blade and from getting faster the longer it runs or sees somebody (`SEEK`). Every trick has
+// What only this ghost can do, apart from its blade and from getting faster the longer it sees somebody (`SEEK`). Every trick has
 // a pause of its own, which begins when it is used. Every number is a first guess.
 
 /** `cables` catch somebody or close a door, `power` cuts the lights and the lift, and to a `screen` it dives through the floor. */

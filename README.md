@@ -43,7 +43,7 @@ The game is in development. This is what it can do today:
 | Key | |
 | --- | --- |
 | W A S D | Walk, or walk away from what you do: searching, repairing, helping, eating or pushing. The ghost lets go of whom it holds |
-| Shift | Run. The ghost gets faster the longer it runs or sees somebody |
+| Shift | Run. The ghost gets faster the longer it sees somebody |
 | Mouse | Look around |
 | F | Torch |
 | C | Crouch (survivors) |
@@ -69,7 +69,7 @@ bun install
 bun run dev
 ```
 
-Then open <http://localhost:3000>. To see several players on one computer, open the room in different browsers or in a private window. A match needs two of them, and begins five seconds after everybody in the room is ready. Everything else is in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+Then open <http://localhost:3000>. To see several players on one computer, open the room in different browsers or in a private window. A match needs two of them, and begins five seconds after everybody in the room is ready. Everything else is in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) puts it on a server.
 
 ## How it is built
 

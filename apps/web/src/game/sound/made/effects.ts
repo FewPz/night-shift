@@ -50,8 +50,21 @@ const beep = (hz: number, seconds: number) => by(tone(seconds, hz, (turns) => ta
 export const EFFECTS = {
   // Bodies.
   heart: () => {
-    const beat = (hz: number, rings: number) => thump(hz, rings, 0.6).map((x) => tanh(2.5 * x));
-    return [finish(filter(add(0.75, [beat(50, 0.055)], [beat(62, 0.04), 0.55, 0.27]), "low", 380))];
+    const beat = (hz: number, rings: number) => thump(hz, rings, 0.6).map((x) => tanh(6 * x));
+    // Small loudspeakers cannot play anything so low. They have the skin of the drum above it.
+    const skin = (hz: number) => burst("low", hz, 0.016);
+    return [finish(filter(add(0.75, [beat(50, 0.055)], [skin(420), 6], [beat(62, 0.04), 0.55, 0.27], [skin(520), 3.6, 0.27]), "low", 620))];
+  },
+  meets: () => {
+    // Bows that tear at notes which do not belong together, over a blow that is felt more than heard.
+    const tears = wavers(2.6, 17);
+    const bows = [62, 63, 68, 74.4, 75].map((key, i) => {
+      const hz = pitchOf(key);
+      return [by(tone(2.6, (t) => hz * (1 + 0.05 * exp(-t / 0.07) + 0.006 * sin(2 * PI * (5.3 + 0.7 * i) * t)), (turns) => tanh(2.2 * sin(2 * PI * turns))), (t) => min(1, t / 0.02) * exp(-t / 0.55) * (0.6 + 0.4 * tears(t))), 0.2] as const;
+    });
+    const cry = filter(add(2.6, ...bows), "low", (t) => 700 + 3200 * exp(-t / 0.35));
+    const breath = filter(by(hiss(1), (t) => min(1, t / 0.01) * exp(-t / 0.16)), "band", (t) => 700 + 1900 * exp(-t / 0.12), 1.2);
+    return [finish(add(3, [thump(41, 0.2, 1.2), 1.1], [burst("low", 900, 0.03), 0.7], [cry], [breath, 0.5], [echo(cry, 1.6, 1500), 0.3]), { to: 0.6 })];
   },
   hit: () => takes(3, (n) => finish(add(0.4, [thump(62 + 6 * n, 0.05)], [burst("low", 1100 + 250 * n, 0.018), 1.1], [burst("band", 2400, 0.007, 1.2), 0.5], [burst("low", 500, 0.05), 0.4, 0.035]))),
   slurp: () =>

@@ -1,0 +1,92 @@
+# The whole game on one server. deploy/setup.sh writes the .env file that this needs.
+name: night-shift
+
+x-service: &service
+  restart: unless-stopped
+  init: true
+  logging:
+    driver: local
+
+services:
+  caddy:
+    <<: *service
+    build: { context: .., dockerfile: deploy/Dockerfile, target: caddy, args: &addresses { VITE_API_URL: "https://${DOMAIN:?}/api", VITE_GAME_SERVER_URL: "https://${DOMAIN:?}/game" } }
+    environment:
+      DOMAIN: ${DOMAIN:?}
+      CADDY_OPTIONS: ${CADDY_OPTIONS:-}
+    # The only ports that are open to the internet.
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      # The certificates. Without them every start would ask for new ones, and there is a limit.
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [web, api, game-server]
+
+  web:
+    <<: *service
+    build: { context: .., dockerfile: deploy/Dockerfile, target: web, args: *addresses }
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+
+  api:
+    <<: *service
+    image: night-shift-api
+    build: &api { context: .., dockerfile: deploy/Dockerfile, target: api }
+    environment:
+      # Cookies are only sent over HTTPS then.
+      NODE_ENV: production
+      API_PORT: 3001
+      DATABASE_URL: &database postgres://nightshift:${POSTGRES_PASSWORD:?}@postgres:5432/nightshift
+      WEB_ORIGIN: &origin "https://${DOMAIN:?}"
+      GAME_SERVER_INTERNAL_URL: http://game-server:2567
+      JOIN_TOKEN_SECRET: ${JOIN_TOKEN_SECRET:?}
+      SERVER_TO_SERVER_SECRET: ${SERVER_TO_SERVER_SECRET:?}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  migrate:
+    <<: *service
+    restart: on-failure:5
+    image: night-shift-api
+    build: *api
+    command: ["bun", "src/db/migrate.ts"]
+    environment:
+      DATABASE_URL: *database
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  # One process holds all rooms. A restart ends every match.
+  game-server:
+    <<: *service
+    build: { context: .., dockerfile: deploy/Dockerfile, target: game-server }
+    environment:
+      NODE_ENV: production
+      GAME_SERVER_PORT: 2567
+      API_INTERNAL_URL: http://api:3001
+      WEB_ORIGIN: *origin
+      JOIN_TOKEN_SECRET: ${JOIN_TOKEN_SECRET:?}
+      SERVER_TO_SERVER_SECRET: ${SERVER_TO_SERVER_SECRET:?}
+
+  postgres:
+    <<: *service
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: nightshift
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: nightshift
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nightshift -d nightshift"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  caddy-data:
+  caddy-config:
+  postgres-data:

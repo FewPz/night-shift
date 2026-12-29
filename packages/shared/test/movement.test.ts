@@ -189,25 +189,29 @@ describe("MovementWorld", () => {
     expect(state.stamina).toBe(1);
   });
 
-  test("the ghost never tires, and gets faster the longer it runs, but not at a walk or against a wall", () => {
+  test("the ghost never tires, and gets faster the longer it sees somebody, but not by running alone", () => {
     const state = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true, ...RESTED };
-    const go = (seconds: number, run: boolean, x = 0) => {
+    const go = (seconds: number, run: boolean) => {
       for (let i = 0; i < Math.round(seconds / dt); i++) {
-        state.x = x;
+        state.x = 0;
         world.step(state, { moveX: 127, moveZ: 0, run }, dt, [], GHOST_GAIT);
       }
     };
+    go(SEEK.fills, true);
+    expect([state.seek, state.stamina]).toEqual([0, 1]);
+    expect(state.vx).toBeCloseTo(GHOST_GAIT.run, 3);
+    state.sees = true;
     go(1, true);
     expect(state.vx).toBeGreaterThan(GHOST_GAIT.run);
     expect(state.vx).toBeLessThan(RUN_SPEED * 1.15);
     go(SEEK.fills, true);
     expect(state.seek).toBe(1);
     expect(state.vx).toBeCloseTo(GHOST_GAIT.run + SEEK.faster, 3);
-    go(SEEK.fades / 2, false);
+    // Out of sight it goes again, however fast the ghost runs.
+    state.sees = false;
+    go(SEEK.fades / 2, true);
     expect(state.seek).toBeCloseTo(0.5, 1);
-    expect(state.vx).toBeCloseTo(GHOST_GAIT.walk, 3);
-    // The wall of the empty room.
-    go(SEEK.fades, true, 12 - PLAYER_RADIUS - 0.02);
+    go(SEEK.fades, true);
     expect(state.seek).toBe(0);
     // Whom it sees keeps it going, even if it only walks or stands.
     state.sees = true;
