@@ -13,7 +13,7 @@ import {
 } from "@night-shift/shared";
 import { type Door, doorsOf, IT_BUILDING, roomAt, SCREENS, toVec3 } from "@night-shift/shared/map";
 import type { Vec3 } from "@night-shift/shared/movement";
-import { type CableThrow, isHeld, type MatchState, type PlayerState, type TrickPause, type TrickWish } from "@night-shift/shared/net";
+import { type CableThrow, isBusy, isHeld, type MatchState, type PlayerState, type TrickPause, type TrickWish } from "@night-shift/shared/net";
 
 const DOORS = doorsOf(IT_BUILDING.data);
 const STOPS = IT_BUILDING.data.elevator.stops.map(({ at }) => toVec3(at));
@@ -65,7 +65,7 @@ export class Tricks {
     const { trick, yaw, delay, screen } = (wish ?? {}) as Partial<Record<keyof TrickWish, unknown>>;
     const ghost = this.state.players.get(sessionId);
     if (!isTrick(trick) || ghost?.role !== "ghost" || this.state.phase !== "playing") return;
-    if (ghost.stun > 0 || ghost.blocked || isHeld(this.state, ghost)) return;
+    if (ghost.stun > 0 || ghost.blocked || isHeld(this.state, ghost) || isBusy(ghost)) return;
     const wait = (this.readyAt.get(trick) ?? 0) - now;
     if (wait > 0) return this.around.tell(sessionId, { trick, left: wait });
 

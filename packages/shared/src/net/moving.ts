@@ -1,10 +1,13 @@
-import { type Fire, isOfUse } from "../items";
-import { FINALE_GAIT, GHOST_GAIT, type Gait, SURVIVOR_GAIT } from "../movement";
+import { type Fire, isBehindFire, isOfUse } from "../items";
+import { FINALE_GAIT, GHOST_GAIT, type Gait, type MovementWorld, SURVIVOR_GAIT, type Vec3 } from "../movement";
 import { type Part, RACKS_NEEDED } from "../repair";
 import type { MatchState, PlayerState, RackState } from "./schema";
 
 // What the state of a match means for the people in it, and how it changes the way they move. The server and the page both ask
 // here, so that they agree.
+
+/** Where a blow starts, and where it hits, in metres above the feet. */
+export const [SHOULDER, CHEST] = [1.35, 0.95];
 
 export const gaitOf = (state: MatchState, { role }: PlayerState): Gait => (role !== "ghost" ? SURVIVOR_GAIT : isFinale(state) ? FINALE_GAIT : GHOST_GAIT);
 
@@ -13,18 +16,23 @@ export const firesFor = ({ fires }: MatchState, { role }: PlayerState): Iterable
 
 /** Whether something keeps a player where they are, apart from what they do with their own hands. */
 export const isHeld = (state: MatchState, { role, life }: PlayerState): boolean =>
-  state.phase === "intro" || life !== "up" || (role === "ghost" && state.screen !== "");
+  state.phase !== "playing" || life !== "up" || (role === "ghost" && state.screen !== "");
 
-/** Whether somebody has their hands full with a box, a rack, a friend, a meal or a door. They cannot walk or do anything else then. */
+/** Whether somebody has their hands full with a box, a rack, a friend, a meal or a door, or as the ghost with a victim. They cannot walk or do anything else then. */
 export const isBusy = ({ searching, helping, repairing, doing }: PlayerState): boolean => searching !== "" || helping !== "" || repairing !== "" || doing !== "";
+
+/** Whether nothing solid is between a player and somebody who is there. The ghost does not reach through a fire either. */
+export const isOpenTo = ({ fires }: MatchState, world: Pick<MovementWorld, "isOpen">, from: Vec3 & Pick<PlayerState, "role">, at: Vec3): boolean =>
+  !(from.role === "ghost" && [...fires.values()].some((fire) => isBehindFire(fire, from, at))) &&
+  world.isOpen({ x: from.x, y: from.y + SHOULDER, z: from.z }, { x: at.x, y: at.y + CHEST, z: at.z });
 
 /** Whether somebody can use what they carry. */
 export const canUse = (state: MatchState, player: PlayerState): boolean =>
   player.role === "survivor" && player.item !== "" && !isHeld(state, player) && !isBusy(player) && player.stun === 0 && isOfUse(player.item, player.health);
 
-/** Everybody who pushes a player aside. Those who lie on the floor or are under it do not, and nobody is pushed away from what they work on. */
+/** Everybody who pushes a player aside. Those who lie on the floor or are under it neither push nor are pushed, and nobody is pushed away from what they work on. */
 export const inTheWayOf = (state: MatchState, player: PlayerState): PlayerState[] =>
-  isBusy(player) ? [] : [...state.players.values()].filter((other) => other !== player && !isHeld(state, other));
+  isBusy(player) || isHeld(state, player) ? [] : [...state.players.values()].filter((other) => other !== player && !isHeld(state, other));
 
 /** How many racks run again. */
 export const runningRacks = ({ racks }: MatchState): number => [...racks.values()].filter(({ needs }) => needs === "nothing").length;

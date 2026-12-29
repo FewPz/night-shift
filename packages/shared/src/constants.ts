@@ -5,8 +5,13 @@ export const MATCH_PLAYER_COUNT = GHOST_COUNT + SURVIVOR_COUNT;
 /** With fewer connected players a match cannot begin. */
 export const LEAST_PLAYERS = 2;
 
-/** How long everybody is shown what they have to do before a match, while they already stand where it begins. */
-export const INTRO_MS = 7500;
+/** How long it takes from when the last one is ready until a match begins. */
+export const COUNTDOWN_MS = 5000;
+
+/** How long a comic tells everybody what they have to do, while they are taken to where a match begins. */
+export const COMIC_MS = 7500;
+/** Nobody can do anything for so long before a match: after the comic, they see the place where they are, and its name. */
+export const INTRO_MS = COMIC_MS + 11_000;
 
 export const JOIN_TOKEN_TTL_SECONDS = 60;
 export const RECONNECT_WINDOW_SECONDS = 30;

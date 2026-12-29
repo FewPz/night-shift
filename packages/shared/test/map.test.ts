@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { PARTS, RACKS_PER_MATCH, SERVER_TICK_RATE } from "../src";
+import { MATCH_PLAYER_COUNT, PARTS, RACKS_PER_MATCH, SERVER_TICK_RATE } from "../src";
 import {
   type Door, doorsOf, SCREENS, BOX_SIZES, compileMap, FIXTURES, hasRoom, IT_BUILDING, isDoor, type MapRoom, placeAtBox, placesAtRack, type Point3, RACK_GAP, RACK_SIZE, type RackSpot, roomAt, type SearchSpot,
-  storeyOf, toVec3, TURNS,
+  type Standing, storeyOf, toVec3, TURNS,
 } from "../src/map";
 import { GHOST_GAIT, type MoveState, MovementWorld, PLAYER_RADIUS, RESTED, RUN_SPEED, SURVIVOR_GAIT, type Vec3 } from "../src/movement";
 
@@ -93,9 +93,6 @@ function nearestReachable([x, y, z]: Point3): number {
   return nearest;
 }
 
-/** Something that stands somewhere, and which way its front looks. */
-type Standing = Pick<SearchSpot, "at" | "turn">;
-
 /** A place measured from the middle of a box: along its front, up from its floor, and out to the side that it looks to. */
 function beside({ at: [x, y, z], turn }: Standing, along: number, up: number, out: number): Vec3 {
   const [sin, cos] = [Math.sin((turn * Math.PI) / 180), Math.cos((turn * Math.PI) / 180)];
@@ -140,7 +137,7 @@ const cuts = (before: readonly Set<string>[], after: readonly Set<string>[]) =>
 const KEPT: readonly [Point3, number][] = [
   ...doors.map(({ x, y, z, w }): [Point3, number] => [[x, y, z], w / 2 + 0.3]),
   ...[...data.exits, ...data.elevator.stops].map(({ at }): [Point3, number] => [at, 2]),
-  ...[...data.survivorSpawns, data.ghostSpawn].map((at): [Point3, number] => [at, 2]),
+  ...data.spawns.map(({ at }): [Point3, number] => [at, 2]),
 ];
 /** Whether something that is so wide and so deep comes too close to one of these places. */
 const isInTheWay = (spot: Standing, [w, d]: readonly [number, number], kept = KEPT) =>
@@ -179,7 +176,7 @@ beforeAll(async () => {
   cleared = await MovementWorld.create(compileMap({ ...data, boxes: [] }).layout);
   // More than there ever are, so that every one of them is looked at.
   for (const each of [world, cleared]) each.standOnly(ALL_RACKS);
-  reachable = explore(toVec3(data.survivorSpawns[0]!));
+  reachable = explore(toVec3(data.spawns[0]!.at));
 });
 afterAll(() => {
   world.dispose();
@@ -193,7 +190,6 @@ describe("the map file", () => {
     // Every rack of a match can get its drive and its cable.
     expect(data.boxes.filter(({ kind }) => kind === "equipment")).toHaveLength(PARTS.length * RACKS_PER_MATCH);
     expect(data.exits).toHaveLength(2);
-    expect(data.survivorSpawns).toHaveLength(4);
   });
 
   test("gives every door its own id, and nothing a negative size", () => {
@@ -322,12 +318,54 @@ describe("the racks", () => {
   });
 });
 
+test("in the line-up everybody stands on the floor with room around them, and is seen in the light", () => {
+  const { survivors, ghost, camera, lamp } = data.lineUp;
+  // Without a ghost, all of them are survivors until the match begins.
+  expect(survivors).toHaveLength(MATCH_PLAYER_COUNT);
+  const people = [...survivors, ghost].map(({ at }) => toVec3(at));
+  for (const [i, feet] of people.entries()) {
+    expect(world.isClear({ ...feet, y: feet.y + 0.04 })).toBe(true);
+    expect(world.raycast({ ...feet, y: feet.y + 0.5 }, { x: 0, y: -1, z: 0 }, 1)).toBeCloseTo(0.5, 2);
+    for (const other of people.slice(i + 1)) expect(Math.hypot(feet.x - other.x, feet.z - other.z)).toBeGreaterThan(3 * PLAYER_RADIUS);
+    // From the chest to the camera, and to the lamp of the side that sees them.
+    for (const { at } of [camera, feet === people.at(-1) ? lamp.ghost : lamp.survivor]) {
+      const way = { x: at[0] - feet.x, y: at[1] - feet.y - 1.3, z: at[2] - feet.z };
+      const far = Math.hypot(way.x, way.y, way.z);
+      expect(world.raycast({ ...feet, y: feet.y + 1.3 }, { x: way.x / far, y: way.y / far, z: way.z / far }, far)).toBeCloseTo(far, 3);
+    }
+  }
+});
+
+describe("the places at which a match begins", () => {
+  /** Those for which something is not as it should be. */
+  const spawnsWhere = (wrong: (spawn: Standing) => boolean) => data.spawns.filter(wrong).map(({ at }) => roomAt(data, toVec3(at))?.id);
+
+  test("are in other rooms, on every storey", () => {
+    const rooms = data.spawns.map(({ at }) => roomAt(data, toVec3(at)));
+    expect(new Set(rooms.map((room) => room?.id)).size).toBe(data.spawns.length);
+    expect(new Set(rooms.map((room) => storeyOf(room!.y))).size).toBe(3);
+  });
+
+  test("leave room for the camera to go around whoever is there", () => {
+    // It is 1.6 metres away from them, and does not touch anything.
+    expect(spawnsWhere(({ at: [x, y, z] }) => Array.from({ length: 64 }, (_, i) => (i / 32) * Math.PI).some((way) =>
+      world.raycast({ x, y: y + 1.4, z }, { x: Math.sin(way), y: 0, z: Math.cos(way) }, 3) < 1.9))).toEqual([]);
+  });
+
+  test("have a free way ahead", () => {
+    expect(spawnsWhere(({ at, turn }) => {
+      const way = (turn * Math.PI) / 180;
+      return run(at, [[at[0] + Math.sin(way) * 4, at[2] + Math.cos(way) * 4]], 1.5).time >= 1.5;
+    })).toEqual([]);
+  });
+});
+
 describe("walking around", () => {
   test("every spawn, box, rack, exit and lift stop can be reached", () => {
     const inFront = ({ x, y, z }: Vec3): Point3 => [x, y, z];
     const targets: [string, Point3, number][] = [
       ...data.boxes.map((box): [string, Point3, number] => [`box ${box.id}`, inFront(placeAtBox(box)), 0.3]),
-      ...[...data.survivorSpawns, data.ghostSpawn].map((at, i): [string, Point3, number] => [`spawn ${i}`, at, 0.3]),
+      ...data.spawns.map(({ at }, i): [string, Point3, number] => [`spawn ${i}`, at, 0.3]),
       ...data.racks.flatMap((rack) => placesAtRack(rack).filter((place) => hasRoom(world, place)).map((place, i): [string, Point3, number] => [`rack ${rack.id} ${i}`, inFront(place), 0.3])),
       ...data.exits.map(({ id, at }): [string, Point3, number] => [id, at, 0.3]),
       ...data.elevator.stops.map(({ floor, at }): [string, Point3, number] => [`lift ${floor}`, at, 0.3]),
@@ -388,6 +426,12 @@ describe("walking around", () => {
     expect(down.state.y).toBeCloseTo(start[1], 1);
     expect(down.slowest).toBeGreaterThan(RUN_SPEED * 0.6);
     expect(down.state.grounded).toBe(true);
+  });
+
+  test("nobody walks through the bookcase that has fallen over in the lobby", () => {
+    const { at: [x, z], y } = data.fixtures.find(({ kind }) => kind === "fallenShelf")!;
+    // From the reception to the shelf that still stands.
+    for (const far of [-0.7, 0, 0.7]) expect(world.isClear({ x, y: y + 0.04, z: z + far })).toBe(false);
   });
 
   test("falling into the atrium lands on the mezzanine", () => {

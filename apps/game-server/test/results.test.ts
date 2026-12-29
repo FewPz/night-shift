@@ -1,13 +1,13 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type MatchRecord, SCORES } from "@night-shift/shared";
-import { ClientMessage, type MatchState } from "@night-shift/shared/net";
+import type { MatchState } from "@night-shift/shared/net";
 import { matchMaker } from "colyseus";
 import { afterAll, expect, onTestFinished, test, vi } from "vitest";
 import { connectApi } from "../src/api";
-import { join, openRoom, SERVER_SECRET, startGameServer } from "./setup";
+import { getReady, join, openRoom, SERVER_SECRET, startGameServer } from "./setup";
 
-vi.mock("@night-shift/shared", async (original) => ({ ...(await original<object>()), INTRO_MS: 100 }));
+vi.mock("@night-shift/shared", async (original) => ({ ...(await original<object>()), COUNTDOWN_MS: 0, INTRO_MS: 100 }));
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -43,7 +43,7 @@ async function gather(names: string[]) {
   await expect.poll(() => rooms.every(({ state }) => state.players?.size === names.length)).toBe(true);
   const state = matchMaker.getLocalRoomById(roomId).state as MatchState;
   const start = async () => {
-    rooms[0]!.send(ClientMessage.Start);
+    getReady(rooms.filter(({ sessionId }) => state.players.has(sessionId)));
     await expect.poll(() => state.phase).toBe("playing");
   };
   return { roomId, rooms, state, start };
@@ -58,6 +58,7 @@ test("the api gets every match once, with everybody who was in it", async () => 
   await rooms[2]!.leave();
   await expect.poll(() => state.players.size).toBe(3);
   const late = await join(server.url, roomId, { playerId: "late" });
+  rooms.push(late);
   state.players.get(rooms[1]!.sessionId)!.life = "escaped";
   state.players.get(rooms[3]!.sessionId)!.life = "dead";
   await expect.poll(() => api.got.length).toBe(1);

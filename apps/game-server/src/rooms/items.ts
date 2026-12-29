@@ -127,7 +127,7 @@ export class Items {
 
   /** Whether the ghost has stepped into a trap. */
   private spring(ghost: PlayerState, now: number): void {
-    if (this.state.phase !== "playing" || isHeld(this.state, ghost)) return;
+    if (isHeld(this.state, ghost)) return;
     for (const [id, { x, y, z }] of [...this.state.traps]) {
       if (now < this.armedAt.get(id)! || Math.hypot(ghost.x - x, ghost.z - z) > TRAP.reach || Math.abs(ghost.y - y) > TRAP.height) continue;
       this.state.traps.delete(id);

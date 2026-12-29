@@ -26,7 +26,6 @@ export interface RoomLayout {
   doors?: readonly { id: string; box: Box }[];
   /** What only stands there in some matches. Nothing of it does at first. */
   racks?: readonly { id: string; box: Box }[];
-  spawns: readonly Vec3[];
 }
 
 const HALF_SIZE = 12;
@@ -49,12 +48,5 @@ export const EMPTY_ROOM: RoomLayout = {
     wall(0, outer, span, WALL_THICKNESS),
     wall(-outer, 0, WALL_THICKNESS, span),
     wall(outer, 0, WALL_THICKNESS, span),
-  ],
-  spawns: [
-    { x: 0, y: 0, z: 0 },
-    { x: -3, y: 0, z: 2 },
-    { x: 3, y: 0, z: 2 },
-    { x: -3, y: 0, z: -3 },
-    { x: 3, y: 0, z: -3 },
   ],
 };

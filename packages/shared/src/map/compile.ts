@@ -16,6 +16,7 @@ import type {
   Ramp,
   Repeat,
   SearchSpot,
+  Standing,
   Wall,
 } from "./types";
 
@@ -94,9 +95,8 @@ export function compileMap(data: MapData): CompiledMap {
       wedges: [...slopes, ...data.curtains.flatMap(curtainCorners), ...hulls],
       doors: doorsOf(data),
       racks: data.racks.map(({ id, at, facing }) => ({ id, box: turnedBox(at, [RACK_SIZE.width, RACK_SIZE.height, RACK_SIZE.depth], TURNS[facing]) as Box })),
-      spawns: [...data.survivorSpawns, data.ghostSpawn].map(toVec3),
     },
-    opaque: { solids: masonry, columns, wedges: slopes, spawns: [] },
+    opaque: { solids: masonry, columns, wedges: slopes },
   };
 }
 
@@ -246,6 +246,9 @@ function turnedBox([x, y, z]: Point3, [w, h, d]: readonly [number, number, numbe
 }
 
 export const toVec3 = ([x, y, z]: Point3): Vec3 => ({ x, y, z });
+
+/** Which way somebody looks who stands like this. The map counts from the south, and players from the north. */
+export const yawOf = ({ turn }: Standing): number => ((turn - 180) * Math.PI) / 180;
 
 /** Metres from the front of a box, and of a rack, to the middle of whoever kneels or stands at it. */
 const [KNEELING_DISTANCE, STANDING_DISTANCE] = [0.5, 0.5];

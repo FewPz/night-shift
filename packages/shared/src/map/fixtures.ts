@@ -43,6 +43,8 @@ export const FIXTURES = {
 
   // Storage and displays
   shelf: standing(1.2, 1.8, 0.4),
+  /** It leans on what stands in front of it, and nobody fits below it. */
+  fallenShelf: standing(1.2, 1.17, 1.78),
   metalShelf: standing(1.6, 2, 0.55),
   cabinet: standing(0.9, 1.9, 0.45),
   navyCabinet: standing(1.8, 0.85, 0.45),
@@ -77,6 +79,9 @@ export const FIXTURES = {
   cubicle: standing(1.05, 2, 1.5),
   basin: standing(0.75, 0.9, 0.5),
   urinal: standing(0.6, 1.3, 0.4),
+
+  /** One side of the portal around the front door. */
+  portalPost: standing(0.22, 2.9, 1.4),
 
   // Doors that stay shut until a later phase opens them
   closedMainDoor: standing(3, 2.4, 0.14),

@@ -43,11 +43,11 @@ export const ClientMessage = {
   RepairPress: "repair-press",
   /** With `true` if a command is on the screen of the player. */
   StopRepair: "stop-repair",
-  /** Begins a match, once there are enough players. */
-  Start: "start",
+  /** With `true` if the player is ready for the next match. It begins when everybody is. */
+  Ready: "ready",
   /** An `AttackWish`, from the ghost. */
   Attack: "attack",
-  /** Helps the player with this session id up. */
+  /** Helps the player with this session id up. The ghost kills them instead. */
   Help: "help",
   StopHelp: "stop-help",
   /** Calls the lift, or leaves with it. */

@@ -3,8 +3,11 @@ import { IT_BUILDING, placeAtBox } from "@night-shift/shared/map";
 import { RUN_SPEED, WALK_SPEED } from "@night-shift/shared/movement";
 import { ClientMessage, MatchState, MoveInput } from "@night-shift/shared/net";
 import { Client } from "@colyseus/sdk";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { join, openRoom, startGameServer } from "./setup";
+import { matchMaker } from "colyseus";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { gather, getReady, join, openRoom, startGameServer } from "./setup";
+
+vi.mock("@night-shift/shared", async (original) => ({ ...(await original<object>()), COUNTDOWN_MS: 0, INTRO_MS: 0 }));
 
 let server: Awaited<ReturnType<typeof startGameServer>>;
 let url: string;
@@ -24,6 +27,18 @@ const self = (room: JoinedRoom) => {
 const synced = (room: JoinedRoom, count = 1) =>
   expect.poll(() => room.state.players?.size).toBe(count);
 
+/** The survivors of a match that has begun, side by side in the lobby, where there is room to walk. */
+async function play(count: number) {
+  const { rooms, roomId } = await gather(url, count);
+  getReady(rooms);
+  await expect.poll(() => rooms.every(({ state }) => state.phase === "playing")).toBe(true);
+  const survivors = rooms.slice(1);
+  const { players } = matchMaker.getLocalRoomById(roomId).state as MatchState;
+  survivors.forEach(({ sessionId }, i) => Object.assign(players.get(sessionId)!, { x: 21 + 2 * i, y: 0, z: 23.5 }));
+  await expect.poll(() => survivors.every((room) => Math.abs(self(room).z - 23.5) < 0.01)).toBe(true);
+  return survivors;
+}
+
 /** Sends `perTick` inputs every tick for a while and returns the distance travelled. */
 async function walk(room: JoinedRoom, seconds: number, perTick: number, values: object) {
   const input = room.input({ type: MoveInput });
@@ -42,9 +57,7 @@ async function walk(room: JoinedRoom, seconds: number, perTick: number, values: 
 
 describe("movement", () => {
   test("others see a player move at walking speed", async () => {
-    const roomId = await openRoom(url);
-    const [mover, watcher] = [await join(url, roomId), await join(url, roomId)];
-    await Promise.all([synced(mover, 2), synced(watcher, 2)]);
+    const [mover, watcher] = (await play(2)) as [JoinedRoom, JoinedRoom];
     const distance = await walk(mover, 1, 1, { moveZ: -127 });
     expect(distance).toBeGreaterThan(WALK_SPEED * 0.75);
     expect(distance).toBeLessThan(WALK_SPEED * 1.15);
@@ -53,8 +66,7 @@ describe("movement", () => {
   });
 
   test("sending inputs four times too fast does not make a player faster", async () => {
-    const room = await join(url, await openRoom(url));
-    await synced(room);
+    const [room] = (await play(1)) as [JoinedRoom];
     const distance = await walk(room, 1.5, 4, { moveZ: -127, run: true });
     // 1.5 s of running plus the 10 steps of catch-up allowance.
     expect(distance).toBeLessThan(RUN_SPEED * (1.5 + 10 / SERVER_TICK_RATE + 0.25));
@@ -109,9 +121,7 @@ describe("roles", () => {
 
 describe("searching a box", () => {
   test("holds the player in front of it, is seen by everyone, and ends when they want to go", async () => {
-    const roomId = await openRoom(url);
-    const [room, watcher] = [await join(url, roomId), await join(url, roomId)];
-    await Promise.all([synced(room, 2), synced(watcher, 2)]);
+    const [room, watcher] = (await play(2)) as [JoinedRoom, JoinedRoom];
     const box = IT_BUILDING.data.boxes.find(({ id }) => id === "lobby")!;
     room.send(ClientMessage.Search, box.id);
     await wait(150);
