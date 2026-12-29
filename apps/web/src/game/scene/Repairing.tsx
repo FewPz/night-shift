@@ -37,7 +37,6 @@ export function Repairing({ session, roster, servers, own, controls, page: { car
     // Before anything else hears of a key, because letters of a command must not switch the torch off as well.
     const press = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return;
-      if (event.code === "Tab" && !event.repeat && own.stop(performance.now())) event.preventDefault();
       const { rack, place } = own;
       if (!own.press(event, event.timeStamp)) return;
       if (!event.repeat) racks.get(rack)?.tap(place);
@@ -60,6 +59,8 @@ export function Repairing({ session, roster, servers, own, controls, page: { car
     const standing = [...session.racks.keys()];
     if (standing.length !== racks.size || !standing.every((id) => racks.has(id))) servers.stand(standing);
     const others = roster.filter(({ isSelf }) => !isSelf).map(({ id }) => ({ at: session.rackOf(id), place: session.placeOf(id) }));
+    // As long as a command is on the screen, the letters of it do not count as a wish to leave.
+    if (own.rack && controls.current?.takeLeave()) own.stop(time);
     if (controls.current && session.readPose(session.selfId, now.pose)) {
       const { rack, place } = own;
       if (rack && others.some((other) => other.at === rack && other.place === place)) {

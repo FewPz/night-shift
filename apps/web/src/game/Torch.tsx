@@ -19,6 +19,8 @@ if (!ShaderChunk.lights_pars_begin.includes(OURS)) {
   if (!ShaderChunk.lights_pars_begin.includes(THEIRS)) throw new Error("three.js dims its lamps in another way now");
   ShaderChunk.lights_pars_begin = ShaderChunk.lights_pars_begin.replace(THEIRS, OURS);
 }
+/** Half of the angle that the light of a torch fills, in radians. */
+const ANGLE = 0.47;
 /** Seconds that the bulb needs to come on, and to fade. */
 const WARM_UP = 0.05;
 const COOL_DOWN = 0.12;
@@ -49,11 +51,18 @@ function drawBeam(): CanvasTexture {
   return texture;
 }
 
+interface TorchProps {
+  light: RefObject<SpotLight | null>;
+  startsOn?: boolean;
+  color?: string;
+  /** Before a match nobody holds it. It hangs somewhere, always shines like this, and F does nothing. */
+  hangs?: { color: string; brightness: number; angle: number };
+}
+
 /**
- * The light in the player's hand. F switches it on and off. Where it is held and what it points
- * at is up to whoever has the `light`.
+ * The light in the player's hand. Where it is held and what it points at is up to whoever has the `light`.
  */
-export function Torch({ light, startsOn = false, color = "#fff3df" }: { light: RefObject<SpotLight | null>; startsOn?: boolean; color?: string }) {
+export function Torch({ light, startsOn = false, color = "#fff3df", hangs }: TorchProps) {
   const on = useRef(startsOn);
   const beam = useMemo(drawBeam, []);
   useEffect(() => () => beam.dispose(), [beam]);
@@ -63,18 +72,19 @@ export function Torch({ light, startsOn = false, color = "#fff3df" }: { light: R
   }, [light]);
 
   useEffect(() => {
+    if (hangs) return;
     const press = (event: KeyboardEvent) => {
       if (event.code === "KeyF" && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) on.current = !on.current;
     };
     window.addEventListener("keydown", press);
     return () => window.removeEventListener("keydown", press);
-  }, []);
+  }, [hangs]);
 
   useFrame((_, delta) => {
     const lamp = light.current;
     if (!lamp) return;
-    const wanted = on.current ? BRIGHTNESS : 0;
-    const change = (BRIGHTNESS * delta) / (on.current ? WARM_UP : COOL_DOWN);
+    const wanted = hangs?.brightness ?? (on.current ? BRIGHTNESS : 0);
+    const change = (BRIGHTNESS * delta) / (wanted > lamp.intensity ? WARM_UP : COOL_DOWN);
     lamp.intensity += Math.max(-change, Math.min(change, wanted - lamp.intensity));
     // It stays in the scene when it is off, because three.js would build every shader again
     // for another number of lamps. Only its shadows are not drawn then.
@@ -84,12 +94,12 @@ export function Torch({ light, startsOn = false, color = "#fff3df" }: { light: R
   return (
     <spotLight
       ref={light}
-      color={color}
+      color={hangs?.color ?? color}
       map={beam}
       intensity={0}
       distance={38}
       decay={FALL_OFF}
-      angle={0.47}
+      angle={hangs?.angle ?? ANGLE}
       penumbra={0.35}
       castShadow
       shadow-mapSize={[1024, 1024]}

@@ -30,6 +30,7 @@ const CHEST = 1.2;
 /** What is heard of a cue. */
 function soundOf(cue: Cue, { x, y, z }: Vector3, strength: number): Sound | undefined {
   if (cue === "step") return `${strength < RUNS ? "walk" : "run"}-${floorAt(x, y, z)}`;
+  if (cue === "stab") return "hit";
   // Every bite tells of itself, and the fire is there a moment later.
   return isQuiet(cue) ? undefined : cue;
 }
@@ -38,6 +39,8 @@ const isQuiet = (cue: Cue): cue is Extract<Item, "noodles" | "coffee" | "firewal
 interface MatchSoundsProps {
   session: MatchSession;
   roster: readonly RosterEntry[];
+  /** No match is on. */
+  waits: boolean;
   /** What the player does at a box and at a rack. */
   own: OwnSearch;
   repair: OwnRepair;
@@ -48,12 +51,12 @@ interface MatchSoundsProps {
 }
 
 /** Everything that can be heard in a match. It has to come after everybody who moves something. */
-export function MatchSounds({ session, roster, own, repair, racks, ghost, eyes }: MatchSoundsProps) {
+export function MatchSounds({ session, roster, waits, own, repair, racks, ghost, eyes }: MatchSoundsProps) {
   const { finale } = session;
   useEffect(() => {
-    speakers.play(finale ? "finale" : "match");
+    speakers.play(finale ? "finale" : waits ? "launch" : "match");
     return () => speakers.play("launch");
-  }, [finale]);
+  }, [finale, waits]);
   const [now] = useState(() => ({
     happenings: new Happenings(session, (rack) => (racks.get(rack)?.plugShare ?? 0) >= PUSHES[1]),
     surroundings: new Surroundings(), heart: new Heart(), told: new Told(),

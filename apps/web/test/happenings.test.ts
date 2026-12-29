@@ -23,6 +23,7 @@ function newMatch() {
     set: { traps: new Map<string, typeof PLACE>(), fires: new Map<string, typeof PLACE>() },
     racks: new Map([[IT_BUILDING.data.racks[0]!.id, { needs: "repair" }]]),
     finale: false,
+    victim: "",
   };
   const roster = [["ghost", "ghost"], ["one", "survivor"], ["two", "survivor"]].map(([id, role]) => ({ id, role, look: id === "two" ? "skirt" : "trousers", isSelf: id === "one" })) as unknown as RosterEntry[];
   const pushed = new Set<string>();
@@ -69,13 +70,25 @@ describe("what has happened", () => {
     expect(hear(3)).toEqual([]);
   });
 
-  test("the last blow is heard, and nothing when everybody is put back after it", () => {
+  test("whoever is held and killed is heard once, and their body tells of the stabs", () => {
     const { bodies, session, next, end } = newMatch();
-    bodies.one!.health = 25;
+    Object.assign(bodies.one!, { health: 0, life: "down" });
+    next();
+    session.victim = "one";
+    expect(next()).toEqual(["groan-man"]);
+    bodies.one!.life = "dead";
+    expect(next()).toEqual(["dies-man"]);
+    session.victim = "";
+    expect([next(), end("dead")]).toEqual([[], []]);
+  });
+
+  test("the last breath is heard, and nothing when everybody is put back after it", () => {
+    const { bodies, session, next, end } = newMatch();
+    Object.assign(bodies.one!, { health: 0, life: "down" });
     session.things.set("usb 1", PLACE);
     session.haunting.darkRoom = "207";
     next();
-    expect(end("dead")).toEqual(["dies-man", "fall", "hit"]);
+    expect(end("dead")).toEqual(["dies-man"]);
     expect(next()).toEqual([]);
     bodies.one!.health = 100;
     session.things.clear();

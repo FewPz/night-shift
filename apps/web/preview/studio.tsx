@@ -133,11 +133,13 @@ const MODELS: Record<string, (figure: Figure, uniforms: BuildingUniforms, light:
       // `looks` is for the player whose view it is: the head follows it. `lost` is how much health is gone, `hit` how many seconds ago
       // a blow came, and `from` where it came from, in degrees: 0 from ahead, 90 from the left. `down` lets them fall that many seconds ago.
       // `item` counts from 1 on, in the order of `ITEMS`: they carry it, and use it `used` seconds ago. `eats` is for the noodles.
-      // `parts` is 1 for a drive, 2 for a cable and 3 for both.
-      update: ({ speed = 0, seconds = 2, path, looks, crouch = 0, lost = 0, hit = 0, from = 0, down = 0, item = 0, used = 0, eats = 0, parts = 0 }, now, delta) => {
+      // `parts` is 1 for a drive, 2 for a cable and 3 for both. `line` is their place in the line-up before a match, from 1 on, and `ready` how many
+      // seconds ago they were ready.
+      update: ({ speed = 0, seconds = 2, path, looks, crouch = 0, lost = 0, hit = 0, from = 0, down = 0, item = 0, used = 0, eats = 0, parts = 0, line = 0, ready = 0 }, now, delta) => {
         const comes = hit > 0 && delta > 0 && now >= seconds - hit && now - delta < seconds - hit;
         if (hit === 0 || now >= seconds - hit) one.lost = lost;
         one.crouches = crouch > 0;
+        one.line = line > 0 ? { place: line - 1, ready: ready > 0 && now >= seconds - ready } : undefined;
         const kind = ITEMS[item - 1];
         const uses = used > 0 && now >= seconds - used;
         if (kind && uses && !isUsed) one.hand.use(kind);
@@ -171,8 +173,9 @@ const MODELS: Record<string, (figure: Figure, uniforms: BuildingUniforms, light:
     let walker: Walker | undefined;
     const model: Model = {
       group: one.group,
-      update: ({ speed = 0, side = 0, turn = 0, seconds = 2, strike = 0, thrown = 0, dive = 0, rise = 0, seek = 0, path }, now, delta) => {
+      update: ({ speed = 0, side = 0, turn = 0, seconds = 2, strike = 0, thrown = 0, dive = 0, rise = 0, seek = 0, ready = 0, path }, now, delta) => {
         one.seek = seek;
+        one.rears = ready > 0 && now >= seconds - ready;
         one.dives = rise > 0 ? now < seconds - rise : dive > 0 && now >= seconds - dive;
         if (thrown > 0 && delta > 0 && now >= seconds - thrown && now - delta < seconds - thrown) one.throwCables();
         if (path) {

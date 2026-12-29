@@ -50,7 +50,6 @@ export function Searching({ session, roster, boxes, own, controls, eyes, canSear
       if (event.repeat) return;
       const key = SEARCH_KEYS.find((letter) => event.code === `Key${letter}`);
       if (key) own.press(key, event.timeStamp);
-      if (event.code === "Tab" && own.stop(performance.now())) event.preventDefault();
     };
     window.addEventListener("keydown", press);
     const detach = [
@@ -65,6 +64,7 @@ export function Searching({ session, roster, boxes, own, controls, eyes, canSear
 
   useFrame((_, delta) => {
     const time = performance.now();
+    if (own.box && controls.current?.takeLeave()) own.stop(time);
     // Somebody else was faster.
     if (own.box && roster.some(({ id, isSelf }) => !isSelf && session.boxOf(id) === own.box)) own.stop(time);
     if (controls.current && session.readPose(session.selfId, now.pose)) own.update(time, now.pose, controls.current);

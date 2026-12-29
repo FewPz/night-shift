@@ -1,13 +1,19 @@
 import { IT_BUILDING } from "@night-shift/shared/map";
-import { useFrame } from "@react-three/fiber";
-import { Color, type Object3D } from "three";
+import { useFrame, useThree } from "@react-three/fiber";
+import type { RefObject } from "react";
+import { Color, type Object3D, Vector3 } from "three";
+import { tellOf, THING_TEXT } from "../../lib/thing-text";
 import type { SearchBox } from "../boxes/search-box";
+import type { LabelHandle } from "../hud/ThingLabel";
 import type { MatchSession } from "../match/match-session";
 import type { Flames } from "../things/flames";
-import type { Loose, LooseThings } from "../things/loose-things";
+import { FLOATS, type Loose, type LooseThings } from "../things/loose-things";
+import type { NextAction } from "./Actions";
 
 /** Metres above the floor of an open box where the light over what was in it begins. */
 const INSIDE = 0.2;
+/** Metres from the middle of a thing up to its label. */
+const LABELLED = 0.29;
 /** How bright the light over a trap is for those whom it does not catch. */
 const WARNS = 0.4;
 /** The light over the ways out in the finale: its colour, how high it is and half its width, in metres. */
@@ -20,11 +26,15 @@ interface ItemsProps {
   boxes: ReadonlyMap<string, SearchBox>;
   loose: LooseThings;
   flames: Flames;
+  /** What E would take gets a line around it, and a label. */
+  next: NextAction;
+  label: RefObject<LabelHandle | null>;
 }
 
 /** Everything that lies around or was laid somewhere: parts and items, traps, and walls of fire. */
-export function Items({ session, survives, boxes, loose, flames }: ItemsProps) {
-  useFrame(({ clock }, delta) => {
+export function Items({ session, survives, boxes, loose, flames, next, label }: ItemsProps) {
+  const size = useThree((state) => state.size);
+  useFrame(({ camera, clock }, delta) => {
     const { things, set: { traps, fires }, finale } = session;
     const shines = survives ? 1 : 0;
     const all: Loose[] = [];
@@ -36,7 +46,14 @@ export function Items({ session, survives, boxes, loose, flames }: ItemsProps) {
     }
     for (const [id, { x, y, z }] of traps) all.push({ id, kind: "snare", x, y, z, turn: turnOf(id), shines: shines * WARNS });
     for (const [id, { x, y, z, alongX, alongZ }] of fires) all.push({ id, kind: "firewall", x, y, z, turn: Math.atan2(-alongZ, alongX), shines: 0 });
-    loose.update(all, clock.elapsedTime);
+    loose.update(all, clock.elapsedTime, next.offers);
+    const offered = all.find(({ id }) => id === next.offers);
+    const thing = offered && things.get(offered.id);
+    if (thing) {
+      camera.updateMatrixWorld();
+      const { x, y } = spot.set(offered.x, offered.y + (offered.over ?? 0) + FLOATS + LABELLED, offered.z).project(camera);
+      label.current?.show(THING_TEXT[thing.kind], tellOf(thing.kind, session.getSnapshot().running.length), ((1 + x) / 2) * size.width, ((1 - y) / 2) * size.height);
+    } else label.current?.hide();
     flames.update(fires, clock.elapsedTime, Math.min(delta, 0.1));
     if (finale) for (const { at: [x, y, z] } of IT_BUILDING.data.exits) loose.beams.add({ x, y, z }, WAY_OUT.color, 1, WAY_OUT.high, WAY_OUT.wide);
   });
@@ -47,6 +64,8 @@ export function Items({ session, survives, boxes, loose, flames }: ItemsProps) {
     </>
   );
 }
+
+const spot = new Vector3();
 
 /** Which way something is turned at first. It is the same for everybody. */
 function turnOf(id: string): number {

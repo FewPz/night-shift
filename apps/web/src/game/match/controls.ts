@@ -47,7 +47,7 @@ export class Controls {
   pitch = LEVEL;
   /** Which way the body of the player is turned. */
   readonly facing = new Facing();
-  /** As long as there is one, keys do not move the character. */
+  /** As long as there is one, keys do not move the character. A new one of them says that the player wants to leave, see `takeLeave`. */
   guide: Guide | undefined;
   /** Where the view turns by itself, until the mouse moves. */
   private swing: { yaw: number; pitch: number } | undefined;
@@ -61,6 +61,7 @@ export class Controls {
   /** Until when the body turns to where the player looks, to hit something there. */
   aimsUntil = 0;
   private strikes = false;
+  private leaves = false;
   private readonly pressed = new Set<string>();
   private readonly mouse = new MouseLook();
   private readonly listeners = new AbortController();
@@ -92,6 +93,7 @@ export class Controls {
     this.mouse.adjust(event.code);
     this.pressed.add(event.code);
     if (event.repeat) return;
+    if (this.guide && event.code in MOVE_KEYS) this.leaves = true;
     if (event.code === "KeyC") this.crouches = !this.crouches;
     // Whoever wants to run gets up.
     if (event.code.startsWith("Shift")) this.crouches = false;
@@ -114,6 +116,13 @@ export class Controls {
     return strikes;
   }
 
+  /** Whether the player wanted to walk away from what holds them since somebody last asked. */
+  takeLeave(): boolean {
+    const { leaves } = this;
+    this.leaves = false;
+    return leaves;
+  }
+
   /** Turns view and body at once, for somebody who is suddenly somewhere else. */
   turnTo(yaw: number): void {
     this.swing = undefined;
@@ -130,7 +139,10 @@ export class Controls {
   update(goes: Flow, delta: number): void {
     if (!this.mayCrouch || this.guide) this.crouches = false;
     // Whoever is not led any more looks where they want.
-    if (!this.guide) this.swing = undefined;
+    if (!this.guide) {
+      this.swing = undefined;
+      this.leaves = false;
+    }
     const { guide, way, facing, swing } = this;
     if (swing) {
       const share = 1 - Math.exp(-SWINGS * delta);

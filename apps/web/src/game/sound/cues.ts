@@ -5,11 +5,12 @@ import type { Vector3 } from "three";
 export type Cue =
   /** A foot comes down on the floor. */
   | "step"
-  /** The left foot of the ghost comes down, and its right one is dragged along. It begins to strike, and its blade comes down. */
+  /** The left foot of the ghost comes down, and its right one is dragged along. It begins to strike, its blade comes down, and goes into somebody. */
   | "stomp"
   | "drag"
   | "growl"
   | "swing"
+  | "stab"
   /** At a box: its padlock or a latch comes off, its lid creaks under a pull, knocks against its stop, falls shut or is slammed, and hands go through what lies in it. */
   | "padlock"
   | "latch"

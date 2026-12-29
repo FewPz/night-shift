@@ -5,6 +5,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CustomToneMapping } from "three";
 import { NameDialog } from "../components/FormDialog";
+import { Lobby } from "../components/Lobby";
 import { MatchMenu } from "../components/MatchMenu";
 import { MatchResults } from "../components/MatchResults";
 import { Phrases } from "../components/Phrases";
@@ -13,14 +14,17 @@ import { type BarHandle, OpeningBar } from "../game/boxes/OpeningBar";
 import { type PromptHandle, SearchPrompt } from "../game/boxes/SearchPrompt";
 import { type RingHandle, SkillRing } from "../game/boxes/SkillRing";
 import { type ActionHandle, ActionHint } from "../game/hud/ActionHint";
+import { Choice, type ChoiceHandle } from "../game/hud/Choice";
 import { Intro } from "../game/hud/Intro";
 import { MatchHud } from "../game/hud/MatchHud";
+import { type LabelHandle, ThingLabel } from "../game/hud/ThingLabel";
 import { connectToMatch } from "../game/match/connect";
 import { MatchSession } from "../game/match/match-session";
+import { useNumbers } from "../game/match/numbers";
 import { Backdrop } from "../game/menu/Backdrop";
 import { catchMouse } from "../game/mouse-look";
 import { type CardHandle, CommandCard } from "../game/racks/CommandCard";
-import { MatchScene } from "../game/scene/MatchScene";
+import { FOV, MatchScene, type NamesHandle } from "../game/scene/MatchScene";
 import { errorText } from "../lib/error-text";
 import { loadLook, loadPreferredRole } from "../lib/storage";
 import { usePlayer } from "../lib/use-player";
@@ -92,20 +96,27 @@ const onCatch = (changed: () => void) => {
 };
 
 function MatchView({ session }: { session: MatchSession }) {
-  const { status, roster, phase } = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const { status, roster, phase, startsIn } = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const waits = phase === "waiting";
+  const faces = useNumbers(roster);
   const caught = useSyncExternalStore(onCatch, () => document.pointerLockElement !== null);
-  const [ready, setReady] = useState(false);
-  const show = useCallback(() => setReady(true), []);
+  const [drawn, setDrawn] = useState(false);
+  const show = useCallback(() => setDrawn(true), []);
   const [prompt, ring] = [useRef<PromptHandle>(null), useRef<RingHandle>(null)];
   const [bar, alarms] = [useRef<BarHandle>(null), useRef<AlarmsHandle>(null)];
-  const [hint, card] = [useRef<ActionHandle>(null), useRef<CardHandle>(null)];
-  const [page] = useState({ prompt, ring, bar, alarms, hint, card });
+  const [hint, card, names] = [useRef<ActionHandle>(null), useRef<CardHandle>(null), useRef<NamesHandle>(null)];
+  const [choice, label] = [useRef<ChoiceHandle>(null), useRef<LabelHandle>(null)];
+  const [page] = useState({ prompt, ring, bar, alarms, hint, choice, label, card, names });
   const surface = useRef<HTMLCanvasElement>(null);
-  const play = () => surface.current && void catchMouse(surface.current).catch(() => {});
+  const play = useCallback(() => surface.current && void catchMouse(surface.current).catch(() => {}), []);
 
   useEffect(() => {
     if (import.meta.env.DEV) window.__matchSession = session;
   }, [session]);
+  // The browser may refuse that as long as nobody clicks, but not after a match in which it was caught.
+  useEffect(() => {
+    if (phase === "intro") play();
+  }, [phase, play]);
 
   if (status === "ended") return <Notice text="การเชื่อมต่อกับห้องสิ้นสุดแล้ว" retry />;
   if (status === "moved") {
@@ -117,36 +128,34 @@ function MatchView({ session }: { session: MatchSession }) {
         ref={surface}
         shadows="percentage"
         dpr={1}
-        camera={{ fov: 60, near: 0.08, far: 140 }}
+        camera={{ fov: FOV, near: 0.08, far: 140 }}
         gl={{ toneMapping: CustomToneMapping }}
         className="scene"
         data-blurred={roster.some(({ isSelf, blurred }) => isSelf && blurred) || undefined}
       >
-        <MatchScene session={session} roster={roster} finale={session.finale} page={page} onReady={show} />
+        <MatchScene session={session} roster={roster} waits={waits} arrives={phase === "intro"} finale={session.finale} page={page} onReady={show} />
       </Canvas>
       <SearchPrompt ref={prompt} />
       <SkillRing ref={ring} />
       <OpeningBar ref={bar} />
       <CommandCard ref={card} />
       <BoxAlarms ref={alarms} />
+      <ThingLabel ref={label} />
       <ActionHint ref={hint} />
-      <CurrentRoom session={session} />
-      {ready && <MatchHud session={session} />}
-      {ready ? (
-        <MatchMenu
-          session={session}
-          roster={roster}
-          plays={phase !== "waiting"}
-          hidden={caught || phase === "intro"}
-          onPlay={play}
-        />
-      ) : (
+      <Choice ref={choice} />
+      {phase === "playing" && <CurrentRoom session={session} />}
+      {drawn && <MatchHud session={session} faces={faces} />}
+      {!drawn ? (
         <div className="absolute inset-0">
           <Notice text="กำลังเข้าไปในตึก…" waiting />
         </div>
+      ) : waits ? (
+        <Lobby session={session} roster={roster} faces={faces} startsIn={startsIn} names={names} />
+      ) : (
+        <MatchMenu session={session} roster={roster} hidden={caught || phase === "intro"} onPlay={play} />
       )}
-      {ready && <MatchResults session={session} plays={phase !== "waiting"} />}
-      <Intro role={roster.find(({ isSelf }) => isSelf)?.role ?? "survivor"} phase={phase} onPlay={play} />
+      {drawn && <MatchResults session={session} plays={!waits} />}
+      <Intro role={roster.find(({ isSelf }) => isSelf)?.role ?? "survivor"} phase={phase} caught={caught} onPlay={play} />
       {status === "reconnecting" && (
         <p
           role="status"

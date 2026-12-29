@@ -1,4 +1,4 @@
-import type { Life } from "@night-shift/shared";
+import { GRIP, type Life } from "@night-shift/shared";
 import { IT_BUILDING, SCREENS, toVec3 } from "@night-shift/shared/map";
 import type { MatchResult, Phase } from "@night-shift/shared/net";
 import { MathUtils, Vector3 } from "three";
@@ -6,7 +6,7 @@ import { DOOR, SPEED } from "../figure/palms";
 import type { MatchSession, Pose, RosterEntry } from "../match/match-session";
 import type { Mixer } from "./mixer";
 
-type Session = Pick<MatchSession, "bodyOf" | "readPose" | "breath" | "haunting" | "things" | "set" | "racks" | "finale">;
+type Session = Pick<MatchSession, "bodyOf" | "readPose" | "breath" | "haunting" | "things" | "set" | "racks" | "finale" | "victim">;
 type Spot = { x: number; y: number; z: number };
 
 const vectorOf = ({ x, y, z }: Spot) => new Vector3(x, y, z);
@@ -77,13 +77,12 @@ export class Happenings {
     this.hearServers(mixer);
   }
 
-  /** The match is over. The server puts everybody back at the same moment, so that only its result tells of the last blow and the last way out. */
+  /** The match is over. The server puts everybody back at the same moment, so that only its result tells of the last breath and the last way out. */
   end(mixer: Pick<Mixer, "play">, roster: readonly RosterEntry[], { end, players }: MatchResult): void {
     this.isFresh = false;
     for (const { id, life } of players) {
       const player = roster.find((one) => one.id === id);
-      if (player?.role !== "survivor" || this.last.get(`${id} life`) !== "up") continue;
-      this.hearLife(mixer, id, voiceOf(player), life, life === "dead");
+      if (player?.role === "survivor" && this.bodies.has(id)) this.hearLife(mixer, id, voiceOf(player), life, false);
     }
     if (end === "ghost-beaten") mixer.play("shock", { at: this.ghost?.mouth });
   }
@@ -110,6 +109,8 @@ export class Happenings {
       return;
     }
     const voice = voiceOf(player);
+    // They groan once more when the ghost has them by the throat.
+    if (this.was(`${id} is held`, session.victim === id) === false) mixer.play(`groan-${voice}`, { at: mouth, late: GRIP.takes / 1000 });
     this.hearLife(mixer, id, voice, life, lost);
     if (life !== "up") return;
     if (this.leans(id, SPEED) && helping) mixer.play("cloth", { at: feet });
@@ -127,7 +128,7 @@ export class Happenings {
     if (lost) mixer.play("hit", { at: mouth });
     if (lost && life === "up") mixer.play(`hurt-${voice}`, { at: mouth, late: 0.06 });
     if (before === "up" && life !== "escaped") mixer.play("fall", { at: feet, late: 0.2 });
-    if (before && life === "down") mixer.play(`groan-${voice}`, { at: mouth, late: 0.1 });
+    if (before === "up" && life === "down") mixer.play(`groan-${voice}`, { at: mouth, late: 0.1 });
     if (before && life === "dead") mixer.play(`dies-${voice}`, { at: mouth, late: 0.1 });
     if (before === "down" && life === "up") mixer.play(`effort-${voice}`, { at: mouth });
     if (before && life === "escaped") mixer.play("exit-opens", { at: nearest(EXITS, feet) });

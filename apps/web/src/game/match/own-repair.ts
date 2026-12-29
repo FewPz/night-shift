@@ -93,7 +93,7 @@ export class OwnRepair {
     const seat = this.mayBegin(now) && this.seatFor(rackId, from);
     if (!seat) return;
     [this.rack, this.place] = [rackId, seat.place];
-    this.errand = new Errand(seat, (seat.turn * Math.PI) / 180, now);
+    this.errand = new Errand(seat, (seat.turn * Math.PI) / 180, now, this.session.ping);
     this.last = undefined;
   }
 

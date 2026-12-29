@@ -130,6 +130,11 @@ export class ThingView {
     group.scale.setScalar(1);
   }
 
+  /** A white line around it, for whoever could take it. */
+  outline(): Group {
+    return this.puppet.outline();
+  }
+
   /** `from` is where its light is measured, and `more` is added to that. */
   shine(from?: Vector3, more?: Color): void {
     this.puppet.shine(from, more);

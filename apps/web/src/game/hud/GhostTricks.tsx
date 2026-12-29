@@ -50,7 +50,7 @@ export function GhostTricks({ session, blocked }: { session: MatchSession; block
       }
       const chosen = SCREENS[Number(/^Digit([1-9])$/.exec(event.code)?.[1]) - 1];
       if (chosen) session.useTrick("screen", chosen.id);
-      if (chosen || ["KeyR", "Tab", "Digit0"].includes(event.code)) {
+      if (chosen || ["KeyR", "Digit0"].includes(event.code)) {
         event.preventDefault();
         setChooses(false);
       }
