@@ -11,7 +11,9 @@ beforeAll(async () => {
   ({ db } = await createTestDatabase());
   ({ app, createBrowser, signIn } = createTestApp(db));
 });
-beforeEach(() => db.delete(matches));
+beforeEach(async () => {
+  await db.delete(matches);
+});
 
 /** Sends a match the way the game-server does. */
 async function report(record: unknown, authorization: string | null = `Bearer ${SERVER_SECRET}`) {
