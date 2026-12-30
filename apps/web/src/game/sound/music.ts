@@ -5,13 +5,13 @@ import { MUSIC } from "./table";
 /** Notes are given to the browser so many seconds ahead, because a page that draws a building is not on time. That is looked after so often, in milliseconds. */
 const [AHEAD, OFTEN] = [1.5, 400];
 /** Seconds in which a piece comes, and in which it goes. */
-const COMES: Readonly<Record<Mood, number>> = { launch: 3, match: 5, late: 5, chase: 0.8, finale: 1.5, caught: 0.1, burnt: 0.1 };
+const COMES: Readonly<Record<Mood, number>> = { launch: 3, match: 5, late: 5, chase: 0.8, finale: 1.5, caught: 0.1, burnt: 0.1, fled: 0.1, dark: 0.1 };
 const GOES = 5;
 /** What comes all of a sudden does not wait for the last piece, which goes in so many times the seconds that the next one takes to come. */
 const MAKES_WAY = 10;
 const ALL = Object.keys(KEYS) as Instrument[];
 /** What has to be ready before a piece begins. The finale comes all of a sudden, so that a match gets everything ready for it. */
-export const BANDS: Readonly<Record<Mood, readonly Instrument[]>> = { launch: ["felt", "pad", "far"], match: ALL, late: ALL, chase: ALL, finale: ALL, caught: ALL, burnt: ALL };
+export const BANDS: Readonly<Record<Mood, readonly Instrument[]>> = { launch: ["felt", "pad", "far"], match: ALL, late: ALL, chase: ALL, finale: ALL, caught: ALL, burnt: ALL, fled: ALL, dark: ALL };
 
 interface Playing {
   mood: Mood;

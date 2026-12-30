@@ -34,9 +34,9 @@ type Random = () => number;
 
 /**
  * The moments that have music: the launch page, a match, the time when most of its servers run, when the ghost is after somebody, the finale, and
- * the two scenes after a match. All of it is in D minor, so that one can go over into the other.
+ * the four scenes after a match. All of it is in D minor, so that one can go over into the other.
  */
-export const PIECES = { launch, match, late, chase, finale, caught, burnt } satisfies Record<string, (random: Random) => Piece>;
+export const PIECES = { launch, match, late, chase, finale, caught, burnt, fled, dark } satisfies Record<string, (random: Random) => Piece>;
 export type Mood = keyof typeof PIECES;
 
 const some = (random: Random, from: number, to: number) => from + (to - from) * random();
@@ -219,14 +219,14 @@ function chase(random: Random): Piece {
   };
 }
 
-/** The scenes last so many seconds, and their pieces go on while everybody looks at what they have earned. Then nobody plays any more. */
-export const SCENE_LASTS = 8.4;
+/** The scenes last so many seconds, see `lastsFor`, and their pieces go on while everybody looks at what they have earned. Then nobody plays any more. */
+export const SCENE_LASTS = { caught: 8.4, burnt: 8.4, fled: 9, dark: 6.9 } as const;
 export const THEME_LASTS = 26;
-function once(first: readonly Note[], then: readonly Note[]): Piece {
+function once(lasts: number, first: readonly Note[], then: readonly Note[]): Piece {
   let part = 0;
   return () => {
     const now = [first, then][part++] ?? [];
-    return { seconds: part === 1 ? SCENE_LASTS : THEME_LASTS - SCENE_LASTS, notes: [...now] };
+    return { seconds: part === 1 ? lasts : THEME_LASTS - lasts, notes: [...now] };
   };
 }
 const note = (on: Instrument, at: number, key: number, decibels: number, side = 0): Note => ({ on, at, key, decibels, side });
@@ -237,6 +237,7 @@ const blow = (at: number, key: number, loud = 0): Note[] => [note("drum", at, 31
 function caught(): Piece {
   const steps = [0.5, 1.25, 1.95, 2.55, 2.95];
   return once(
+    SCENE_LASTS.caught,
     [
       ...blow(0, 38, -1), note("pad", 0, 38, -3, -0.4), note("pad", 0.2, 44, -8, 0.4), note("scrape", 0, 50, -9, 0.6),
       ...steps.map((at, i) => note("pulse", at, 38 + (i > 2 ? 1 : 0), -5 + i, 0)),
@@ -257,6 +258,7 @@ function caught(): Piece {
 /** It is over. It begins as if the ghost would stand up again, the fire lifts it, and what is left is a chord that has no sorrow in it. */
 function burnt(): Piece {
   return once(
+    SCENE_LASTS.burnt,
     [
       ...blow(0, 38, -3), note("pad", 0, 38, -4, -0.4), note("far", 0.9, 63, -9, 0.6), note("felt", 1.75, 39, -3, -0.2),
       ...blow(2.4, 38, 1), note("pad", 2.4, 46, -4, 0.4), note("pad", 2.4, 53, -7, -0.4),
@@ -269,6 +271,45 @@ function burnt(): Piece {
       note("felt", 0.1, 38, -1, -0.2), note("pad", 0, 38, -3, -0.4), note("pad", 0.3, 45, -5, 0.4), note("pad", 0.6, 57, -8, 0),
       ...([[3, 69], [3.9, 74], [4.8, 76], [6.6, 69], [8.6, 71], [9.5, 74], [10.4, 69], [12.4, 62]] as const).map(([at, key]) => note("felt", at, key, -4, 0.15)),
       note("felt", 6.6, 43, -6, -0.2), note("felt", 12.4, 38, -5, -0.2), note("pad", 6.6, 43, -6, 0.3), note("pad", 6.9, 50, -8, -0.3),
+    ],
+  );
+}
+
+/** Somebody has got out. It runs with them, opens up with the door, and only the last chord is bright: it is morning. */
+function fled(): Piece {
+  return once(
+    SCENE_LASTS.fled,
+    [
+      ...blow(0, 38, -4), note("pad", 0, 38, -6, -0.4), note("rise", 0, 49.6, -11, 0.2),
+      ...Array.from({ length: 23 }, (_, i) => note("pulse", 0.22 * i, i % 8 > 5 ? 41 : 38, -8 + 0.25 * i - (i % 2 ? 4 : 0), i % 2 ? 0.2 : -0.2)),
+      ...Array.from({ length: 12 }, (_, i) => note("drum", 0.44 * i, 31, -9 + 0.5 * i)),
+      note("pad", 0.4, 50, -9, 0.4), note("pad", 1.7, 57, -8, -0.4), note("pad", 2.4, 46, -6, 0.4), note("pad", 3.7, 48, -6, -0.4),
+      ...([[2.4, 62], [3.06, 65], [3.72, 67], [4.38, 69], [4.82, 72]] as const).map(([at, key]) => note("felt", at, key, -3, 0.2)),
+      note("felt", 5.05, 38, 2, -0.1), note("drum", 5.05, 31, 2), note("pad", 5, 50, -2, -0.4), note("pad", 5.05, 57, -3, 0.4), note("pad", 5.1, 54, -5, 0),
+      note("felt", 5.05, 74, -2, 0.2), note("felt", 5.05, 66, -4, -0.2), note("felt", 6.2, 73, -5, 0.2), note("felt", 6.9, 69, -5, 0.2), note("felt", 7.7, 38, -3, -0.2),
+    ],
+    [
+      note("felt", 0.1, 38, -2, -0.2), note("pad", 0, 50, -5, -0.4), note("pad", 0.2, 57, -7, 0.4), note("pad", 0.4, 54, -9, 0),
+      ...([[3, 66], [3.9, 69], [4.8, 74], [6.6, 71], [8.4, 67], [9.3, 69], [10.2, 66], [12.4, 62]] as const).map(([at, key]) => note("felt", at, key, -5, 0.15)),
+      note("felt", 6.6, 43, -7, -0.2), note("pad", 6.6, 43, -8, 0.3), note("felt", 9.3, 45, -7, -0.2), note("felt", 12.4, 38, -6, -0.2), note("pad", 12, 50, -9, -0.3),
+    ],
+  );
+}
+
+/** Time is up. A step down for every lamp, then nothing at all, and then it is there. */
+function dark(): Piece {
+  return once(
+    SCENE_LASTS.dark,
+    [
+      note("pad", 0, 38, -5, -0.4), note("pad", 0.1, 45, -9, 0.4), note("far", 0.5, 69, -9, 0.5), note("felt", 0, 50, -6, -0.2),
+      ...([[1.4, 46], [2.5, 44], [3.4, 41], [4.1, 39]] as const).flatMap(([at, key], i) => [note("felt", at, key, -4 + i, 0), note("drum", at, 31, -4 + i, 0)]),
+      note("far", 2.7, 68, -9, -0.5), note("scrape", 2.6, 50, -12, 0.4),
+      ...blow(5, 38, 2), note("felt", 5, 74, -2, 0.3), note("felt", 5, 75, -2, -0.3), note("scrape", 5, 51, -3, 0.5), note("pad", 5, 39, -3, -0.4),
+    ],
+    [
+      ...blow(0.1, 38, -2), note("pad", 0.2, 38, -5, -0.4), note("pad", 0.4, 44, -9, 0.4),
+      ...([[2.6, 62], [4.1, 63], [6.6, 62], [8.1, 58], [10.6, 57], [13, 50]] as const).map(([at, key]) => note("felt", at, key, -5, 0.15)),
+      note("felt", 6.6, 34, -7, -0.2), note("felt", 13, 38, -6, -0.2), note("far", 9, 69, -13, 0.6), note("deep", 5, 26, -8),
     ],
   );
 }

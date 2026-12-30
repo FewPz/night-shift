@@ -315,6 +315,14 @@ export const EFFECTS = {
   hurries: () => takes(2, (n) => finish(add(0.5, [knock(1750 - 420 * n, 0.012, [1, 1.62, 2.4])], [thump(92 - 8 * n, 0.035), 0.8], [burst("low", 1400, 0.006), 0.6]))),
   ready: () => [finish(add(1.6, [felt(pitchOf(62)), 0.8], [felt(pitchOf(69)), 0.7, 0.11]), { to: 0.6 })],
 
+  // Two birds in front of the building, who do not know of anything.
+  birds: () => {
+    const sings = (hz: number, notes: number) =>
+      add(notes * 0.13 + 0.2, ...Array.from({ length: notes }, (_, n) => [by(tone(0.1, (t) => hz * (1 + 0.16 * sin(2 * PI * (9 * t + n / 3)) - 1.4 * t)), swells(0.045, 0.022)), some(0.5, 1), n * 0.13 + some(0, 0.02)] as const));
+    const song = add(3.6, [sings(3900, 5)], [sings(3100, 3), 0.6, 0.9], [sings(4200, 6), 0.8, 1.7], [sings(3200, 4), 0.5, 2.8]);
+    return [finish(add(4.4, [song], [echo(song, 1.2, 3000), 0.4]), { to: 0.8 })];
+  },
+
   // Pages.
   button: () => takes(2, (n) => finish(add(0.12, [knock(1250 + 180 * n, 0.003)], [burst("low", 900, 0.006), 0.8], [knock(900, 0.003), 0.25, 0.055]))),
   paper: () =>

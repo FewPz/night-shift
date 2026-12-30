@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { lastsFor } from "../src/game/scene/ending";
 import { BANDS } from "../src/game/sound/music";
 import { KEYS, type Mood, type Note, PIECES, SCENE_LASTS, THEME_LASTS } from "../src/game/sound/pieces";
 
@@ -44,15 +43,14 @@ describe("music", () => {
   });
 
   test("what is played in a scene ends, and is always the same", () => {
-    for (const mood of ["caught", "burnt"] as const) {
+    for (const mood of ["caught", "burnt", "fled", "dark"] as const) {
       const notes = notesOf(mood, 200);
       expect(Math.max(...notes.map(({ at }) => at))).toBeLessThan(THEME_LASTS);
       // It is there at once, and nobody waits for it for long as long as the scene lasts.
-      const begins = [...new Set(notes.map(({ at }) => at))].sort((a, b) => a - b).filter((at) => at < SCENE_LASTS);
+      const begins = [...new Set(notes.map(({ at }) => at))].sort((a, b) => a - b).filter((at) => at < SCENE_LASTS[mood]);
       expect(begins[0]).toBe(0);
       expect(notesOf(mood, 200)).toEqual(notes);
     }
-    for (const name of ["caught", "burnt"] as const) expect(lastsFor(name)).toBe(SCENE_LASTS);
   });
 
   test("is hardly there in a match, and drives on in the finale", () => {
