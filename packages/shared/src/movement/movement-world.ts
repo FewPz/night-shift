@@ -20,7 +20,8 @@ export interface Gait {
   passesDoors: boolean;
 }
 export const SURVIVOR_GAIT: Gait = { walk: WALK_SPEED, run: RUN_SPEED, tires: true, seeks: false, passesDoors: false };
-export const GHOST_GAIT: Gait = { walk: 2.5, run: 5, tires: false, seeks: true, passesDoors: true };
+/** Whoever runs gets away from it, until they are out of breath or it has all of its blood seek. */
+export const GHOST_GAIT: Gait = { walk: 2.5, run: 3.8, tires: false, seeks: true, passesDoors: true };
 /** The same ghost once enough servers run again. */
 export const FINALE_GAIT: Gait = { ...GHOST_GAIT, walk: GHOST_GAIT.walk * 1.1, run: GHOST_GAIT.run * 1.1 };
 /** How much faster somebody runs who has just had a coffee. */

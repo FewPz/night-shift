@@ -224,6 +224,13 @@ describe("MovementWorld", () => {
       expect(faster()).toBeCloseTo(SEEK.steps, 2);
     });
 
+    test("only with all of it does the ghost catch up with somebody who runs", () => {
+      const speed = (steps: number) => GHOST_GAIT.run + steps * SEEK.faster;
+      expect(speed(0)).toBeGreaterThan(WALK_SPEED);
+      expect(speed(SEEK.steps - 1)).toBeLessThan(RUN_SPEED + 1e-6);
+      expect(speed(SEEK.steps)).toBeGreaterThan(RUN_SPEED);
+    });
+
     test("stays for a while out of sight, and then goes step by step", () => {
       Object.assign(state, { sees: true, seek: 1 });
       go(1);

@@ -46,7 +46,7 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 - [x] Survivors jog at their normal speed, leaning ahead with bent elbows, run with Shift, and walk only
       when they crouch
 - [x] Crouch with C, and stamina for running. No action on Ctrl
-- [x] The ghost is slightly faster than survivors
+- [x] The ghost is slower than survivors who run, and slightly faster with all of its blood seek
 - [x] Attack of the ghost: reach, pause, hits judged by the server with allowance for delay
 - [x] Four blows bring a survivor down, and teammates can revive them
 - [x] The last blow brings a survivor to their knees, and the ghost holds them there while the camera goes
