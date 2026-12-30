@@ -42,6 +42,19 @@ SurfaceImperfections004, SurfaceImperfections005, SurfaceImperfections009, Surfa
 - Boxes, servers, doors and the lifts: Vehicle_Car_Button 01 and 02, Vehicle_Car_Button_Movement 01 and 02, Vehicle_Car_Glove_Box_Interior 01 to 03, Vehicle_Car_Keys 01 and 03, Vehicle_Car_Seat_Belt 01, Vehicle_Car_Trunk_Open_Button, Vehicle_Truck_Back_Door_Closing_Exterior 01 and 03, Vehicle_Truck_Body_Movement_Interior 01 to 03, Vehicle_Truck_Buttons_Interior 01, 03, 05, 06, 09 to 11, 13 and 15, Vehicle_Truck_Door_Closing_Exterior 04 and 05, Vehicle_Truck_Door_Opening_Interior 01 and 02, Vehicle_Truck_Keys_Interior 02 and 04, Vehicle_Truck_Seat_Belt 01, Vehicle_Truck_Sliding_Door_Closing 02, Vehicle_Truck_Sliding_Door_Opening 02, Vehicle_Truck_Trunk_Closing 03 and 08, Vehicle_Truck_Trunk_Opening 01 and 04
 - Cloth: Backpack_Medium_Polyester_Drop, Backpack_Small_Polyester_PickUp, Cloth_Coat_PickUp, Cloth_Winter_Coat_Throw_Moderate
 
+### OpenGameArt, CC0 1.0
+
+Each one is found at `https://opengameart.org/content/<name>`. Licence: <https://creativecommons.org/publicdomain/zero/1.0/>.
+
+- The ghost: ghostly-humming, ghostly-cackle-laugh-1 and female-scream-1 by Nocturnal_Vanguard, ghost-monster-voice-moaning-growling by qubodup, female-high-pitched-scream-sfx by WuxiaScrub
+- The scenes after a match: jumpscare-sound by Orcblood Finegold, horror-hit-soundpack-1 by psychhead_, flare-ignition by qubodup, catching-fire by themightyglider
+- The building at night: 100-cc0-sfx-2 by rubberduck, tree-creaking by AntumDeluge, weird-chanting-sound by primbal, lost-in-a-bad-place-horror-ambience-loop by congusbongus
+
+### Wikimedia Commons
+
+- "Mating call of a male Tokay gecko (Gekko gecko)" by Richard Ling, public domain
+- "Demonic Woman Scream" by nick121087 and "ahhh" by UncleSigmund, CC0 1.0
+
 ## Typefaces, SIL Open Font License 1.1
 
 - Sarabun Regular and Bold, Copyright 2018 The Sarabun Project Authors, <https://github.com/cadsondemak/Sarabun>

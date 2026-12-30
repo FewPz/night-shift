@@ -112,6 +112,8 @@ export interface ItemUse {
 export interface MatchResult {
   end: MatchEnd;
   players: readonly { id: string; name: string; role: Role; life: Life; score: number }[];
+  /** The clothes of whoever got out last, or of whom the ghost killed last if nobody did. The scene after the match shows them. */
+  last?: Look;
 }
 
 export interface SearchPress {

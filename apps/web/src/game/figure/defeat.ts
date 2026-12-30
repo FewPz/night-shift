@@ -8,6 +8,8 @@ const SIDES = ["L", "R"] as const;
 
 /** Seconds from the last hit on: until it is thrown back, on its knees, on its face, and gone. It sinks from a little later on. The server ends the match then. */
 export const DEFEAT = { thrown: 0.35, kneels: 0.88, lies: 1.5, sinks: 1.6, gone: GHOST_FALLS_MS / 1000 - 0.1 } as const;
+/** Seconds until it is on its knees, where it stays in the scene after the match, and shakes. */
+const STAYS = DEFEAT.kneels + 0.05;
 /** How far it sinks, so that nothing of it is left over the floor, in metres. */
 const DEEP = 0.5;
 /** How much of the first pose is left when the last hit came from behind. */
@@ -73,6 +75,10 @@ const ASIDE = { L: at(-1, 0.3, 0), R: at(1, 0.3, 0) } as const;
 export class Defeat {
   /** Seconds since the last hit, or -1. */
   since = -1;
+  /** It stays on its knees for as long as this is set, and does not fall on its face. */
+  kneels = false;
+  /** Seconds for which it has done so. */
+  private knelt = 0;
   /** The last hit came from behind it. */
   fromBehind = false;
   private readonly limbs: Record<"leg" | "arm", Record<"L" | "R", Limb>>;
@@ -100,7 +106,9 @@ export class Defeat {
 
   update(falls: boolean, delta: number): void {
     this.since = !falls ? -1 : this.since < 0 ? 0 : this.since + delta;
+    this.knelt = this.kneels && this.since > STAYS ? this.knelt + delta : 0;
     if (this.since < 0) return;
+    if (this.kneels) this.since = Math.min(this.since, STAYS);
     const { bones, since, goal, pole, turn, place, end, limbs } = this;
     const back = smoothstep(since, 0, DEFEAT.thrown * 0.8) * (this.fromBehind ? FROM_BEHIND : 1);
     const drops = clamp((since - DEFEAT.thrown * 0.75) / (DEFEAT.kneels - DEFEAT.thrown * 0.75), 0, 1);
@@ -120,6 +128,7 @@ export class Defeat {
     const shakes = (from: number) => (since > from ? Math.sin((since - from) * 34) * Math.exp(-(since - from) * 11) : 0);
     bones["chest"]!.rotation.x += 0.05 * shakes(DEFEAT.kneels) + 0.02 * shakes(DEFEAT.lies);
     bones["head"]!.rotation.x -= 0.16 * shakes(DEFEAT.kneels);
+    if (this.knelt > 0) this.rise();
 
     for (const side of SIDES) {
       const foot = this.feet[side];
@@ -147,6 +156,19 @@ export class Defeat {
       limbs.arm[side].reach(goal, pole.lerpVectors(bent, flat, lies));
       bones[`hand${side}`]!.quaternion.copy(placeOf(bones[`elbow${side}`]!, place).turn.invert()).multiply(turn);
     }
+  }
+
+  /** On its knees it lifts its face to the ceiling once more, and trembles the more, the longer it takes. */
+  private rise(): void {
+    const { bones, knelt } = this;
+    const up = smootherstep(knelt, 0.5, 2.6);
+    const trembles = (0.3 + 0.7 * smoothstep(knelt, 0.6, 3)) * (Math.sin(knelt * 31) * 0.6 + Math.sin(knelt * 47 + 1) * 0.4);
+    bones["spine"]!.rotation.x += 0.2 * up;
+    bones["chest"]!.rotation.x += 0.38 * up + 0.012 * trembles;
+    bones["chest"]!.rotation.z += 0.01 * trembles;
+    bones["neck"]!.rotation.x += 0.5 * up;
+    bones["head"]!.rotation.x += 0.62 * up;
+    bones["head"]!.rotation.z += 0.03 * trembles - 0.1 * up;
   }
 
   /** Brings an ankle to its place, with the knee as far to the front as the floor lets it. */

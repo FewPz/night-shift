@@ -1394,6 +1394,86 @@
     font-size: clamp(1rem, 0.75rem + 0.6vw, 1.6rem);
     font-weight: 700;
   }
+  /* The scene after a match, and who has won. */
+  .ending {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    overflow: clip;
+  }
+  /* As wide as a film. */
+  .ending::before,
+  .ending::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 9vh;
+    background: #000;
+  }
+  .ending::after {
+    inset: auto 0 0;
+  }
+  .ending-dark {
+    position: absolute;
+    inset: 0;
+    background: #000;
+  }
+  .ending[data-stage="scene"] .ending-dark {
+    animation:
+      ending-fades 1.1s 0.35s ease-in-out both,
+      ending-fades 0.8s calc(var(--lasts) - 0.85s) ease-in reverse forwards;
+  }
+  @keyframes ending-fades {
+    to {
+      opacity: 0;
+    }
+  }
+  .ending-verdict {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 0.35em;
+    color: #d9cfc4;
+    font-size: clamp(1.1rem, 0.8rem + 1vw, 2rem);
+    text-align: center;
+    animation: ending-says 1.1s 0.15s ease-out both;
+  }
+  .ending-verdict strong {
+    color: #f4eee0;
+    font-size: 3.1em;
+    line-height: 1.5;
+  }
+  .ending[data-end="all-dead"] strong {
+    color: var(--color-blood);
+  }
+  @keyframes ending-says {
+    from {
+      opacity: 0;
+      scale: 1.06;
+    }
+  }
+  .ending-skip {
+    position: absolute;
+    right: 1.4em;
+    bottom: calc(4.5vh - 1em);
+    z-index: 1;
+    padding: 0.2em 0.6em;
+    color: #d9cfc4;
+    line-height: 1.6;
+    opacity: 0.7;
+  }
+  .ending-skip:is(:hover, :focus-visible) {
+    opacity: 1;
+  }
+  .ending-skip kbd {
+    margin-right: 0.35em;
+    padding: 0.05em 0.5em;
+    border: 1px solid currentColor;
+    border-radius: 0.25em;
+    font-size: 0.85em;
+  }
   .intro-page {
     --pace: 1.2s;
     position: relative;

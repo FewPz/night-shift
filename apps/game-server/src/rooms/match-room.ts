@@ -3,6 +3,7 @@ import {
   FULL_HEALTH,
   INTRO_MS,
   isLook,
+  type Look,
   isRole,
   LEAST_PLAYERS,
   type MatchEnd,
@@ -144,7 +145,10 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
         this.repairs.stop(sessionId);
         this.stopDoing(sessionId);
       },
-      bury: (sessionId) => this.things.drop(sessionId),
+      bury: (sessionId) => {
+        this.lastDead = this.state.players.get(sessionId)?.look;
+        this.things.drop(sessionId);
+      },
     });
     private readonly items = new Items(this.state, {
       show: (use) => this.broadcast(ServerMessage.ItemUsed, use),
@@ -157,7 +161,9 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       if (what === "eats") return this.items.feed(sessionId);
       if (what === "boards" || what === "alights") return;
       if (what !== "escapes") return this.closets.done(sessionId, what, performance.now());
-      this.state.players.get(sessionId)!.life = "escaped";
+      const player = this.state.players.get(sessionId)!;
+      player.life = "escaped";
+      this.lastOut = player.look;
       this.things.drop(sessionId);
     });
     private readonly closets = new Closets(this.state, {
@@ -189,6 +195,9 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
     private playerIds = new Map<string, string>();
     /** When the match began, in milliseconds since the epoch. */
     private beganAt = 0;
+    /** What whoever got out last wears, and whoever died last on the floor. Those who only left the room are not shown. */
+    private lastOut: Look | undefined;
+    private lastDead: Look | undefined;
 
     static override async onAuth(
       token: string,
@@ -363,6 +372,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       for (const [sessionId, player] of this.state.players) this.cast.set(sessionId, player);
       this.playerIds = new Map([...this.seats].map(([sessionId, { playerId }]) => [sessionId, playerId]));
       this.beganAt = Date.now();
+      this.lastOut = this.lastDead = undefined;
       const [lair, ...places] = drawSpawns(this.state.players.size - 1);
       for (const player of this.state.players.values()) {
         const place = player.role === "ghost" ? lair : places.pop()!;
@@ -402,7 +412,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       this.cast.clear();
       this.state.phase = "waiting";
       this.settle();
-      this.broadcast(ServerMessage.MatchOver, { end, players } satisfies MatchResult);
+      this.broadcast(ServerMessage.MatchOver, { end, players, last: end === "escaped" ? this.lastOut : end === "all-dead" ? this.lastDead : undefined } satisfies MatchResult);
       void sendMatch({
         matchId: crypto.randomUUID(),
         end,

@@ -295,6 +295,34 @@ export const EFFECTS = {
     return [level(settled(add(both, [heard, 0.5], [echo(heard, 2, 1100), 0.6])))];
   },
 
+  // From somewhere in the building: an old telephone that stops when nobody comes, and somebody who walks upstairs, where nobody is.
+  phone: () => {
+    const ring = (long: number) => {
+      const strikes = Array.from({ length: Math.floor(long * 22) }, (_, n) => [knock(n % 2 ? 1180 : 1490, 0.05, [1, 2.02, 2.97]), some(0.7, 1), n / 22] as const);
+      return add(long + 0.4, ...strikes);
+    };
+    const rings = add(7.4, [ring(1.1)], [ring(1.1), 1, 2.6], [ring(0.45), 1, 5.2]);
+    return [finish(filter(add(9, [rings, 0.25], [echo(filter(rings, "low", 2100), 3, 1200)]), "low", 1500), { to: 1 })];
+  },
+  overhead: () =>
+    takes(2, (n) => {
+      const steps = Array.from({ length: 6 + 2 * n }, (_, i) => [add(0.5, [thump(some(62, 74), 0.05), 0.5], [burst("low", 900, 0.03), 1.3], [knock(some(300, 380), 0.03, [1, 1.7, 2.6]), 0.5]), some(0.6, 1), i * (0.62 + 0.1 * n) + some(0, 0.05)] as const);
+      const walks = add(6.5, ...steps);
+      return finish(filter(add(8, [walks], [echo(walks, 1.6, 700), 0.6]), "low", 800), { to: 0.8 });
+    }),
+  // What everybody hears: one more server runs, time runs out, and somebody is ready.
+  progress: () => [finish(add(4.5, [felt(pitchOf(50)), 0.9], [felt(pitchOf(57)), 0.7, 0.16], [felt(pitchOf(64)), 0.55, 0.32], [thump(49, 0.14), 0.5]), { to: 1.5 })],
+  hurries: () => takes(2, (n) => finish(add(0.5, [knock(1750 - 420 * n, 0.012, [1, 1.62, 2.4])], [thump(92 - 8 * n, 0.035), 0.8], [burst("low", 1400, 0.006), 0.6]))),
+  ready: () => [finish(add(1.6, [felt(pitchOf(62)), 0.8], [felt(pitchOf(69)), 0.7, 0.11]), { to: 0.6 })],
+
+  // Two birds in front of the building, who do not know of anything.
+  birds: () => {
+    const sings = (hz: number, notes: number) =>
+      add(notes * 0.13 + 0.2, ...Array.from({ length: notes }, (_, n) => [by(tone(0.1, (t) => hz * (1 + 0.16 * sin(2 * PI * (9 * t + n / 3)) - 1.4 * t)), swells(0.045, 0.022)), some(0.5, 1), n * 0.13 + some(0, 0.02)] as const));
+    const song = add(3.6, [sings(3900, 5)], [sings(3100, 3), 0.6, 0.9], [sings(4200, 6), 0.8, 1.7], [sings(3200, 4), 0.5, 2.8]);
+    return [finish(add(4.4, [song], [echo(song, 1.2, 3000), 0.4]), { to: 0.8 })];
+  },
+
   // Pages.
   button: () => takes(2, (n) => finish(add(0.12, [knock(1250 + 180 * n, 0.003)], [burst("low", 900, 0.006), 0.8], [knock(900, 0.003), 0.25, 0.055]))),
   paper: () =>
@@ -303,6 +331,53 @@ export const EFFECTS = {
       const crackles = scatter(0.5, 80, () => some(0.02, 0.42), () => burst("band", some(1400, 5200), some(0.0008, 0.004), 1.2), slides);
       return finish(filter(add(0.5, [crackles], [filter(by(hiss(0.5), slides), "band", 3000, 0.6), 0.2]), "low", 7000), { from: 0.01, to: 0.08 });
     }),
+  // The scenes after a match.
+  // Two low notes that rub against each other, and a room that breathes. It comes nearer for as long as it lasts.
+  dread: () => {
+    const long = 10;
+    const [slow, moves] = [wavers(long, 0.7), wavers(long, 2)];
+    const strings = pitches(long, [[36.7, 1], [38.9, 0.55], [73.4, 0.8], [77.8, 0.6], [146.8, 0.3], [155.6, 0.3], [220, 0.09], [233, 0.11], [311, 0.05]].map(([hz, loud]) => ({ hz: hz!, loud: loud!, from: random() })));
+    // Small speakers do not play the lowest of it, only what it adds above.
+    const low = filter(strings.map((x) => tanh(3 * x)), "low", (t) => 500 + 110 * t);
+    const breath = filter(by(hiss(long), (t) => 0.2 + 0.8 * moves(t)), "band", (t) => 260 + 260 * slow(t), 3);
+    return [finish(by(add(long, [filter(filter(low, "high", 110), "high", 110), 0.7], [breath, 0.7]), (t) => (0.45 + 0.55 * between(0, 6, t)) * (0.75 + 0.25 * slow(t)) * between(long, 8.4, t)), { from: 0.5, to: 1 })];
+  },
+  // It lasts as long as `CLIMBS` in `score.ts`, and stops at once.
+  climbs: () => {
+    const long = 2.4;
+    const shakes = wavers(long, 19);
+    const bows = [50, 51, 57, 62.4, 63].map((key, i) => {
+      const hz = pitchOf(key);
+      return [by(tone(long, (t) => hz * 2 ** (1.1 * (t / long) ** 1.6) * (1 + 0.008 * sin(2 * PI * (5 + 0.6 * i) * t)), (turns) => tanh(2.4 * sin(2 * PI * turns))), (t) => 0.5 + 0.5 * shakes(t + 0.013 * i)), 0.2] as const;
+    });
+    const air = filter(hiss(long), "band", (t) => 400 + 2800 * (t / long) ** 2, 1.4);
+    return [finish(by(filter(add(long, ...bows, [air, 0.35]), "low", (t) => 500 + 4200 * (t / long) ** 2), (t) => (t / long) ** 2.2), { from: 0.1, to: 0.03 })];
+  },
+  gore: () =>
+    takes(3, (n) => {
+      const wet = wavers(0.5, 45);
+      const tears = filter(by(hiss(0.5), (t) => between(0, 0.012, t) * exp(-t / 0.09) * (0.3 + 0.7 * wet(t))), "band", (t) => 900 + 200 * n + 1500 * exp(-t / 0.05), 1.3);
+      const drops = scatter(0.6, 14, () => 0.03 + 0.45 * random() ** 1.6, () => bubble(some(280, 900), some(0.006, 0.02), 4), (t) => exp(-t / 0.25));
+      return finish(add(0.65, [thump(52 + 5 * n, 0.09), 1], [burst("low", 1700, 0.014), 0.9], [tears, 1.3], [drops, 0.5], [knock(2100 + 240 * n, 0.03, [1, 1.52]), 0.05]), { to: 0.1 });
+    }),
+  burns: () => {
+    const long = 7;
+    const [licks, gusts] = [wavers(long, 10), wavers(long, 2.5)];
+    const roar = filter(by(hiss(long), (t) => 0.3 + 0.35 * licks(t) + 0.5 * gusts(t)), "low", (t) => 330 + 420 * gusts(t) + 200 * licks(t));
+    const crackles = scatter(long, 190, () => some(0, long - 0.06), () => burst("band", some(1100, 4600), some(0.0007, 0.004)));
+    const cracks = scatter(long, 14, () => some(0, long - 0.2), () => add(0.15, [burst("low", some(1200, 2600), 0.006)], [knock(some(380, 800), 0.008), 0.4]));
+    return [level(seamless(add(long, [roar, 1.5], [crackles, 0.7], [cracks, 0.9]), 1))];
+  },
+  // Flakes in the air, and three notes that let go.
+  ashes: () => {
+    const long = 3.6;
+    const flakes = scatter(long, 90, () => some(0, long - 0.3), () => burst("band", some(2600, 6500), some(0.001, 0.006), 2), (t) => 1 - t / long);
+    const air = filter(by(hiss(long), (t) => between(0, 0.6, t) * between(long, 1.2, t)), "band", (t) => 2600 - 420 * t, 1.1);
+    const bells = [74, 69, 65].map((key, n) => [knock(pitchOf(key), 0.35, [1, 2.003]), 0.16, 0.25 + 0.75 * n] as const);
+    const all = add(long, [flakes, 0.35], [air, 0.35], ...bells);
+    return [finish(add(6, [all], [echo(all, 3, 2400), 0.45]), { from: 0.1, to: 1 })];
+  },
+
   // The last sound of a match, for whoever has won, and for whoever has not.
   won: () => [finish(add(7, [felt(pitchOf(50)), 0.8], [felt(pitchOf(57)), 0.6, 0.35], [felt(pitchOf(62)), 0.55, 0.7], [felt(pitchOf(66)), 0.5, 1.25], [felt(pitchOf(69)), 0.4, 1.9]), { to: 1.5 })],
   lost: () => [finish(add(7, [felt(pitchOf(38)), 1], [felt(pitchOf(39)), 0.45, 0.03], [felt(pitchOf(50)), 0.35, 1.1], [felt(pitchOf(56)), 0.3, 1.9], [thump(34, 0.5, 0.4), 0.5]), { to: 1.5 })],

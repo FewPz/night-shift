@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { BANDS } from "../src/game/sound/music";
-import { KEYS, type Mood, type Note, PIECES } from "../src/game/sound/pieces";
+import { KEYS, type Mood, type Note, PIECES, SCENE_LASTS, THEME_LASTS } from "../src/game/sound/pieces";
 
 /** Chance that is the same in every run. */
 const chances = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -39,6 +39,17 @@ describe("music", () => {
       };
       expect(new Set(parts(5)).size).toBeGreaterThan(40);
       expect(parts(5)).not.toEqual(parts(6));
+    }
+  });
+
+  test("what is played in a scene ends, and is always the same", () => {
+    for (const mood of ["caught", "burnt", "fled", "dark"] as const) {
+      const notes = notesOf(mood, 200);
+      expect(Math.max(...notes.map(({ at }) => at))).toBeLessThan(THEME_LASTS);
+      // It is there at once, and nobody waits for it for long as long as the scene lasts.
+      const begins = [...new Set(notes.map(({ at }) => at))].sort((a, b) => a - b).filter((at) => at < SCENE_LASTS[mood]);
+      expect(begins[0]).toBe(0);
+      expect(notesOf(mood, 200)).toEqual(notes);
     }
   });
 

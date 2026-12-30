@@ -43,6 +43,9 @@ const MANNERS = {
   shock: { count: 30, lasts: [0.2, 0.6], speed: [0.8, 3.6], apart: 1.6, size: [0.006, 0.022], grows: 0.4, falls: 1.5, slows: 2.5, shines: 1, square: true, colors: [[0.6, 0.85, 1.3], [1.2, 0.3, 0.35], [0.25, 1, 1.1]] },
   /** Glowing dust where a fire comes up. */
   embers: { count: 40, lasts: [0.5, 1.4], speed: [0.6, 2.6], apart: 1.1, size: [0.004, 0.009], grows: 0.3, falls: -1.6, slows: 1.4, shines: 1, colors: [[1.6, 0.6, 0.12], [1.3, 0.35, 0.05]] },
+  /** What a fire leaves of somebody: grey flakes that rise, and turn over in the air. */
+  ash: { count: 9, lasts: [1.4, 3.6], speed: [0.1, 0.75], apart: 0.95, size: [0.003, 0.015], grows: 0.7, falls: -0.22, slows: 0.9, shines: 0, square: true, lit: true, over: 0.15, around: 0.3, sways: 0.3, comes: 0.08, colors: [[0.09, 0.087, 0.084], [0.035, 0.034, 0.033], [0.012, 0.012, 0.012], [0.05, 0.048, 0.046]] },
+  sparks: { count: 6, lasts: [0.8, 2.4], speed: [0.3, 1.3], apart: 0.7, size: [0.004, 0.01], grows: 0.3, falls: -0.7, slows: 1.1, shines: 1, over: 0.15, around: 0.2, sways: 0.16, colors: [[2.6, 0.9, 0.16], [2, 0.5, 0.06]] },
   /** What trickles out of a gap that has not been open for years: grains, and the veil that they leave behind. */
   grit: { count: 14, lasts: [0.35, 0.6], speed: [0.1, 0.5], apart: 0.5, size: [0.0011, 0.0024], grows: 1, falls: 9.8, slows: 1, shines: 0, lit: true, over: 0.35, around: 0.05, dense: 1.6, colors: [[0.36, 0.31, 0.24], [0.24, 0.2, 0.16]] },
   dust: { count: 4, lasts: [0.7, 1.5], speed: [0.1, 0.35], apart: 0.6, size: [0.022, 0.04], grows: 3, falls: 0.35, slows: 3, shines: 0, lit: true, over: 0.3, around: 0.05, sways: 0.01, comes: 0.15, dense: 0.42, wisps: 1, colors: [[0.42, 0.33, 0.23]] },

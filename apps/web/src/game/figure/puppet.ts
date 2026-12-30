@@ -95,6 +95,12 @@ export class Puppet {
     this.uniforms.wounds.value = value;
   }
 
+  /** How much of it has burnt to ashes, from 0 to 1. What is mostly gone has no shadow. */
+  set burnt(value: number) {
+    this.uniforms.burnt.value = value;
+    for (const mesh of this.meshes) mesh.castShadow = value < 0.55;
+  }
+
   /** Whether it can be seen. Lamps on its bones stay in the scene all the same. */
   set shown(value: boolean) {
     for (const mesh of this.meshes) mesh.visible = value;

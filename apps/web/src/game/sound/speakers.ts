@@ -23,7 +23,7 @@ class Speakers {
   private opened: Awaited<ReturnType<typeof open>> | undefined;
   private readonly volumes: Record<Group, number> = { effects: 0, music: 0 };
   /** Every page has the music of the launch page until a match says something else. */
-  private mood: Mood = "launch";
+  private mood: Mood | undefined = "launch";
   private wanted: readonly Sound[] = ["button", "paper"];
 
   /** Waits for somebody who wants to hear something, and lets buttons and paper be heard. Returns what ends that. */
@@ -56,8 +56,8 @@ class Speakers {
     this.opened?.mixer.silence();
   }
 
-  /** Goes over to other music. */
-  play(mood: Mood): void {
+  /** Goes over to other music, or to none. */
+  play(mood: Mood | undefined): void {
     this.mood = mood;
     this.settle();
   }

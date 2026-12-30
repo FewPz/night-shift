@@ -1,4 +1,4 @@
-import { DOING_MS, EXITS_PER_MATCH, GHOST_FALLS_MS, RACKS_NEEDED, SCORES } from "@night-shift/shared";
+import { DOING_MS, EXITS_PER_MATCH, GHOST_FALLS_MS, GRIP, KILL, RACKS_NEEDED, SCORES } from "@night-shift/shared";
 import { IT_BUILDING } from "@night-shift/shared/map";
 import { ClientMessage, type MatchResult, type MatchState, type PlayerState, ServerMessage } from "@night-shift/shared/net";
 import { matchMaker } from "colyseus";
@@ -71,8 +71,11 @@ test("whoever stands at a way out for long enough is out, once enough servers ru
   expect(state.phase).toBe("playing");
 
   goTo(second!, other!.at);
+  second!.look = "skirt";
   rooms[2]!.send(ClientMessage.Escape);
   await expect.poll(() => outcome(results), { timeout: DOING_MS.escapes + 1000 }).toEqual([["escaped", [["up", 0], ["escaped", SCORES.escape], ["escaped", SCORES.escape]]]]);
+  // The scene after the match shows whoever got out last.
+  expect(results[0]!.last).toBe("skirt");
   await expect.poll(() => rooms[1]!.state.phase).toBe("waiting");
   expect(state.waysOut.size).toBe(0);
   expect(rooms[1]!.state.players.get(rooms[1]!.sessionId)!.life).toBe("up");
@@ -88,6 +91,23 @@ test("nobody is left to help when the others are out", async () => {
   goTo(first!, waysOut(state)[0][0]!.at);
   rooms[1]!.send(ClientMessage.Escape);
   await expect.poll(() => outcome(results), { timeout: DOING_MS.escapes + 1000 }).toEqual([["escaped", [["up", 2 * SCORES.kill], ["escaped", SCORES.escape], ["dead", 0], ["dead", 0]]]]);
+});
+
+test("the result tells what the last one wore whom the ghost has killed, and not who only left", async () => {
+  const { rooms, results, ghost, people: [first] } = await play(2);
+  goTo(ghost, [14, 0, 26]);
+  goTo(first!, [14, 0, 26.75]);
+  Object.assign(first!, { look: "skirt", life: "down", health: 0 });
+  rooms[0]!.send(ClientMessage.Help, rooms[1]!.sessionId);
+  await expect.poll(() => first!.life, { timeout: GRIP.takes + KILL.hits + 1000 }).toBe("dead");
+  await rooms[2]!.leave();
+  await expect.poll(() => results.map(({ end, last }) => [end, last]), { timeout: KILL.ms + 1000 }).toEqual([["all-dead", "skirt"]]);
+}, 12_000);
+
+test("nobody is shown if they all left", async () => {
+  const { rooms, results } = await play(1);
+  await rooms[1]!.leave();
+  await expect.poll(() => results.map(({ end, last }) => [end, last])).toEqual([["all-dead", undefined]]);
 });
 
 test("only whom the ghost sees is chased", async () => {

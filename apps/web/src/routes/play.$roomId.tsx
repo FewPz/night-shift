@@ -6,6 +6,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExtern
 import { CustomToneMapping } from "three";
 import { NameDialog } from "../components/FormDialog";
 import { Lobby } from "../components/Lobby";
+import { MatchEnding, useEnding } from "../components/MatchEnding";
 import { MatchMenu } from "../components/MatchMenu";
 import { MatchResults } from "../components/MatchResults";
 import { Phrases } from "../components/Phrases";
@@ -99,6 +100,9 @@ const onCatch = (changed: () => void) => {
 function MatchView({ session }: { session: MatchSession }) {
   const { status, roster, phase, startsIn } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const waits = phase === "waiting";
+  const ending = useEnding(session, phase);
+  /** The scene after a match, and the words after that, cover all else. */
+  const covered = ending !== undefined && ending.stage !== "results";
   const faces = useNumbers(roster);
   const caught = useSyncExternalStore(onCatch, () => document.pointerLockElement !== null);
   const [drawn, setDrawn] = useState(false);
@@ -134,7 +138,7 @@ function MatchView({ session }: { session: MatchSession }) {
         className="scene"
         data-blurred={roster.some(({ isSelf, blurred }) => isSelf && blurred) || undefined}
       >
-        <MatchScene session={session} roster={roster} waits={waits} arrives={phase === "intro"} finale={session.finale} page={page} onReady={show} />
+        <MatchScene session={session} roster={roster} waits={waits} arrives={phase === "intro"} ending={ending?.stage === "scene" ? ending.scene : undefined} finale={session.finale} page={page} onReady={show} />
       </Canvas>
       <SearchPrompt ref={prompt} />
       <SkillRing ref={ring} />
@@ -144,18 +148,20 @@ function MatchView({ session }: { session: MatchSession }) {
       <ThingLabel ref={label} />
       <ActionHint ref={hint} />
       <Choice ref={choice} />
-      {phase === "playing" && <CurrentRoom session={session} />}
-      {drawn && <MatchHud session={session} faces={faces} />}
+      {phase === "playing" && !covered && <CurrentRoom session={session} />}
+      {drawn && !covered && <MatchHud session={session} faces={faces} />}
       {!drawn ? (
         <div className="absolute inset-0">
           <Notice text="กำลังเข้าไปในตึก…" waiting />
         </div>
-      ) : waits ? (
+      ) : covered ? null : waits ? (
         <Lobby session={session} roster={roster} faces={faces} startsIn={startsIn} names={names} />
       ) : (
         <MatchMenu session={session} roster={roster} hidden={caught || phase === "intro"} onPlay={play} />
       )}
-      {drawn && <MatchResults session={session} plays={!waits} />}
+      {drawn && ending && (covered
+        ? <MatchEnding ending={ending} />
+        : <MatchResults session={session} result={ending.result} onClose={ending.close} />)}
       <Intro role={roster.find(({ isSelf }) => isSelf)?.role ?? "survivor"} phase={phase} caught={caught} onPlay={play} />
       {status === "reconnecting" && (
         <p

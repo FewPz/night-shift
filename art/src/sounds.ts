@@ -7,6 +7,8 @@ import { CACHE } from "./sources";
 
 /** Their page has no address that a script could download them from, so somebody has to unpack them here, see CREDITS.md. */
 const RECORDINGS = join(CACHE, "nox-sound");
+/** Single recordings from many places, which CREDITS.md names as well. */
+const FREE = join(CACHE, "free-sound");
 const OUTPUT = join(import.meta.dir, "../../apps/web/src/assets/sounds");
 /** Seconds of silence before the first take and after each of them. The game finds them by that. */
 const [BEGINS, PAUSE] = [0.05, 0.3];
@@ -36,7 +38,10 @@ interface Cut {
 
 /** One take, without the silence around it. */
 function take(name: string, { from = 0, to = Infinity, above = 60, below, faster = 1, fades = 0.04, noise = 0.006, also }: Cut = {}): Wave {
-  let x: Wave = read(join(RECORDINGS, `${name}.wav`)).slice(Math.round(from * RATE), Math.round(to * RATE));
+  // Only the names in the second folder have an ending.
+  const file = name.includes(".") ? join(FREE, name) : join(RECORDINGS, `${name}.wav`);
+  if (!existsSync(file)) throw new Error(`${file} is missing, see CREDITS.md`);
+  let x: Wave = read(file).slice(Math.round(from * RATE), Math.round(to * RATE));
   x = filter(filter(x, "high", above), "high", above);
   if (below) x = filter(filter(x, "low", below), "low", below);
   if (faster !== 1) x = add(x.length / RATE / faster, [x, 1, 0, faster]);
@@ -69,11 +74,46 @@ const far = (dark: number) => (of: Wave) => add(of.length / RATE + 3, [echo(filt
 const heavy = (loud: number, at: number) => (of: Wave) =>
   add(of.length / RATE, [of], [by(tone(0.3, (t) => 48 + 60 * Math.exp(-t / 0.03)), (t) => Math.min(1, t / 0.004) * Math.exp(-t / 0.07)), loud, at]);
 
+/** A tape that somebody has played too often: its pitch drifts. */
+const worn = (of: Wave): Wave => {
+  let at = 0;
+  return of.map((_, i) => {
+    at += 1 + 0.018 * Math.sin((2 * Math.PI * 0.7 * i) / RATE) + 0.006 * Math.sin((2 * Math.PI * 4.3 * i) / RATE);
+    const n = Math.floor(at);
+    return (of[n] ?? 0) + ((of[n + 1] ?? 0) - (of[n] ?? 0)) * (at - n);
+  });
+};
+/** Out of the same screen, in an empty hall. */
+const hall = (how: (of: Wave) => Wave, seconds: number, loud: number) => (of: Wave) => {
+  const heard = how(of);
+  const all = heard.reduce((most, x) => Math.max(most, Math.abs(x)), 0);
+  return add(of.length / RATE + seconds * 0.7, [heard, 1 / all], [echo(filter(heard, "low", 1800), seconds, 1500), loud / all]);
+};
+/** The screen gives up: more and more is missing. */
+function failing(of: Wave): Wave {
+  const long = of.length / RATE;
+  const gaps = Array.from({ length: Math.ceil(long * 16) + 1 }, () => random());
+  let open = 1;
+  return broken(of).map((v, i) => v * (open += ((gaps[Math.floor((i / RATE) * 16)]! > 0.75 * (i / of.length) ** 1.5 ? 1 : 0.06) - open) * 0.01));
+}
+/** Comes and goes so slowly that nobody notices when. */
+const slowly = (seconds: number) => (of: Wave) => by(of, (t) => Math.sin((Math.PI / 2) * Math.min(1, t / seconds)) ** 2);
+/** So loud that it breaks up: what is too low for small speakers is heard by its overtones there. */
+const driven = (much: number, dark: number) => (of: Wave) => {
+  const loud = highest(of);
+  return filter(of.map((v) => Math.tanh((much * v) / loud)), "low", dark);
+};
+/** Several recordings at once, each as loud as it can be. */
+const together = (seconds: number, ...all: readonly (readonly [of: Wave, loud: number, at?: number])[]) => finish(add(seconds, ...all), { to: 0.3 });
+
 const [MAN, WOMAN, GHOST, CAR, TRUCK] = ["Voice_Male_V1", "Voice_Female_V1", "Voice_Male_V2", "Vehicle_Car", "Vehicle_Truck"] as const;
 const PANTS = { below: 9000, fades: 0.08 } as const;
 const BREATHES = { faster: 0.6, above: 90, fades: 0.4, also: rotten } as const;
 const CREAKS = { above: 200, faster: 0.8, fades: 0.1 } as const;
 const DISTANT = { fades: 0.8, noise: 0.02 } as const;
+const HUMS = { above: 120, faster: 0.88, fades: 0.5, also: hall((of) => broken(worn(of)), 2.6, 0.5) } as const;
+const SHRIEKS = { above: 200, fades: 0.3, also: hall(broken, 2, 0.45) } as const;
+const GLOOM = { above: 32, below: 900, fades: 8, noise: 0, also: slowly(6) } as const;
 
 /** What each sound is made of. A low `rate` and few `kbits` are enough for what has no high pitches. */
 const SOUNDS: Readonly<Record<string, { rate?: number; kbits?: number; takes: () => Wave[] }>> = {
@@ -139,6 +179,37 @@ const SOUNDS: Readonly<Record<string, { rate?: number; kbits?: number; takes: ()
   "lift-closes": { takes: () => many(`${TRUCK}_Sliding_Door_Closing_Mono`, [2], { above: 90, faster: 0.8 }) },
   "door-shuts": { takes: () => many(`${TRUCK}_Door_Closing_Exterior_Mono`, [4, 5], { above: 45, faster: 0.85 }) },
   "exit-opens": { takes: () => many(`${TRUCK}_Door_Opening_Interior_Mono`, [1, 2], { faster: 0.85 }) },
+  // The ghost was somebody once. It hums what she hummed, moans, cries out when it sees somebody, laughs when they fall, and burns.
+  hums: { rate: 22050, kbits: 24, takes: () => [[0.6, 4.7], [5.5, 9.9]].map(([from, to]) => take("ghostly_humming.ogg", { ...HUMS, from, to })) },
+  moans: { rate: 22050, kbits: 24, takes: () => [1, 2].map((n) => take(`ghost_moan_${n}.wav`, { above: 70, faster: 0.85, fades: 0.5, also: hall(rotten, 2.4, 0.4) })) },
+  shrieks: {
+    rate: 22050, kbits: 32,
+    takes: () => [
+      take("female_scream_1.ogg", { ...SHRIEKS, from: 0.62, to: 1.5, faster: 0.72 }),
+      take("ahhh.mp3", { ...SHRIEKS, to: 1.9, faster: 0.82 }),
+      take("screams_0.ogg", { ...SHRIEKS, to: 1.4, faster: 0.6 }),
+    ],
+  },
+  laughs: { rate: 22050, kbits: 32, takes: () => [take("ghostly_cackle_laugh_1.ogg", { above: 120, from: 0.4, to: 3.8, faster: 0.8, fades: 0.4, also: hall(broken, 2, 0.35) })] },
+  wails: {
+    rate: 22050, kbits: 40,
+    takes: () => [
+      together(6.5,
+        [take("demonic_woman_scream.mp3", { above: 110, to: 3.4, faster: 0.66, fades: 0.8, also: hall(failing, 3, 0.45) }), 1],
+        [take("ahhh.mp3", { above: 110, to: 2.4, faster: 0.5, fades: 0.8, also: failing }), 0.6, 0.25]),
+    ],
+  },
+  // The scenes after a match: the ghost looks at whoever looks on, everything is over, and a fire breaks out.
+  leers: { rate: 32000, kbits: 40, takes: () => [take("jumpscare.wav", { above: 45, to: 2.8, fades: 0.8 })] },
+  boom: { rate: 22050, kbits: 32, takes: () => [together(5, [take("bassy_6.wav", { above: 34, fades: 1, also: driven(7, 1600) }), 0.8], [take("very_bassy_3.wav", { above: 34, fades: 1 }), 0.8], [take("very_bassy_3.wav", { above: 34, faster: 2, fades: 0.8, also: driven(9, 2400) }), 0.6], [take("bassy_6.wav", { above: 34, faster: 3.2, fades: 0.8, also: (of) => filter(driven(9, 2600)(of), "high", 220) }), 0.9], [heavy(1, 0)(new Float32Array(RATE * 0.4)), 0.35])] },
+  flares: { rate: 32000, kbits: 40, takes: () => [together(2, [take("ignition.flac", { above: 90, faster: 0.75, fades: 0.3 }), 0.8, 0.1], [take("flame_0.ogg", { above: 40, faster: 0.45, fades: 0.4 }), 1, 0.15], [heavy(1, 0.15)(new Float32Array(RATE * 0.5)), 0.4])] },
+  // What is heard now and then from somewhere: a storm, a gecko outside, the building, and somebody who prays or does not.
+  thunder: { rate: 22050, kbits: 24, takes: () => [take("sfx100v2_thunder_01.ogg", { above: 40, faster: 0.8, fades: 1.5, also: (of) => add(of.length / RATE + 3, [filter(of, "low", 2600), 1 / highest(of)], [far(1100)(of), 0.5 / highest(far(1100)(of))]) })] },
+  gecko: { rate: 22050, kbits: 24, takes: () => [take("tokay_gecko.ogg", { above: 250, below: 2400, from: 10.95, to: 18.1, noise: 0, fades: 1.5, also: far(1500) })] },
+  timber: { rate: 22050, kbits: 24, takes: () => [[0, 2.7], [2.6, 5.2]].map(([from, to]) => take("tree_creak_0.ogg", { ...DISTANT, above: 90, from, to, faster: 0.55, also: far(1300) })) },
+  chants: { rate: 22050, kbits: 24, takes: () => [take("wierdcreepyeffect.wav", { ...DISTANT, above: 120, from: 0.3, to: 2.2, faster: 0.5, also: far(1000) })] },
+  // Very low, for a while, and then it is gone again.
+  gloom: { rate: 22050, kbits: 24, takes: () => [take("lost_2.ogg", { ...GLOOM, from: 20, to: 44 })] },
   metal: {
     rate: 22050, kbits: 32,
     takes: () => [
@@ -152,7 +223,6 @@ const SOUNDS: Readonly<Record<string, { rate?: number; kbits?: number; takes: ()
 const words = process.argv.slice(2);
 const unknown = words.filter((name) => !(name in SOUNDS));
 if (unknown.length > 0) throw new Error(`there is no ${unknown.join(", ")}, only ${Object.keys(SOUNDS).join(", ")}`);
-if (!existsSync(RECORDINGS)) throw new Error(`the recordings that CREDITS.md names have to be in ${RECORDINGS}`);
 
 for (const name of words.length > 0 ? words : Object.keys(SOUNDS)) {
   const { rate = RATE, kbits = 64, takes } = SOUNDS[name]!;

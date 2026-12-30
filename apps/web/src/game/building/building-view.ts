@@ -73,6 +73,8 @@ export class BuildingView {
   /** Enough servers run again, and the light of the rooms turns red. */
   finale = false;
   private alarmed = 0;
+  /** What a scene leaves of the light of the rooms and the sky, and how much of the morning has come. Without one, all is as it is at night. */
+  tonight: { rooms: number; sky: number; dawn: number } | undefined;
 
   constructor(
     private readonly map: CompiledMap,
@@ -122,7 +124,7 @@ export class BuildingView {
       this.add(mesh);
       if (data.lift !== undefined) this.lifts[data.lift]!.meshes.push(mesh);
     }
-    const sky = skyMesh(this.uniforms.air);
+    const sky = skyMesh(this.uniforms.air, this.uniforms.dawn);
     // It is painted first, whosever camera it is.
     sky.onBeforeRender = (_renderer, _scene, camera) => this.air.gather(camera);
     this.add(sky);
@@ -209,6 +211,11 @@ export class BuildingView {
       chain.lies = !stillFalls(seconds - chain.since);
     }
     const { dark, wavers } = this.haunted;
+    const { tonight } = this;
+    this.uniforms.skyLight.value.set(...moodSky).multiplyScalar(tonight?.sky ?? 1);
+    this.uniforms.dawn.value = tonight?.dawn ?? 0;
+    // No scene is red.
+    if (tonight) this.alarmed = 0;
     this.alarmed = Math.max(0, Math.min(1, this.alarmed + (this.finale ? passed : -passed) / ALARM.comes));
     // It breathes once in three seconds. Anything that flashes could cause seizures.
     const alarm = ALARM.bright * (0.8 + 0.2 * Math.sin(seconds * 2.1));
@@ -219,7 +226,7 @@ export class BuildingView {
       // Slower than three times a second, because more of it can cause seizures.
       const wanted = isOut ? 0 : zone !== 0 && zone === wavers ? 0.55 + 0.45 * Math.sin(seconds * 9) : 1;
       lamp.left += (wanted - lamp.left) * share;
-      lamp.light.copy(lamp.full).multiplyScalar(lamp.left * (lamp.at?.(seconds) ?? 1));
+      lamp.light.copy(lamp.full).multiplyScalar(lamp.left * (lamp.at?.(seconds) ?? 1) * (tonight?.rooms ?? 1));
       if (this.alarmed === 0 || zone === 0 || zone > rooms.length) return;
       const { x, y, z } = lamp.full;
       const bright = Math.max(x, y, z) * alarm * lamp.left;

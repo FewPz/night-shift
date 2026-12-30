@@ -71,7 +71,7 @@ The results of these commands are in git, so nobody needs to run them just to st
 - `textures` downloads its scans once into `art/.cache`, which is not in git, and checks them
   against `art/sources.lock.json`. New sources need a line in [CREDITS.md](../CREDITS.md).
 - `sounds` needs ffmpeg instead, and the recordings that CREDITS.md names, unpacked by hand into
-  `art/.cache/nox-sound`. All other sounds and the music are made in the browser, by
+  `art/.cache/nox-sound` and, for single ones from other places, `art/.cache/free-sound`. All other sounds and the music are made in the browser, by
   `apps/web/src/game/sound/made`. How loud everything is, and how far it reaches, is in `sound/table.ts`.
 - If the light does not belong to the building any more, the game stops with
   "the light is out of date", and `bun run test` fails.
