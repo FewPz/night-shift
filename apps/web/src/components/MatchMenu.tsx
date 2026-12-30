@@ -11,6 +11,7 @@ const KEYS = [
   ["W A S D", "เดิน หรือเลิกทำที่ทำอยู่"],
   ["เมาส์", "หันมอง"],
   ["F", "ไฟฉาย"],
+  ["V", "สลับกล้องซ้าย / ขวา"],
   ["- =", "เมาส์ช้า / ไว"],
   ["Esc", "เมนู"],
 ] as const;
@@ -18,8 +19,8 @@ const KEYS = [
 const ROLE_KEYS: Record<Role, readonly (readonly [key: string, does: string])[]> = {
   survivor: [
     ["Shift", "วิ่ง"],
-    ["C", "ย่อตัว"],
-    ["E", "เปิดกล่อง หยิบของ ซ่อม ช่วยเพื่อน เรียกลิฟต์ ผลักประตูหนี"],
+    ["C", "ย่อตัว มุดช่องที่กำแพง"],
+    ["E", "เปิดกล่อง หยิบของ ซ่อม ช่วยเพื่อน ซ่อนในตู้ เรียกลิฟต์ ผลักประตูหนี"],
     ["คลิกซ้าย", "ใช้ไอเทมที่ถือ"],
     ["G", "วางของที่ถือลง"],
     ["E / Q", "ตอนฝาติด กดให้ตรงช่อง"],
@@ -31,7 +32,7 @@ const ROLE_KEYS: Record<Role, readonly (readonly [key: string, does: string])[]>
     ["คลิกขวา", "สายรัด จับคน หรือปิดประตู"],
     ["Q", "ตัดไฟทั้งห้องและลิฟต์"],
     ["R", "มุดพื้นไปโผล่หน้าจอ แล้วกดเลขเลือกจอ"],
-    ["E", "สังหารคนที่ล้มอยู่ เรียกลิฟต์"],
+    ["E", "สังหารคนที่ล้มอยู่ เปิดตู้หาคนซ่อน เรียกลิฟต์"],
   ],
 };
 
@@ -90,7 +91,7 @@ export function MatchMenu({ session, roster, hidden, onPlay }: MatchMenuProps) {
 /** What every key does. */
 export const KeyList = ({ role }: { role: Role }) => (
   <dl className="keys">
-    {[...KEYS.slice(0, 3), ...ROLE_KEYS[role], ...KEYS.slice(3)].map(([key, does]) => (
+    {[...KEYS.slice(0, 4), ...ROLE_KEYS[role], ...KEYS.slice(4)].map(([key, does]) => (
       <div key={key}>
         <dt>{key}</dt>
         <dd>{does}</dd>

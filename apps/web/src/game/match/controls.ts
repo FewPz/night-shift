@@ -3,8 +3,8 @@ import type { MoveInput } from "@night-shift/shared/net";
 import { catchMouse, MouseLook } from "../mouse-look";
 import { Facing, type Flow, wrapAngle } from "./facing";
 
-const MIN_PITCH = -1.1;
-const MAX_PITCH = 0.9;
+/** How far down and up somebody can look, in radians. */
+const [MIN_PITCH, MAX_PITCH] = [-Math.PI / 6, (Math.PI * 2) / 9];
 /** A little down from above somebody, so that they and what is ahead of them can be seen. */
 const LEVEL = -0.15;
 /** How fast the view turns by itself, in shares a second. */
@@ -49,6 +49,8 @@ export class Controls {
   readonly facing = new Facing();
   /** As long as there is one, keys do not move the character. A new one of them says that the player wants to leave, see `takeLeave`. */
   guide: Guide | undefined;
+  /** Whoever looks out of a closet cannot turn any further away from its front than this, in radians. */
+  fence: { yaw: number; wide: number; down: number; up: number } | undefined;
   /** Where the view turns by itself, until the mouse moves. */
   private swing: { yaw: number; pitch: number } | undefined;
 
@@ -58,6 +60,8 @@ export class Controls {
   /** Only survivors can. */
   mayCrouch = false;
   crouches = false;
+  /** Over which shoulder the camera looks: 1 is the right one, and -1 the left one. */
+  shoulder: 1 | -1 = 1;
   /** Until when the body turns to where the player looks, to hit something there. */
   aimsUntil = 0;
   private strikes = false;
@@ -95,6 +99,7 @@ export class Controls {
     if (event.repeat) return;
     if (this.guide && event.code in MOVE_KEYS) this.leaves = true;
     if (event.code === "KeyC") this.crouches = !this.crouches;
+    if (event.code === "KeyV") this.shoulder = this.shoulder === 1 ? -1 : 1;
     // Whoever wants to run gets up.
     if (event.code.startsWith("Shift")) this.crouches = false;
   };
@@ -107,6 +112,10 @@ export class Controls {
     if (right !== 0 || down !== 0) this.swing = undefined;
     this.yaw = wrapAngle(this.yaw - right);
     this.pitch = clamp(this.pitch - down, MIN_PITCH, MAX_PITCH);
+    const { fence } = this;
+    if (!fence) return;
+    this.yaw = wrapAngle(fence.yaw + clamp(wrapAngle(this.yaw - fence.yaw), -fence.wide, fence.wide));
+    this.pitch = clamp(this.pitch, -fence.down, fence.up);
   };
 
   /** Whether the player wanted to strike since somebody last asked. */

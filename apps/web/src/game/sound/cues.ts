@@ -19,6 +19,11 @@ export type Cue =
   | "lid-shut"
   | "slam"
   | "rummage"
+  /** The leaves of a closet open or fall shut, the ghost shakes at them, and they fly open. */
+  | "closet-opens"
+  | "closet-shuts"
+  | "closet-rattles"
+  | "closet-bursts"
   /** Somebody eats noodles, drinks through a straw, or swallows. */
   | "slurp"
   | "sip"

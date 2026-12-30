@@ -22,7 +22,7 @@ function newMatch() {
     things: new Map<string, typeof PLACE>(),
     set: { traps: new Map<string, typeof PLACE>(), fires: new Map<string, typeof PLACE>() },
     racks: new Map([[IT_BUILDING.data.racks[0]!.id, { needs: "repair" }]]),
-    finale: false,
+    waysOut: new Set<string>(),
     victim: "",
   };
   const roster = [["ghost", "ghost"], ["one", "survivor"], ["two", "survivor"]].map(([id, role]) => ({ id, role, look: id === "two" ? "skirt" : "trousers", isSelf: id === "one" })) as unknown as RosterEntry[];
@@ -156,8 +156,8 @@ describe("what has happened", () => {
     expect(next()).toEqual(["server-starts"]);
     for (let i = 0; i < 3; i++) next("playing", 0.9);
     expect(next()).toEqual(["server-runs"]);
-    session.finale = true;
-    expect(next()).toEqual(["exit-opens", "exit-opens", "server-runs"]);
+    for (const { id } of IT_BUILDING.data.exits.slice(1, 4)) session.waysOut.add(id);
+    expect(next()).toEqual(["chain-falls", "chain-falls", "chain-falls", "exit-opens", "exit-opens", "exit-opens", "server-runs"]);
   });
 });
 

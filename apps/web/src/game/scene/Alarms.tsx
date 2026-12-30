@@ -6,6 +6,7 @@ import type { Vector3 } from "three";
 import { behindThai } from "../../lib/thing-text";
 import type { AlarmsHandle } from "../boxes/BoxAlarms";
 import type { SearchBox } from "../boxes/search-box";
+import { CLOSETS } from "../match/hiding";
 import type { MatchSession } from "../match/match-session";
 import type { RackView } from "../racks/rack-view";
 import { onScreen } from "./on-screen";
@@ -13,12 +14,12 @@ import { onScreen } from "./on-screen";
 /** Milliseconds for which the ghost sees where the noise came from. */
 const SHOWN = 8000;
 /** Metres above the floor where the middle of each of them is. */
-const HEIGHTS = { box: 0.5, rack: 1.2 } as const;
-const NEWS = { box: "มีคนเปิดกล่องพลาด", rack: "มีคนซ่อมเซิร์ฟเวอร์พลาด" } as const;
+const HEIGHTS = { box: 0.5, rack: 1.2, closet: 1.3 } as const;
+const NEWS = { box: "มีคนเปิดกล่องพลาด", rack: "มีคนซ่อมเซิร์ฟเวอร์พลาด", closet: "ตู้ลั่น มีคนซ่อนอยู่" } as const;
 
 interface Noise {
   id: string;
-  kind: "box" | "rack";
+  kind: keyof typeof HEIGHTS;
   at: Vector3;
   room: string;
   until: number;
@@ -33,7 +34,7 @@ interface AlarmsProps {
   alarms: RefObject<AlarmsHandle | null>;
 }
 
-/** Shows the ghost where somebody has let the lid of a box slip, or missed a command at a rack, also through walls. */
+/** Shows the ghost where somebody has let the lid of a box slip, missed a command at a rack, or been in a closet for too long, also through walls. */
 export function Alarms({ session, boxes, racks, eyes, alarms }: AlarmsProps) {
   const [noises] = useState<(Noise | undefined)[]>(() => Array.from({ length: SURVIVOR_COUNT }));
 
@@ -41,7 +42,7 @@ export function Alarms({ session, boxes, racks, eyes, alarms }: AlarmsProps) {
     const page = alarms.current;
     // A box and a rack can have the same name.
     const hear = (kind: Noise["kind"], name: string) => {
-      const thing = (kind === "box" ? boxes : racks).get(name);
+      const thing = { box: boxes, rack: racks, closet: CLOSETS }[kind].get(name);
       if (!thing) return;
       const id = `${kind} ${name}`;
       const at = thing.group.position.clone();
@@ -52,7 +53,7 @@ export function Alarms({ session, boxes, racks, eyes, alarms }: AlarmsProps) {
       noises[Math.max(0, same >= 0 ? same : free)] = { id, kind, at, room, until: performance.now() + SHOWN };
       page?.tell(`${NEWS[kind]}${room && ` ที่${behindThai(room)}`}`);
     };
-    const detach = [session.onBoxSlammed((id) => hear("box", id)), session.onRackSparked(({ rack }) => hear("rack", rack))];
+    const detach = [session.onBoxSlammed((id) => hear("box", id)), session.onRackSparked(({ rack }) => hear("rack", rack)), session.onClosetCreaked((id) => hear("closet", id))];
     return () => {
       for (const stop of detach) stop();
       noises.fill(undefined);

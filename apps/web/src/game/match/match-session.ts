@@ -12,6 +12,7 @@ import {
   firesFor,
   gaitOf,
   inTheWayOf,
+  isClosetFree,
   isFinale,
   isHeld,
   isOpenTo,
@@ -67,8 +68,9 @@ export interface RosterEntry {
   usb: boolean;
   lan: boolean;
   item: Item | "";
-  /** What they stand still for. */
+  /** What they stand still for, and whether they are in a closet. */
   doing: Doing;
+  hidden: boolean;
   /** What items have done to the ghost. */
   blurred: boolean;
   blocked: boolean;
@@ -272,7 +274,7 @@ export class MatchSession {
   }
 
   /** What the ghost has done to the building, and where the lift is. */
-  get haunting(): Pick<MatchState, "darkRoom" | "lockedDoor" | "screen" | "emerges" | "lift" | "liftAt"> {
+  get haunting(): Pick<MatchState, "darkRoom" | "lockedDoor" | "screen" | "emerges" | "lift" | "liftAt" | "liftTo"> {
     return this.room.state;
   }
 
@@ -299,13 +301,23 @@ export class MatchSession {
     return this.self?.player.sees ?? false;
   }
 
-  /** Enough servers run: the lights are red, and whoever pushes a way out open is free. */
+  /** Enough servers run: the lights are red, and whoever pushes one of the `waysOut` open is free. */
   get finale(): boolean {
     return isFinale(this.room.state);
   }
 
+  /** The ids of those ways out that can be opened. There are none before the finale. */
+  get waysOut(): Pick<MatchState["waysOut"], "has"> {
+    return this.room.state.waysOut;
+  }
+
+  /** Whether the player crouches. Their own screen knows it at once, and also when there is no room to stand up. */
+  get crouches(): boolean {
+    return this.self?.reconciler.state.crouched ?? false;
+  }
+
   /** What can be seen of how somebody is. Another number of blows is a new blow. */
-  bodyOf(id: string): Pick<PlayerState, "life" | "health" | "stamina" | "crouched" | "helping" | "blows" | "stun" | "sees" | "exposed" | "item" | "doing"> | undefined {
+  bodyOf(id: string): Pick<PlayerState, "life" | "health" | "stamina" | "crouched" | "helping" | "blows" | "stun" | "sees" | "exposed" | "item" | "doing" | "closet" | "hidden"> | undefined {
     return this.room.state.players.get(id);
   }
 
@@ -342,7 +354,21 @@ export class MatchSession {
     this.room.send(ClientMessage.Escape);
   }
 
-  /** The player does not want to eat or to push any more. */
+  /** Gets into a closet, or opens it as the ghost. */
+  useCloset(id: string): void {
+    this.room.send(ClientMessage.UseCloset, id);
+  }
+
+  isClosetFree(id: string): boolean {
+    return isClosetFree(this.room.state, id);
+  }
+
+  /** The closet with this id makes a noise, because somebody has been in it for too long. */
+  onClosetCreaked(listener: (closetId: string) => void): () => void {
+    return this.room.onMessage(ServerMessage.ClosetCreaked, listener);
+  }
+
+  /** The player does not want to eat or to push any more, or wants to get out of their closet. */
   stopDoing(): void {
     this.room.send(ClientMessage.StopDoing);
   }
@@ -356,8 +382,9 @@ export class MatchSession {
     return this.ping + INTERPOLATION_DELAY_MS;
   }
 
-  useLift(): void {
-    this.room.send(ClientMessage.UseLift);
+  /** Calls the lift, or leaves with it to the stop with this number. */
+  useLift(to: number): void {
+    this.room.send(ClientMessage.UseLift, to);
   }
 
   /** Whether the player could help somebody up who lies on the floor, or kill them as the ghost, as far as the page knows. */
@@ -551,7 +578,7 @@ export class MatchSession {
     const perPlayer = new Map<string, (() => void)[]>();
     const detachAdd = callbacks.onAdd("players", (player, id) => {
       perPlayer.set(id, [
-        ...(["name", "role", "connected", "ready", "signal", "health", "life", "helping", "kills", "helped", "usb", "lan", "item", "doing", "blurred", "blocked"] as const).map((field) => callbacks.listen(player, field, refresh, false)),
+        ...(["name", "role", "connected", "ready", "signal", "health", "life", "helping", "kills", "helped", "usb", "lan", "item", "doing", "hidden", "blurred", "blocked"] as const).map((field) => callbacks.listen(player, field, refresh, false)),
       ]);
       refresh();
     });
@@ -622,6 +649,7 @@ export class MatchSession {
       lan: player.lan,
       item: player.item,
       doing: player.doing,
+      hidden: player.hidden,
       blurred: player.blurred,
       blocked: player.blocked,
       isSelf: id === this.selfId,

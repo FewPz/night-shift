@@ -58,10 +58,11 @@ export function GhostTricks({ session, blocked }: { session: MatchSession; block
     const click = (event: MouseEvent) => {
       if (event.button === 2 && document.pointerLockElement) session.useTrick("cables");
     };
-    window.addEventListener("keydown", press);
+    // It comes before everybody else, because the digits choose a stop of the lift as well.
+    window.addEventListener("keydown", press, true);
     window.addEventListener("mousedown", click);
     return () => {
-      window.removeEventListener("keydown", press);
+      window.removeEventListener("keydown", press, true);
       window.removeEventListener("mousedown", click);
     };
   }, [session, chooses, pauses]);

@@ -23,6 +23,7 @@ export function MatchHud({ session, faces }: { session: MatchSession; faces: Rea
         {self.role === "ghost" ? <Hunt session={session} blurred={self.blurred} /> : (
           <>
             <div className="hud-dark" style={{ opacity: 1 - self.health / FULL_HEALTH.survivor }} />
+            <div className="hud-closet" data-state={self.hidden ? "in" : self.doing === "hides" ? "enters" : undefined} />
             <Fallen session={session} self={self} roster={roster} />
           </>
         )}
@@ -145,13 +146,13 @@ function Team({ roster, faces }: { roster: readonly RosterEntry[]; faces: Readon
   return (
     <ul className="hud-team">
       {roster.filter(({ role, isSelf }) => role === "survivor" && !isSelf).map((player) => {
-        const { id, name, health, life, connected, signal } = player;
+        const { id, name, health, life, connected, signal, hidden } = player;
         const lost = 1 - health / FULL_HEALTH.survivor;
         return (
           <li key={id} data-life={life}>
             <Portrait role="survivor" face={faces.get(id)!} lost={isGhost ? bloodOf(lost) : lost} signal={signal} />
             {!isGhost && <span>{name}</span>}
-            <small>{connected ? LIFE_TEXT[life] : "หลุด"}</small>
+            <small>{!connected ? "หลุด" : hidden && !isGhost ? "ซ่อนอยู่" : LIFE_TEXT[life]}</small>
             {!isGhost && <Parts of={player} />}
           </li>
         );

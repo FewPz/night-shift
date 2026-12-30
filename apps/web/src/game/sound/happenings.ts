@@ -6,7 +6,7 @@ import { DOOR, SPEED } from "../figure/palms";
 import type { MatchSession, Pose, RosterEntry } from "../match/match-session";
 import type { Mixer } from "./mixer";
 
-type Session = Pick<MatchSession, "bodyOf" | "readPose" | "breath" | "haunting" | "things" | "set" | "racks" | "finale" | "victim">;
+type Session = Pick<MatchSession, "bodyOf" | "readPose" | "breath" | "haunting" | "things" | "set" | "racks" | "waysOut" | "victim">;
 type Spot = { x: number; y: number; z: number };
 
 const vectorOf = ({ x, y, z }: Spot) => new Vector3(x, y, z);
@@ -19,7 +19,8 @@ const DOORS = new Map((layout.doors ?? []).map(({ id, box }) => [id, vectorOf(bo
 const SCREENS_AT = new Map(SCREENS.map(({ id, middle, place }) => [id, { screen: vectorOf(middle), floor: vectorOf(place) }]));
 /** Under the ceiling, where the lamps are. */
 const ROOMS = new Map(data.rooms.map(({ id, x, y, z }) => [id, new Vector3((x[0] + x[1]) / 2, y + 2.6, (z[0] + z[1]) / 2)]));
-export const EXITS = data.exits.map(({ at }) => vectorOf(toVec3(at)).setY(at[1] + 1.2));
+const WAYS_OUT = new Map(data.exits.map(({ id, at }) => [id, vectorOf(toVec3(at)).setY(at[1] + 1.2)]));
+export const EXITS = [...WAYS_OUT.values()];
 const STOPS = data.elevator.stops.map(({ at }) => vectorOf(toVec3(at)).setY(at[1] + 1.2));
 const SHAFT = STOPS[0]!.clone().lerp(STOPS.at(-1)!, 0.5);
 
@@ -186,7 +187,11 @@ export class Happenings {
       }
       if (this.now >= (this.due.get(id) ?? 0)) mixer.hold(id, "server-runs", { at });
     }
-    if (this.was("finale", this.session.finale) === false) for (const at of EXITS) mixer.play("exit-opens", { at });
+    for (const [id, at] of WAYS_OUT) {
+      if (this.was(`${id} is open`, this.session.waysOut.has(id)) !== false) continue;
+      mixer.play("exit-opens", { at });
+      mixer.play("chain-falls", { at });
+    }
   }
 
   /** What something was the last time, if it is something else now. */

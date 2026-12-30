@@ -594,6 +594,34 @@
     opacity: 1;
     transition: opacity 0.3s 0.55s ease-in;
   }
+  /* Somebody pulls the leaves of a closet shut behind them, and then looks out through its slits. */
+  .hud-closet {
+    position: absolute;
+    inset: 0;
+    background: #020304;
+    opacity: 0;
+  }
+  .hud-closet[data-state="enters"] {
+    animation: closet-enters 1s ease-in forwards;
+  }
+  .hud-closet[data-state="in"] {
+    animation: closet-in 0.45s ease-out;
+  }
+  @keyframes closet-enters {
+    0%,
+    60% {
+      opacity: 0;
+    }
+    94%,
+    100% {
+      opacity: 1;
+    }
+  }
+  @keyframes closet-in {
+    0% {
+      opacity: 1;
+    }
+  }
   /* Somebody has sprayed at the ghost. The scene behind is blurred as well. */
   .scene {
     transition: filter 0.35s;
@@ -1048,6 +1076,9 @@
     gap: 0.6em;
     translate: -50% 0;
     opacity: 0;
+  }
+  .action-hint > :empty {
+    display: none;
   }
   .action-hint[data-shown],
   .thing-label[data-shown] {
@@ -1877,12 +1908,14 @@
   }
   .alarm-box,
   .alarm-rack,
+  .alarm-closet,
   .alarm-exit {
     display: none;
     fill: currentColor;
   }
   .alarm[data-kind="box"] .alarm-box,
   .alarm[data-kind="rack"] .alarm-rack,
+  .alarm[data-kind="closet"] .alarm-closet,
   .alarm[data-kind="exit"] .alarm-exit {
     display: block;
   }
