@@ -12,6 +12,7 @@ import {
   SRGBColorSpace,
   type WebGLRenderer,
 } from "three";
+import { counted } from "../../lib/files-loaded";
 import { LAYERS } from "./finishes";
 import { BLOCK, REFLECTION_SIZE, REFLECTION_STEPS, stepOnSheet } from "./light-map";
 
@@ -30,7 +31,7 @@ export async function loadTexture(url: string, renderer: WebGLRenderer): Promise
   decoder ??= newDecoder(renderer);
   waiting++;
   try {
-    return await decoder.loadAsync(url);
+    return await counted(decoder.loadAsync(url));
   } finally {
     if (--waiting === 0) {
       decoder.dispose();

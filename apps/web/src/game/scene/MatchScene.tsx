@@ -151,6 +151,8 @@ interface MatchSceneProps {
   /** The ways out are open. */
   finale: boolean;
   page: MatchPage;
+  /** All files are there, and the graphics card gets ready. */
+  onLoaded: () => void;
   /** The building can be seen now. */
   onReady: () => void;
 }
@@ -182,7 +184,7 @@ export function MatchScene(props: MatchSceneProps) {
   );
 }
 
-function Scene({ session, roster, waits, arrives, ending, finale, page, onReady }: MatchSceneProps) {
+function Scene({ session, roster, waits, arrives, ending, finale, page, onLoaded, onReady }: MatchSceneProps) {
   const { building, cast, ghost, boxes, servers, loose, flames, particles } = use(loadInside(useThree((state) => state.gl)));
   const [sight] = useState<Sight>(() => ({ eyes: new Vector3(), tooClose: false, held: undefined }));
   const { racks } = servers;
@@ -269,17 +271,20 @@ function Scene({ session, roster, waits, arrives, ending, finale, page, onReady 
         );
       })}
       <MatchSounds session={session} roster={roster} waits={waits} ending={ending} own={own} repair={repair} racks={racks} ghost={ghost} eyes={sight.eyes} />
-      <Pictures onReady={onReady} />
+      <Pictures onLoaded={onLoaded} onReady={onReady} />
     </>
   );
 }
 
 /** Draws the scene as soon as all shaders are built. The browser builds them side by side as long as nothing needs them yet. */
-function Pictures({ onReady }: { onReady: () => void }) {
+function Pictures({ onLoaded, onReady }: Pick<MatchSceneProps, "onLoaded" | "onReady">) {
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
   const camera = useThree((state) => state.camera);
   const drawn = useRef(-1);
+  /** Tells when the graphics card is done with the first pictures. It gets them long before that. */
+  const last = useRef<WebGLSync | null>(null);
+  useEffect(onLoaded, [onLoaded]);
   useEffect(() => {
     let here = true;
     void gl.compileAsync(scene, camera).then(() => {
@@ -293,9 +298,20 @@ function Pictures({ onReady }: { onReady: () => void }) {
   // Whoever has a number above 0 here has to draw the scene, because the canvas then does not.
   useFrame(() => {
     if (drawn.current < 0) return;
+    const card = gl.getContext() as WebGL2RenderingContext;
+    if (last.current) {
+      if (card.getSyncParameter(last.current, card.SYNC_STATUS) === card.UNSIGNALED) return;
+      card.deleteSync(last.current);
+      last.current = null;
+      onReady();
+    }
     if (drawn.current === 0) drawAll(gl, scene, camera);
     gl.render(scene, camera);
-    if (drawn.current < UNSEEN && ++drawn.current === UNSEEN) onReady();
+    if (drawn.current < UNSEEN && ++drawn.current === UNSEEN) {
+      last.current = card.fenceSync(card.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      card.flush();
+      if (!last.current) onReady();
+    }
   }, 1);
   return null;
 }

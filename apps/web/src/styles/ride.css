@@ -1,0 +1,352 @@
+/*
+ * The inside of a lift, while a room is loaded. The page and the graphics card are busy then, so only `transform` and `opacity`
+ * change: the browser moves those without the page. All of it is drawn here, apart from the dirt.
+ */
+.ride {
+  --open: min(38em, 100% - 2.4em);
+  --head: 10.6em;
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: hidden;
+  font-size: min(clamp(0.875rem, 0.5rem + 0.55vw, 2rem), 3.1dvh);
+  user-select: none;
+}
+.ride > div,
+.ride-cabin > span {
+  position: absolute;
+}
+/* What moves when the doors open is ready for it from the beginning. Drawing it anew would hold the doors up. */
+.ride > div {
+  inset: 0;
+  will-change: opacity;
+}
+.ride::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #020303;
+  will-change: opacity;
+}
+
+/* Two leaves of red paint, like the doors on the launch page, each with a narrow window. */
+.ride-doors > .ride-door {
+  position: absolute;
+  top: var(--head);
+  bottom: 0;
+  left: calc(50% - var(--open) / 2);
+  width: calc(var(--open) / 2);
+  background:
+    linear-gradient(90deg, #0000 calc(100% - 0.3em), #000a),
+    linear-gradient(#0008, #0000 7em, #0000 45%, #000c),
+    url("../assets/ui/wear.webp") 30% 20% / 52em,
+    linear-gradient(90deg, #3a100e, #571a16 45%, #48130f);
+  background-blend-mode: normal, normal, multiply, normal;
+  will-change: transform;
+}
+.ride-doors > .ride-door + .ride-door {
+  left: 50%;
+  scale: -1 1;
+}
+.ride-window {
+  position: absolute;
+  top: 5.4em;
+  right: 5.2em;
+  width: 3.1em;
+  height: 15em;
+  overflow: hidden;
+  border: 0.32em solid #17191a;
+  border-radius: 0.3em;
+  background: linear-gradient(#050808, #0a0f10);
+  box-shadow: 0 0 0 1px #0009, 0 1px 0 1px #ffffff14;
+}
+/* A storey goes by. */
+.ride-window::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#0000, #8fa9a455 30%, #c9d8c9a6 52%, #5d6f6a55 58%, #0000 62%);
+  transform: translateY(-105%);
+  animation: ride-storey 3.4s linear infinite;
+  will-change: transform;
+}
+@keyframes ride-storey {
+  0%,
+  12% {
+    transform: translateY(-105%);
+  }
+  72%,
+  100% {
+    transform: translateY(105%);
+  }
+}
+/* Dirt on the glass. */
+.ride-window::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, #ffffff12 20%, #0000 21% 48%, #ffffff0d 49% 60%, #0000 61%), linear-gradient(#0000 60%, #1a0d08b0);
+}
+
+/* Black stone at both sides, and dull steel above. */
+.ride-side {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(50% - var(--open) / 2);
+  background:
+    linear-gradient(90deg, #0000 calc(100% - 1.4em), #3b403f calc(100% - 1.3em), #6a706d calc(100% - 0.9em), #2a2e2d calc(100% - 0.25em), #050606),
+    linear-gradient(#0009, #0000 40%, #000c),
+    linear-gradient(#0000 calc(100% - 17em), #5a605e 0, #252928 calc(100% - 16.3em), #0000 0),
+    url("../assets/ui/wear.webp") 70% 10% / 40em,
+    linear-gradient(90deg, #0c0f10, #1d2223);
+  background-blend-mode: normal, normal, normal, multiply, normal;
+}
+.ride-side + .ride-side {
+  right: 0;
+  left: auto;
+  scale: -1 1;
+}
+.ride-head {
+  top: 0;
+  left: calc(50% - var(--open) / 2);
+  width: var(--open);
+  height: var(--head);
+  background:
+    linear-gradient(#0000 calc(100% - 1.2em), #2a2e2d calc(100% - 1.1em), #707673 calc(100% - 0.8em), #303433 calc(100% - 0.25em), #050606),
+    url("../assets/ui/wear.webp") 10% 80% / 44em,
+    linear-gradient(#31383a, #1b2021);
+  background-blend-mode: normal, multiply, normal;
+  box-shadow: 0 1.2em 2em #000a;
+}
+/* The tube at the ceiling, and its light on what is below. */
+.ride-lamp {
+  top: 0;
+  left: 50%;
+  width: min(30em, 80%);
+  height: 0.42em;
+  border-radius: 0 0 0.3em 0.3em;
+  background: #eef6ea;
+  box-shadow:
+    0 0 0.6em #e3f0dfcc,
+    0 0 5em 1.4em #c7d8cd55,
+    0 6em 16em 9em #a9bfb51f;
+  translate: -50% 0;
+  animation: ride-lamp 9s linear infinite;
+  will-change: opacity;
+}
+/* What is in the dark whenever the tube is. It fails softly, and never more than twice in a second. */
+.ride > .ride-dark {
+  background: radial-gradient(ellipse 70% 90% at 50% 12%, #020303b0, #020303f0);
+  opacity: 0.2;
+  animation: ride-dark 9s linear infinite;
+  will-change: opacity;
+}
+@keyframes ride-dark {
+  0%,
+  31%,
+  42%,
+  70%,
+  84%,
+  100% {
+    opacity: 0.2;
+  }
+  34% {
+    opacity: 0.62;
+  }
+  37% {
+    opacity: 0.3;
+  }
+  39% {
+    opacity: 0.5;
+  }
+  74%,
+  78% {
+    opacity: 0.8;
+  }
+}
+@keyframes ride-lamp {
+  0%,
+  31%,
+  42%,
+  70%,
+  84%,
+  100% {
+    opacity: 1;
+  }
+  34% {
+    opacity: 0.45;
+  }
+  37% {
+    opacity: 0.85;
+  }
+  39% {
+    opacity: 0.6;
+  }
+  74%,
+  78% {
+    opacity: 0.18;
+  }
+}
+
+/* The buttons for the storeys. There is no room for them beside the doors on a narrow page. */
+.ride-buttons {
+  position: absolute;
+  top: 17em;
+  right: 3.6em;
+  display: none;
+  gap: 0.75em;
+  padding: 1em 0.85em;
+  border-radius: 0.25em;
+  background: linear-gradient(90deg, #474d4b, #5d6361 50%, #3a3f3e);
+  box-shadow: 0 0 0 1px #0a0c0c, inset 0 1px #ffffff30, 0 0.4em 0.8em #000a;
+  scale: -1 1;
+}
+@media (min-width: 60rem) {
+  .ride-buttons {
+    display: grid;
+  }
+}
+.ride-buttons i {
+  display: grid;
+  place-items: center;
+  width: 2.3em;
+  aspect-ratio: 1;
+  border: 0.14em solid #161919;
+  border-radius: 50%;
+  background: #252a2a;
+  color: #a9afac;
+  font-style: normal;
+  font-weight: 700;
+}
+.ride-buttons i[data-lit] {
+  border-color: #e8b661;
+  background: #3a2c12;
+  color: #ffd88f;
+  box-shadow: 0 0 0.9em #e8a93c80;
+}
+
+/* The same blue sign as between the lifts of the building. */
+.ride-sign {
+  position: absolute;
+  top: calc(var(--head) / 2 - 0.4em);
+  left: 50%;
+  display: grid;
+  grid-template: "storey text" 1fr "storey way" auto / auto 1fr;
+  align-items: center;
+  column-gap: 1.1em;
+  width: min(21em, 100% - 3em);
+  padding: 0.55em 1.1em 0.75em;
+  border: 0.22em solid #101314;
+  border-radius: 0.2em;
+  background: linear-gradient(#16305f, #0e2249);
+  box-shadow: 0 0 2.2em #2b5cb04d, inset 0 0 1.4em #06102a;
+  color: #eaf1ff;
+  translate: -50% -50%;
+}
+.ride-storey {
+  grid-area: storey;
+  min-width: 1.05em;
+  font-size: 4.1em;
+  font-weight: 700;
+  line-height: 1.08;
+  text-align: center;
+}
+.ride-text {
+  grid-area: text;
+  padding-right: 2.2em;
+  font-size: 1.2em;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.ride-up {
+  position: absolute;
+  top: 1.15em;
+  right: 1.2em;
+  display: grid;
+  gap: 0.22em;
+}
+.ride-up i {
+  width: 1.3em;
+  height: 0.62em;
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  opacity: 0.25;
+  animation: ride-up 1.5s ease-in-out infinite;
+  will-change: opacity;
+}
+.ride-up i + i {
+  animation-delay: -0.35s;
+}
+@keyframes ride-up {
+  50% {
+    opacity: 1;
+  }
+}
+.ride-way {
+  grid-area: way;
+  height: 0.34em;
+  overflow: hidden;
+  background: #061330;
+}
+.ride-way i {
+  display: block;
+  height: 100%;
+  background: #f2cf63;
+  transform-origin: 0 0;
+  transition: transform 0.5s ease-out;
+  will-change: transform;
+}
+
+.ride-tips {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  justify-items: center;
+  align-items: end;
+  padding: 7em 1.2em 2.6em;
+  background: linear-gradient(#0000, #020303d9 55%, #020303f2);
+  color: #ece6d2;
+  font-size: 1.15em;
+  line-height: 1.5;
+  text-align: center;
+  text-shadow: 0 0 0.6em #000;
+}
+.ride-tips li {
+  grid-area: 1 / 1;
+  max-width: 34em;
+  opacity: 0;
+  will-change: opacity;
+}
+/* All that is left of them when nothing may move. */
+@media (prefers-reduced-motion: reduce) {
+  .ride-tips li:first-child {
+    opacity: 1;
+  }
+}
+
+/* The room can be used already. Then the doors slide behind the walls, and the lift is gone. Nothing may change its size:
+   the browser would draw it anew for that, and hold the doors up. */
+.ride[data-there] {
+  pointer-events: none;
+  /* The browser does not draw what is hidden, so the lobby has to shine through a little to be ready behind the doors. */
+  opacity: 0.99;
+}
+.ride[data-open]::before {
+  opacity: 0;
+}
+.ride[data-open] .ride-door {
+  transform: translateX(-101%);
+  transition: transform 0.75s cubic-bezier(0.45, 0, 0.3, 1);
+}
+.ride[data-open] > div {
+  opacity: 0;
+  transition: opacity 0.35s ease-in 0.5s;
+}
+.ride[data-open] > .ride-front {
+  transition-delay: 0s;
+}
+.ride[data-open] > .ride-dark {
+  animation: none;
+  transition-delay: 0s;
+}
