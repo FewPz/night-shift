@@ -26,7 +26,7 @@ function newMatch() {
     waysOut: new Set<string>(),
     victim: "",
   };
-  const roster = [["ghost", "ghost"], ["one", "survivor"], ["two", "survivor"]].map(([id, role]) => ({ id, role, look: id === "two" ? "skirt" : "trousers", isSelf: id === "one" })) as unknown as RosterEntry[];
+  const roster = [["ghost", "ghost"], ["one", "survivor"], ["two", "survivor"]].map(([id, role]) => ({ id, role, look: id === "two" ? "skirt" : "trousers", health: 100, isSelf: id === "one" })) as unknown as RosterEntry[];
   const pushed = new Set<string>();
   const happenings = new Happenings(session as never, (rack) => pushed.has(rack));
   let heard: Sound[] = [];
@@ -54,7 +54,7 @@ describe("what has happened", () => {
     expect(next()).toEqual(["hit", "hurt-woman"]);
     expect(next()).toEqual([]);
     Object.assign(bodies.two!, { health: 0, life: "down" });
-    expect(next()).toEqual(["fall", "groan-woman", "hit"]);
+    expect(next()).toEqual(["fall", "groan-woman", "hit", "laughs"]);
     Object.assign(bodies.two!, { health: 50, life: "up" });
     expect(next()).toEqual(["effort-woman"]);
     bodies.ghost!.health = 200;
@@ -67,6 +67,37 @@ describe("what has happened", () => {
     bodies.ghost!.health = 0;
     expect(next()).toEqual(["shock"]);
     expect(end("up", "ghost-beaten")).toEqual([]);
+  });
+
+  test("the ghost cries out when it sees somebody, sings only while it does not, and whoever lies groans", () => {
+    const { bodies, next } = newMatch();
+    const hear = (seconds: number) => Array.from({ length: seconds * 10 }, () => next("playing", 0.1)).flat();
+    const ghost = bodies.ghost as typeof FINE & { sees?: boolean };
+    ghost.sees = false;
+    const sung = hear(120).filter((sound) => sound === "hums" || sound === "moans");
+    expect(sung.length).toBeGreaterThan(2);
+    expect(sung.length).toBeLessThan(8);
+    ghost.sees = true;
+    expect(next()).toContain("shrieks");
+    // It does not cry out again at every corner.
+    ghost.sees = false;
+    next();
+    ghost.sees = true;
+    expect(hear(10)).toEqual([]);
+    Object.assign(bodies.two!, { health: 0, life: "down" });
+    next();
+    const groans = hear(30);
+    expect(new Set(groans)).toEqual(new Set(["groan-woman"]));
+    expect(groans.length).toBeGreaterThan(2);
+  });
+
+  test("only the last seconds of a match are heard", () => {
+    const { session, next } = newMatch();
+    const at = (left: number) => {
+      Object.assign(session, { secondsLeft: left });
+      return next();
+    };
+    expect([at(40), at(39), at(30), at(30), at(1), at(0)]).toEqual([[], [], ["hurries"], [], ["hurries"], []]);
   });
 
   test("a door creaks as often as somebody leans against it", () => {
@@ -169,7 +200,7 @@ describe("what has happened", () => {
     session.haunting.lockedDoor = IT_BUILDING.layout.doors![0]!.id;
     expect(next()).toEqual(["cables-grow", "door-shuts"]);
     session.racks.set(IT_BUILDING.data.racks[0]!.id, { needs: "nothing" });
-    expect(next()).toEqual(["server-starts"]);
+    expect(next()).toEqual(["progress", "server-starts"]);
     for (let i = 0; i < 3; i++) next("playing", 0.9);
     expect(next()).toEqual(["server-runs"]);
     for (const { id } of IT_BUILDING.data.exits.slice(1, 4)) session.waysOut.add(id);

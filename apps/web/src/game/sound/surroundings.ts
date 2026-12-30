@@ -32,7 +32,11 @@ const BELLS = data.fixtures.filter(({ kind }) => kind === "alarm").map(({ at: [x
 /** Seconds between two looks at what is near. */
 const LOOKS = 0.5;
 /** Seconds in which no other drop is heard after one, and between two times that metal is heard from somewhere far away. */
-const [DRIPS, CREAKS] = [[1.5, 7], [45, 110]] as const;
+const [DRIPS, CREAKS] = [[1.5, 7], [22, 55]] as const;
+/** What that is. None of it comes twice in a row. */
+const SOMEWHERE = ["metal", "timber", "gecko", "thunder", "overhead", "chants", "phone"] as const;
+/** Seconds between two times that something very low swells up. */
+const GLOOMS = [38, 75] as const;
 /** It seems to come from so many metres away. */
 const FAR = 9;
 /** Seconds for which the alarm is as loud as it can be, in which it gets quieter, and what is left of it then. */
@@ -46,6 +50,8 @@ export class Surroundings {
   private readonly landed = new Map<number, number>();
   private dripsAt = 0;
   private creaksAt: number | undefined;
+  private gloomsAt: number | undefined;
+  private lastCreak: (typeof SOMEWHERE)[number] | undefined;
   private warnsSince: number | undefined;
 
   /** Called for every picture. `now` and `clock` are in seconds: the first one goes on for as long as the page is open, and the lights follow the second one. */
@@ -72,7 +78,16 @@ export class Surroundings {
     if (now > this.creaksAt) {
       this.creaksAt = now + MathUtils.randFloat(...CREAKS);
       const way = MathUtils.randFloat(0, 2 * Math.PI);
-      mixer.play("metal", { at: new Vector3(ears.x + FAR * Math.sin(way), ears.y, ears.z + FAR * Math.cos(way)) });
+      const others = SOMEWHERE.filter((sound) => sound !== this.lastCreak);
+      const sound = others[Math.floor(Math.random() * others.length)]!;
+      this.lastCreak = sound;
+      mixer.play(sound, { at: new Vector3(ears.x + FAR * Math.sin(way), ears.y + (sound === "overhead" ? FAR / 2 : 0), ears.z + FAR * Math.cos(way)), faster: MathUtils.randFloat(0.82, 1.06) });
+    }
+    this.gloomsAt ??= now + MathUtils.randFloat(4, 12);
+    // The finale has no time for that.
+    if (now > this.gloomsAt && !finale) {
+      this.gloomsAt = now + MathUtils.randFloat(...GLOOMS);
+      mixer.play("gloom");
     }
 
     this.warnsSince = finale ? (this.warnsSince ?? now) : undefined;

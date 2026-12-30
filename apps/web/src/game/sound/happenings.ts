@@ -7,7 +7,7 @@ import type { MatchSession, Pose, RosterEntry } from "../match/match-session";
 import { SHUTS_MS } from "../match/riding";
 import type { Mixer } from "./mixer";
 
-type Session = Pick<MatchSession, "bodyOf" | "readPose" | "breath" | "haunting" | "lifts" | "things" | "set" | "racks" | "waysOut" | "victim">;
+type Session = Pick<MatchSession, "bodyOf" | "readPose" | "breath" | "haunting" | "lifts" | "things" | "set" | "racks" | "waysOut" | "victim" | "secondsLeft">;
 type Spot = { x: number; y: number; z: number };
 
 const vectorOf = ({ x, y, z }: Spot) => new Vector3(x, y, z);
@@ -36,6 +36,10 @@ const HEAD = { up: 1.5, crouched: 1.05, down: 0.35 };
 const [TIRED, RESTED] = [0.2, 0.45];
 /** Seconds between two breaths of somebody who is out of breath and of the ghost. */
 const [PANTS, BREATHES] = [[1.1, 1.35], [3.4, 6.5]] as const;
+/** Seconds between two times that the ghost hums or moans while it sees nobody, that it cries out when it sees somebody, and that somebody on the floor groans. */
+const [SINGS, CRIES, GROANS] = [[17, 32], [20, 28], [5.5, 9]] as const;
+/** The last seconds of a match that everybody hears go by. */
+const HURRIES = 30;
 /** Seconds after a server has started from which on it hums. */
 const HUMS = 2.6;
 
@@ -75,8 +79,16 @@ export class Happenings {
   hear(mixer: Pick<Mixer, "play" | "hold">, roster: readonly RosterEntry[], phase: Phase, now: number, clock: number): void {
     this.isFresh = now - this.now > AWAY;
     [this.now, this.clock] = [now, clock];
-    if (this.was("phase", phase) !== undefined) [this.isFresh, this.putBackAt] = [true, now];
-    for (const player of roster) this.hearBody(mixer, player);
+    if (this.was("phase", phase) !== undefined) {
+      [this.isFresh, this.putBackAt] = [true, now];
+      if (phase === "playing") mixer.play("boom", { strength: 0.6 });
+    }
+    const left = this.session.secondsLeft;
+    if (this.was("seconds left", left) !== undefined && phase === "playing" && left > 0 && left <= HURRIES) mixer.play("hurries", { strength: MathUtils.mapLinear(left, HURRIES, 0, 0.4, 1) });
+    for (const player of roster) {
+      if (this.was(`${player.id} is ready`, player.ready) === false) mixer.play("ready");
+      this.hearBody(mixer, player);
+    }
     this.hearThings(mixer);
     this.hearTricks(mixer);
     this.hearServers(mixer);
@@ -110,12 +122,18 @@ export class Happenings {
       this.ghost = body;
       if ((lost || wasStunned) && this.isDue(`${id} hurts`, [0.4, 0.4])) mixer.play("shock", { at: mouth });
       if (session.haunting.screen === "" && player.health > 0 && this.isDue(`${id} breathes`, BREATHES)) mixer.play("breath-ghost", { at: mouth });
+      const isThere = session.haunting.screen === "" && player.health > 0;
+      if (this.was(`${id} sees`, state.sees) === false && isThere && this.isDue(`${id} cries`, CRIES)) mixer.play("shrieks", { at: mouth });
+      // It has to be alone for a while first.
+      if (this.isFresh || !isThere || state.sees || stun > 0) this.due.set(`${id} sings`, this.now + MathUtils.randFloat(...SINGS));
+      else if (this.isDue(`${id} sings`, SINGS)) mixer.play(Math.random() < 0.6 ? "hums" : "moans", { at: mouth });
       return;
     }
     const voice = voiceOf(player);
     // They groan once more when the ghost has them by the throat.
     if (this.was(`${id} is held`, session.victim === id) === false) mixer.play(`groan-${voice}`, { at: mouth, late: GRIP.takes / 1000 });
     this.hearLife(mixer, id, voice, life, lost);
+    if (life === "down" && session.victim !== id && this.isDue(`${id} groans`, GROANS)) mixer.play(`groan-${voice}`, { at: mouth, strength: 0.6 });
     if (life !== "up") return;
     // They squeeze into a closet or a lift, or out of a closet.
     if (this.was(`${id} does`, doing) !== undefined && (doing === "hides" || doing === "leaves" || doing === "boards")) mixer.play("cloth", { at: feet });
@@ -134,7 +152,11 @@ export class Happenings {
     if (lost) mixer.play("hit", { at: mouth });
     if (lost && life === "up") mixer.play(`hurt-${voice}`, { at: mouth, late: 0.06 });
     if (before === "up" && life !== "escaped") mixer.play("fall", { at: feet, late: 0.2 });
-    if (before === "up" && life === "down") mixer.play(`groan-${voice}`, { at: mouth, late: 0.1 });
+    if (before === "up" && life === "down") {
+      mixer.play(`groan-${voice}`, { at: mouth, late: 0.1 });
+      if (this.ghost) mixer.play("laughs", { at: this.ghost.mouth, late: 0.9 });
+      this.due.set(`${id} groans`, this.now + GROANS[0]);
+    }
     if (before && life === "dead") mixer.play(`dies-${voice}`, { at: mouth, late: 0.1 });
     if (before === "down" && life === "up") mixer.play(`effort-${voice}`, { at: mouth });
     if (before && life === "escaped") mixer.play("exit-opens", { at: nearest(EXITS, feet) });
@@ -190,6 +212,9 @@ export class Happenings {
       if (needs !== "nothing") continue;
       if (before) {
         mixer.play("server-starts", { at });
+        // The more of them run, the higher it is.
+        const running = [...this.session.racks.values()].filter((rack) => rack.needs === "nothing").length;
+        mixer.play("progress", { faster: 2 ** ([0, 0, 3, 7][Math.min(3, running)]! / 12) });
         this.due.set(id, this.now + HUMS);
       }
       if (this.now >= (this.due.get(id) ?? 0)) mixer.hold(id, "server-runs", { at });

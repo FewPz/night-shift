@@ -37,6 +37,12 @@ export const SOUNDS = {
   /** Only for a survivor who has the ghost in front of them all of a sudden. */
   meets: { loud: -3, steady: true },
 
+  /** What is left of whom the ghost was: it hums and moans while it sees nobody, cries out when it does, and laughs when somebody falls. */
+  hums: { reach: 24, loud: -8, own: -10 },
+  moans: { reach: 22, loud: -8, own: -10 },
+  shrieks: { reach: 34, loud: 0, own: -9 },
+  laughs: { reach: 30, loud: -4, own: -8 },
+
   stomp: { reach: 14, loud: -2, own: -10 },
   drag: { reach: 12, loud: -8, own: -10 },
   "breath-ghost": { reach: 6, loud: -9, own: -14 },
@@ -109,9 +115,32 @@ export const SOUNDS = {
   lamp: { reach: 6, loud: -24 },
   drip: { reach: 13, loud: -15 },
   metal: { reach: 60, loud: -9, through: true },
+  /** Now and then, from somewhere. */
+  thunder: { reach: 60, loud: -7, through: true },
+  gecko: { reach: 60, loud: -13, through: true },
+  timber: { reach: 60, loud: -10, through: true },
+  chants: { reach: 60, loud: -14, through: true },
+  phone: { reach: 60, loud: -13, through: true },
+  overhead: { reach: 60, loud: -9, through: true },
+  gloom: { loud: -17, most: 1 },
+  /** For everybody: one more server runs, the last seconds, and somebody is ready for a match. */
+  progress: { loud: -8, steady: true },
+  hurries: { loud: -13 },
+  ready: { loud: -13, steady: true },
   "exit-opens": { reach: 40, loud: -1 },
   "chain-falls": { reach: 26, loud: -7 },
   alarm: { reach: 45, loud: -4, steady: true },
+
+  /** The scenes after a match: something low that comes nearer, bows that climb, a blade in somebody, a blow, a fire that breaks out and goes on, the ghost that burns, and what is left of it. */
+  dread: { loud: -6, steady: true },
+  climbs: { loud: -7, steady: true },
+  gore: { reach: 16, loud: 0 },
+  boom: { loud: 1, steady: true },
+  flares: { reach: 24, loud: 1 },
+  burns: { reach: 20, loud: -5 },
+  wails: { reach: 40, loud: 4, steady: true },
+  ashes: { loud: -8, steady: true },
+  leers: { loud: -2, steady: true },
 
   won: { loud: -7, steady: true },
   lost: { loud: -7, steady: true },
