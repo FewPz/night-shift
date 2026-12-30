@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { SERVER_TICK_RATE } from "../src";
 import {
   EMPTY_ROOM,
@@ -189,35 +189,77 @@ describe("MovementWorld", () => {
     expect(state.stamina).toBe(1);
   });
 
-  test("the ghost never tires, and gets faster the longer it sees somebody, but not by running alone", () => {
-    const state = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true, ...RESTED };
-    const go = (seconds: number, run: boolean) => {
+  describe("blood seek", () => {
+    let state: MoveState;
+    const go = (seconds: number, run = true) => {
       for (let i = 0; i < Math.round(seconds / dt); i++) {
         state.x = 0;
         world.step(state, { moveX: 127, moveZ: 0, run }, dt, [], GHOST_GAIT);
       }
     };
-    go(SEEK.fills, true);
-    expect([state.seek, state.stamina]).toEqual([0, 1]);
-    expect(state.vx).toBeCloseTo(GHOST_GAIT.run, 3);
-    state.sees = true;
-    go(1, true);
-    expect(state.vx).toBeGreaterThan(GHOST_GAIT.run);
-    expect(state.vx).toBeLessThan(RUN_SPEED * 1.15);
-    go(SEEK.fills, true);
-    expect(state.seek).toBe(1);
-    expect(state.vx).toBeCloseTo(GHOST_GAIT.run + SEEK.faster, 3);
-    // Out of sight it goes again, however fast the ghost runs.
-    state.sees = false;
-    go(SEEK.fades / 2, true);
-    expect(state.seek).toBeCloseTo(0.5, 1);
-    go(SEEK.fades, true);
-    expect(state.seek).toBe(0);
-    // Whom it sees keeps it going, even if it only walks or stands.
-    state.sees = true;
-    go(SEEK.fills / 2, false);
-    expect(state.seek).toBeCloseTo(0.5, 1);
-    expect(state.vx).toBeCloseTo(GHOST_GAIT.walk, 3);
+    const FULL = SEEK.first + (SEEK.steps - 1) * SEEK.next;
+    const faster = () => (state.vx - GHOST_GAIT.run) / SEEK.faster;
+    beforeEach(() => {
+      state = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true, ...RESTED };
+    });
+
+    test("does not come from running, and the ghost never tires", () => {
+      go(FULL);
+      expect([state.seek, state.stamina]).toEqual([0, 1]);
+      expect(state.vx).toBeCloseTo(GHOST_GAIT.run, 3);
+    });
+
+    test("makes the ghost faster step by step while it sees somebody", () => {
+      state.sees = true;
+      go(SEEK.first - 0.2);
+      expect(faster()).toBeCloseTo(0, 2);
+      go(0.4);
+      for (let steps = 1; steps < SEEK.steps; steps++) {
+        expect(faster()).toBeCloseTo(steps, 2);
+        go(SEEK.next);
+      }
+      expect(faster()).toBeCloseTo(SEEK.steps, 2);
+      go(FULL);
+      expect(state.seek).toBe(1);
+      expect(faster()).toBeCloseTo(SEEK.steps, 2);
+    });
+
+    test("stays for a while out of sight, and then goes step by step", () => {
+      Object.assign(state, { sees: true, seek: 1 });
+      go(1);
+      state.sees = false;
+      go(SEEK.lingers - 0.2);
+      expect(state.seek).toBe(1);
+      expect(faster()).toBeCloseTo(SEEK.steps, 2);
+      go(0.4);
+      for (let steps = SEEK.steps - 1; steps > 0; steps--) {
+        expect(faster()).toBeCloseTo(steps, 2);
+        go(SEEK.next);
+      }
+      expect(faster()).toBeCloseTo(0, 2);
+      go(SEEK.first);
+      expect(state.seek).toBe(0);
+    });
+
+    test("does not go when the ghost loses somebody for a moment only", () => {
+      Object.assign(state, { sees: true, seek: 0.5 });
+      go(dt);
+      state.sees = false;
+      go(SEEK.lingers - 1);
+      state.sees = true;
+      go(dt);
+      state.sees = false;
+      const { seek } = state;
+      go(SEEK.lingers - 1);
+      expect(state.seek).toBe(seek);
+    });
+
+    test("comes even if the ghost only walks, but does not make that faster", () => {
+      state.sees = true;
+      go(FULL + 0.2, false);
+      expect(state.seek).toBe(1);
+      expect(state.vx).toBeCloseTo(GHOST_GAIT.walk, 3);
+    });
   });
 
   test("survivors do not get any faster", () => {

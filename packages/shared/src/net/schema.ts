@@ -41,6 +41,7 @@ export const PlayerState = schema(
     haste: t.float32().default(0),
     seek: t.float32().default(0),
     sees: t.boolean().default(false),
+    lingers: t.float32().default(0),
     /** Counts the attacks, and starts again after 255. A new number is a new blow. */
     blows: t.uint8().default(0),
     /** What items have done to the ghost: its screen is blurred, it cannot use its tricks, and everybody sees where it is. */
@@ -154,4 +155,4 @@ export const MoveInput = schema(
 export type MoveInput = SchemaType<typeof MoveInput>;
 
 /** The fields `MovementWorld.step` reads and writes, mirrored by client prediction. */
-export const PREDICTED_FIELDS = ["x", "y", "z", "vx", "vy", "vz", "grounded", "stamina", "slow", "stun", "haste", "seek", "sees"] as const;
+export const PREDICTED_FIELDS = ["x", "y", "z", "vx", "vy", "vz", "grounded", "stamina", "slow", "stun", "haste", "seek", "sees", "lingers"] as const;
