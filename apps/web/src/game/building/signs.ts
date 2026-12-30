@@ -11,7 +11,7 @@ interface Spot {
   h: number;
 }
 const SPOTS = layout as Record<string, Spot | undefined>;
-const PAGES: readonly LayerName[] = ["signs1", "signs2", "signs3", "signs4"];
+const PAGES: readonly LayerName[] = ["signs1", "signs2", "signs3", "signs4", "signs5"];
 
 interface SignOptions {
   /** Height of its middle, distance from the wall behind it and thickness of the plate. */

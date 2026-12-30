@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { CACHE } from "../sources";
 
 /** Pages with signs. The game has a layer for each of them. */
-export const PAGES = 4;
+export const PAGES = 5;
 /** Drawn larger and then made smaller, which keeps thin letters even. */
 export const OVERSIZE = 2;
 /** Empty pixels around every drawing, so that small copies of a page do not mix neighbours. */

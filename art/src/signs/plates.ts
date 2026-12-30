@@ -61,6 +61,34 @@ const toilets = plate("toilets", [0.6, 0.3], 460, field("#1c56a3", `
   <svg viewBox="0 0 60 126" style="position:absolute;left:17.5em;top:4em;width:10.5em;height:22em" fill="#fff">${PERSON.woman}</svg>
   <div style="position:absolute;left:30.5em;right:1em;top:5em;color:#fff;line-height:1.2"><div class="b" style="font-size:8.2em">ห้องน้ำ</div><div style="font-size:5.9em;letter-spacing:.05em">TOILET</div></div>`));
 
+/** The number of the floor, between the lifts. */
+const floors = ["1", "2", "3"].map((number) => plate(`floor|${number}`, [0.24, 0.24], 420, field("#1c56a3", middle(`<div class="b" style="font-size:19em;line-height:1">${number}</div>`, "color:#fff"))));
+
+const POINTS = { left: "M14 4 L4 14 L14 24", right: "M4 4 L14 14 L4 24" };
+const point = (way: keyof typeof POINTS, style = "") => `<svg viewBox="0 0 18 28" style="flex:none;width:3.4em;height:5.3em;${style}"><path d="${POINTS[way]}" fill="none" stroke="#fff" stroke-width="4.4"/></svg>`;
+/** A column of blue plates that tells what lies on either side. */
+function directions(name: string, way: keyof typeof POINTS, places: readonly (readonly [thai: string, english: string, number?: string])[]): Item {
+  const rows = places.map(([thai, english, number]) => {
+    const text = `<div style="flex:1;min-width:0;line-height:1.22;white-space:nowrap;text-align:${way}"><div class="b" style="font-size:5em">${thai}</div><div style="font-size:2.8em;letter-spacing:.04em">${english}</div></div>`;
+    const own = number ? `<div class="b" style="flex:none;font-size:${number.length > 3 ? 4.7 : 8}em;line-height:1">${number}</div>` : "";
+    return `<div style="flex:1;display:flex;flex-direction:${way === "left" ? "row" : "row-reverse"};align-items:center;gap:1.6em;padding:0 2em;border-bottom:.35em solid #0f3f7e;color:#fff">${point(way)}${own}${text}</div>`;
+  });
+  return plate(`directions|${name}`, [0.6, 0.92], 460, field("#1c56a3", `<div class="full" style="display:flex;flex-direction:column">${rows.join("")}</div>`));
+}
+const LAB = ["ห้องปฏิบัติการ", "COMPUTER LAB"] as const;
+const ROOM = ["ห้องเรียน", "CLASSROOM"] as const;
+const FIRE = ["ทางหนีไฟ", "FIRE EXIT"] as const;
+const TOILETS = ["ห้องน้ำ", "TOILET"] as const;
+const guides = [
+  directions("west-left", "left", [[...LAB, "306"], [...LAB, "304"], TOILETS, FIRE]),
+  directions("west-right", "right", [[...LAB, "308"], ["ห้องพักอาจารย์", "FACULTY OFFICE", "313-315"], [...ROOM, "316-317"], FIRE]),
+  directions("east-left", "left", [[...ROOM, "328"], ["โครงงาน", "PROJECT BASE", "4"], ["บันไดกลาง", "STAIRS"], ["ลิฟต์", "LIFT"]]),
+  directions("east-right", "right", [[...ROOM, "329-334"], [...ROOM, "323-325"], TOILETS, FIRE]),
+];
+const toiletWays = (["left", "right"] as const).map((way) => plate(`way-toilets|${way}`, [0.62, 0.31], 420, field("#1c56a3", `
+  <svg viewBox="0 0 62 31" class="full" fill="#fff"><g transform="${way === "left" ? "" : "translate(62 0) scale(-1 1)"}"><path d="M5 15.5 L15 6.5 V12.2 H28 V18.8 H15 V24.5 Z"/></g>
+    <g transform="translate(${way === "left" ? 34 : 6} 5.2) scale(.162)">${PERSON.man}</g><g transform="translate(${way === "left" ? 46.5 : 18.5} 5.2) scale(.162)">${PERSON.woman}</g></svg>`)));
+
 const reception = plate("reception", [0.9, 0.2], 480, field(WHITE, middle(`<div class="b" style="font-size:3.7em;color:${BLUE}">ประชาสัมพันธ์</div><div style="font-size:1.75em;letter-spacing:.42em;margin:.1em -.42em 0 0;color:#4b5563">INFORMATION</div>`)), { unit: 0.02 });
 
 const automatic = plate("door-auto", [0.24, 0.24], 620, field("#1c5fa8", `
@@ -83,7 +111,7 @@ function doorLabel(label: readonly string[]): Item {
   const line = (text: string, size: number, wide: number, style: string, shown = text) =>
     `<div style="font-size:${size}em;line-height:1.24;white-space:nowrap;transform-origin:left;transform:scaleX(${fit(text, size, 94, wide)});${style}">${shown}</div>`;
   return plate(label.join("|"), [1.35, 0.324], 262, field(WHITE, `
-    <div style="position:absolute;left:0;top:0;bottom:0;width:32.4em;background:${BLUE};color:#fff;display:flex;align-items:center;justify-content:center"><div class="b" style="font-size:${number.length > 2 ? 14.5 : 21}em;line-height:1">${number}</div></div>
+    <div style="position:absolute;left:0;top:0;bottom:0;width:32.4em;background:${BLUE};color:#fff;display:flex;align-items:center;justify-content:center"><div class="b" style="font-size:${number.length > 4 ? 7.6 : number.length > 2 ? 14.5 : 21}em;line-height:1;white-space:nowrap">${number}</div></div>
     <div style="position:absolute;left:36.5em;right:0;top:3.6em;color:${BLUE}">
       ${line(thai, 11.2, 0.6, "font-weight:700")}
       ${line(english, 7, 0.66, "letter-spacing:.03em;margin-top:.12em", worn ? peeled(english, [2, 9, 10, 15]) : english)}
@@ -92,6 +120,6 @@ function doorLabel(label: readonly string[]): Item {
 const labels = new Map(IT_BUILDING.data.walls.flatMap((wall) => (wall.open ?? []).flatMap(({ label }) => (label ? [[label.join("|"), label] as const] : []))));
 
 export const PLATES: readonly Item[] = [
-  floorNumber, extinguisherSign, extinguisherLabel, hose, callPoint, emergency, exit, toilets, reception, automatic, mainDoor,
+  floorNumber, ...floors, extinguisherSign, extinguisherLabel, hose, callPoint, emergency, exit, toilets, ...guides, ...toiletWays, reception, automatic, mainDoor,
   ...[...labels.values()].map(doorLabel),
 ];
