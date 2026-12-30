@@ -1,11 +1,11 @@
-import type { Item } from "@night-shift/shared";
+import { type Item, isInSight, SIGHT } from "@night-shift/shared";
 import { IT_BUILDING, toVec3 } from "@night-shift/shared/map";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useState } from "react";
-import { type Camera, MathUtils, Vector3 } from "three";
+import { type Camera, Vector3 } from "three";
 import { wallBetween } from "../boxes/sight";
 import type { NightShift } from "../figure/night-shift";
-import type { MatchSession, RosterEntry } from "../match/match-session";
+import type { MatchSession, Pose, RosterEntry } from "../match/match-session";
 import type { OwnRepair } from "../match/own-repair";
 import type { OwnSearch } from "../match/own-search";
 import { PUSHES } from "../racks/at-keys";
@@ -14,18 +14,21 @@ import { type Cue, listen } from "./cues";
 import { floorAt } from "./floor";
 import { Happenings } from "./happenings";
 import { Told } from "./hearing";
-import { Heart } from "./heart";
+import { fearOf, Fright, Heart, Startle } from "./heart";
 import { speakers } from "./speakers";
 import { Surroundings } from "./surroundings";
-import { AFRAID, type Sound, SOUNDS } from "./table";
+import { type Sound, SOUNDS } from "./table";
 
 const BOXES = new Map(IT_BUILDING.data.boxes.map(({ id, at }) => [id, new Vector3().copy(toVec3(at))]));
 /** Whoever hears a strength of this or more hears somebody run. */
 const RUNS = 0.7;
 /** Seconds that a lid needs to fall, and cables to get to somebody, from the last blow to the end, and until everything is where it was before a match. */
 const [FALLS, FLIES, ENDS, SETTLES] = [0.14, 0.13, 1, 1.5];
-/** The height of the chest of the ghost, in metres. */
-const CHEST = 1.2;
+/** The height of the chest and of the eyes of the ghost, and of the eyes of a survivor, in metres. */
+const [CHEST, EYES, HEAD] = [1.2, 1.6, 1.5];
+
+/** How loud the heart of the ghost is beside that of whoever it chases. */
+const HUNTS = 0.45;
 
 /** What is heard of a cue. */
 function soundOf(cue: Cue, { x, y, z }: Vector3, strength: number): Sound | undefined {
@@ -59,7 +62,7 @@ export function MatchSounds({ session, roster, waits, own, repair, racks, ghost,
   }, [finale, waits]);
   const [now] = useState(() => ({
     happenings: new Happenings(session, (rack) => (racks.get(rack)?.plugShare ?? 0) >= PUSHES[1]),
-    surroundings: new Surroundings(), heart: new Heart(), told: new Told(),
+    surroundings: new Surroundings(), heart: new Heart(), fright: new Fright(), startle: new Startle(), told: new Told(),
     /** How the last command ended. */
     end: "",
   }));
@@ -111,22 +114,36 @@ export function MatchSounds({ session, roster, waits, own, repair, racks, ghost,
     now.end = end;
 
     const self = roster.find(({ isSelf }) => isSelf);
-    const hunts = self?.role === "ghost" && session.sees;
-    const flees = self?.role === "survivor" && self.life === "up" && roster.some(({ role }) => role === "ghost");
-    const fear = phase !== "playing" ? 0 : hunts ? 0.5 + 0.5 * session.seek : flees ? fearOf(ghost, eyes, camera) : 0;
-    const beat = now.heart.beat(fear, time, delta);
-    if (beat > 0) mixer.play("heart", { strength: beat });
+    const hunts = phase === "playing" && self?.role === "ghost" && session.sees;
+    const beat = now.heart.beat(hunts ? 0.5 + 0.5 * session.seek : 0, time, delta);
+    if (beat > 0) mixer.play("heart", { strength: beat * HUNTS });
+
+    const other = phase === "playing" && self?.role === "survivor" && self.life === "up" ? roster.find(({ role }) => role === "ghost") : undefined;
+    // Under the floor it is nowhere.
+    const isThere = other !== undefined && ghost.under === 0;
+    const far = isThere ? farToSeen(ghost, eyes, camera) : Number.POSITIVE_INFINITY;
+    if (now.startle.meets(far, time)) mixer.play("meets");
+    const chased = isThere && isChased(session, other.id, eyes) ? ghost.group.position.distanceTo(eyes) : Number.POSITIVE_INFINITY;
+    const pounds = now.fright.beat(fearOf(far, chased), delta);
+    if (pounds) mixer.play("heart", pounds);
     mixer.update(eyes, camera);
   });
   return null;
 }
 
-/** How near the ghost is, from 0 to 1, as long as a survivor can see that themselves. */
-function fearOf({ group: { position }, under }: NightShift, eyes: Vector3, camera: Camera): number {
-  chest.copy(position).y += CHEST;
-  const far = chest.distanceTo(eyes);
-  if (under > 0 || far > AFRAID || wallBetween(camera.position, chest)) return 0;
-  const { x, y, z } = chest.project(camera);
-  return Math.max(Math.abs(x), Math.abs(y)) < 1 && z < 1 ? MathUtils.mapLinear(far, 0, AFRAID, 1, 0.3) : 0;
+/** How many metres away the ghost is, as long as a survivor has it on their screen. */
+function farToSeen({ group: { position } }: NightShift, eyes: Vector3, camera: Camera): number {
+  spot.copy(position).y += CHEST;
+  const far = spot.distanceTo(eyes);
+  if (far > SIGHT.far || wallBetween(camera.position, spot)) return Number.POSITIVE_INFINITY;
+  const { x, y, z } = spot.project(camera);
+  return Math.max(Math.abs(x), Math.abs(y)) < 1 && z < 1 ? far : Number.POSITIVE_INFINITY;
 }
-const chest = new Vector3();
+
+/** Whether the ghost sees this survivor. The server only says that it sees somebody. */
+function isChased(session: MatchSession, ghostId: string, eyes: Vector3): boolean {
+  if (!session.bodyOf(ghostId)?.sees || !session.readPose(ghostId, pose)) return false;
+  return isInSight(pose, { x: eyes.x, y: eyes.y - HEAD, z: eyes.z }) && !wallBetween(spot.set(pose.x, pose.y + EYES, pose.z), eyes);
+}
+const spot = new Vector3();
+const pose: Pose = { x: 0, y: 0, z: 0, yaw: 0 };

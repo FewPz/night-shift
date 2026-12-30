@@ -46,7 +46,7 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 - [x] Survivors jog at their normal speed, leaning ahead with bent elbows, run with Shift, and walk only
       when they crouch
 - [x] Crouch with C, and stamina for running. No action on Ctrl
-- [x] The ghost is slightly faster than survivors
+- [x] The ghost is slower than survivors who run, and slightly faster with all of its blood seek
 - [x] Attack of the ghost: reach, pause, hits judged by the server with allowance for delay
 - [x] Four blows bring a survivor down, and teammates can revive them
 - [x] The last blow brings a survivor to their knees, and the ghost holds them there while the camera goes
@@ -60,8 +60,9 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
       phase 5)
 - [x] During a match, neither side sees the names of the other one. Three lamps next to every
       picture show how well somebody is connected
-- [x] Skills that belong to this ghost: blood seek makes it faster while it runs or sees somebody, its
-      cables catch somebody or close a door, and it cuts the power of a room and of the lift
+- [x] Skills that belong to this ghost: blood seek makes it faster in five steps while it sees
+      somebody, its cables catch somebody or close a door, and it cuts the power of a room and of
+      the lift
 - [x] The ghost dives through the floor to a monitor of its choice. The monitor flickers first
       as a warning
 - [x] HUD drawn with ink, with a face for every player (`bun run ink`)
@@ -200,7 +201,7 @@ while the api is away.
 
 - [ ] Who wins when the time is up? For now the match ends without a winner
 - [ ] Should statistics count somebody who leaves as dead, and as a victim of the ghost? For now they do
-- [ ] Are the times for opening boxes right? Red 5 s, blue 14 s, 1.3 s pause after a miss
+- [ ] Are the times for opening boxes right? Red 7 s, blue 15 s, 1.3 s pause after a miss
 - [ ] Is a repair too fast with three people? It takes 60 s alone, and 20 s with three
 - [ ] Does the ghost keep the blade of the paper cutter as its weapon?
 - [ ] Is an item gone once it was used? For now it is

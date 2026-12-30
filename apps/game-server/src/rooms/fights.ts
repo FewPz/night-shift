@@ -80,7 +80,7 @@ export class Fights {
       player.kills = false;
       player.helped = 0;
       player.stamina = 1;
-      player.slow = player.stun = player.haste = player.seek = 0;
+      player.slow = player.stun = player.haste = player.seek = player.lingers = 0;
       player.sees = false;
     }
   }

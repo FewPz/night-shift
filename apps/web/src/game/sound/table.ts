@@ -33,7 +33,9 @@ export const SOUNDS = {
   cloth: { reach: 5, loud: -15 },
   hit: { reach: 16, loud: 1 },
   fall: { reach: 14, loud: -2 },
-  heart: { loud: -12, steady: true },
+  heart: { loud: -5, steady: true },
+  /** Only for a survivor who has the ghost in front of them all of a sudden. */
+  meets: { loud: -3, steady: true },
 
   stomp: { reach: 14, loud: -2, own: -10 },
   drag: { reach: 12, loud: -8, own: -10 },
@@ -106,8 +108,10 @@ export const SOUNDS = {
   paper: { loud: -21 },
 } satisfies Record<string, Heard>;
 
-/** A survivor's heart beats while they see the ghost so many metres away or nearer. The ghost hears its own while it sees somebody. */
+/** A survivor's heart beats while they see the ghost so many metres away or nearer, and from further away while it sees them. The ghost hears its own while it sees somebody. */
 export const AFRAID = 7;
+/** So many metres away or nearer a survivor is startled when they see the ghost, if they have not seen it for so many seconds. */
+export const STARTLED = { far: 14, after: 15 } as const;
 
 /** How loud the music is, in decibels beside how it is written. */
 export const MUSIC: Readonly<Record<Mood, number>> = { launch: 3, match: -8, finale: -2 };

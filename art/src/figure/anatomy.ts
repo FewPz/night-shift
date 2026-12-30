@@ -1,111 +1,13 @@
-// Head, hand and shoe of a student, as shapes. The face is nobody's: it is put together from
-// average proportions.
+// Hand and shoe of a student, as shapes, and what the heads of both have in common.
 import { add, cross, dot, scale, subtract, unit, type Vec3 } from "../../../apps/web/src/game/building/mesh";
 import { ARM, JOINTS } from "./body";
-import { ball, blend, carve, type Distance, egg, limb } from "./solid";
+import { blend, type Distance, egg, limb } from "./solid";
 import { step } from "../noise";
 
 /** Between the eyes and the ears. Everything about the head is measured from here. */
 export const FACE: Vec3 = [0, 1.6, -0.002];
 export const EYE: Vec3 = [0.0315, -0.001, -0.0718];
 export const EYEBALL = 0.0122;
-
-/** Upper and lower edge of the open eye, `x` from its middle and positive away from the nose. */
-export function lids(x: number): [upper: number, lower: number] {
-  const t = Math.min(1, Math.abs(x + 0.0004) / 0.0143);
-  const tilt = x * 0.1;
-  return [0.0044 * (1 - t ** 2.4) + tilt - 0.0003, -0.0046 * (1 - t ** 2.1) + tilt - 0.0003];
-}
-
-/** The skull without its face, for hair to grow on. */
-export const scalp: Distance = (wx, wy, wz) => {
-  const x = wx - FACE[0];
-  const y = wy - FACE[1];
-  const z = wz - FACE[2];
-  const cranium = egg(x, y, z, [0, 0.028, 0.012], [0.0745, 0.08, 0.0825]);
-  const forehead = egg(x, y, z, [0, 0.03, -0.022], [0.065, 0.06, 0.0655]);
-  const neck = limb(x, y, z, [0, -0.06, 0.028], [0, -0.2, 0.019], 0.047, 0.0535);
-  return blend(blend(cranium, forehead, 0.035), neck, 0.05);
-};
-
-/** Only the lips. */
-export const mouth: Distance = (wx, wy, wz) => {
-  const x = Math.abs(wx - FACE[0]);
-  const y = wy - FACE[1];
-  const z = wz - FACE[2];
-  let lips = limb(x, y, z, [0, -0.0617, -0.0879], [0.0072, -0.0608, -0.0873], 0.0035, 0.0037);
-  lips = blend(lips, limb(x, y, z, [0.0072, -0.0608, -0.0873], [0.0235, -0.0653, -0.0783], 0.0037, 0.0016), 0.004);
-  let below = limb(x, y, z, [0, -0.0706, -0.0869], [0.0105, -0.0702, -0.0851], 0.0045, 0.0042);
-  below = blend(below, limb(x, y, z, [0.0105, -0.0702, -0.0851], [0.0228, -0.0667, -0.0778], 0.0042, 0.0015), 0.004);
-  return Math.min(lips, below);
-};
-
-export const head: Distance = (wx, wy, wz) => {
-  const skull = scalp(wx, wy, wz);
-  const x = Math.abs(wx - FACE[0]);
-  const y = wy - FACE[1];
-  const z = wz - FACE[2];
-  // Far from the face nothing below matters.
-  if (skull > 0.06) return skull - 0.03;
-  let face = blend(skull, egg(x, y, z, [0, -0.034, -0.029], [0.0595, 0.068, 0.0525]), 0.035);
-  // Lower jaw, chin, cheeks and cheekbones.
-  face = blend(face, limb(x, y, z, [0.0525, -0.04, 0.003], [0.021, -0.0925, -0.0565], 0.0165, 0.0145), 0.028);
-  face = blend(face, egg(x, y, z, [0, -0.0955, -0.0692], [0.0215, 0.016, 0.0165]), 0.022);
-  face = blend(face, egg(x, y, z, [0.0335, -0.0365, -0.0535], [0.0285, 0.033, 0.0255]), 0.026);
-  face = blend(face, limb(x, y, z, [0.041, -0.0135, -0.0555], [0.06, -0.0095, -0.026], 0.0125, 0.0095), 0.026);
-  // The side of the face, up to the ear.
-  face = blend(face, egg(x, y, z, [0.05, -0.022, -0.014], [0.019, 0.034, 0.034]), 0.026);
-  // Brow, and the hollows that the eyes lie in.
-  face = blend(face, limb(x, y, z, [0, 0.017, -0.0775], [0.044, 0.0165, -0.0615], 0.0085, 0.0095), 0.024);
-  face = carve(face, egg(x, y, z, [0.0315, 0.001, -0.0965], [0.0185, 0.0105, 0.0155]), 0.017);
-  // Around the mouth.
-  face = blend(face, egg(x, y, z, [0, -0.067, -0.0673], [0.029, 0.0265, 0.0215]), 0.016);
-  // Nose: its bridge, tip and wings.
-  let nose = limb(x, y, z, [0, 0.009, -0.0835], [0, -0.031, -0.0985], 0.0072, 0.0082);
-  // What holds it up, and joins it to the cheeks.
-  nose = blend(nose, limb(x, y, z, [0, 0.004, -0.0775], [0, -0.0345, -0.0845], 0.0092, 0.0148), 0.008);
-  nose = blend(nose, egg(x, y, z, [0, -0.0365, -0.1005], [0.0102, 0.0092, 0.0098]), 0.007);
-  nose = blend(nose, egg(x, y, z, [0.0118, -0.0388, -0.0895], [0.0082, 0.0074, 0.0105]), 0.009);
-  nose = blend(nose, limb(x, y, z, [0, -0.0435, -0.0965], [0, -0.0475, -0.086], 0.0036, 0.0046), 0.004);
-  face = blend(face, nose, 0.013);
-  face = carve(face, egg(x, y, z, [0.0066, -0.0452, -0.0945], [0.0034, 0.0036, 0.0055]), 0.0022);
-  // The groove below the nose and the one above the chin.
-  face = carve(face, limb(x, y, z, [0, -0.0495, -0.0928], [0, -0.0568, -0.0955], 0.0017, 0.0022), 0.004);
-  face = carve(face, limb(x, y, z, [0, -0.0815, -0.0935], [0.012, -0.0805, -0.0895], 0.0034, 0.0025), 0.011);
-  face = blend(face, mouth(wx, wy, wz), 0.0045);
-  face = carve(face, limb(x, y, z, [0, -0.0659, -0.0934], [0.0212, -0.0661, -0.0835], 0.0009, 0.0006), 0.0022);
-  // Lids: a shell around the eyeball with an opening in it.
-  const ex = x - EYE[0];
-  const ey = y - EYE[1];
-  const ez = z - EYE[2];
-  if (Math.hypot(ex, ey, ez) < 0.035) {
-    const [upper, lower] = lids(ex);
-    const shell = ball(x, y, z, EYE, EYEBALL + 0.0019);
-    face = blend(face, shell, 0.0075);
-    // The fold of the upper lid.
-    face = carve(face, limb(ex, ey, ez, [-0.0105, 0.0058, -0.0148], [0.0118, 0.0068, -0.0128], 0.0007, 0.0006), 0.0022);
-    const open = Math.max(ey - upper, lower - ey, ez + 0.004);
-    face = carve(face, open, 0.0011);
-  }
-  // Ears.
-  if (x > 0.05 && y < 0.04 && y > -0.07) {
-    const angle = 0.42;
-    const tilt = 0.2;
-    const [ox, oy, oz] = [x - 0.0735, y + 0.0105, z - 0.0115];
-    const [px, pz] = [ox * Math.cos(angle) - oz * Math.sin(angle), ox * Math.sin(angle) + oz * Math.cos(angle)];
-    const [qy, qz] = [oy * Math.cos(tilt) + pz * Math.sin(tilt), pz * Math.cos(tilt) - oy * Math.sin(tilt)];
-    let ear = egg(px, qy, qz, [0.0035, 0, 0.006], [0.0052, 0.0305, 0.0175]);
-    ear = carve(ear, egg(px, qy, qz, [0.0095, 0.0005, 0.0045], [0.0062, 0.0215, 0.0105]), 0.004);
-    ear = blend(ear, egg(px, qy, qz, [0.0042, -0.0035, 0.0088], [0.0034, 0.0145, 0.0042]), 0.0035);
-    ear = blend(ear, egg(px, qy, qz, [0.0045, -0.0045, -0.0062], [0.0034, 0.0055, 0.0036]), 0.004);
-    ear = blend(ear, egg(px, qy, qz, [0.0018, -0.0265, 0.0015], [0.0042, 0.0082, 0.0076]), 0.006);
-    face = blend(face, ear, 0.007);
-  }
-  // Muscles of the neck, and the larynx.
-  face = blend(face, limb(x, y, z, [0.05, -0.066, 0.024], [0.018, -0.185, -0.018], 0.0095, 0.0085), 0.02);
-  face = blend(face, egg(x, y, z, [0, -0.142, -0.0165], [0.008, 0.014, 0.007]), 0.026);
-  return face;
-};
 
 /** Of the right hand: down along the fingers, towards the thumb, and to the palm. */
 export const HAND = (() => {

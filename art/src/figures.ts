@@ -9,9 +9,10 @@ import { studentBones } from "./figure/bones";
 import { clothes, sewn } from "./figure/clothes";
 import type { Picture } from "./figure/encode";
 import { packFigure } from "./figure/file";
+import { glasses } from "./figure/glasses";
 import { grow } from "./figure/grow";
-import { hair } from "./figure/hair";
 import { type Canvas, canvasFor, PIECES } from "./figure/paint";
+import { partedHair } from "./figure/parted-hair";
 import { SHEET } from "./figure/regions";
 import { type Piece, Sheet } from "./figure/sheet";
 import { knots, skirted } from "./figure/skirt";
@@ -38,7 +39,7 @@ for (const name of wanted.length > 0 ? wanted : FIGURES) {
 
 async function student() {
   const raw = sewn(await grow(quick));
-  const patches = [...clothes(raw), ...solids(raw.head, raw.shoe), ...hair(), ...skirted(raw.skirt), ...tiedHair()];
+  const patches = [...clothes(raw), ...solids(raw.firstHead, raw.secondHead, raw.shoe), ...partedHair(), ...glasses(), ...skirted(raw.skirt), ...tiedHair()];
   const [width, height] = SHEET;
   const whole = new Sheet({ x: 0, y: 0, w: width, h: height });
   for (const piece of await Promise.all(PIECES.map((name) => inWorker<Canvas, Piece>("paint.worker", canvasFor(name, raw, patches))))) whole.add(piece);

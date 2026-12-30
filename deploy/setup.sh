@@ -1,0 +1,18 @@
+#!/bin/sh
+# Writes deploy/.env with the domain and new secrets: sh deploy/setup.sh play.example.com
+set -eu
+domain=${1:?"usage: sh deploy/setup.sh <domain>"}
+file="$(dirname "$0")/.env"
+if [ -e "$file" ]; then
+  echo "$file is already there. Change DOMAIN in it to use another one." >&2
+  exit 1
+fi
+umask 077
+secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
+cat > "$file" <<END
+DOMAIN=$domain
+POSTGRES_PASSWORD=$(secret)
+JOIN_TOKEN_SECRET=$(secret)
+SERVER_TO_SERVER_SECRET=$(secret)
+END
+echo "wrote $file"

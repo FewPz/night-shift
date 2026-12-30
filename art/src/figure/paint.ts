@@ -2,19 +2,25 @@
 // painted by where it is on the body, so that dirt sits where people really get dirty.
 import { dot, subtract, type Vec3 } from "../../../apps/web/src/game/building/mesh";
 import { clamp, noise, rough, step } from "../noise";
-import { backAt, beyondJoints, CUFF_EDGE, DIGITS, EYE, FACE, HAND, head, hand, inShoe, lids, mouth, nail, nearDigits, shoe } from "./anatomy";
+import type { Look } from "@night-shift/shared";
+import { backAt, beyondJoints, CUFF_EDGE, DIGITS, EYE, FACE, HAND, hand, inShoe, nail, nearDigits, shoe } from "./anatomy";
 import { JOINTS } from "./body";
-import { base, color, creased, drops, layer, line, over, peak, seam, tideMark, times, truth, wipe } from "./brushes";
+import { base, type Color, color, creased, drops, layer, line, over, peak, seam, tideMark, times, truth, wipe } from "./brushes";
 import { SEWN_ON, SLEEVE_COLUMNS, SLEEVE_SEAM, TUCK } from "./clothes";
 import type { Tube } from "./cloth";
+import type { Head } from "./face";
+import { FIRST } from "./first-head";
 import { PLEATS, SEWN_DOWN } from "./garments";
 import type { Grown } from "./grow";
 import { hairline } from "./hair";
 import { HAND_PICTURE } from "./hand";
+import { SIDEBURNS } from "./parted-hair";
 import type { Patch } from "./patch";
 import { REGIONS } from "./regions";
+import { SECOND } from "./second-head";
 import { SHIN_SIZE, SKIRT_COLUMNS, SKIRT_SIZE, SOCK } from "./skirt";
 import { type Dab, type Painter, type Piece, Sheet } from "./sheet";
+import { HAIRLINE } from "./tied-hair";
 
 const COTTON = color("#dcdedc");
 const GRIME = color("#7d7361");
@@ -27,6 +33,7 @@ const WORN_LEATHER = color("#5a5148");
 const SOLE = color("#232120");
 const NICKEL = color("#a6a39a");
 const PEARL = color("#d9d8d2");
+const BLACK_PLASTIC = color("#141315");
 const SKIN = color("#c79877");
 const HAIR = color("#1b1513");
 const BLOOD = color("#64100d");
@@ -44,8 +51,8 @@ function cotton(dab: Dab, x: number, y: number, seed: number, fold: number): voi
 }
 
 /** The pieces of the pictures that are painted at the same time. */
-export type PieceName = "shirt" | "sleeve" | "leg" | "skirt" | "shin" | "head" | "hand" | "shoe" | "small";
-export const PIECES: readonly PieceName[] = ["shirt", "sleeve", "leg", "skirt", "shin", "head", "hand", "shoe", "small"];
+export type PieceName = "shirt" | "sleeve" | "leg" | "skirt" | "shin" | "firstHead" | "secondHead" | "hand" | "shoe" | "small";
+export const PIECES: readonly PieceName[] = ["shirt", "sleeve", "leg", "skirt", "shin", "firstHead", "secondHead", "hand", "shoe", "small"];
 /** What a piece needs: the cloth as it fell, or the triangles that lie on the picture. */
 export interface Canvas {
   piece: PieceName;
@@ -69,8 +76,9 @@ export function paint({ piece, tube, patch }: Canvas): Piece {
     if (piece === "leg") sheet.cloth(tube, region, (u, v) => [u, v], withoutHem(patch, 28), 28, legPainter);
     if (piece === "skirt") sheet.cloth(tube, region, (u, v) => [u, v], withoutHem(patch, SKIRT_COLUMNS), SKIRT_COLUMNS, skirtPainter);
   } else {
-    if (piece === "head") {
-      sheet.patch(patch, region, headPainter, truth(head), ([x, , z]) => Math.hypot(x, z - 0.012));
+    if (piece === "firstHead" || piece === "secondHead") {
+      const look = piece === "firstHead" ? "trousers" : "skirt";
+      sheet.patch(patch, region, headPainters[look], truth(FEATURES[look].head.shape), ([x, , z]) => Math.hypot(x, z - 0.012));
       sheet.soften(region, 3);
     }
     // Fingers move, so half of the shade between them has to do.
@@ -83,12 +91,12 @@ export function paint({ piece, tube, patch }: Canvas): Piece {
 }
 /** How large the pieces are in the world. */
 const METRES: Record<Exclude<PieceName, "small">, readonly [number, number]> = {
-  shirt: [1.02, 0.56], sleeve: [0.42, 0.57], leg: [0.5, 1.02], skirt: SKIRT_SIZE, shin: SHIN_SIZE, head: [0.48, 0.36], hand: [HAND_PICTURE[0] * 1.07, HAND_PICTURE[1] * 1.04], shoe: [0.32, 0.33],
+  shirt: [1.02, 0.56], sleeve: [0.42, 0.57], leg: [0.5, 1.02], skirt: SKIRT_SIZE, shin: SHIN_SIZE, firstHead: [0.34, 0.24], secondHead: [0.34, 0.24], hand: [HAND_PICTURE[0] * 1.07, HAND_PICTURE[1] * 1.04], shoe: [0.32, 0.33],
 };
 
 function paintSmall(): Sheet {
-  const { hair, tie, button } = REGIONS;
-  const sheet = new Sheet({ x: tie.x, y: hair.y, w: button.x + button.w - tie.x, h: tie.y + tie.h - hair.y });
+  const { hair, tie, button, frame } = REGIONS;
+  const sheet = new Sheet({ x: tie.x, y: hair.y, w: button.x + button.w - tie.x, h: frame.y + frame.h - hair.y });
   sheet.plain(REGIONS.collar, collarPainter);
   sheet.emboss(REGIONS.collar, [0.5, 0.09]);
   sheet.plain(REGIONS.cuff, cuffPainter);
@@ -118,6 +126,11 @@ function paintSmall(): Sheet {
   });
   sheet.plain(REGIONS.button, buttonPainter);
   sheet.emboss(REGIONS.button, [0.012, 0.012]);
+  // The glasses: polished plastic, with the prints of fingers on it.
+  sheet.plain(REGIONS.frame, (u, v, dab) => {
+    base(dab, BLACK_PLASTIC);
+    dab.rough = 0.2 + 0.3 * step(0.5, 0.8, rough(u * 5, v * 9, 191, 4));
+  });
   sheet.plain(REGIONS.eye, eyePainter);
   sheet.plain(REGIONS.hair, hairPainter);
   sheet.emboss(REGIONS.hair, [0.055, 0.06]);
@@ -387,8 +400,8 @@ const shinPainter: Painter = ({ at, u }, dab) => {
 /** Blood below the skin shows where it is thin: nose, cheeks, ears, knuckles. */
 const flushed = (dab: Dab, amount: number) => times(dab, 1 + 0.05 * amount, 1 - 0.2 * amount, 1 - 0.18 * amount);
 
-function skin(dab: Dab, at: Vec3, seed: number): void {
-  base(dab, SKIN);
+function skin(dab: Dab, at: Vec3, seed: number, tone = SKIN): void {
+  base(dab, tone);
   dab.rough = 0.52;
   const [x, y, z] = at;
   const cloudy = rough(x * 30 + z * 17, y * 30 + z * 11, seed, 4);
@@ -398,21 +411,58 @@ function skin(dab: Dab, at: Vec3, seed: number): void {
   dab.height += (noise(x * 900 + z * 500, y * 900 + z * 300, seed + 7) - 0.5) * 0.00006;
 }
 
-const headPainter: Painter = ({ at, facing }, dab) => {
+/** What makes a face somebody's own, besides its shape. Lengths are in metres, seen from `FACE`. */
+interface Features {
+  head: Head;
+  skin: Color;
+  blush: number;
+  /** How dark it is below the eyes, and where a beard would grow. */
+  tired: number;
+  beard: number;
+  /** How far above its edge the upper lid has a fold. */
+  fold?: number;
+  /** Colour of the lips, how far out they go, and the height of the line between them. */
+  lips: Color;
+  corner: number;
+  between: (far: number) => number;
+  /** Where the brows begin beside the nose, how long and how dense they are, and how dark. */
+  brow: readonly [from: number, long: number, dense: number, dark: number];
+  /** The middle of a brow and half its width, after a share of its way to the temple. */
+  arch: (along: number) => readonly [height: number, half: number];
+  /** 1 where the hair ends, and less where it grows. */
+  hairline: (at: Vec3) => number;
+  moles: readonly (readonly [x: number, y: number, r: number])[];
+  /** A scratch on the cheek. */
+  cut?: readonly [x: number, y: number];
+}
+const FEATURES: Record<Look, Features> = {
+  trousers: {
+    head: FIRST, skin: color("#d0a182"), blush: 1, tired: 0.22, beard: 0.6, lips: [0.86, 0.47, 0.57], corner: 0.0278, between: (far) => -0.0681 + 0.07 * Math.max(0, far - 0.0125),
+    brow: [0.0105, 0.0425, 0.16, 0.88], arch: (along) => [0.0182 + 0.0042 * Math.sin(clamp(along) * 2.35) - 0.0016 * along, 0.005 * (0.62 + 0.38 * step(-0.12, 0.22, along)) * (1 - 0.6 * Math.max(0, along) ** 2)],
+    hairline: (at) => hairline(at, SIDEBURNS), moles: [[0.047, -0.034, 0.0009], [-0.03, -0.079, 0.0007]],
+  },
+  skirt: {
+    head: SECOND, skin: color("#d5a78a"), blush: 1.1, tired: 0.08, beard: 0, fold: 0.0027, lips: [0.9, 0.53, 0.57], corner: 0.0228, between: (far) => -0.0621 + 0.13 * Math.max(0, far - 0.0106),
+    brow: [0.0115, 0.0375, 0.1, 0.82], arch: (along) => [0.0186 + 0.0034 * Math.sin(clamp(along) * 2.3) - 0.0018 * along, 0.0036 * (0.7 + 0.3 * step(-0.12, 0.22, along)) * (1 - 0.6 * Math.max(0, along) ** 2)],
+    hairline: (at) => 0.97 * hairline(at, HAIRLINE), moles: [[-0.0365, -0.0285, 0.0007]], cut: [0.0465, -0.0265],
+  },
+};
+
+const headPainter = ({ head: { lids, mouth, nostril }, ...face }: Features): Painter => ({ at, facing }, dab) => {
   const [x, y, z] = subtract(at, FACE);
   const far = Math.abs(x);
-  skin(dab, at, 101);
+  skin(dab, at, 101, face.skin);
   const inFront = step(-0.03, -0.055, z);
 
   // Cheeks, nose and ears are redder, the forehead yellower, and the chin has a shadow of a beard.
-  flushed(dab, 0.75 * peak(far, 0.036, 0.02) * peak(y, -0.028, 0.02) * inFront + 0.9 * peak(x, 0, 0.012) * peak(y, -0.036, 0.012) * step(-0.08, -0.095, z) + 0.8 * step(0.071, 0.078, far) * step(-0.05, -0.03, y));
+  flushed(dab, 0.75 * face.blush * peak(far, 0.036, 0.02) * peak(y, -0.028, 0.02) * inFront + 0.9 * peak(x, 0, 0.012) * peak(y, -0.036, 0.012) * step(-0.08, -0.095, z) + 0.8 * step(0.071, 0.078, far) * step(-0.05, -0.03, y));
   times(dab, 1, 1, 1 - 0.07 * step(0.02, 0.05, y) * inFront);
-  const beard = inFront * (step(-0.045, -0.056, y) * step(-0.13, -0.1, y)) * (0.35 + 0.65 * step(0.03, 0.0, Math.abs(far - 0.018)));
+  const beard = inFront * (step(-0.045, -0.056, y) * step(-0.13, -0.1, y)) * (0.35 + 0.65 * step(0.03, 0.0, Math.abs(far - 0.018))) * face.beard;
   times(dab, 1 - 0.13 * beard, 1 - 0.1 * beard, 1 - 0.06 * beard);
 
   // Has not slept: dark below the eyes, and red around them.
   const [ex, ey, ez] = [far - EYE[0], y - EYE[1], z - EYE[2]];
-  const socket = peak(ex, -0.002, 0.017) * peak(ey, -0.009, 0.0085) * inFront;
+  const socket = peak(ex, -0.002, 0.017) * peak(ey, -0.009, 0.0085) * inFront * face.tired;
   times(dab, 1 - 0.3 * socket, 1 - 0.4 * socket, 1 - 0.33 * socket);
   const lid = peak(ex, 0, 0.017) * peak(ey, 0.008, 0.006) * inFront;
   times(dab, 1 - 0.14 * lid, 1 - 0.22 * lid, 1 - 0.2 * lid);
@@ -422,61 +472,67 @@ const headPainter: Painter = ({ at, facing }, dab) => {
     flushed(dab, 1.6 * rim);
     // The roots of the lashes.
     times(dab, 1 - 0.82 * line(ey - upper - 0.0007, 0.0013) * step(0.0162, 0.013, Math.abs(ex)) - 0.25 * line(ey - lower + 0.0006, 0.0009) * step(0.0145, 0.011, Math.abs(ex)));
+    if (face.fold) times(dab, 1 - 0.3 * line(ey - upper - face.fold * (1 - 0.35 * (ex / 0.0145) ** 2), 0.0009) * step(0.016, 0.011, Math.abs(ex)));
     dab.rough -= rim * 0.25;
   }
 
   // Lips.
-  const lips = step(0.0021, 0.0004, mouth(at[0], at[1], at[2])) * step(0.0258, 0.021, far);
+  const lips = step(0.0021, 0.0004, mouth(at[0], at[1], at[2])) * step(face.corner, face.corner - 0.0048, far);
   if (lips > 0) {
-    times(dab, 1 - 0.1 * lips, 1 - 0.3 * lips, 1 - 0.22 * lips);
-    dab.height -= lips * 0.0002 * (1 - Math.abs(noise(x * 640, 3, 5) - 0.5) * 2) ** 3;
-    over(dab, SKIN, lips * 0.35 * step(0.62, 0.8, rough(x * 260, y * 200, 9, 3)));
-    times(dab, 1 - 0.55 * lips * line(y + 0.0659, 0.0012));
+    const [r, g, b] = face.lips;
+    times(dab, 1 - (1 - r) * lips, 1 - (1 - g) * lips, 1 - (1 - b) * lips);
+    dab.height -= lips * 0.00009 * (1 - Math.abs(noise(x * 640, 3, 5) - 0.5) * 2) ** 3;
+    over(dab, face.skin, lips * 0.35 * step(0.62, 0.8, rough(x * 260, y * 200, 9, 3)));
+    times(dab, 1 - 0.55 * lips * line(y - face.between(far), 0.0012));
   }
 
   // Eyebrows, hair by hair: thick beside the nose, and thinning out to the temples.
-  const along = (far - 0.0125) / 0.037;
+  const [from, long, dense, dark] = face.brow;
+  const along = (far - from) / long;
   if (along > -0.15 && along < 1.15 && inFront > 0.1 && y > 0.005 && y < 0.035) {
-    const arch = 0.0172 + 0.0062 * Math.sin(Math.min(1, Math.max(0, along)) * 2.2) - 0.0022 * along;
-    const half = 0.0046 * (1 - 0.62 * Math.max(0, along) ** 1.5);
+    const [arch, half] = face.arch(along);
     const inside = 1 - Math.abs(y - arch) / half;
-    // Hairs lean outwards, and lie flatter towards the end.
-    const hairs = noise((far + (y - arch) * (0.9 + along)) * 1500, y * 120, 13) * 0.75 + noise(far * 420, y * 300, 14) * 0.35;
-    const cover = step(0.42, 0.62, hairs + inside * 0.55 - 0.2) * step(-0.12, 0.25, inside) * step(-0.12, 0.03, along) * step(1.12, 0.8, along);
-    over(dab, HAIR, cover * 0.88);
+    // Hairs lean outwards, and lie flatter towards the end. They are not finer than what the sheet can show.
+    const hairs = noise((far + (y - arch) * (0.9 + along)) * 620, y * 90, 13) * 0.7 + noise(far * 300, y * 240, 14) * 0.4;
+    const cover = step(0.25, 0.75, hairs * 0.7 + inside * 0.62 - 0.13 + dense) * step(-0.18, 0.3, inside) * step(-0.14, 0.08, along) * step(1.14, 0.75, along);
+    over(dab, HAIR, cover * dark);
     dab.height += cover * 0.00025;
   }
 
-  // The scalp shows dark between the hairs, and short hairs run out below the hairline.
-  const t = hairline(at);
-  if (t < 1.12) {
-    const stubble = step(1.1, 0.97, t + (noise(x * 170 + z * 120, y * 200, 17) - 0.5) * 0.12);
-    over(dab, HAIR, stubble * (0.55 + 0.4 * noise(x * 900 + z * 700, y * 260, 19)));
-    dab.rough += stubble * 0.2;
-  }
+  // Short hair lies down and to the back, and gets thinner over two fingers where the hair ends.
+  const t = face.hairline(at);
+  const [down, back] = [y * 0.94 + z * 0.34, z * 0.94 - y * 0.34];
+  const short = noise(back * 1150 + x * 400, down * 190, 17) * 0.6 + noise(back * 520, down * 90, 18) * 0.4;
+  const covered = step(1.075, 0.9, t + (short - 0.5) * 0.1);
+  over(dab, HAIR, covered * (0.5 + 0.48 * step(1.02, 0.86, t) + 0.3 * (short - 0.5)));
+  dab.rough += covered * 0.2;
+
+  const inside = 0.93 * step(0.0015, 0.0005, nostril(at[0], at[1], at[2]));
+  times(dab, 1 - inside, 1 - inside * 1.05, 1 - inside * 1.07);
+  dab.rough += (0.95 - dab.rough) * inside;
   // The forehead and the nose shine.
   dab.rough -= inFront * (0.1 * peak(x, 0, 0.022) * step(-0.045, -0.03, y) + 0.06 * step(0.02, 0.04, y));
-  for (const [mx, my, r] of [[0.041, -0.041, 0.0011], [-0.022, -0.082, 0.0009], [-0.05, 0.004, 0.0008]] as const) {
+  for (const [mx, my, r] of face.moles) {
     if (z < 0) over(dab, HAIR, 0.75 * step(r * 1.25, r * 0.8, Math.hypot(x - mx, y - my)));
   }
 
   // Dirt from hiding places, wiped across with a hand, and a scratch.
   const wiped = noise((x + y * 0.4) * 46, (y - x * 0.4) * 210, 23);
   const cheek = peak(x, -0.043, 0.02) * peak(y, -0.032, 0.017) + peak(x, 0.022, 0.024) * peak(y, 0.045, 0.012) * 0.8 + step(-0.1, -0.13, y) * 0.35;
-  over(dab, SOIL, step(0.45, 1.05, cheek * 0.85 + wiped * 0.42) * 0.42);
-  if (z < -0.02) {
-    const [cx, cy] = [x - 0.0475, y + 0.0095];
+  over(dab, SOIL, step(0.45, 1.05, cheek * 0.85 + wiped * 0.42) * 0.17);
+  if (face.cut && z < -0.02) {
+    const [cx, cy] = [x - face.cut[0], y - face.cut[1]];
     const [a, b] = [cx * 0.86 - cy * 0.5, cx * 0.5 + cy * 0.86];
-    const cut = line(b + 0.0006 * Math.sin(a * 900), 0.0011) * step(0.0098, 0.007, Math.abs(a));
-    const run = line(cx - 0.001 - 0.0008 * Math.sin(cy * 520), 0.0011) * step(0.002, -0.001, cy) * step(-0.017, -0.012, cy);
-    flushed(dab, 1.4 * peak(a, 0, 0.011) * peak(b, 0, 0.0045));
-    over(dab, BLOOD, Math.max(cut, run * 0.8) * 0.92);
+    const cut = line(b + 0.0005 * Math.sin(a * 900), 0.0009) * step(0.0085, 0.005, Math.abs(a));
+    flushed(dab, 0.8 * peak(a, 0, 0.009) * peak(b, 0, 0.0035));
+    over(dab, BLOOD, cut * 0.8);
     dab.height -= cut * 0.0003;
     if (cut > 0.3) dab.rough = 0.3;
   }
   dab.open = 0.32 + 0.68 * dab.open;
   if (facing[1] < -0.5 && y < -0.08) dab.open *= 0.85;
 };
+export const headPainters: Record<Look, Painter> = { trousers: headPainter(FEATURES.trousers), skirt: headPainter(FEATURES.skirt) };
 
 /** The digit that a place belongs to. */
 const digitAt = (at: Vec3) => {
@@ -574,7 +630,7 @@ function eyePainter(u: number, v: number, dab: Dab): void {
 }
 
 /** Strands from their roots at the top to their ends. Its roughness says where there is hair. */
-function hairPainter(u: number, v: number, dab: Dab): void {
+export function hairPainter(u: number, v: number, dab: Dab): void {
   const wave = noise(u * 7, v * 2, 181) * 0.02;
   const strand = noise((u + wave) * 170, v * 1.6, 183);
   const lock = noise((u + wave) * 26, v * 1.2, 185);

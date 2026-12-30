@@ -14,7 +14,7 @@ export function isSearchKey(value: unknown): value is SearchKey {
 }
 
 /** Milliseconds that somebody has to work on a box until it opens. */
-export const OPENING_MS: Readonly<Record<BoxKind, number>> = { general: 5000, equipment: 14_000 };
+export const OPENING_MS: Readonly<Record<BoxKind, number>> = { general: 7000, equipment: 15_000 };
 /** The checks on the way: milliseconds that the light needs to go around the ring in each of them. */
 export const RINGS_MS: Readonly<Record<BoxKind, readonly number[]>> = { general: [], equipment: [2000, 1750, 1500] };
 

@@ -61,7 +61,7 @@ flowchart LR
 
 | Step | What was made |
 | --- | --- |
-| Design | Kneel down, 5 s for a red box and 14 s for a blue one. The blue lid jams three times: press E and Q on their marks. Whoever misses gets up, and the ghost learns where |
+| Design | Kneel down, 7 s for a red box and 15 s for a blue one. The blue lid jams three times: press E and Q on their marks. Whoever misses gets up, and the ghost learns where |
 | Contract | `search.ts` with times, marks and the judge; `boxes` and `BOX_SIZES` in the map; `searching`, `boxes` and `box-slammed` in `net` |
 | Game server | `rooms/searches.ts` draws the moments and marks, judges every press and tells the ghost |
 | Models | `general-box` and `equipment-box` in `art/src/figure`, with a bone for the lid and for everything that holds it shut |
