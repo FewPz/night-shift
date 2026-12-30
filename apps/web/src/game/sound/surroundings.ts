@@ -1,12 +1,13 @@
 import { IT_BUILDING, isAlongX, OPENINGS, places } from "@night-shift/shared/map";
 import { MathUtils, Vector3 } from "three";
+import { landed, LEAKS } from "../particles/places";
 import { EXITS } from "./happenings";
 import type { Mixer } from "./mixer";
 import { BREATHES, SOUNDS } from "./table";
 
 const { data } = IT_BUILDING;
 
-/** Where the wind gets in: at the windows of the outer walls, at the glass front, and under the two ways out. */
+/** Where the wind gets in: at the windows of the outer walls, at the glass front, and under the ways out. */
 const WINDS: readonly Vector3[] = [
   ...data.walls.flatMap(({ from, to, y, open = [] }) =>
     open.flatMap(({ kind, at }) => {
@@ -24,13 +25,14 @@ const WINDS: readonly Vector3[] = [
 const LAMPS = data.rooms.filter(({ light }) => light.flicker).flatMap((room) =>
   data.lamps.flatMap(places).filter(([x, y, z]) => x > room.x[0] && x < room.x[1] && z > room.z[0] && z < room.z[1] && y > room.y && y < room.y + 4.5).map(([x, y, z]) => ({ at: new Vector3(x, y, z), room: room.id })),
 );
-const TAPS = data.fixtures.filter(({ kind }) => kind === "basin").flatMap(places).map(([x, y, z]) => new Vector3(x, y + 0.9, z));
+/** Where drops land. */
+const DROPS = LEAKS.map(({ from: [x, , z], floor }) => new Vector3(x, floor, z));
 const BELLS = data.fixtures.filter(({ kind }) => kind === "alarm").map(({ at: [x, z], y }) => new Vector3(x, y + 2.2, z));
 
 /** Seconds between two looks at what is near. */
 const LOOKS = 0.5;
-/** Seconds between two drops of water, and between two times that metal is heard from somewhere far away. */
-const [DRIPS, CREAKS] = [[2.5, 9], [45, 110]] as const;
+/** Seconds in which no other drop is heard after one, and between two times that metal is heard from somewhere far away. */
+const [DRIPS, CREAKS] = [[1.5, 7], [45, 110]] as const;
 /** It seems to come from so many metres away. */
 const FAR = 9;
 /** Seconds for which the alarm is as loud as it can be, in which it gets quieter, and what is left of it then. */
@@ -39,7 +41,9 @@ const [WARNS, CALMS, CALM] = [9, 6, 0.4];
 /** What the building sounds like when nobody does anything. */
 export class Surroundings {
   private lookedAt = Number.NEGATIVE_INFINITY;
-  private near = { winds: [] as Near[], lamps: [] as Near[], bells: [] as Near[] };
+  private near = { winds: [] as Near[], lamps: [] as Near[], bells: [] as Near[], drops: [] as Near[] };
+  /** How many drops had landed in each of the near places. */
+  private readonly landed = new Map<number, number>();
   private dripsAt = 0;
   private creaksAt: number | undefined;
   private warnsSince: number | undefined;
@@ -48,17 +52,21 @@ export class Surroundings {
   hear(mixer: Pick<Mixer, "play" | "hold">, ears: Vector3, { now, clock, darkRoom, finale }: { now: number; clock: number; darkRoom: string; finale: boolean }): void {
     if (now - this.lookedAt > LOOKS) {
       this.lookedAt = now;
-      this.near = { winds: nearest(WINDS, ears, 2), lamps: nearest(LAMPS.map(({ at }) => at), ears, 2), bells: nearest(BELLS, ears, 2) };
+      this.near = { winds: nearest(WINDS, ears, 2), lamps: nearest(LAMPS.map(({ at }) => at), ears, 2), bells: nearest(BELLS, ears, 2), drops: nearest(DROPS, ears, 5).filter(({ at }) => at.distanceTo(ears) < SOUNDS.drip.reach) };
     }
     mixer.hold("room", "room");
     // Every window is a little different, because the same wind twice would be heard as one.
     for (const { i, at } of this.near.winds) mixer.hold(`wind ${i}`, "wind", { at, faster: 0.88 + 0.06 * (i % 5) });
     for (const { i, at } of this.near.lamps) if (LAMPS[i]!.room !== darkRoom) mixer.hold(`lamp ${i}`, "lamp", { at });
 
-    if (now > this.dripsAt) {
+    for (const { i, at } of this.near.drops) {
+      const count = landed(LEAKS[i]!, clock);
+      // Whoever looks at it sees it land.
+      const lands = count === (this.landed.get(i) ?? count) + 1;
+      this.landed.set(i, count);
+      if (!lands || now < this.dripsAt) continue;
       this.dripsAt = now + MathUtils.randFloat(...DRIPS);
-      const taps = TAPS.filter((tap) => tap.distanceTo(ears) < SOUNDS.drip.reach);
-      if (taps.length > 0) mixer.play("drip", { at: taps[MathUtils.randInt(0, taps.length - 1)] });
+      mixer.play("drip", { at });
     }
     this.creaksAt ??= now + MathUtils.randFloat(...CREAKS);
     if (now > this.creaksAt) {

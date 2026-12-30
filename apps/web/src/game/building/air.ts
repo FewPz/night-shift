@@ -14,6 +14,8 @@ const DENSITY = 0.0032;
 const MOONLIGHT = 27 * LUX * 0.0075;
 /** A torch is so much brighter than the lamps of the building that less of it is shown. */
 const TORCH = 0.18;
+/** Square of the radius of what shines, in metres. By it a torch is told from a lamp as well. */
+const SOFT = { lamp: 0.02, torch: 0.05 } as const;
 
 export interface AirUniforms {
   /** Place seen from the eye and focus, direction and size, the box that the glow stays in, seen from the eye, and the colour. */
@@ -38,8 +40,7 @@ export const airUniforms = (): AirUniforms => ({
   beamColor: list(BEAMS, () => new Vector4()),
 });
 
-/** How much light the haze adds on the way from the eye to a place. */
-export const AIR_GLSL = /* glsl */ `
+const PARS = /* glsl */ `
 uniform vec4 airAt[${LAMPS}];
 uniform vec4 airFacing[${LAMPS}];
 uniform vec3 airLow[${LAMPS}];
@@ -47,7 +48,43 @@ uniform vec3 airHigh[${LAMPS}];
 uniform vec3 airColor[${LAMPS}];
 uniform vec4 beamRows[${BEAMS * 3}];
 uniform vec4 beamColor[${BEAMS}];
+`;
 
+/**
+ * How much of the light that shows in the haze goes through a place, for what floats there. Whatever is not as fine as dust
+ * gets more of a torch, of which the haze shows only a part: `torches` is how many times as much.
+ */
+export const AFLOAT_GLSL = /* glsl */ `
+${PARS}
+vec3 lightAfloat(vec3 place, float torches) {
+  vec3 at = place - cameraPosition;
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < ${LAMPS}; i++) {
+    vec3 color = airColor[i];
+    if (color.r + color.g + color.b <= 0.0 || any(lessThan(at, airLow[i])) || any(greaterThan(at, airHigh[i]))) continue;
+    vec3 way = at - airAt[i].xyz;
+    bool carried = airFacing[i].w > ${((SOFT.lamp + SOFT.torch) / 2).toFixed(3)};
+    float ahead = dot(normalize(way), airFacing[i].xyz);
+    // Close to a lamp there is no end to it, and eyes adapt to a torch.
+    if (ahead > 0.0) sum += color * pow(ahead, airAt[i].w) / (dot(way, way) + (carried ? 2.5 : 0.35)) * (carried ? torches : 1.0);
+  }
+  for (int i = 0; i < ${BEAMS}; i++) {
+    vec4 color = beamColor[i];
+    if (color.g <= 0.0) continue;
+    vec4 rowA = beamRows[i * 3];
+    vec4 rowB = beamRows[i * 3 + 1];
+    vec4 rowC = beamRows[i * 3 + 2];
+    vec3 share = vec3(dot(rowA.xyz, at) + rowA.w, dot(rowB.xyz, at) + rowB.w, dot(rowC.xyz, at) + rowC.w);
+    if (any(lessThan(share, vec3(0.0))) || any(greaterThan(share, vec3(1.0)))) continue;
+    sum += color.rgb * (0.62 - 0.38 * cos(share.x * color.a * 6.2832)) * (1.0 - 0.75 * share.z);
+  }
+  return sum;
+}
+`;
+
+/** How much light the haze adds on the way from the eye to a place. */
+export const AIR_GLSL = /* glsl */ `
+${PARS}
 /** Haze shines most where the light comes towards the eye. */
 float airGlare(float turned) { return 0.55 + 0.45 / pow(1.5 - 1.2 * turned, 1.5); }
 
@@ -172,7 +209,7 @@ export class Air {
       }
       const { lamp: { at, facing, focus, strength, zone, low, high }, shows } = next;
       this.uniforms.airAt.value[i]!.set(at[0] - this.eye.x, at[1] - this.eye.y, at[2] - this.eye.z, focus);
-      this.uniforms.airFacing.value[i]!.set(...facing, 0.02);
+      this.uniforms.airFacing.value[i]!.set(...facing, SOFT.lamp);
       this.uniforms.airLow.value[i]!.set(...low).sub(this.eye);
       this.uniforms.airHigh.value[i]!.set(...high).sub(this.eye);
       color.copy(this.zones[zone]!).multiplyScalar(strength * DENSITY * this.density * Math.min(1, Math.max(0, shows / least - 1) * 2.5));
@@ -186,7 +223,7 @@ export class Air {
     const { x, y, z } = this.place.sub(this.eye);
     // Half of its light is left at a little more than half of its angle.
     this.uniforms.airAt.value[i]!.set(x, y, z, Math.log(0.5) / Math.log(Math.cos(lamp.angle * 0.55)));
-    this.uniforms.airFacing.value[i]!.set(this.target.x, this.target.y, this.target.z, 0.05);
+    this.uniforms.airFacing.value[i]!.set(this.target.x, this.target.y, this.target.z, SOFT.torch);
     this.uniforms.airLow.value[i]!.set(x - 30, y - 30, z - 30);
     this.uniforms.airHigh.value[i]!.set(x + 30, y + 30, z + 30);
     this.uniforms.airColor.value[i]!.set(lamp.color.r, lamp.color.g, lamp.color.b).multiplyScalar(lamp.intensity * TORCH * DENSITY * this.density);

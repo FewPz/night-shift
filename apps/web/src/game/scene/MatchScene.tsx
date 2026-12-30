@@ -11,6 +11,7 @@ import { type BuildingView, loadBuilding } from "../building/building-view";
 import { HAZE } from "../building/grade";
 import type { Workable } from "../figure/at-work";
 import { type Actor, type Cast, loadCast } from "../figure/cast";
+import { LightAround } from "../figure/light-around";
 import { measureMotion, newMotion } from "../figure/motion";
 import type { Held } from "../figure/kill";
 import type { NightShift } from "../figure/night-shift";
@@ -26,6 +27,7 @@ import { OwnRepair } from "../match/own-repair";
 import { OwnSearch } from "../match/own-search";
 import { ontoDoor } from "../match/way-out";
 import { usePointer } from "../menu/pointer";
+import { Particles } from "../particles/particles";
 import { loadServers, type Servers } from "../racks/load-racks";
 import { useSharpness } from "../sharpness";
 import { cue } from "../sound/cues";
@@ -108,6 +110,7 @@ interface Inside {
   servers: Servers;
   loose: LooseThings;
   flames: Flames;
+  particles: Particles;
 }
 const insides = new WeakMap<WebGLRenderer, Promise<Inside>>();
 
@@ -115,12 +118,12 @@ const insides = new WeakMap<WebGLRenderer, Promise<Inside>>();
 function loadInside(renderer: WebGLRenderer): Promise<Inside> {
   let inside = insides.get(renderer);
   if (!inside) {
-    inside = Promise.all([loadBuilding(renderer), loadCast(renderer), loadBoxes(renderer), loadServers(renderer)]).then(([building, cast, boxes, servers]) => {
+    inside = Promise.all([loadBuilding(renderer), loadCast(renderer), loadBoxes(renderer), loadServers(renderer)]).then(async ([building, cast, boxes, servers]) => {
       const ghost = cast.ghost(0);
       ghost.leave();
       building.air.carried.add(ghost.light);
       for (const box of boxes.values()) box.bursts = cast.bursts;
-      return { building, cast, ghost, boxes, servers, loose: new LooseThings(cast.make), flames: new Flames(cast.bursts) };
+      return { building, cast, ghost, boxes, servers, loose: new LooseThings(cast.make), flames: new Flames(cast.bursts), particles: new Particles(building, await LightAround.load(building.uniforms)) };
     });
     insides.set(renderer, inside);
   }
@@ -184,7 +187,7 @@ export function MatchScene(props: MatchSceneProps) {
 }
 
 function Scene({ session, roster, waits, arrives, finale, page, onReady }: MatchSceneProps) {
-  const { building, cast, ghost, boxes, servers, loose, flames } = use(loadInside(useThree((state) => state.gl)));
+  const { building, cast, ghost, boxes, servers, loose, flames, particles } = use(loadInside(useThree((state) => state.gl)));
   const [sight] = useState<Sight>(() => ({ eyes: new Vector3(), tooClose: false, held: undefined }));
   const { racks } = servers;
   const [own] = useState(() => new OwnSearch(session, (id) => {
@@ -212,9 +215,10 @@ function Scene({ session, roster, waits, arrives, finale, page, onReady }: Match
     if (place === 0 && hands) return { kneelsAt: undefined, standsAt: hands };
     return { kneelsAt: hands ?? boxes.get(isSelf ? (own.kneels ? own.box : "") : session.boxOf(id)), standsAt: undefined };
   };
-  useFrame(({ clock }) => {
+  useFrame(({ clock, camera }) => {
     Object.assign(building, { waits, finale });
     building.update(clock.elapsedTime);
+    particles.update(clock.elapsedTime, camera, finale);
     cast.blood.update(clock.elapsedTime);
     cast.bursts.update(clock.elapsedTime);
   });
@@ -224,6 +228,7 @@ function Scene({ session, roster, waits, arrives, finale, page, onReady }: Match
       <Haunted session={session} building={building} ghost={ghost} />
       <Cables session={session} ghost={ghost} />
       <primitive object={building.group as Object3D} />
+      <primitive object={particles.group as Object3D} />
       <primitive object={cast.blood.group as Object3D} />
       <primitive object={cast.bursts.mesh as Object3D} />
       <Searching

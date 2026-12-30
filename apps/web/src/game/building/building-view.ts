@@ -23,6 +23,7 @@ import viewsUrl from "../../assets/light/views.ktx2?url";
 import viewList from "../../assets/light/views.json";
 import wayUrl from "../../assets/light/way.ktx2?url";
 import { Air } from "./air";
+import type { AirLamp } from "./air-map";
 import { glassMaterial } from "./glass-material";
 import type { Cell } from "./light-map";
 import { moodSky, moodZones } from "./mood";
@@ -55,6 +56,8 @@ export class BuildingView {
   private last = 0;
   /** Everybody still stands in the line-up. The spotlight is out then, because its beam would cross the picture. */
   waits = false;
+  /** The lamps that fail again and again. */
+  readonly failing: readonly AirLamp[];
   /** Enough servers run again, and the light of the rooms turns red. */
   finale = false;
   private alarmed = 0;
@@ -67,6 +70,7 @@ export class BuildingView {
     this.uniforms = buildingUniforms(colors, moodSky);
     this.air = new Air(prepared.air, this.uniforms.air, this.uniforms.zoneLight.value, this.uniforms.skyLight.value);
     const flames = new Map(flickering(map.data).map(({ zone, at }) => [zone, at]));
+    this.failing = prepared.air.lamps.filter(({ zone }) => map.data.rooms[zone - 1]?.light.flicker);
     this.lamps = this.uniforms.zoneLight.value.map((light, zone) => ({ light, full: light.clone(), left: 1, at: flames.get(zone) }));
     const materials = [false, true].map((charted) => surfaceMaterial(this.uniforms, colors.length, charted));
     const stained = [false, true].map((charted) => surfaceMaterial(this.uniforms, colors.length, charted, true));
@@ -120,6 +124,12 @@ export class BuildingView {
     });
   }
 
+  /** How bright the lamps of a zone are right now, as a share of their usual light. */
+  burning(zone: number): number {
+    const { light, full } = this.lamps[zone]!;
+    return light.y / Math.max(full.y, 1e-6);
+  }
+
   /** The usual colour of the lamps of a zone, for whoever changes it. */
   lampOf(zone: number): Vector3 {
     return this.lamps[zone]!.full;
@@ -130,6 +140,7 @@ export class BuildingView {
     const passed = Math.max(0, Math.min(0.1, seconds - this.last));
     const share = 1 - Math.exp(-LAMPS_FOLLOW * passed);
     this.last = seconds;
+    this.uniforms.seconds.value = seconds;
     const { dark, wavers } = this.haunted;
     this.alarmed = Math.max(0, Math.min(1, this.alarmed + (this.finale ? passed : -passed) / ALARM.comes));
     // It breathes once in three seconds. Anything that flashes could cause seizures.

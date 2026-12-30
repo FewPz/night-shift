@@ -1,5 +1,6 @@
 import { Color, DoubleSide, type IUniform, MeshStandardMaterial, Vector3 } from "three";
 import { AIR_GLSL } from "../building/air";
+import { MIST_GLSL, throughMist } from "../building/mist";
 import { type LayerName, LAYERS, layerIndex } from "../building/finishes";
 import { PROBES } from "../building/light-map";
 import { type BuildingUniforms, MIRROR_GLSL } from "../building/uniforms";
@@ -119,7 +120,7 @@ float strandShift = 0.0;
 vec3 softness = vec3(0.0);
 ${MIRROR_GLSL}
 ${AIR_GLSL}
-
+${MIST_GLSL}
 /** Light on a surface that faces some way, from the six sides. */
 vec3 lightFrom(vec3 facing) {
   vec3 share = facing * facing;
@@ -305,7 +306,7 @@ const KIND_NUMBERS = Object.fromEntries((["skin", "metal", "steel", "coat", "glo
 /** Two materials for one figure: for the body, and for the hair. */
 export function figureMaterials(figure: Figure, building: BuildingUniforms, own: FigureUniforms): { body: MeshStandardMaterial; hair: MeshStandardMaterial } {
   const uniforms = {
-    colorStack: building.colorStack, slopeStack: building.slopeStack, views: building.views, viewPlaces: building.viewPlaces, ...building.air, ...own,
+    colorStack: building.colorStack, slopeStack: building.slopeStack, views: building.views, viewPlaces: building.viewPlaces, seconds: building.seconds, ...building.air, ...own,
     figureColor: { value: figure.color }, figureSlope: { value: figure.slope }, figureRelief: { value: figure.relief },
     weaves: { value: MATERIALS.map((name) => {
       const { layer, finer, relief } = WEAVES[name];
@@ -331,6 +332,7 @@ export function figureMaterials(figure: Figure, building: BuildingUniforms, own:
         .replace("#include <emissivemap_fragment>", "if (kind == GLOW) totalEmissiveRadiance += painted.rgb * glow;")
         .replace("#include <normal_fragment_maps>", NORMAL)
         .replace("#include <lights_fragment_maps>", LIGHT)
+        .replace("#include <opaque_fragment>", throughMist("feet", "0.35"))
         .replace("#include <fog_fragment>", "#include <fog_fragment>\ngl_FragColor.rgb = throughHaze(gl_FragColor.rgb, vAt);");
     };
     material.customProgramCacheKey = () => `figure ${strands}`;

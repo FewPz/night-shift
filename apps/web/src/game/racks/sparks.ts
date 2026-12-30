@@ -1,21 +1,37 @@
 import { AdditiveBlending, BufferGeometry, Float32BufferAttribute, Mesh, ShaderMaterial, Sphere, Vector3 } from "three";
+import type { Vec3 } from "../building/mesh";
 
-const COUNT = 80;
+/** Where sparks fly from and how fast, each from the least to the most. The floor is so far below what they fly out of. */
+export interface SparkSource {
+  count: number;
+  from: readonly [least: Vec3, most: Vec3];
+  way: readonly [least: Vec3, most: Vec3];
+  floor: number;
+}
+/** Out of the front of a rack, which looks to +z. */
+const RACK: SparkSource = { count: 80, from: [[-0.25, 0.95, 0.3], [0.25, 1.9, 0.3]], way: [[-1.4, -0.5, 0.5], [1.4, 2.1, 2.7]], floor: 0 };
+
 /** Seconds after which the last of them has gone out. */
 const LONGEST = 1.5;
 
 const VERTEX = /* glsl */ `
 uniform float since;
+uniform vec3 lowest;
+uniform vec3 highest;
+uniform vec3 slowest;
+uniform vec3 fastest;
+uniform float ground;
 varying vec3 vColor;
 varying float vAside;
 float random(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 /** Where a spark is so many seconds after it flew off. On the floor it hops once more. */
 vec3 at(float spark, float t) {
-  vec3 from = vec3((random(spark) - 0.5) * 0.5, 0.95 + 0.95 * random(spark + 0.1), 0.3);
-  vec3 way = vec3((random(spark + 0.2) - 0.5) * 2.8, 2.6 * random(spark + 0.3) - 0.5, 0.5 + 2.2 * random(spark + 0.4) * random(spark + 0.5));
+  vec3 from = mix(lowest, highest, vec3(random(spark), random(spark + 0.1), random(spark + 0.8)));
+  vec3 way = mix(slowest, fastest, vec3(random(spark + 0.2), random(spark + 0.3), random(spark + 0.4) * random(spark + 0.5)));
   vec3 place = from + way * t;
   place.y -= 4.9 * t * t;
-  if (place.y < 0.01) place.y = 0.01 + min(0.12, -place.y * 0.3);
+  float below = ground + 0.01 - place.y;
+  if (below > 0.0) place.y += below + min(0.12, below * 0.3);
   return place;
 }
 void main() {
@@ -45,21 +61,33 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-/** Sparks that fly out of the front of a rack, which looks to +z. */
+/** Sparks that fly out of something that breaks, and out of the front of a rack if nothing else is said. */
 export class Sparks {
   readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
 
-  constructor() {
+  constructor({ count, from, way, floor }: SparkSource = RACK) {
     const [corners, index]: [number[], number[]] = [[], []];
-    for (let i = 0; i < COUNT; i++) {
+    for (let i = 0; i < count; i++) {
       corners.push(i + 1, 0, -1, i + 1, 0, 1, i + 1, 1, -1, i + 1, 1, 1);
       index.push(...[0, 1, 2, 2, 1, 3].map((corner) => i * 4 + corner));
     }
     const geometry = new BufferGeometry().setIndex(index).setAttribute("position", new Float32BufferAttribute(corners, 3));
-    geometry.boundingSphere = new Sphere(new Vector3(0, 1, 1), 2.5);
-    this.mesh = new Mesh(geometry, new ShaderMaterial({ uniforms: { since: { value: 0 } }, vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, blending: AdditiveBlending }));
+    geometry.boundingSphere = new Sphere(new Vector3(0, (from[1][1] + floor) / 2, 0), 3 + (from[1][1] - floor) / 2);
+    const uniforms = {
+      since: { value: 0 }, ground: { value: floor },
+      lowest: { value: new Vector3(...from[0]) }, highest: { value: new Vector3(...from[1]) }, slowest: { value: new Vector3(...way[0]) }, fastest: { value: new Vector3(...way[1]) },
+    };
+    this.mesh = new Mesh(geometry, new ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, blending: AdditiveBlending }));
     this.mesh.renderOrder = 4;
     this.mesh.visible = false;
+  }
+
+  /** For those that come out of another thing every time: where that is, and how high the floor is there. */
+  moveTo([x, y, z]: Vec3, floor: number): void {
+    this.mesh.position.set(x, y, z);
+    // They never fly the same way twice.
+    this.mesh.rotation.y = Math.random() * 2 * Math.PI;
+    this.mesh.material.uniforms["ground"]!.value = floor - y;
   }
 
   /** `since` is how many seconds ago they flew off. */

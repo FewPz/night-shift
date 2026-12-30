@@ -3,6 +3,7 @@ import { AIR_GLSL } from "./air";
 import { type LayerName, LAYERS, layerIndex } from "./finishes";
 import { LIGHT_RANGE, LUX } from "./light-map";
 import { GLOW_RANGE, TINT_RANGE } from "./mesh";
+import { MIST_GLSL, throughMist } from "./mist";
 import { type BuildingUniforms, MIRROR_GLSL, PEOPLE_GLSL, ROOM_LIGHT_GLSL, SKY_LUX } from "./uniforms";
 
 // Everything that is handed on is "centroid": at the edge of a narrow bevel the middle of a pixel
@@ -32,6 +33,7 @@ centroid varying vec3 vRoomLight;
 centroid varying vec3 vAt;
 centroid varying vec3 vFacing;
 flat varying ivec2 vIds;
+flat varying vec2 vGround;
 `;
 
 const VERTEX_MAIN = /* glsl */ `
@@ -45,6 +47,8 @@ vZoneC = zoneLight[int(aZones.z)];
 int glowZone = aLook.w > 0.0 ? int(aLook.y * 255.0 + 0.5) : 0;
 vRoomLight = glowZone > 0 && glowZone < 255 ? zoneLight[glowZone] : roomLight(int(aZones.w));
 vIds = ivec2(int(aTint.a * 255.0 + 0.5), int(aZones.w));
+// The lowest corner of the room, and how much mist there is in it. Outside it would look like snow in the light of the moon.
+vGround = vec2(texelFetch(viewPlaces, ivec2(1, int(aZones.w)), 0).y, texelFetch(viewPlaces, ivec2(0, int(aZones.w)), 0).w < 0.5 ? 0.35 : 1.0);
 vAt = position;
 vFacing = normal;
 #ifdef CHARTED
@@ -73,6 +77,7 @@ centroid varying vec3 vRoomLight;
 centroid varying vec3 vAt;
 centroid varying vec3 vFacing;
 flat varying ivec2 vIds;
+flat varying vec2 vGround;
 #ifdef CHARTED
   centroid varying vec2 vPlace;
 #else
@@ -82,7 +87,7 @@ flat varying ivec2 vIds;
 ${MIRROR_GLSL}
 ${PEOPLE_GLSL}
 ${AIR_GLSL}
-
+${MIST_GLSL}
 vec4 chance(vec2 p) {
   vec4 q = fract(vec4(p.xyxy) * vec4(0.1031, 0.1030, 0.0973, 0.1099));
   q += dot(q, q.wzxy + 33.33);
@@ -285,6 +290,7 @@ export function surfaceMaterial(uniforms: BuildingUniforms, zones: number, chart
       .replace("#include <normal_fragment_maps>", NORMAL)
       .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance += diffuseColor.rgb * glow * ${GLOW_RANGE.toFixed(1)} * mix(vRoomLight, vec3(1.0), step(0.999, vLook.y));`)
       .replace("#include <lights_fragment_maps>", LIGHT)
+      .replace("#include <opaque_fragment>", throughMist("vGround.x", "vGround.y"))
       .replace("#include <fog_fragment>", "#include <fog_fragment>\ngl_FragColor.rgb = throughHaze(gl_FragColor.rgb, vAt);");
   };
   material.customProgramCacheKey = () => `building ${charted} ${stain}`;

@@ -6,6 +6,7 @@ import { LightAround } from "../figure/light-around";
 import { loadFigure } from "../figure/load";
 import { Person } from "../figure/person";
 import { catchMouse, MouseLook } from "../mouse-look";
+import { Particles } from "../particles/particles";
 import { useSharpness } from "../sharpness";
 import { loadThings } from "../things/load-things";
 import { Torch } from "../Torch";
@@ -159,23 +160,41 @@ function HandTorch() {
   return <Torch light={light} />;
 }
 
+const afloat = new WeakMap<WebGLRenderer, Promise<Particles>>();
+
+function loadParticles(renderer: WebGLRenderer): Promise<Particles> {
+  let found = afloat.get(renderer);
+  if (!found) {
+    found = loadBuilding(renderer).then(async (view) => new Particles(view, await LightAround.load(view.uniforms)));
+    afloat.set(renderer, found);
+  }
+  return found;
+}
+
 function Scene() {
   const { gl, camera } = useThree();
   const view = use(loadBuilding(gl));
+  const particles = use(loadParticles(gl));
   useFlight();
   useEffect(() => {
     const query = new URLSearchParams(location.search);
     const read = (key: string, fallback: Point) => (query.get(key)?.split(",").map(Number) as Point | undefined) ?? fallback;
     place(camera, read("at", PLACES[0]!.at), read("look", PLACES[0]!.look));
     // For the scripts that take pictures.
-    Object.assign(window, { look: (at: Point, look: Point) => place(camera, at, look), ready: true, renderer: gl, camera, view });
+    Object.assign(window, { look: (at: Point, look: Point) => place(camera, at, look), ready: true, renderer: gl, camera, view, particles });
   }, [camera, gl]);
   useFrame(({ clock }) => {
     view.update(clock.elapsedTime);
+    particles.update(clock.elapsedTime, camera, view.finale);
     const counter = window as unknown as { frameCount?: number };
     counter.frameCount = (counter.frameCount ?? 0) + 1;
   });
-  return <primitive object={view.group as Object3D} />;
+  return (
+    <>
+      <primitive object={view.group as Object3D} />
+      <primitive object={particles.group as Object3D} />
+    </>
+  );
 }
 
 const students = new WeakMap<WebGLRenderer, Promise<Person[]>>();

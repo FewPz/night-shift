@@ -26,6 +26,8 @@ export interface BuildingUniforms {
   people: IUniform<Vector4[]>;
   /** Light that shows in the haze. */
   air: AirUniforms;
+  /** On the clock of the scene, for the mist on the floors. */
+  seconds: IUniform<number>;
 }
 
 export function buildingUniforms(zones: readonly Vec3[], sky: Vec3): BuildingUniforms {
@@ -42,6 +44,7 @@ export function buildingUniforms(zones: readonly Vec3[], sky: Vec3): BuildingUni
     layerRelief: { value: LAYERS.map(({ relief }) => relief) },
     people: { value: Array.from({ length: PEOPLE }, () => new Vector4(0, -100, 0, 0)) },
     air: airUniforms(),
+    seconds: { value: 0 },
   };
 }
 
