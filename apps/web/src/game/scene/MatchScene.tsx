@@ -13,7 +13,7 @@ import type { Workable } from "../figure/at-work";
 import { type Actor, type Cast, loadCast } from "../figure/cast";
 import { LightAround } from "../figure/light-around";
 import { measureMotion, newMotion } from "../figure/motion";
-import type { Held } from "../figure/kill";
+import { type Held, killOf, strikeOf } from "../figure/kill";
 import type { NightShift } from "../figure/night-shift";
 import type { Person } from "../figure/person";
 import type { ActionHandle } from "../hud/ActionHint";
@@ -433,7 +433,7 @@ function MatchLoop({ session, controls, role, waits, arrives, ending, isFilm, ow
     for (const [id, { index }] of CLOSETS) building.openCloset(index, hiding.openOf(id), hiding.openOf(id, 1));
     IT_BUILDING.data.exits.forEach(({ id }, i) => building.unlock(i, session.waysOut.has(id)));
     const { grip } = session;
-    sight.held = grip && { since: (now - grip.since) / 1000, kills: grip.killsSince ? (now - grip.killsSince) / 1000 : -1 };
+    sight.held = grip && { since: (now - grip.since) / 1000, kills: grip.killsSince ? (now - grip.killsSince) / 1000 : -1, way: killOf(grip.blows) };
     arrival.update(arrives, calm.matches, now, delta);
     if (ending) {
       const seconds = (now - ending.since) / 1000;
@@ -456,7 +456,8 @@ function MatchLoop({ session, controls, role, waits, arrives, ending, isFilm, ow
 
     // Whoever survives uses their item with the same button. Whoever is led to a victim, or is busy with them, cannot strike.
     if (role === "ghost" && active.takeStrike() && !active.guide && session.attack(performance.now())) {
-      ghost.strike();
+      // The server is about to count this blow.
+      ghost.strike(strikeOf((session.bodyOf(session.selfId)?.blows ?? 0) + 1));
       active.aimsUntil = performance.now() + AIMS;
     }
     const { screen, emerges } = session.haunting;
@@ -726,7 +727,7 @@ function Ghost({ ghost, people, ...body }: BodyProps & Pick<SurvivorProps, "ghos
       ghost.exposed = state.exposed && !body.player.isSelf;
     }
     // Its own player has seen the blow already. One that has begun is not begun again.
-    if (blows !== last.blows) ghost.strike();
+    if (blows !== last.blows) ghost.strike(strikeOf(blows));
     last.blows = blows;
     const line = body.session.lineOf(body.player.id);
     ghost.rears = line?.ready ?? false;

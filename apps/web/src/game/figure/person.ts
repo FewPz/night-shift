@@ -9,7 +9,7 @@ import { Gait, type Look } from "./gait";
 import { Hand, type Hands } from "./hand";
 import { Hurt } from "./hurt";
 import { InHand } from "./in-hand";
-import { type Held, STABS, stabsAt } from "./kill";
+import { type Held, stabsAt, stabsOf } from "./kill";
 import type { LightAround } from "./light-around";
 import type { Figure } from "./load";
 import type { Motion } from "./motion";
@@ -149,14 +149,16 @@ export class Person {
     this.hand.find(kneelsAt?.finds, this.group, delta);
     if (this.line) this.stance.update(this.line, this.group.position, seconds, delta);
     for (const hand of Object.values(this.hands)) hand.update(delta);
-    const stabs = this.held ? stabsAt(this.held.kills) : 0;
-    if (stabs > this.stabs) {
-      this.fall.stab();
-      this.bleeding?.stab(stabs === STABS.length);
+    const stabs = this.held ? stabsAt(this.held) : 0;
+    const isStabbed = stabs > this.stabs;
+    this.stabs = stabs;
+    if (isStabbed) this.fall.stab();
+    this.fall.update(this.life, this.held, seconds, delta);
+    if (isStabbed) {
+      // Now their body is where the ghost has it.
+      this.bleeding?.stab(stabs === stabsOf(this.held?.way).length);
       cue("stab", this.group.position);
     }
-    this.stabs = stabs;
-    this.fall.update(this.life, this.held, seconds, delta);
     // Once they are down on their knee, their feet wait below them for when they get up.
     this.knelt = kneelsAt || this.life !== "up" ? this.knelt + delta : 0;
     if (this.knelt > 0.5) this.gait.settle(this.group);

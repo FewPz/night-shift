@@ -113,6 +113,8 @@ export interface Grip {
   wants: "" | "kill" | "let go";
   /** When it began to kill them, or 0. */
   killsSince: number;
+  /** How often it had struck until then. It cannot strike as long as it holds them. */
+  readonly blows: number;
 }
 
 /** Whether somebody only watches from now on. */
@@ -276,7 +278,7 @@ export class MatchSession {
   private followGrip(now: number): void {
     const { ghost } = this;
     if (!ghost?.helping) return void (this.held = undefined);
-    if (this.held?.victim !== ghost.helping) this.held = { victim: ghost.helping, since: now, wants: "", killsSince: 0 };
+    if (this.held?.victim !== ghost.helping) this.held = { victim: ghost.helping, since: now, wants: "", killsSince: 0, blows: ghost.blows };
     if (!ghost.kills) return;
     this.held.wants = "kill";
     // The server waits for this as well.

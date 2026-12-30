@@ -7,7 +7,7 @@ import { cue } from "../sound/cues";
 import { lightOf } from "./defeat";
 import { Flinch } from "./flinch";
 import type { Motion } from "./motion";
-import type { Held } from "./kill";
+import type { Held, Way } from "./kill";
 import type { LightAround } from "./light-around";
 import type { Figure } from "./load";
 import { chance, Prowl } from "./prowl";
@@ -198,8 +198,8 @@ export class NightShift {
   }
 
   /** Swings the weapon once. */
-  strike(): void {
-    this.prowl.strike();
+  strike(way: Way = 0): void {
+    this.prowl.strike(way);
   }
 
   /** Throws its left arm forward, and the cables with it. */

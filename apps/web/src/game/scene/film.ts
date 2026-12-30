@@ -2,7 +2,7 @@ import { GRIP, type Role } from "@night-shift/shared";
 import type { MovementWorld, Vec3 } from "@night-shift/shared/movement";
 import { MathUtils, PerspectiveCamera, type SpotLight, Vector3 } from "three";
 import type { Point } from "../figure/hand";
-import { DROPS, type Held } from "../figure/kill";
+import { DROPS, type Held, type Way } from "../figure/kill";
 
 const { clamp, lerp, smootherstep, smoothstep } = MathUtils;
 
@@ -26,16 +26,32 @@ const LOOKS_UP: Take = [
   { eye: [0.42, 0.98, -1.22], aim: [-0.04, 1.22, -0.1], fov: 52 },
   { eye: [0.36, 0.98, -1.1], aim: [-0.04, 1.26, -0.1], fov: 46 },
 ];
-/** While it stabs them: on the side of its blade, near enough to see nothing else. */
-const STABS: Take = [
-  { eye: [1.28, 1.3, -1.12], aim: [0, 1.06, -0.4], fov: 46 },
-  { eye: [1.06, 1.24, -1], aim: [0, 1.08, -0.42], fov: 42 },
-];
+/** While it kills them: on the side of its blade, near enough to see nothing else. Whom it lifts is seen from below, and whom it presses down from low above the floor. */
+const KILLS: Readonly<Record<Way, Take>> = {
+  0: [
+    { eye: [1.28, 1.3, -1.12], aim: [0, 1.06, -0.4], fov: 46 },
+    { eye: [1.06, 1.24, -1], aim: [0, 1.08, -0.42], fov: 42 },
+  ],
+  1: [
+    { eye: [1.5, 0.92, -1.3], aim: [0, 1.12, -0.42], fov: 52 },
+    { eye: [1.36, 0.72, -1.24], aim: [0, 1.22, -0.42], fov: 50 },
+  ],
+  2: [
+    { eye: [-1.2, 1.1, -1.75], aim: [0, 0.75, -0.4], fov: 50 },
+    { eye: [-0.85, 0.78, -2.05], aim: [0.1, 0.52, -0.42], fov: 45 },
+  ],
+};
 /** When it has let go of them: further away, and down with them. */
 const FALLS: Take = [
   { eye: [1.5, 1.3, -1.9], aim: [0, 0.95, -0.4], fov: 50 },
   { eye: [1.42, 1.2, -1.85], aim: [0.02, 0.5, -0.62], fov: 50 },
 ];
+/** The same for whom it has pressed onto the floor. */
+const LEAVES_THEM: Take = [
+  { eye: [-1.75, 1, -1.95], aim: [0, 0.75, -0.4], fov: 50 },
+  { eye: [-1.8, 1.15, -2.05], aim: [0.02, 0.6, -0.45], fov: 50 },
+];
+const fallsOf = (way: Way): Take => (way === 2 ? LEAVES_THEM : FALLS);
 /** Seconds from the eyes of the ghost to its side, and until somebody who falls is on the floor. */
 const [SWINGS, DOWN] = [0.35, 0.9];
 
@@ -48,12 +64,12 @@ const mix = (from: Shot, to: Shot, share: number): Shot => {
  * What the camera shows of somebody whom the ghost holds. `isHeld` is for whoever sees it with their eyes, and `isCalm` for people
  * whom it makes ill when the camera moves by itself: for them it only jumps from one picture to the next.
  */
-export function shotOf({ since, kills }: Held, isHeld: boolean, isCalm: boolean): Shot {
+export function shotOf({ since, kills, way = 0 }: Held, isHeld: boolean, isCalm: boolean): Shot {
   const during = ([from, to]: Take, share: number) => mix(from, to, isCalm ? 1 : clamp(share, 0, 1));
   const holds = during(isHeld ? LOOKS_UP : DECIDES, (since * 1000) / GRIP.lasts);
   if (kills < 0) return holds;
-  if (kills >= DROPS) return during(FALLS, smoothstep(kills - DROPS, 0.1, DOWN));
-  const stabs = during(STABS, kills / DROPS);
+  if (kills >= DROPS) return during(fallsOf(way), smoothstep(kills - DROPS, 0.1, DOWN));
+  const stabs = during(KILLS[way], kills / DROPS);
   return isCalm ? stabs : mix(holds, stabs, smootherstep(kills, 0, SWINGS));
 }
 
@@ -99,7 +115,7 @@ export class Film {
   update(camera: PerspectiveCamera, fov: number, held: Held | undefined, ghost: Vec3, victim: Vec3, isHeld: boolean, isCalm: boolean, delta: number): void {
     if (held) {
       // The side with more room, and the one of its blade if there is enough.
-      if (!this.was) this.side = this.roomOn(1, ghost, victim) + 0.3 > this.roomOn(-1, ghost, victim) ? 1 : -1;
+      if (!this.was) this.side = this.roomOn(1, held, ghost, victim) + 0.3 > this.roomOn(-1, held, ghost, victim) ? 1 : -1;
       this.shot = shotOf(held, isHeld, isCalm);
       this.place(this.shot, ghost, victim);
     }
@@ -143,8 +159,8 @@ export class Film {
   }
 
   /** How far the camera could go back on one side, in metres. */
-  private roomOn(side: 1 | -1, ghost: Vec3, victim: Vec3): number {
-    const [{ eye, aim }] = FALLS;
+  private roomOn(side: 1 | -1, { way = 0 }: Held, ghost: Vec3, victim: Vec3): number {
+    const [{ eye, aim }] = fallsOf(way);
     toWorld(aim, side, ghost, victim, this.from);
     this.way.copy(toWorld(eye, side, ghost, victim, this.eye)).sub(this.from);
     const far = this.way.length();
