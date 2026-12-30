@@ -18,7 +18,7 @@ export function ActionHint({ ref }: { ref: Ref<ActionHandle> }) {
       root.current!.dataset["shown"] = "";
     },
     hide() {
-      delete root.current!.dataset["shown"];
+      delete root.current?.dataset["shown"];
     },
   }), []);
   return (
