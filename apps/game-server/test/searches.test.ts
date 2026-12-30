@@ -116,7 +116,7 @@ describe("a red box", () => {
     pass(5000);
     expect(state.boxes.get(red.id)).toBe(share);
     searches.begin("b", red.id, now);
-    pass(2100);
+    pass(OPENING_MS.general - 3000 + 100);
     expect(state.boxes.get(red.id)).toBe(100);
     expect(other.searching).toBe(red.id);
   });

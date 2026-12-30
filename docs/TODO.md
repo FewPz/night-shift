@@ -200,7 +200,7 @@ while the api is away.
 
 - [ ] Who wins when the time is up? For now the match ends without a winner
 - [ ] Should statistics count somebody who leaves as dead, and as a victim of the ghost? For now they do
-- [ ] Are the times for opening boxes right? Red 5 s, blue 14 s, 1.3 s pause after a miss
+- [ ] Are the times for opening boxes right? Red 7 s, blue 15 s, 1.3 s pause after a miss
 - [ ] Is a repair too fast with three people? It takes 60 s alone, and 20 s with three
 - [ ] Does the ghost keep the blade of the paper cutter as its weapon?
 - [ ] Is an item gone once it was used? For now it is
