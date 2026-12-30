@@ -44,7 +44,7 @@ import { Arrival, ARRIVAL } from "./arrival";
 import { Cables } from "./Cables";
 import { CAMERA, CAMERA_LOW, type CameraPlace, FOV, KNEELS, PEEKS, STANDS } from "./camera";
 import { EndScene, type Playing } from "./EndScene";
-import { ENDING_HAZE, ENDING_LAMP, film as filmEnding } from "./ending";
+import { ENDING_HAZE, ENDING_LAMP, film as filmEnding, shareAt, tonightAt } from "./ending";
 import { Film, FILM_LAMP } from "./film";
 import { Haunted } from "./Haunted";
 import { Items } from "./Items";
@@ -170,7 +170,7 @@ interface Sight {
 /** The building at night, and everybody who is in it. */
 export function MatchScene(props: MatchSceneProps) {
   useSharpness();
-  const haze = props.ending ? ENDING_HAZE : props.waits ? LINE_UP_HAZE : HAZE;
+  const haze = props.ending ? ENDING_HAZE[props.ending.name] : props.waits ? LINE_UP_HAZE : HAZE;
   return (
     <>
       <color attach="background" args={[props.waits || props.ending ? haze.color : "#05070b"]} />
@@ -342,6 +342,8 @@ function MatchLoop({ session, controls, role, waits, arrives, ending, isFilm, ow
   const torch = useRef<SpotLight>(null);
   /** Whoever hides keeps their torch in their pocket. */
   const covered = useRef(false);
+  /** How much of its light the lamp of a scene gives. */
+  const share = useRef(1);
   /** Some people get sick when the camera moves by itself. */
   const [calm] = useState(() => matchMedia("(prefers-reduced-motion: reduce)"));
   const pointer = usePointer();
@@ -434,12 +436,17 @@ function MatchLoop({ session, controls, role, waits, arrives, ending, isFilm, ow
     sight.held = grip && { since: (now - grip.since) / 1000, kills: grip.killsSince ? (now - grip.killsSince) / 1000 : -1 };
     arrival.update(arrives, calm.matches, now, delta);
     if (ending) {
-      filmEnding(ending.name, (now - ending.since) / 1000, calm.matches, camera, torch.current);
+      const seconds = (now - ending.since) / 1000;
+      filmEnding(ending.name, seconds, calm.matches, camera, torch.current);
+      share.current = shareAt(ending.name, seconds);
+      building.tonight = tonightAt(ending.name, seconds);
       shaft.fallOn(0, 0, 0, 0);
       sight.eyes.copy(camera.position);
       sight.tooClose = false;
       return;
     }
+    share.current = 1;
+    building.tonight = undefined;
     if (waits) {
       lineUp.update(torch.current, shaft, role, calm.matches ? undefined : pointer.current, Math.min(delta, 0.1));
       sight.eyes.copy(camera.position);
@@ -592,7 +599,7 @@ function MatchLoop({ session, controls, role, waits, arrives, ending, isFilm, ow
 
   // It goes out for a moment when somebody takes it into their hand.
   useEffect(() => void (!waits && !arrives && !ending && (torch.current!.intensity = 0)), [waits, arrives, ending]);
-  return <Torch light={torch} startsOn color={HELD[role].color} hangs={ending ? ENDING_LAMP : waits ? LINE_UP_LAMP : arrives ? ARRIVAL.lamp : isFilm ? FILM_LAMP : undefined} covered={covered} />;
+  return <Torch light={torch} startsOn color={HELD[role].color} hangs={ending ? ENDING_LAMP[ending.name] : waits ? LINE_UP_LAMP : arrives ? ARRIVAL.lamp : isFilm ? FILM_LAMP : undefined} covered={covered} share={share} />;
 }
 
 /** Tells the page where the heads of everybody in the line-up are on the screen. */

@@ -2,13 +2,13 @@ import type { Look } from "@night-shift/shared";
 import { MathUtils, Vector3 } from "three";
 import type { Point } from "../figure/hand";
 import { STABS } from "../figure/kill";
-import { BURNS, CAUGHT, lastsFor, type SceneName, toSet } from "../scene/ending";
+import { BURNS, CAUGHT, CEILING, DARK, doorAt, FLED, lastsFor, type SceneName, toSet } from "../scene/ending";
 import type { Mixer } from "./mixer";
 import type { Sound } from "./table";
 
 const { clamp, lerp, smoothstep } = MathUtils;
 
-/** Where something is heard in a scene after a match, as it is seen from the feet of the ghost. Without a place it comes from nowhere. */
+/** Where something is heard in a scene after a match, as it is seen from the set of the scene, which is the feet of the ghost in the first two. Without a place it comes from nowhere. */
 const [FACE, CHEST, LAST, FLOOR] = [[0, 1.5, -0.2], [0, 0.9, 0], [0, 1.05, -0.75], [0.3, 0.1, -0.8]] as const satisfies readonly Point[];
 
 interface Moment {
@@ -63,6 +63,43 @@ export function scoreOf(name: SceneName, look: Look): Score {
     };
   }
   const voice = look === "skirt" ? "woman" : "man";
+  if (name === "fled") {
+    const [door, runs] = [[0, 1.3, 0], [0, 1.4, 3]] as const satisfies readonly Point[];
+    return {
+      moments: [
+        { at: 0.1, sound: "dread", strength: 0.35 },
+        { at: FLED.opens[0], sound: "lift-opens", where: door, strength: 1, faster: 0.8 },
+        ...[0.3, 1.1, 2, 2.9, 3.7, 4.4].map((at) => ({ at, sound: `breath-${voice}` as const, where: runs })),
+        ...[0.6, 1.2, 1.8, 2.5, 3.2, 3.9, 4.6].map((at, i) => ({ at, sound: "heart" as const, strength: 0.75 - 0.08 * i })),
+        // Out in the morning. Nobody else follows.
+        { at: FLED.out, sound: "birds", where: door },
+        { at: FLED.shuts[0], sound: "lift-closes", where: door, faster: 0.8 },
+        { at: FLED.shuts[1] - 0.15, sound: "door-shuts", where: door, strength: 0.5 },
+      ],
+      beds: [{ sound: "wind", where: door, loud: (now) => 0.25 + 0.75 * doorAt(now) }],
+    };
+  }
+  if (name === "dark") {
+    const near: Point = [0, 1.6, DARK.comes];
+    return {
+      moments: [
+        { at: 0.1, sound: "dread", strength: 0.5 },
+        // The last seconds that anybody had.
+        ...Array.from({ length: 7 }, (_, i) => ({ at: 0.3 + 0.55 * i, sound: "hurries" as const, strength: 0.6 + 0.05 * i })),
+        ...DARK.outs.map((at, i) => ({ at, sound: "lamps-out" as const, where: [0, CEILING, DARK.lamps[i]!] as const, strength: 0.7 + 0.1 * i })),
+        ...DARK.outs.slice(0, -1).map((at, i) => ({ at: at + 0.35, sound: "breath-ghost" as const, where: [0, 1.6, DARK.lamps[i + 1]!] as const })),
+        // It is quiet, but for what breathes there.
+        { at: DARK.outs[3] + 0.35, sound: "breath-ghost", where: near },
+        { at: DARK.eyes, sound: "boom" },
+        { at: DARK.eyes, sound: "leers" },
+        { at: DARK.eyes + 0.1, sound: "growl", where: near, faster: 0.8 },
+      ],
+      beds: [
+        { sound: "lamp", where: [0, CEILING, DARK.lamps[3]], loud: (now) => (now < DARK.outs[3] ? 1 : 0) },
+        { sound: "static", where: near, loud: (now) => (now > DARK.eyes ? clamp(lastsFor(name) - now, 0, 1) : 0) },
+      ],
+    };
+  }
   const [first, second, last] = STABS.map((at) => CAUGHT.kills + at) as [number, number, number];
   return {
     moments: [
@@ -98,7 +135,7 @@ export class ScorePlayer {
   private readonly score: Score;
   private last = Number.NEGATIVE_INFINITY;
 
-  constructor(name: SceneName, look: Look) {
+  constructor(private readonly name: SceneName, look: Look) {
     this.score = scoreOf(name, look);
   }
 
@@ -107,12 +144,12 @@ export class ScorePlayer {
     for (const { at, sound, where, strength, faster } of this.score.moments) {
       // Whoever was away for a while does not hear all of it at once.
       if (at > seconds || at <= this.last || seconds - at > LATE) continue;
-      mixer.play(sound, { at: where && toSet(where, new Vector3()), strength, faster });
+      mixer.play(sound, { at: where && toSet(this.name, where, new Vector3()), strength, faster });
     }
     this.last = seconds;
     for (const { sound, where, loud } of this.score.beds) {
       const strength = loud(seconds);
-      if (strength > 0) mixer.hold(`scene ${sound}`, sound, { at: toSet(where, new Vector3()), strength });
+      if (strength > 0) mixer.hold(`scene ${sound}`, sound, { at: toSet(this.name, where, new Vector3()), strength });
     }
   }
 }

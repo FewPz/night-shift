@@ -5,7 +5,7 @@ import { EFFECTS } from "../src/game/sound/made/effects";
 import { RATE } from "../src/game/sound/made/kit";
 import { CLIMBS, ScorePlayer, scoreOf } from "../src/game/sound/score";
 
-const SCENES: readonly SceneName[] = ["caught", "burnt"];
+const SCENES: readonly SceneName[] = ["caught", "burnt", "fled", "dark"];
 
 /** What is played in a scene, and when, if there are so many pictures a second. */
 function heard(name: SceneName, rate: number, from = 0) {
@@ -30,7 +30,7 @@ test("a scene is never without a sound for long", () => {
     const { played, held } = heard(name, 60);
     const moments = [0, ...played.map(({ now }) => now), lastsFor(name)];
     for (const [i, now] of moments.slice(1).entries()) expect(now - moments[i]!).toBeLessThan(2.3);
-    expect(held.has("static")).toBe(true);
+    expect(held.has(name === "fled" ? "wind" : "static")).toBe(true);
   }
 });
 
