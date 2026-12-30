@@ -119,7 +119,7 @@ floor 3. Less than 4 % of that is a dead end, from which only one way leads back
 | `foyer` | หน้าหอประชุม | 14 × 4 | Two doors to `auditorium`, steps to `passage`, exit |
 | `auditorium` | หอประชุม | 14 × 16 | Two doors to `foyer`, side door to `111` |
 | `111` | ห้องออกกำลังกาย 111 | 9 × 12 | `passage`, `lobby`, `auditorium` |
-| `lobby` | โถงกระจก | 25 × 18.5 | `111`, open to `north-corridor` and `passage`, ramp and steps to `atrium`, lift, two exits |
+| `lobby` | โถงกระจก | 25 × 18.5 | `111`, open to `north-corridor` and `passage`, ramp and steps to `atrium`, right lift, two exits |
 | `atrium` | ลานชั้นลอย | 16 × 13 | Ramp and steps to `lobby`, stairs to floor 2, open to `m-corridors`, `m05`, `m04`, `m22`, `m23` |
 | `m-corridors` | ทางเดินชั้นลอย | 16 × 15 | `atrium`, all rooms around it, `fire-stairs-m` |
 | `m05` | งานบริการ M05 | 9 × 9 | Two doors to `atrium`, a hole to crawl through to `m04` |
@@ -140,7 +140,7 @@ floor 3. Less than 4 % of that is a dead end, from which only one way leads back
 | `227` | ห้องประชุม 227 | 9 × 6 | Two doors to `corridors-2` |
 | `pb1`, `pb2` | Project Based 1, 2 | 9 × 11 | Two doors each to `corridors-2`, and one between them |
 | `toilet-2` | ห้องน้ำชั้น 2 | 10 × 4.8 | Four doorways to `corridors-2` |
-| `lift-hall` | หน้าลิฟต์ชั้น 2 | 5 × 8 | Open to `corridors-2`, lift |
+| `lift-hall` | หน้าลิฟต์ชั้น 2 | 5 × 8 | Open to `corridors-2`, both lifts |
 | `balcony` | ระเบียงเหนือโถงกระจก | 5 × 6.5 | Open to `corridors-2` |
 | `corridors-2` | ทางเดินชั้น 2 | 16 × 58 | All rooms of floor 2, `fire-stairs-2`, stairs to the mezzanine and to floor 3, exit |
 | `317` | ห้องเรียน 317 | 9 × 5.2 | `corridors-3`, `316` |
@@ -158,7 +158,7 @@ floor 3. Less than 4 % of that is a dead end, from which only one way leads back
 | `toilet-3` | ห้องน้ำชั้น 3 | 10 × 4.8 | Four doorways to `corridors-3` |
 | `pb4` | Project Based 4 | 9 × 11 | Two doors to `corridors-3` |
 | `332` | ห้องเรียน 332-333 | 9 × 11 | Two doors to `corridors-3` |
-| `lift-hall-3` | หน้าลิฟต์ชั้น 3 | 5 × 8 | Glass doors to both sides of `corridors-3`, lift |
+| `lift-hall-3` | หน้าลิฟต์ชั้น 3 | 5 × 8 | Glass doors to both sides of `corridors-3`, left lift |
 | `corridors-3` | ทางเดินชั้น 3 | 16 × 58 | All rooms of floor 3, `fire-stairs-3`, exit |
 
 ### 3.2 Ways between the floors
@@ -166,7 +166,8 @@ floor 3. Less than 4 % of that is a dead end, from which only one way leads back
 | Way | From | To |
 | --- | --- | --- |
 | `common-stairs` | Common Room | Inter Zone |
-| Lift | Lobby | Lift halls of floors 2 and 3 |
+| Right lift | Lobby | Lift hall of floor 2 |
+| Left lift | Lift hall of floor 2 | Lift hall of floor 3 |
 | `lobby-ramp`, `lobby-steps` | Lobby | Atrium |
 | `atrium-stairs` | Atrium | Corridors of floor 2 |
 | `fire-stairs` | South end of the mezzanine | South end of floor 2 |
@@ -175,6 +176,10 @@ floor 3. Less than 4 % of that is a dead end, from which only one way leads back
 
 So floor 2 can be reached in four places: in the north, at the lifts, in the middle and in the
 south. Floor 3 can be reached in three: at the lifts, in the middle and in the south.
+
+Each lift only goes between two floors, so that whoever wants to get from the lobby to floor 3 has to change
+on floor 2, where both doors are side by side. A number and an arrow over a door say where it goes. The left
+door of the lobby and the right one of floor 3 never open: they are dark, and tied shut with thread.
 
 ### 3.3 Places of the game
 

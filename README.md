@@ -14,7 +14,7 @@ One player is the ghost, and the other four are students. A match lasts up to 15
 
 The ghost, **เวรดึก**, has a screen for a face, network cables growing out of it and the blade of a paper cutter in its hand. It hunts the students and turns the building against them. They can hide from it in closets, or crawl through a hole that is too low for it.
 
-The building has four storeys, joined by stairs, a ramp and a lift, and follows the real one of a faculty of information technology.
+The building has four storeys, joined by stairs, a ramp and two lifts, and follows the real one of a faculty of information technology.
 
 Every student can carry one item at a time:
 
@@ -35,7 +35,7 @@ The game is in development. This is what it can do today:
 
 | | |
 | --- | --- |
-| Works | Rooms for five players with a code, a line-up in front of the map where everybody chooses a role and gets ready, a comic that tells each side what to do, a look around the place where the match begins, the whole building in third person, the torch, searching boxes, eight items to fight, flee and heal with, closets to hide in, holes to crawl through, repairing servers alone or together, the alarm that tells the ghost about a miss, attacks and health, helping others up, or holding and killing whoever its last blow brought to their knees, a finale with exits that chance opens, every way to end a match, scores, statistics, a match history and a leaderboard, sounds and music, the time limit, the lift, a ghost with skills of its own: blood seek, cables that catch people and close doors, cutting the power, and diving through the floor to a screen |
+| Works | Rooms for five players with a code, a line-up in front of the map where everybody chooses a role and gets ready, a comic that tells each side what to do, a look around the place where the match begins, the whole building in third person, the torch, searching boxes, eight items to fight, flee and heal with, closets to hide in, holes to crawl through, repairing servers alone or together, the alarm that tells the ghost about a miss, attacks and health, helping others up, or holding and killing whoever its last blow brought to their knees, a finale with exits that chance opens, every way to end a match, scores, statistics, a match history and a leaderboard, sounds and music, the time limit, the lifts, a ghost with skills of its own: blood seek, cables that catch people and close doors, cutting the power, and diving through the floor to a screen |
 | Still to come | Balance after more real matches, and a place on the internet to play it |
 
 [docs/WORKFLOW.md](docs/WORKFLOW.md) has the plan for the next phases.
@@ -50,14 +50,13 @@ The game is in development. This is what it can do today:
 | F | Torch |
 | V | Look over the other shoulder |
 | C | Crouch, and crawl through the holes in two walls (survivors) |
-| E | Open a box, pick something up or swap it for what you carry, repair a server, help somebody up, hide in a closet or come out of it, use the lift, push an exit open. What it would pick up has a white line around it. The ghost kills whom it holds or who lies in front of it, and opens closets |
-| 1 to 3 | In front of the lift: go to this floor. E goes one up |
+| E | Open a box, pick something up or swap it for what you carry, repair a server, help somebody up, hide in a closet or come out of it, call a lift or ride it, push an exit open. What it would pick up has a white line around it. The ghost kills whom it holds or who lies in front of it, and opens closets |
 | G | Lay down what you carry, the item first (survivors) |
 | E / Q | When the lid jams, press each key on its mark |
 | A to Z | Type the commands of a server. In the menu they can be changed to arrow keys, which is easier |
 | Left mouse button | Use the item (survivors), strike (ghost) |
 | Right mouse button | Throw the cables: they pull somebody closer, or close the door in view (ghost) |
-| Q | Cut the power of the room and of the lift (ghost) |
+| Q | Cut the power of the room and of both lifts (ghost) |
 | R, then 1 to 9 | Dive through the floor, and come up in front of a screen (ghost) |
 | - / = | Slower or faster mouse |
 | Esc | Menu |

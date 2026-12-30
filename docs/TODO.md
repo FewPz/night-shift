@@ -29,7 +29,7 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 ## Phase 2: The building · almost done
 
 - [x] `MAP.md`, and the map with racks, 34 boxes and 7 exits
-- [x] Floor 3 after the plan of the real one, with stairs, fire stairs and lift, and corrections after the
+- [x] Floor 3 after the plan of the real one, with stairs, fire stairs and lifts, and corrections after the
       plans on the other storeys. People can walk on about 2,770 m², and less than 4 % of that is a dead end
 - [x] Building with textures, light, haze, signs and decay
 - [x] Models: student, ghost, both kinds of boxes
@@ -63,6 +63,8 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 - [x] The ghost always runs, without a key for it. It is slower than survivors who run, and slightly faster
       with all of its blood seek. After an attack or a skill it is 1 m/s slower for a moment
 - [x] Attack of the ghost: reach, pause, hits judged by the server with allowance for delay
+- [x] After a blow that hits the ghost wipes its blade for 2.5 s. It can run meanwhile, but neither strike nor
+      use a skill
 - [x] Four blows bring a survivor down, and teammates can revive them
 - [x] The last blow brings a survivor to their knees, and the ghost holds them there while the camera goes
       close. It has 3.5 s: E kills, and walking away or waiting lets them fall. Whoever lies there already
@@ -77,7 +79,7 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
       picture show how well somebody is connected
 - [x] Skills that belong to this ghost: blood seek makes it faster in five steps while it sees
       somebody, its cables catch somebody or close a door, and it cuts the power of a room and of
-      the lift
+      both lifts
 - [x] The ghost dives through the floor to a monitor of its choice. The monitor flickers first
       as a warning
 - [x] HUD drawn with ink, with a face for every player (`bun run ink`)
@@ -89,14 +91,17 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 - [x] Ghost gone for more than 30 s: the match is cancelled. Survivor gone as long: counts as dead
 - [x] Nobody took the ghost: it is drawn by chance when the match starts
 - [x] Motions for attack, hit, down and revive
+- [x] The ghost falls when it is beaten, and the match ends 2.6 s after the last hit. Nobody escapes meanwhile
 - [x] Tests: hits, being down, reviving, pause between stuns
 
 It was played and approved. All numbers are first guesses until enough matches were played: attacks,
 how far the ghost sees, bleeding out, reviving and stuns in `packages/shared/src/fight.ts`, tricks,
-cables and the lift in `tricks.ts`, speeds, stamina and blood seek in `movement/movement-world.ts`.
+cables and the lifts in `tricks.ts`, speeds, stamina and blood seek in `movement/movement-world.ts`.
 
-The lift can be used by everybody since then: it takes along whoever stands in front of it. It stops on
-floors 1, 2 and 3: E takes it one floor up, and 1 to 3 choose a floor.
+The lifts can be used by everybody since then: each takes along whoever stands in front of its door. The
+right one goes between floors 1 and 2, and the left one between floors 2 and 3, so that E is all it takes.
+Everybody can be seen getting in and out. Until 1.2 s before a lift leaves they can still walk away, and
+after that a key to walk, a blow or a power cut keeps them out of it. Whoever is busy stays behind.
 
 ## Phase 4: Restoring the servers · built, not approved yet
 
