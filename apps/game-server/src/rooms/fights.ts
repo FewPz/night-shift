@@ -81,7 +81,7 @@ export class Fights {
       player.helped = 0;
       player.stamina = 1;
       player.slow = player.stun = player.haste = player.seek = player.lingers = 0;
-      player.sees = false;
+      player.sees = player.chased = false;
     }
   }
 
@@ -109,11 +109,11 @@ export class Fights {
     return hit;
   }
 
-  /** Whether a ghost that looks there sees a survivor. */
-  sees(ghost: PlayerState, view: number): boolean {
-    if (isHeld(this.state, ghost)) return false;
+  /** The survivors that a ghost sees that looks there. */
+  seenBy(ghost: PlayerState, view: number): PlayerState[] {
+    if (isHeld(this.state, ghost)) return [];
     const { x, y, z } = ghost;
-    return [...this.state.players.values()].some(
+    return [...this.state.players.values()].filter(
       (other) =>
         other.role === "survivor" && other.life === "up" && isInSight({ x, y, z, yaw: view }, other) &&
         this.around.isVisible({ x, y: y + EYES, z }, { x: other.x, y: other.y + CHEST, z: other.z }),

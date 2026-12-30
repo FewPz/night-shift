@@ -4,9 +4,9 @@ import type { RoomLayout, Vec3 } from "./layout";
 
 export const PLAYER_RADIUS = 0.35;
 export const PLAYER_HEIGHT = 1.75;
-export const WALK_SPEED = 2.3;
-export const RUN_SPEED = 4.6;
-export const CROUCH_SPEED = 1.2;
+export const WALK_SPEED = 3.3;
+export const RUN_SPEED = 5.5;
+export const CROUCH_SPEED = 1.9;
 
 /** How somebody gets around. */
 export interface Gait {
@@ -21,7 +21,7 @@ export interface Gait {
 }
 export const SURVIVOR_GAIT: Gait = { walk: WALK_SPEED, run: RUN_SPEED, tires: true, seeks: false, passesDoors: false };
 /** Whoever runs gets away from it, until they are out of breath or it has all of its blood seek. */
-export const GHOST_GAIT: Gait = { walk: 2.5, run: 3.8, tires: false, seeks: true, passesDoors: true };
+export const GHOST_GAIT: Gait = { walk: 3.5, run: 4.5, tires: false, seeks: true, passesDoors: true };
 /** The same ghost once enough servers run again. */
 export const FINALE_GAIT: Gait = { ...GHOST_GAIT, walk: GHOST_GAIT.walk * 1.1, run: GHOST_GAIT.run * 1.1 };
 /** How much faster somebody runs who has just had a coffee. */
@@ -31,12 +31,14 @@ export const HASTE = 1.25;
  * first step takes `first` seconds and every other one `next`. Out of sight all of it stays for `lingers` seconds, and then
  * the steps go one by one, as slowly as they came. Running alone does not bring it.
  */
-export const SEEK = { steps: 5, faster: 0.2, first: 6, next: 4, lingers: 5 } as const;
+export const SEEK = { steps: 5, faster: 0.25, first: 6, next: 4, lingers: 5 } as const;
 /** How many steps of blood seek the ghost has. The little that is added makes up for rounding. */
 export const seekSteps = (seek: number): number => Math.floor(seek * SEEK.steps + 1e-4);
 
 /** Seconds that somebody can run at a stretch, and that they need to get their breath back. */
-export const [RUN_SECONDS, REST_SECONDS] = [6, 9];
+export const [RUN_SECONDS, REST_SECONDS] = [8, 5.3];
+/** While the ghost sees them, they need so many times longer to get it back. */
+export const CHASED_REST = 3;
 /** Whoever has run out of breath cannot run at all for so many seconds. */
 export const BREATHLESS_SECONDS = 2;
 
@@ -95,10 +97,12 @@ export interface MoveState {
   sees: boolean;
   /** Seconds until blood seek begins to go. */
   lingers: number;
+  /** Whether the ghost sees this survivor. The server finds that out as well. */
+  chased: boolean;
 }
 
 /** Somebody who is well rested. */
-export const RESTED: Pick<MoveState, "stamina" | "slow" | "stun" | "haste" | "seek" | "sees" | "lingers"> = { stamina: 1, slow: 0, stun: 0, haste: 0, seek: 0, sees: false, lingers: 0 };
+export const RESTED: Pick<MoveState, "stamina" | "slow" | "stun" | "haste" | "seek" | "sees" | "lingers" | "chased"> = { stamina: 1, slow: 0, stun: 0, haste: 0, seek: 0, sees: false, lingers: 0, chased: false };
 
 /** How fast somebody who cannot move has to be thrown to slide so many metres. */
 export const throwSpeed = (metres: number): number => Math.sqrt(2 * DECELERATION * metres);
@@ -316,7 +320,7 @@ function chooseSpeed(state: MoveState, command: MoveCommand, wants: boolean, dt:
   if (runs && gait.tires) {
     state.stamina = Math.max(0, state.stamina - dt / RUN_SECONDS);
     if (state.stamina === 0) state.slow = BREATHLESS_SECONDS;
-  } else state.stamina = Math.min(1, state.stamina + dt / REST_SECONDS);
+  } else state.stamina = Math.min(1, state.stamina + dt / (state.chased ? REST_SECONDS * CHASED_REST : REST_SECONDS));
   changeSeek(state, dt, gait);
   if (state.stun > 0) return 0;
   if (command.crouch) return CROUCH_SPEED;

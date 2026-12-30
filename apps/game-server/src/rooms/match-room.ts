@@ -269,6 +269,17 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       if (exitAt(IT_BUILDING.data, player)) this.doings.begin(sessionId, "escapes", performance.now());
     }
 
+    /** Finds out whom the ghost sees. */
+    private look() {
+      const players = [...this.state.players];
+      const [id, ghost] = players.find(([, { role }]) => role === "ghost") ?? [];
+      const seen = id && ghost ? this.fights.seenBy(ghost, this.seats.get(id)?.view ?? ghost.yaw) : [];
+      for (const [, player] of players) {
+        player.sees = player === ghost && seen.length > 0;
+        player.chased = seen.includes(player);
+      }
+    }
+
     private simulate(dt: number) {
       const now = performance.now();
       if (this.state.phase === "waiting") this.countDown(now);
@@ -279,11 +290,11 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       this.doings.update(now);
       this.movement.lockOnly(this.state.lockedDoor);
       this.movement.standOnly(this.state.racks);
+      this.look();
       for (const [sessionId, seat] of this.seats) {
         const player = this.state.players.get(sessionId);
         if (!player) continue;
         const { budget } = seat;
-        player.sees = player.role === "ghost" && this.fights.sees(player, seat.view);
         const inputs = this.inputs.get(sessionId);
         const others = inTheWayOf(this.state, player);
         const stays = isHeld(this.state, player) || isBusy(player);

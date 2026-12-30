@@ -69,7 +69,7 @@ export function canReach(helper: Place, other: Place): boolean {
 }
 
 /** The ghost sees whoever is so near in metres and so little beside the way that it looks, in radians. Next to it everybody is on its screen. */
-export const SIGHT = { far: 20, height: 3, aside: 0.85, near: 2 } as const;
+export const SIGHT = { far: 30, height: 3, aside: 0.8, near: 2 } as const;
 
 /** Whether somebody is where the ghost looks, apart from what is in between. */
 export function isInSight({ yaw, ...ghost }: Place & { yaw: number }, other: Place): boolean {

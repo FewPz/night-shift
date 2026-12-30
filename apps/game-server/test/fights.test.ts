@@ -55,26 +55,26 @@ beforeEach(() => {
 describe("the ghost sees somebody", () => {
   test("who is where it looks, and not behind a wall, too far away or on the floor", () => {
     Object.assign(near, { x: 0, z: -SIGHT.far + 1 });
-    expect(fights.sees(ghost, 0)).toBe(true);
+    expect(fights.seenBy(ghost, 0)).toEqual([near]);
     // Its body may be turned to another side.
-    expect(fights.sees(ghost, Math.PI / 2)).toBe(false);
+    expect(fights.seenBy(ghost, Math.PI / 2)).toEqual([]);
     isVisible = false;
-    expect(fights.sees(ghost, 0)).toBe(false);
+    expect(fights.seenBy(ghost, 0)).toEqual([]);
     isVisible = true;
     near.z = -SIGHT.far - 1;
-    expect(fights.sees(ghost, 0)).toBe(false);
+    expect(fights.seenBy(ghost, 0)).toEqual([]);
     near.z = 1;
-    expect(fights.sees(ghost, 0)).toBe(true);
+    expect(fights.seenBy(ghost, 0)).toEqual([near]);
     near.life = "down";
-    expect(fights.sees(ghost, 0)).toBe(false);
+    expect(fights.seenBy(ghost, 0)).toEqual([]);
   });
 
   test("but not on its way to a screen, or before the match", () => {
     state.screen = "lobby";
-    expect(fights.sees(ghost, 0)).toBe(false);
+    expect(fights.seenBy(ghost, 0)).toEqual([]);
     state.screen = "";
     state.phase = "waiting";
-    expect(fights.sees(ghost, 0)).toBe(false);
+    expect(fights.seenBy(ghost, 0)).toEqual([]);
   });
 });
 

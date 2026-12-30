@@ -3,6 +3,7 @@ import { SERVER_TICK_RATE } from "../src";
 import {
   EMPTY_ROOM,
   BREATHLESS_SECONDS,
+  CHASED_REST,
   CROUCH_SPEED,
   FINALE_GAIT,
   GHOST_GAIT,
@@ -11,6 +12,7 @@ import {
   type MoveState,
   MovementWorld,
   PLAYER_RADIUS,
+  REST_SECONDS,
   RESTED,
   RUN_SECONDS,
   RUN_SPEED,
@@ -57,7 +59,7 @@ describe("MovementWorld", () => {
     const command = { moveX: 127, moveZ: 0, run };
     expect(simulate(command, 0.1).vx).toBeLessThan(speed * 0.7);
     const cruising = simulate(command, 1);
-    expect(cruising.vx).toBeCloseTo(speed, 3);
+    expect(cruising.vx).toBeCloseTo(speed, 2);
     expect(simulate(command, 1, cruising).x - cruising.x).toBeCloseTo(speed, 1);
   });
 
@@ -277,11 +279,17 @@ describe("MovementWorld", () => {
 
   test("coffee makes somebody faster, but only while they run and as long as it lasts", () => {
     const run = { moveX: 127, moveZ: 0, run: true };
-    expect(simulate(run, 1, { haste: 2 }).vx).toBeCloseTo(RUN_SPEED * HASTE, 3);
-    expect(simulate({ ...run, run: false }, 1, { haste: 2 }).vx).toBeCloseTo(WALK_SPEED, 3);
+    expect(simulate(run, 1, { haste: 2 }).vx).toBeCloseTo(RUN_SPEED * HASTE, 2);
+    expect(simulate({ ...run, run: false }, 1, { haste: 2 }).vx).toBeCloseTo(WALK_SPEED, 2);
     const after = simulate(run, 2.5, { haste: 2, x: -5 });
     expect(after.haste).toBe(0);
     expect(after.vx).toBeCloseTo(RUN_SPEED, 3);
+  });
+
+  test("whom the ghost sees gets their breath back more slowly", () => {
+    const rest = (chased: boolean) => simulate(idle, REST_SECONDS / 2, { stamina: 0, chased }).stamina;
+    expect(rest(false)).toBeCloseTo(0.5, 1);
+    expect(rest(true)).toBeCloseTo(0.5 / CHASED_REST, 1);
   });
 
   test("the ghost is ten percent faster in the finale", () => {

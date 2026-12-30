@@ -75,6 +75,17 @@ test("nobody is left to help when the others are out", async () => {
   await expect.poll(() => outcome(results), { timeout: DOING_MS.escapes + 1000 }).toEqual([["escaped", [["up", 2 * SCORES.kill], ["escaped", SCORES.escape], ["dead", 0], ["dead", 0]]]]);
 });
 
+test("only whom the ghost sees is chased", async () => {
+  const { ghost, people: [first, second] } = await play(2);
+  goTo(ghost, [14, 0, 28]);
+  goTo(first!, [14, 0, 25]);
+  goTo(second!, IT_BUILDING.data.exits[0]!.at);
+  await expect.poll(() => [ghost.sees, first!.chased, second!.chased]).toEqual([true, true, false]);
+  // Now it is behind the ghost.
+  goTo(first!, [14, 0, 31]);
+  await expect.poll(() => [ghost.sees, first!.chased, second!.chased]).toEqual([false, false, false]);
+});
+
 test("survivors who defeat the ghost with what they carry win the match", async () => {
   const { rooms, results, state, ghost, people: [first, second] } = await play(2);
   repair(state, RACKS_NEEDED);
