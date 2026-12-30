@@ -30,8 +30,14 @@ declare global {
 export class Player {
   static async open(browser: Browser, name: string, { latency = 0 } = {}): Promise<Player> {
     const context = await browser.newContext();
+    await context.addInitScript(leaveTheMouse);
     const page = await context.newPage();
     if (latency > 0) await delayWebSockets(page, latency / 2);
+    return new Player(name, page);
+  }
+
+  /** The same person in another tab. */
+  static of(name: string, page: Page): Player {
     return new Player(name, page);
   }
 
@@ -148,11 +154,19 @@ export class Player {
     );
   }
 
-  /** Asks inside the page, because every question from here takes longer on a slow computer. */
+  /**
+   * Asks inside the page, and lets go of the key there as well: the ghost runs a metre while a message comes here and goes back.
+   * It watches before the key is pressed, so that nobody can run past their goal meanwhile.
+   */
   private async holdUntil<T>(key: string, isDone: (about: T) => boolean, about: T, timeout = 15_000): Promise<void> {
-    await this.page.keyboard.down(key);
+    const goal = await this.page.evaluateHandle<{ isDone: (about: unknown) => boolean }>(`({ isDone: ${isDone} })`);
+    const arrives = this.page.waitForFunction(({ goal, about, key }) => {
+      if (!goal.isDone(about)) return false;
+      window.dispatchEvent(new KeyboardEvent("keyup", { code: key }));
+      return true;
+    }, { goal, about: about as unknown, key }, { polling: "raf", timeout });
     try {
-      await this.page.waitForFunction(isDone as (about: unknown) => boolean, about, { polling: "raf", timeout });
+      await Promise.all([arrives, this.page.keyboard.down(key)]);
     } finally {
       await this.page.keyboard.up(key);
     }
@@ -163,6 +177,20 @@ export class Player {
     await this.page.waitForTimeout(milliseconds);
     for (const key of keys) await this.page.keyboard.up(key);
   }
+}
+
+/** In the page: says that the mouse is caught, without catching it. A browser without a window would keep the real one of whoever works at this computer. */
+function leaveTheMouse(): void {
+  let holder: Element | null = null;
+  const give = (to: Element | null) => {
+    holder = to;
+    document.dispatchEvent(new Event("pointerlockchange"));
+  };
+  Object.defineProperty(Document.prototype, "pointerLockElement", { configurable: true, get: () => holder });
+  Element.prototype.requestPointerLock = async function () {
+    give(this);
+  };
+  Document.prototype.exitPointerLock = () => give(null);
 }
 
 /** In the page: the shortest way from a player to a place over everything that they can stand on, a quarter of a metre at a time. */
