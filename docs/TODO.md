@@ -4,8 +4,8 @@ What is done and what is left, phase by phase. [WORKFLOW.md](WORKFLOW.md) says h
 item: contract, game server, model, page. A phase ends with all tests passing and somebody having
 played it. Then it is looked at and approved before the next one begins.
 
-**Next:** phases 4 to 6 are built, and so are the sounds and the second student of phase 7. All of it
-has to be played, listened to and approved. What is left of phase 2 can be done beside it.
+**Next:** phases 4 to 6 are built, and so are floor 3, the closets, the sounds and the second student.
+All of it has to be played, listened to and approved. What is left of phase 2 can be done beside it.
 
 ## Start on another computer
 
@@ -28,16 +28,23 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Phase 2: The building · almost done
 
-- [x] `MAP.md`, and the map with racks, 20 boxes and 2 exits
+- [x] `MAP.md`, and the map with racks, 34 boxes and 7 exits
+- [x] Floor 3 after the plan of the real one, with stairs, fire stairs and lift, and corrections after the
+      plans on the other storeys. People can walk on about 2,770 m², and less than 4 % of that is a dead end
 - [x] Building with textures, light, haze, signs and decay
 - [x] Models: student, ghost, both kinds of boxes
 - [x] Main menu, third-person view, torch
 - [x] Searching boxes with bar, checks and the alarm for the ghost (brought forward from phase 4)
 - [x] Drawn whiteboards and floor plan, finer decay, trees and grass outside
-- [x] Bring the download below 30 MB. The files in `apps/web/src/assets` are 27.9 MB: textures 12.6,
-      light 6.8, figures 5.4, pictures 2.2, sounds 0.9
+- [x] What floats and falls: dust that only light shows, mist over the floor, drops of water and blood,
+      flies, sheets of paper, sparks of broken lamps, leaves outside, and ash in the finale
+- [x] Keep the download below 30 MB. The files in `apps/web/src/assets` are 29.5 MB: textures 12.8,
+      light 8.0, figures 5.7, pictures 2.2, sounds 0.9
 - [x] Remove the first figures and map view that nothing used any more, in `apps/web/src/game/scene`
-- [ ] Measure the frame rate on an average laptop. The goal is 60 FPS
+- [ ] Measure the frame rate on an average laptop. The goal is 60 FPS. A desktop computer with a graphics
+      card of 2019 shows 75 at 1920 × 1080, the limit of its display
+- [ ] Shorten the very first start. It takes 15 to 24 s there, about 8 of them for the shaders, and 7 s from
+      the second one on
 - [ ] Play it once more and approve the phase
 
 ## Phase 3: Ghost and survivors · done
@@ -45,7 +52,14 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 - [x] Health: survivors 100, ghost 300
 - [x] Survivors jog at their normal speed, leaning ahead with bent elbows, run with Shift, and walk only
       when they crouch
-- [x] Crouch with C, and stamina for running. No action on Ctrl
+- [x] Crouch with C, and stamina for running: 8 s of it, back in 5.3 s, and three times slower while the
+      ghost sees them. No action on Ctrl
+- [x] The camera is close behind the shoulder, closer for the ghost than for survivors, and V changes the
+      shoulder. It looks 30° down and 40° up at most, and comes closer to whoever crouches or works
+- [x] Survivors who crouch fit through two holes in walls, and the ghost has to go around
+- [x] Twelve closets to hide in. Nobody sees whoever is in one, and they look out through the slits. The ghost
+      opens one after the other: whoever it finds is pulled out, loses 25 health and cannot move for a moment.
+      A closet creaks after 40 s, and the ghost gets to know where
 - [x] The ghost is slower than survivors who run, and slightly faster with all of its blood seek
 - [x] Attack of the ghost: reach, pause, hits judged by the server with allowance for delay
 - [x] Four blows bring a survivor down, and teammates can revive them
@@ -80,22 +94,22 @@ It was played and approved. All numbers are first guesses until enough matches w
 how far the ghost sees, bleeding out, reviving and stuns in `packages/shared/src/fight.ts`, tricks,
 cables and the lift in `tricks.ts`, speeds, stamina and blood seek in `movement/movement-world.ts`.
 
-The lift can be used by everybody since then: it takes along whoever stands in front of it.
+The lift can be used by everybody since then: it takes along whoever stands in front of it. It stops on
+floors 1, 2 and 3: E takes it one floor up, and 1 to 3 choose a floor.
 
 ## Phase 4: Restoring the servers · built, not approved yet
 
 - [x] USB drives and LAN cables come out of the blue boxes and are carried, apart from the item
-      slot. There are four of each, nobody can carry two of a kind, and whoever dies or leaves drops
+      slot. There are six of each, nobody can carry two of a kind, and whoever dies or leaves drops
       them
 - [x] Order at a rack: plug in the USB drive, connect the LAN cable, then repair. E is pressed once
       for each of them and not held, because nobody can hold a key and type
 - [x] Up to three people repair one rack together: one at the keys, and one at the drives on each
-      side. What stands beside a rack takes a place away, so there is room for three at five of the
-      twelve places, and for two at the others. Their work adds up, everybody gets commands of their
+      side. What stands beside a rack takes a place away, so there is room for three at nine of the
+      sixteen places, and for two at the others. Their work adds up, everybody gets commands of their
       own, and only whoever misses one has to let go
-- [x] Every match has four racks at other places. The map has twelve places for them, four on every
-      storey, and at least one rack stands on each. The blue boxes have exactly enough for all four:
-      four drives and four cables
+- [x] Every match has four racks at other places, one on every storey. The map has sixteen places for
+      them, four on each. The twelve blue boxes have two drives and two cables more than the racks need
 - [x] While repairing, a command appears every 6 to 10 s and has to be typed within 3 s
 - [x] Very fast: +5 %. Wrong or too late: −10 %, sparks, a noise, and the ghost sees the place
 - [x] First rack: short commands. Second: longer ones. Third: two letters are covered after 0.9 s
@@ -149,8 +163,9 @@ parts for the servers:
 After the items:
 
 - [x] Share of the damage with 0, 1, 2 or 3 racks running: 1, 10, 50, 100 %
-- [x] Finale at 3 racks: red light, ghost 10 % faster, exits open. Survivors see the exits through
-      walls, and everybody sees how much is left of the ghost. Whoever pushes an exit for 3 s is out
+- [x] Finale at 3 racks: red light, ghost 10 % faster, and three of the seven exits open. Chance says
+      which ones, and their chains fall. Survivors see them through walls, and everybody sees how much is
+      left of the ghost. Whoever pushes an exit for 3 s is out
 - [x] Escaping: small but certain score. Defeating the ghost: large score. 200 for an escape, 1000 for
       everybody who is still in when the ghost is beaten, and 300 for the ghost for every survivor who died
 - [x] End when the ghost is dead, or when every survivor has escaped or died
@@ -158,8 +173,8 @@ After the items:
 - [x] Tests: damage formula and every way to end a match
 - [ ] Play it and approve the phase
 
-All numbers are first guesses, in `packages/shared/src/items.ts` and `score.ts`. The doors of the exits
-do not swing open.
+All numbers are first guesses, in `packages/shared/src/items.ts` and `score.ts`. The chains of an exit
+fall, but its doors do not swing open.
 
 ## Phase 6: Results that stay · built, not approved yet
 
@@ -187,7 +202,7 @@ while the api is away.
       `apps/web/src/game/sound/table.ts`
 - [ ] Keep the arm of whoever is helped up from going through the skirt of the second student
 - [ ] Look at it and approve it
-- [ ] Balance after real matches: speeds, times, damage, places of boxes
+- [ ] Balance after real matches: speeds, times, damage, places of boxes and closets
 
 ## Phase 8: Release
 
@@ -205,5 +220,8 @@ while the api is away.
 - [ ] Is a repair too fast with three people? It takes 60 s alone, and 20 s with three
 - [ ] Does the ghost keep the blade of the paper cutter as its weapon?
 - [ ] Is an item gone once it was used? For now it is
+- [ ] Is a closet safe for long enough? It creaks after 40 s, and again every 8 s. All of it is in
+      `packages/shared/src/closet.ts`
+- [ ] Should the front door always be one of the exits that open? For now chance can leave it shut
 - [ ] Should a match also begin if one person does not get ready? For now everybody in the room has to
 - [ ] Exact numbers for phase 3: damage and pause of an attack, time to revive, length of stamina

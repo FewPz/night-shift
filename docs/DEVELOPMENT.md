@@ -53,7 +53,7 @@ Both sides show `SERVER_TO_SERVER_SECRET`, so no page can send a score. `bun run
 
 [MAP.md](../MAP.md) describes the building, its rooms and how to change the map.
 `packages/shared/src/map/it-building.json` is the only file with walls, floors, rooms, furniture,
-lamps, racks, boxes, exits, spawns and the line-up before a match. The game-server collides with it and the browser draws it.
+lamps, racks, boxes, closets, exits, spawns and the line-up before a match. The game-server collides with it and the browser draws it.
 
 The results of these commands are in git, so nobody needs to run them just to start the game:
 
@@ -75,8 +75,9 @@ The results of these commands are in git, so nobody needs to run them just to st
   `apps/web/src/game/sound/made`. How loud everything is, and how far it reaches, is in `sound/table.ts`.
 - If the light does not belong to the building any more, the game stops with
   "the light is out of date", and `bun run test` fails.
-- Colours, stains, how strong the lamps and the moon are (`mood.ts`) and the haze (`air.ts`) can
-  change without new light.
+- Colours, stains, how strong the lamps and the moon are (`mood.ts`), the haze (`air.ts`), the mist over
+  the floor (`mist.ts`) and everything that floats or falls (`apps/web/src/game/particles`) can change
+  without new light.
 
 ## Rules
 
