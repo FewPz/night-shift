@@ -1,6 +1,6 @@
 import type { Fate, MatchEnd, Role } from "@night-shift/shared";
 import type { MatchResult } from "@night-shift/shared/net";
-import { useEffect, useId, useState } from "react";
+import { useId } from "react";
 import type { MatchSession } from "../game/match/match-session";
 import { ROLE_TEXT } from "../lib/role-text";
 
@@ -29,20 +29,9 @@ function showDialog(dialog: HTMLDialogElement) {
   return () => dialog.close();
 }
 
-/** How a match ended, and what everybody has earned in it. It stays until it is closed, or until the next match begins. */
-export function MatchResults({ session, plays }: { session: MatchSession; plays: boolean }) {
-  const [result, setResult] = useState<MatchResult>();
+/** How a match ended, and what everybody has earned in it. */
+export function MatchResults({ session, result, onClose: close }: { session: MatchSession; result: MatchResult; onClose: () => void }) {
   const id = useId();
-  useEffect(() => session.onMatchOver((over) => {
-    // Nobody can click on anything without their mouse.
-    document.exitPointerLock();
-    setResult(over);
-  }), [session]);
-  useEffect(() => {
-    if (plays) setResult(undefined);
-  }, [plays]);
-  if (!result) return null;
-  const close = () => setResult(undefined);
   return (
     <dialog ref={showDialog} aria-labelledby={`${id}-title`} onCancel={close} className="form results paper">
       <h2 id={`${id}-title`} className="form-title">{END_TEXT[result.end]}</h2>

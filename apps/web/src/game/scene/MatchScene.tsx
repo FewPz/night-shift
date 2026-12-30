@@ -43,6 +43,8 @@ import { Alarms } from "./Alarms";
 import { Arrival, ARRIVAL } from "./arrival";
 import { Cables } from "./Cables";
 import { CAMERA, CAMERA_LOW, type CameraPlace, FOV, KNEELS, PEEKS, STANDS } from "./camera";
+import { EndScene, type Playing } from "./EndScene";
+import { ENDING_HAZE, ENDING_LAMP, film as filmEnding } from "./ending";
 import { Film, FILM_LAMP } from "./film";
 import { Haunted } from "./Haunted";
 import { Items } from "./Items";
@@ -144,6 +146,8 @@ interface MatchSceneProps {
   waits: boolean;
   /** They are where a match is about to begin, and look at the place. */
   arrives: boolean;
+  /** The scene that tells how the match has ended. As long as it is shown nobody else is there. */
+  ending: Playing | undefined;
   /** The ways out are open. */
   finale: boolean;
   page: MatchPage;
@@ -166,10 +170,10 @@ interface Sight {
 /** The building at night, and everybody who is in it. */
 export function MatchScene(props: MatchSceneProps) {
   useSharpness();
-  const haze = props.waits ? LINE_UP_HAZE : HAZE;
+  const haze = props.ending ? ENDING_HAZE : props.waits ? LINE_UP_HAZE : HAZE;
   return (
     <>
-      <color attach="background" args={[props.waits ? haze.color : "#05070b"]} />
+      <color attach="background" args={[props.waits || props.ending ? haze.color : "#05070b"]} />
       <fogExp2 attach="fog" args={[HAZE.color]} color={haze.color} density={haze.density} />
       <Suspense fallback={null}>
         <Scene {...props} />
@@ -178,7 +182,7 @@ export function MatchScene(props: MatchSceneProps) {
   );
 }
 
-function Scene({ session, roster, waits, arrives, finale, page, onReady }: MatchSceneProps) {
+function Scene({ session, roster, waits, arrives, ending, finale, page, onReady }: MatchSceneProps) {
   const { building, cast, ghost, boxes, servers, loose, flames, particles } = use(loadInside(useThree((state) => state.gl)));
   const [sight] = useState<Sight>(() => ({ eyes: new Vector3(), tooClose: false, held: undefined }));
   const { racks } = servers;
@@ -210,7 +214,7 @@ function Scene({ session, roster, waits, arrives, finale, page, onReady }: Match
     return { kneelsAt: hands ?? boxes.get(isSelf ? (own.kneels ? own.box : "") : session.boxOf(id)), standsAt: undefined };
   };
   useFrame(({ clock, camera }) => {
-    Object.assign(building, { waits, finale });
+    Object.assign(building, { waits: waits || ending !== undefined, finale });
     building.update(clock.elapsedTime);
     particles.update(clock.elapsedTime, camera, finale);
     cast.blood.update(clock.elapsedTime);
@@ -218,7 +222,7 @@ function Scene({ session, roster, waits, arrives, finale, page, onReady }: Match
   });
   return (
     <>
-      <MatchLoop session={session} controls={controls} role={role} waits={waits} arrives={arrives} isFilm={isFilm} own={own} repair={repair} hiding={hiding} riding={riding} sight={sight} building={building} ghost={ghost} />
+      <MatchLoop session={session} controls={controls} role={role} waits={waits} arrives={arrives} ending={ending} isFilm={isFilm} own={own} repair={repair} hiding={hiding} riding={riding} sight={sight} building={building} ghost={ghost} />
       <Haunted session={session} building={building} ghost={ghost} />
       <Cables session={session} ghost={ghost} />
       <primitive object={building.group as Object3D} />
@@ -238,14 +242,14 @@ function Scene({ session, roster, waits, arrives, finale, page, onReady }: Match
       />
       <Items session={session} survives={role === "survivor"} boxes={boxes} loose={loose} flames={flames} next={next} label={page.label} />
       <Repairing session={session} roster={roster} servers={servers} own={repair} controls={controls} page={page} />
-      {waits
+      {ending ? <EndScene key={ending.since} playing={ending} cast={cast} ghost={ghost} /> : waits
         ? <Heads session={session} roster={roster} names={page.names} />
         : <Actions session={session} hiding={hiding} roster={roster} controls={controls} next={next} searches={isSearching} boxes={boxes} racks={racks} repair={repair} eyes={sight.eyes} hint={page.hint} bar={page.bar} choice={page.choice} />}
-      {role === "ghost" && <Alarms session={session} boxes={boxes} racks={racks} eyes={sight.eyes} alarms={page.alarms} />}
-      {role === "survivor" && !isOut(self?.life) && finale && <WaysOut session={session} eyes={sight.eyes} marks={page.alarms} />}
+      {role === "ghost" && !ending && <Alarms session={session} boxes={boxes} racks={racks} eyes={sight.eyes} alarms={page.alarms} />}
+      {role === "survivor" && !isOut(self?.life) && finale && !ending && <WaysOut session={session} eyes={sight.eyes} marks={page.alarms} />}
       <primitive object={ghost.group as Object3D} />
-      <Shroud session={session} player={hidden} />
-      {roster.map((player) => {
+      <Shroud session={session} player={ending ? undefined : hidden} />
+      {!ending && roster.map((player) => {
         if (player === hidden) return null;
         const number = numbers.get(player.id)!;
         const body = { session, hiding, riding, player, number, sight };
@@ -264,7 +268,7 @@ function Scene({ session, roster, waits, arrives, finale, page, onReady }: Match
           />
         );
       })}
-      <MatchSounds session={session} roster={roster} waits={waits} own={own} repair={repair} racks={racks} ghost={ghost} eyes={sight.eyes} />
+      <MatchSounds session={session} roster={roster} waits={waits} ending={ending} own={own} repair={repair} racks={racks} ghost={ghost} eyes={sight.eyes} />
       <Pictures onReady={onReady} />
     </>
   );
@@ -317,6 +321,7 @@ interface MatchLoopProps {
   role: RosterEntry["role"];
   waits: boolean;
   arrives: boolean;
+  ending: Playing | undefined;
   /** The ghost has somebody in its hands, and that is all that this page shows. */
   isFilm: boolean;
   own: OwnSearch;
@@ -329,7 +334,7 @@ interface MatchLoopProps {
 }
 
 /** Runs the match before anything else reads poses, then places the camera. */
-function MatchLoop({ session, controls, role, waits, arrives, isFilm, own, repair, hiding, riding, sight, building, ghost }: MatchLoopProps) {
+function MatchLoop({ session, controls, role, waits, arrives, ending, isFilm, own, repair, hiding, riding, sight, building, ghost }: MatchLoopProps) {
   const { air } = building;
   const camera = useThree((state) => state.camera) as PerspectiveCamera;
   const scene = useThree((state) => state.scene);
@@ -428,6 +433,13 @@ function MatchLoop({ session, controls, role, waits, arrives, isFilm, own, repai
     const { grip } = session;
     sight.held = grip && { since: (now - grip.since) / 1000, kills: grip.killsSince ? (now - grip.killsSince) / 1000 : -1 };
     arrival.update(arrives, calm.matches, now, delta);
+    if (ending) {
+      filmEnding(ending.name, (now - ending.since) / 1000, calm.matches, camera, torch.current);
+      shaft.fallOn(0, 0, 0, 0);
+      sight.eyes.copy(camera.position);
+      sight.tooClose = false;
+      return;
+    }
     if (waits) {
       lineUp.update(torch.current, shaft, role, calm.matches ? undefined : pointer.current, Math.min(delta, 0.1));
       sight.eyes.copy(camera.position);
@@ -579,8 +591,8 @@ function MatchLoop({ session, controls, role, waits, arrives, isFilm, own, repai
   }, -1);
 
   // It goes out for a moment when somebody takes it into their hand.
-  useEffect(() => void (!waits && !arrives && (torch.current!.intensity = 0)), [waits, arrives]);
-  return <Torch light={torch} startsOn color={HELD[role].color} hangs={waits ? LINE_UP_LAMP : arrives ? ARRIVAL.lamp : isFilm ? FILM_LAMP : undefined} covered={covered} />;
+  useEffect(() => void (!waits && !arrives && !ending && (torch.current!.intensity = 0)), [waits, arrives, ending]);
+  return <Torch light={torch} startsOn color={HELD[role].color} hangs={ending ? ENDING_LAMP : waits ? LINE_UP_LAMP : arrives ? ARRIVAL.lamp : isFilm ? FILM_LAMP : undefined} covered={covered} />;
 }
 
 /** Tells the page where the heads of everybody in the line-up are on the screen. */
