@@ -139,22 +139,30 @@ parts for the servers:
 
 | Item | Name in the game | What it does |
 | --- | --- | --- |
-| Air duster | สเปรย์ลมเป่าฝุ่น | 15 damage, and the screen of the ghost is blurred for 3 s |
-| Handful of keycaps | กำปุ่มคีย์บอร์ด | 5 damage, and the ghost cannot use its skills for 5 s |
-| Keyboard | คีย์บอร์ด | 10 damage, stun of 1.5 s |
-| Swinging mouse | เมาส์เหวี่ยงสาย | 40 damage, no stun |
-| LAN cable trap | กับดักสาย LAN | 100 damage, stun of 2 s, and it can be seen where the ghost is for 8 s |
-| Firewall | Firewall | A wall of fire that the ghost cannot pass for 2 s |
+| Air duster | สเปรย์ลมเป่าฝุ่น | 15 damage, and the screen of the ghost is blurred for 3 s. Rest of 10 s |
+| Handful of keycaps | กำปุ่มคีย์บอร์ด | 5 damage, and the ghost cannot use its skills for 5 s. Rest of 12 s |
+| Keyboard | คีย์บอร์ด | 10 damage, stun of 1.5 s. Rest of 8 s |
+| Swinging mouse | เมาส์เหวี่ยงสาย | 20 damage, no stun. Rest of 6 s |
+| Cable with holy thread | สายสิญจน์ | Tied across a gate in 3 s, and waits there for 120 s. The ghost that walks into it takes 100 damage and a stun of 2 s, and it can be seen where it is for 8 s |
+| Firewall | Firewall | Set up in a gate in 1 s. A wall of fire that the ghost cannot pass for 8 s |
 | Cup noodles | มาม่าคัพ | 50 health back, after standing and eating for 3 s |
 | Iced coffee | กาแฟเย็น | 80 stamina back, and running faster for 2 s |
+
+The four weapons are good for three uses, and everything else for one. Duster and keycaps wear with every
+use, keyboard and mouse only when they hit the ghost. What is left belongs to the weapon, wherever it is
+laid down. The rest after a blow belongs to whoever has struck, and laying down or swapping does not end it.
+
+The cable and the firewall only go up at one of the 14 gates: doorways with a post on each side, three on
+the first floor, three on the mezzanine and four on each of the others. Only one thing fits into each of
+them, and survivors walk through both. The ghost has a way around every one of them.
 
 - [x] Rules in `packages/shared`: the items, their numbers, and who can take, drop and use one
 - [x] Server: what is in which red box, carrying, using, and what each of them does to the ghost. Every
       kind of item comes once before one comes again, and a red box has something new 60 s after it was
       emptied
 - [x] Models of all eight, on the back, in use and over the floor
-- [x] Everybody sees what somebody carries: it is tied to their back, large, and only comes into the hand
-      when it is used
+- [x] Everybody sees what somebody carries: it is in their right hand, and on their back only while they
+      need both hands for something else
 - [x] G drops the item. Its model floats over the floor and turns, large and with a thin beam of light
       over it, and anybody can pick it up with E. What is in an open box floats over that in the same
       way. The beam is white and blue over what hits the ghost, purple over what is laid down, and green
@@ -163,7 +171,7 @@ parts for the servers:
 - [x] The item in the HUD, with a picture drawn with ink
 - [x] What the ghost sees of it: a blurred screen, skills that are blocked, and a picture that breaks up
       while it is stunned
-- [x] What survivors see of it: the ghost through walls for 8 s after it stepped into a trap
+- [x] What survivors see of it: the ghost through walls for 8 s after it walked into a cable
 - [x] Tests: every item, dropping and picking up, cheating pages
 
 After the items:
@@ -225,7 +233,7 @@ while the api is away.
 - [ ] Are the times for opening boxes right? Red 7 s, blue 15 s, 1.3 s pause after a miss
 - [ ] Is a repair too fast with three people? It takes 60 s alone, and 20 s with three
 - [ ] Does the ghost keep the blade of the paper cutter as its weapon?
-- [ ] Is an item gone once it was used? For now it is
+- [x] Is an item gone once it was used? A weapon is good for three uses, with a rest after each that stays with whoever has struck. Duster and keycaps wear with every use, keyboard and mouse only when they hit. Everything else is gone after one use
 - [ ] Is a closet safe for long enough? It creaks after 40 s, and again every 8 s. All of it is in
       `packages/shared/src/closet.ts`
 - [ ] Should the front door always be one of the exits that open? For now chance can leave it shut

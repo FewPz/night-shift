@@ -35,7 +35,7 @@ export function MatchHud({ session, faces }: { session: MatchSession; faces: Rea
           {self.role === "ghost" && self.health > 0 && <GhostTricks session={session} blocked={self.blocked} wipes={self.wipes} />}
           {self.role === "survivor" && isIn && (
             <>
-              <Held item={self.item} />
+              <Held item={self.item} left={self.left} rest={self.rest} />
               <Parts of={self} />
             </>
           )}

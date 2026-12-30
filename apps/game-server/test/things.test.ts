@@ -1,4 +1,4 @@
-import { ITEMS, type Part, REFILL_MS } from "@night-shift/shared";
+import { ITEMS, type Part, REFILL_MS, WEAPONS } from "@night-shift/shared";
 import { IT_BUILDING, placeAtBox } from "@night-shift/shared/map";
 import { MatchState, PlayerState } from "@night-shift/shared/net";
 import { beforeEach, expect, test } from "vitest";
@@ -61,6 +61,30 @@ test("somebody carries one item, apart from the parts", () => {
   player.item = "";
   things.take("a", red.id, 0);
   expect([player.item, state.things.has(red.id), player.usb]).toEqual([kind, false, true]);
+});
+
+test("a weapon keeps what is left of it, wherever it goes, and whoever has struck still has to rest", () => {
+  const player = addPlayer("a", { x: 3, y: 1.2, z: 5, item: "mouse", left: 2, rest: 4 });
+  const friend = addPlayer("b", { x: 3.2, y: 1.2, z: 5, item: "keyboard", left: 1 });
+  things.layDown("a");
+  things.layDown("b");
+  expect([player.left, friend.left, ...[...state.things.values()].map(({ kind, left }) => `${kind} ${left}`)]).toEqual([0, 0, "mouse 2", "keyboard 1"]);
+  const [mouse, keyboard] = [...state.things.keys()] as [string, string];
+  things.take("a", keyboard, 0);
+  things.take("b", mouse, 0);
+  expect([player, friend].map(({ item, left, rest }) => [item, left, rest])).toEqual([["keyboard", 1, 4], ["mouse", 2, 0]]);
+  // It is the same for whoever is gone.
+  things.drop("b");
+  expect([...state.things.values()].map(({ kind, left }) => [kind, left])).toEqual([["mouse", 2]]);
+});
+
+test("a weapon out of a box is good for three uses, and everything else for one", () => {
+  for (const { id } of [...RED, ...BOXES]) things.show(id);
+  for (const { kind, left } of state.things.values()) expect([kind, left]).toEqual([kind, kind in WEAPONS ? 3 : 1]);
+  const weapon = RED.find(({ id }) => state.things.get(id)!.kind in WEAPONS)!;
+  const player = addPlayer("a", placeAtBox(weapon));
+  things.take("a", weapon.id, 0);
+  expect(player.left).toBe(3);
 });
 
 test("a red box that somebody has emptied is shut again after a while, with something new in it", () => {

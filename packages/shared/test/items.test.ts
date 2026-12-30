@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { damageTo, type Fire, FULL_HEALTH, isBehindFire, isInBlow, isOfUse, isWeapon, ITEMS, scoreOf, SCORES, WEAPONS } from "../src";
+import { damageTo, type Fire, FULL_HEALTH, isBehindFire, isInBlow, isOfUse, isWeapon, ITEMS, scoreOf, SCORES, usesOf, WEAPONS } from "../src";
 
 test("the ghost takes one, ten, fifty or a hundred percent, but always something", () => {
   expect([0, 1, 2, 3, 4].map((running) => damageTo(100, running))).toEqual([1, 10, 50, 100, 100]);
@@ -15,6 +15,13 @@ test("half of the items hit the ghost, each in its own reach and in front of who
     expect(isInBlow(from, { x: 0, y: 0, z: -weapon.reach - 0.1 }, weapon)).toBe(false);
     expect(isInBlow(from, { x: 0, y: 0, z: 1.5 }, weapon)).toBe(false);
   }
+});
+
+test("a weapon can be used three times with a rest after each, and everything else once", () => {
+  expect(ITEMS.map(usesOf)).toEqual([3, 3, 3, 3, 1, 1, 1, 1]);
+  expect(Object.entries(WEAPONS).map(([item, { damage, rests }]) => [item, damage, rests])).toEqual([["duster", 15, 10], ["keycaps", 5, 12], ["keyboard", 10, 8], ["mouse", 20, 6]]);
+  // What is sprayed or thrown is used up by missing as well.
+  expect(ITEMS.filter((item) => isWeapon(item) && WEAPONS[item].lasts)).toEqual(["keyboard", "mouse"]);
 });
 
 test("nobody eats who is not hurt", () => {

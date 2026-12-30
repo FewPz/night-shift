@@ -24,8 +24,8 @@ Every student can carry one item at a time:
 | Handful of keycaps | Thrown from afar. The ghost cannot use its skills for a while |
 | Keyboard | Stuns the ghost |
 | Mouse on its cable | Hurts the ghost a lot |
-| LAN cable trap | Waits on the floor. It hurts and stuns the ghost, and shows where it is |
-| Firewall | A wall of fire that the ghost cannot pass |
+| Cable with holy thread | Tied across a doorway. It hurts and stuns the ghost, and shows where it is |
+| Firewall | A wall of fire in a doorway that the ghost cannot pass |
 | Cup noodles | Heal whoever has the time to eat them |
 | Iced coffee | Breath to run again, and faster for a moment |
 

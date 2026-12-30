@@ -55,6 +55,8 @@ export class Person {
   private readonly fall: Fall;
   /** The item that they carry, and what they do with it. */
   readonly hand: InHand;
+  /** They get into a lift or out of it, with nothing in their hands. */
+  rides = false;
   /** What they carry for a server, apart from what they are plugging in. */
   parts: readonly Part[] = [];
   private readonly back: OnBack;
@@ -143,7 +145,7 @@ export class Person {
     this.gait.crouches = this.crouches || this.hand.low;
     this.gait.update(motion, this.group, this.looks, seconds, delta);
     this.hurt.update(seconds, delta, this.crouches);
-    this.hand.update(!kneelsAt && !standsAt && this.life === "up", this.group, seconds, delta);
+    this.hand.update(!kneelsAt && !standsAt && !this.rides && this.life === "up", this.group, seconds, delta);
     this.kneel.update(kneelsAt, this.group, seconds, delta);
     this.stand.update(standsAt, this.group, seconds, delta);
     this.hand.find(kneelsAt?.finds, this.group, delta);

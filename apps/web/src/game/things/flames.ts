@@ -4,6 +4,8 @@ import type { Bursts } from "../figure/bursts";
 
 /** Metres between the sheets that a wall of fire is made of, and how far its light reaches on the floor around it. */
 const [APART, GLOW] = [FIREWALL.thick / 2, 1.3];
+/** Metres that its flames go into the wall on each side, because they get thinner towards their ends. */
+const INTO = 0.22;
 /** Shares a second in which it comes up and goes out. */
 const [COMES, GOES] = [7, 3];
 
@@ -93,7 +95,7 @@ export class Flames {
       if (this.walls.some((wall) => wall.id === id)) continue;
       const wall = this.free();
       wall.id = id;
-      wall.uniforms.wide.value = half;
+      wall.uniforms.wide.value = half + INTO;
       wall.group.position.set(x, y, z);
       wall.group.rotation.y = Math.atan2(-alongZ, alongX);
       for (let i = -2; i <= 2; i++) this.bursts.burst("embers", from.set(x + (alongX * half * i) / 2.5, y + 0.1, z + (alongZ * half * i) / 2.5), up, y, 0.5);

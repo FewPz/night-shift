@@ -42,6 +42,8 @@ const [SINGS, CRIES, GROANS] = [[17, 32], [20, 28], [5.5, 9]] as const;
 const HURRIES = 30;
 /** Seconds after a server has started from which on it hums. */
 const HUMS = 2.6;
+/** Metres from a cable within which the ghost is, if it has broken that. */
+const BREAKS = 2.5;
 
 interface Body {
   feet: Vector3;
@@ -167,8 +169,8 @@ export class Happenings {
     const [laid, taken] = this.changes("things", things);
     for (const [id, at] of laid) if (!BOXES.has(id)) mixer.play("drop", { at });
     for (const [, at] of taken) mixer.play("take", { at });
-    // A trap is only gone when somebody has stepped into it.
-    for (const [, at] of this.changes("traps", set.traps)[1]) mixer.play("snare", { at });
+    // A cable also comes down by itself when its time is over.
+    for (const [, at] of this.changes("traps", set.traps)[1]) if (this.ghost && this.ghost.feet.distanceTo(at) < BREAKS) mixer.play("snare", { at });
     for (const [, at] of this.changes("fires", set.fires)[0]) mixer.play("fire", { at });
   }
 

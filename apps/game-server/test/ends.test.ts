@@ -122,39 +122,41 @@ test("only whom the ghost sees is chased", async () => {
 });
 
 test("survivors who defeat the ghost with what they carry win the match", async () => {
-  const { rooms, results, state, ghost, people: [first, second] } = await play(2);
+  const { rooms, results, state, ghost, people } = await play(4);
+  const second = people[1];
   repair(state, RACKS_NEEDED);
   goTo(ghost, [14, 0, 26]);
-  goTo(first!, [14, 0, 28]);
+  // After a throw, an arm has to rest for longer than this takes.
+  for (const [i, one] of [people[0]!, people[2]!, people[3]!].entries()) goTo(one, [13.6 + i * 0.4, 0, 28]);
   // It takes a moment until everybody has been seen there.
   await wait(500);
-  const throwMouse = async () => {
-    first!.item = "mouse";
+  const throwMouse = async (by: number) => {
+    Object.assign(people[by]!, { item: "mouse", left: 1 });
     const { health } = ghost;
-    rooms[1]!.send(ClientMessage.Use, { yaw: 0, delay: 50 });
+    rooms[by + 1]!.send(ClientMessage.Use, { yaw: 0, delay: 50 });
     await expect.poll(() => ghost.health).toBeLessThan(health);
     return health - ghost.health;
   };
-  expect(await throwMouse()).toBe(40);
+  expect(await throwMouse(0)).toBe(20);
   repair(state, 1);
-  expect(await throwMouse()).toBe(4);
+  expect(await throwMouse(2)).toBe(2);
   repair(state, RACKS_NEEDED);
   second!.life = "escaped";
-  ghost.health = 30;
+  ghost.health = 20;
   // Nobody gets out any more once it falls.
   const [exit] = waysOut(state)[0];
   second!.life = "up";
   goTo(second!, exit!.at);
   rooms[2]!.send(ClientMessage.Escape);
   await expect.poll(() => second!.doing).toBe("escapes");
-  await throwMouse();
+  await throwMouse(3);
   expect([ghost.health, results.length]).toEqual([0, 0]);
   expect(second!.doing).toBe("");
   rooms[2]!.send(ClientMessage.Escape);
   await wait(100);
   expect([second!.doing, state.phase]).toEqual(["", "playing"]);
   second!.life = "escaped";
-  await expect.poll(() => outcome(results), { timeout: GHOST_FALLS_MS + 1000 }).toEqual([["ghost-beaten", [["up", 0], ["up", SCORES.victory], ["escaped", SCORES.escape]]]]);
+  await expect.poll(() => outcome(results), { timeout: GHOST_FALLS_MS + 1000 }).toEqual([["ghost-beaten", [["up", 0], ["up", SCORES.victory], ["escaped", SCORES.escape], ["up", SCORES.victory], ["up", SCORES.victory]]]]);
   expect(ghost.health).toBe(300);
 });
 

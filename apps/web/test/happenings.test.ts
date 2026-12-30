@@ -160,6 +160,11 @@ describe("what has happened", () => {
     expect(next()).toEqual([]);
     session.set.traps.clear();
     expect(next()).toEqual(["snare"]);
+    // The ghost is somewhere else: the time of this one is over.
+    session.set.traps.set("2", { ...PLACE, x: PLACE.x + 5 });
+    next();
+    session.set.traps.clear();
+    expect(next()).toEqual([]);
   });
 
   test("a part goes in once, whether the picture or the server is the first to know", () => {

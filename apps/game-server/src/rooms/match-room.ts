@@ -2,6 +2,7 @@ import {
   COUNTDOWN_MS,
   FULL_HEALTH,
   INTRO_MS,
+  isBarrier,
   isLook,
   type Look,
   isRole,
@@ -92,7 +93,14 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
         this.searches.quit(client.sessionId, jammed === true, performance.now()),
       [ClientMessage.Take]: (client: Client, id: unknown) => this.things.take(client.sessionId, id, performance.now()),
       [ClientMessage.Drop]: (client: Client) => this.things.layDown(client.sessionId),
-      [ClientMessage.Use]: (client: Client, wish: unknown) => this.items.use(client.sessionId, wish, performance.now()),
+      [ClientMessage.Use]: (client: Client, wish: unknown) => {
+        const { sessionId } = client;
+        const { item = "" } = this.state.players.get(sessionId) ?? {};
+        const use = () => this.items.use(sessionId, wish, performance.now());
+        // They have just walked up to the gate.
+        if (item !== "" && isBarrier(item)) this.inTurn(sessionId, use);
+        else use();
+      },
       [ClientMessage.Escape]: (client: Client) => this.escape(client.sessionId),
       [ClientMessage.UseCloset]: (client: Client, id: unknown) => this.closets.use(client.sessionId, id, performance.now()),
       [ClientMessage.StopDoing]: (client: Client) => {
@@ -160,11 +168,11 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       show: (use) => this.broadcast(ServerMessage.ItemUsed, use),
       strike: (sessionId, weapon, yaw, delay, now) => this.fights.strike(sessionId, weapon, yaw, delay, now),
       hurt: (damage, stuns, now) => this.fights.hurtGhost(damage, stuns, now),
-      eat: (sessionId, now) => this.doings.begin(sessionId, "eats", now),
-      reach: (from, way, most) => this.movement.raycast(from, way, most),
+      begin: (sessionId, what, now) => this.doings.begin(sessionId, what, now),
     });
     private readonly doings = new Doings(this.state, (sessionId, what) => {
       if (what === "eats") return this.items.feed(sessionId);
+      if (what === "ties" || what === "lights") return this.items.putUp(sessionId, what === "ties" ? "trap" : "firewall", performance.now());
       if (what === "boards" || what === "alights") return;
       if (what !== "escapes") return this.closets.done(sessionId, what, performance.now());
       const player = this.state.players.get(sessionId)!;

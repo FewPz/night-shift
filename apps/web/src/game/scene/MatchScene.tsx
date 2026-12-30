@@ -1,4 +1,4 @@
-import { ATTACK, FULL_HEALTH, type Item, PARTS } from "@night-shift/shared";
+import { ATTACK, FULL_HEALTH, isBarrier, type Item, PARTS } from "@night-shift/shared";
 import { IT_BUILDING, SCREENS } from "@night-shift/shared/map";
 import { useFrame, useThree } from "@react-three/fiber";
 import { type RefObject, Suspense, use, useCallback, useEffect, useRef, useState } from "react";
@@ -22,6 +22,7 @@ import type { LabelHandle } from "../hud/ThingLabel";
 import { useNumbers } from "../match/numbers";
 import { Controls } from "../match/controls";
 import { wrapAngle } from "../match/facing";
+import { GateWork } from "../match/gate-work";
 import { BURSTS_MS, CLOSETS, Hiding } from "../match/hiding";
 import { isOut, type MatchSession, type Pose, type RosterEntry } from "../match/match-session";
 import { OwnRepair } from "../match/own-repair";
@@ -36,6 +37,7 @@ import { useSharpness } from "../sharpness";
 import { cue } from "../sound/cues";
 import { MatchSounds } from "../sound/MatchSounds";
 import { Flames } from "../things/flames";
+import { GateViews } from "../things/gate-views";
 import { LooseThings } from "../things/loose-things";
 import { Torch } from "../Torch";
 import { Actions, type NextAction } from "./Actions";
@@ -104,6 +106,7 @@ interface Inside {
   servers: Servers;
   loose: LooseThings;
   flames: Flames;
+  gates: GateViews;
   particles: Particles;
 }
 const insides = new WeakMap<WebGLRenderer, Promise<Inside>>();
@@ -117,7 +120,7 @@ function loadInside(renderer: WebGLRenderer): Promise<Inside> {
       ghost.leave();
       building.air.carried.add(ghost.light);
       for (const box of boxes.values()) box.bursts = cast.bursts;
-      return { building, cast, ghost, boxes, servers, loose: new LooseThings(cast.make), flames: new Flames(cast.bursts), particles: new Particles(building, await LightAround.load(building.uniforms)) };
+      return { building, cast, ghost, boxes, servers, loose: new LooseThings(cast.make), flames: new Flames(cast.bursts), gates: new GateViews(), particles: new Particles(building, await LightAround.load(building.uniforms)) };
     });
     insides.set(renderer, inside);
   }
@@ -185,7 +188,7 @@ export function MatchScene(props: MatchSceneProps) {
 }
 
 function Scene({ session, roster, waits, arrives, ending, finale, page, onLoaded, onReady }: MatchSceneProps) {
-  const { building, cast, ghost, boxes, servers, loose, flames, particles } = use(loadInside(useThree((state) => state.gl)));
+  const { building, cast, ghost, boxes, servers, loose, flames, gates, particles } = use(loadInside(useThree((state) => state.gl)));
   const [sight] = useState<Sight>(() => ({ eyes: new Vector3(), tooClose: false, held: undefined }));
   const { racks } = servers;
   const [own] = useState(() => new OwnSearch(session, (id) => {
@@ -195,6 +198,7 @@ function Scene({ session, roster, waits, arrives, ending, finale, page, onLoaded
   }));
   const [hiding] = useState(() => new Hiding(session));
   const [riding] = useState(() => new Riding(session));
+  const [gateWork] = useState(() => new GateWork(session));
   const [repair] = useState(() => new OwnRepair(session, loadEasy, (id) => racks.get(id)?.spark()));
   const controls = useRef<Controls>(null);
   const numbers = useNumbers(roster);
@@ -203,7 +207,7 @@ function Scene({ session, roster, waits, arrives, ending, finale, page, onLoaded
   /** Nobody who survives gets to see the ghost before a match. */
   const hidden = waits && role !== "ghost" ? roster.find((player) => player.role === "ghost") : undefined;
   const isFilm = session.victim !== "" && (role === "ghost" || session.watched === session.victim);
-  const [next] = useState<NextAction>(() => ({ busy: false, offers: "" }));
+  const [next] = useState<NextAction>(() => ({ busy: false, offers: "", gate: "" }));
   /** Everybody who is not the ghost, by their ids. */
   const [people] = useState(() => new Map<string, Person>());
   const isBusy = useCallback(() => next.busy, [next]);
@@ -242,7 +246,7 @@ function Scene({ session, roster, waits, arrives, ending, finale, page, onLoaded
         isBusy={isBusy}
         page={page}
       />
-      <Items session={session} survives={role === "survivor"} boxes={boxes} loose={loose} flames={flames} next={next} label={page.label} />
+      <Items session={session} survives={role === "survivor"} boxes={boxes} loose={loose} flames={flames} gates={gates} gateWork={gateWork} item={self?.life === "up" ? self.item : ""} next={next} label={page.label} />
       <Repairing session={session} roster={roster} servers={servers} own={repair} controls={controls} page={page} />
       {ending ? <EndScene key={ending.since} playing={ending} cast={cast} ghost={ghost} /> : waits
         ? <Heads session={session} roster={roster} names={page.names} />
@@ -265,6 +269,7 @@ function Scene({ session, roster, waits, arrives, ending, finale, page, onLoaded
             controls={controls}
             named={role !== "ghost" && !waits && !arrives}
             workOf={workOf}
+            gateWork={gateWork}
             people={people}
             {...body}
           />
@@ -648,10 +653,11 @@ interface SurvivorProps extends BodyProps {
   controls: RefObject<Controls | null>;
   named: boolean;
   workOf: (player: RosterEntry) => Work;
+  gateWork: GateWork;
   people: Map<string, Person>;
 }
 
-function Survivor({ cast, ghost, controls, named, workOf, people, ...body }: SurvivorProps) {
+function Survivor({ cast, ghost, controls, named, workOf, gateWork, people, ...body }: SurvivorProps) {
   const [actor] = useState(() => cast.survivor(body.player.look, body.number));
   const [looks] = useState(() => ({ yaw: 0, pitch: 0 }));
   // Nothing is more or less than this, so that nothing happens in the first frame.
@@ -665,14 +671,15 @@ function Survivor({ cast, ghost, controls, named, workOf, people, ...body }: Sur
     };
   }, [people, player.id, actor]);
   const [uses] = useState(() => (item: Item) => {
-    actor.hand.use(item);
+    // Both hands tie a cable, see `GateWork`.
+    if (item !== "trap") actor.hand.use(item);
     cue(item, actor.group.position);
   });
-  // Their own player has seen it already.
-  useEffect(() => session.onItemUsed(({ by, item }) => by === player.id && !player.isSelf && uses(item)), [session, uses, player.id, player.isSelf]);
+  // Their own player has seen it already, unless they had to walk up to a gate for it.
+  useEffect(() => session.onItemUsed(({ by, item }) => by === player.id && (!player.isSelf || isBarrier(item)) && uses(item)), [session, uses, player.id, player.isSelf]);
   useFrame(() => {
     Object.assign(actor, workOf(player));
-    actor.standsAt ??= body.hiding.handsOf(player.id);
+    actor.standsAt ??= body.hiding.handsOf(player.id) ?? gateWork.handsOf(player.id);
     const state = session.bodyOf(player.id);
     if (state) {
       actor.lost = 1 - state.health / FULL_HEALTH.survivor;
@@ -685,7 +692,8 @@ function Survivor({ cast, ghost, controls, named, workOf, people, ...body }: Sur
       actor.life = state.life;
       actor.helps = people.get(state.helping);
       actor.pushes = state.doing === "escapes" ? ontoDoor : undefined;
-      Object.assign(actor.hand, { carries: state.item, eats: state.doing === "eats" });
+      actor.rides = state.doing === "boards" || state.doing === "alights";
+      Object.assign(actor.hand, { carries: state.doing === "ties" ? "" : state.item, eats: state.doing === "eats" });
       const plugs = session.rack(session.rackOf(player.id))?.needs;
       actor.parts = PARTS.filter((part) => player[part] && part !== plugs);
       actor.crouches = player.isSelf ? session.crouches : state.crouched;
@@ -698,7 +706,8 @@ function Survivor({ cast, ghost, controls, named, workOf, people, ...body }: Sur
     if (!view) return;
     looks.yaw = wrapAngle(view.yaw - view.facing.yaw);
     looks.pitch = view.pitch;
-    const item = view.takeStrike() && session.useItem();
+    // Whatever goes up at a gate makes them walk there first, see `Actions`.
+    const item = !(player.item && isBarrier(player.item)) && view.takeStrike() && session.useItem();
     if (!item) return;
     uses(item);
     view.aimsUntil = performance.now() + AIMS;
