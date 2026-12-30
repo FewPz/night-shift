@@ -34,10 +34,10 @@ const CHOICE: readonly { room: string; kind: keyof typeof PICTURES; aside?: numb
   { room: "auditorium", kind: "stageScreen", aside: 0.95 },
   { room: "m03", kind: "projectorScreen" },
   { room: "m21", kind: "projectorScreen", aside: 0.95 },
-  { room: "207", kind: "projectorScreen", aside: 0.6 },
-  { room: "205", kind: "projectorScreen" },
-  { room: "203", kind: "projectorScreen" },
+  { room: "207", kind: "projectorScreen", aside: 1.15 },
   { room: "227", kind: "tvStand" },
+  { room: "304", kind: "projectorScreen" },
+  { room: "pb4", kind: "projectorScreen" },
 ];
 
 export const screensOf = ({ rooms, fixtures }: MapData): Screen[] => CHOICE.map(({ room: id, kind, aside = 0 }) => {

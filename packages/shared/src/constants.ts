@@ -17,5 +17,8 @@ export const JOIN_TOKEN_TTL_SECONDS = 60;
 export const RECONNECT_WINDOW_SECONDS = 30;
 export const MATCH_TIME_LIMIT_SECONDS = 15 * 60;
 
+/** So many of the ways out can be opened in a match. Chance picks them once enough servers run, and nobody knows them before. */
+export const EXITS_PER_MATCH = 3;
+
 export const SERVER_TICK_RATE = 30;
 export const STATE_PATCH_RATE = 20;

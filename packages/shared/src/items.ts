@@ -48,9 +48,9 @@ export const NOODLES = { health: 50 } as const;
 /** Breath for running, from 0 to 1, and seconds for which somebody runs faster. */
 export const COFFEE = { stamina: 0.8, hastens: 2 } as const;
 
-/** What somebody stands still for: they eat, or push a way out of the building open. */
-export type Doing = "" | "eats" | "escapes";
-export const DOING_MS: Readonly<Record<Exclude<Doing, "">, number>> = { eats: 3000, escapes: 3000 };
+/** What somebody stands still for: they eat, push a way out of the building open, get into a closet or out of it, or open one as the ghost. */
+export type Doing = "" | "eats" | "escapes" | "hides" | "leaves" | "opens";
+export const DOING_MS: Readonly<Record<Exclude<Doing, "">, number>> = { eats: 3000, escapes: 3000, hides: 1000, leaves: 700, opens: 1200 };
 
 /** With none, one, two or three servers running, the ghost only takes so much of a damage. */
 export const DAMAGE_SHARE = [0.01, 0.1, 0.5, 1] as const;

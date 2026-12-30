@@ -4,6 +4,8 @@ import type { RoomLayout, Vec3 } from "./layout";
 
 export const PLAYER_RADIUS = 0.35;
 export const PLAYER_HEIGHT = 1.75;
+/** How high somebody is who crouches. That is low enough for a hole to crawl through, see `crawl` on the map. */
+export const CROUCH_HEIGHT = 1;
 export const WALK_SPEED = 3.3;
 export const RUN_SPEED = 5.5;
 export const CROUCH_SPEED = 1.9;
@@ -18,10 +20,12 @@ export interface Gait {
   seeks: boolean;
   /** Locked doors do not stop them. */
   passesDoors: boolean;
+  /** Can crouch, and crawls through holes that way. */
+  crouches: boolean;
 }
-export const SURVIVOR_GAIT: Gait = { walk: WALK_SPEED, run: RUN_SPEED, tires: true, seeks: false, passesDoors: false };
+export const SURVIVOR_GAIT: Gait = { walk: WALK_SPEED, run: RUN_SPEED, tires: true, seeks: false, passesDoors: false, crouches: true };
 /** Whoever runs gets away from it, until they are out of breath or it has all of its blood seek. */
-export const GHOST_GAIT: Gait = { walk: 3.5, run: 4.5, tires: false, seeks: true, passesDoors: true };
+export const GHOST_GAIT: Gait = { walk: 3.5, run: 4.5, tires: false, seeks: true, passesDoors: true, crouches: false };
 /** The same ghost once enough servers run again. */
 export const FINALE_GAIT: Gait = { ...GHOST_GAIT, walk: GHOST_GAIT.walk * 1.1, run: GHOST_GAIT.run * 1.1 };
 /** How much faster somebody runs who has just had a coffee. */
@@ -74,8 +78,10 @@ const DOWN: Vec3 = { x: 0, y: -1, z: 0 };
 /** Starts the physics once. A second start, before the first one is over, breaks every world that was made in between. */
 let started: Promise<void> | undefined;
 
-/** Distance from the feet, which is what `MoveState` stores, to the capsule centre. */
-const CENTER_HEIGHT = PLAYER_HEIGHT / 2 + CONTACT_OFFSET;
+/** Distance from the feet, which is what `MoveState` stores, to the middle of somebody who is so high. */
+const centerOf = (height: number): number => height / 2 + CONTACT_OFFSET;
+/** What the head of somebody needs who gets up: a ball of this size. It is a little larger than they are, and does not touch a wall that they stand at. */
+const HEADROOM = PLAYER_RADIUS + CONTACT_OFFSET / 4;
 
 export interface MoveState {
   x: number;
@@ -99,10 +105,12 @@ export interface MoveState {
   lingers: number;
   /** Whether the ghost sees this survivor. The server finds that out as well. */
   chased: boolean;
+  /** They are low. Whoever is in a hole stays like that until they are through it. */
+  crouched: boolean;
 }
 
 /** Somebody who is well rested. */
-export const RESTED: Pick<MoveState, "stamina" | "slow" | "stun" | "haste" | "seek" | "sees" | "lingers" | "chased"> = { stamina: 1, slow: 0, stun: 0, haste: 0, seek: 0, sees: false, lingers: 0, chased: false };
+export const RESTED: Pick<MoveState, "stamina" | "slow" | "stun" | "haste" | "seek" | "sees" | "lingers" | "chased" | "crouched"> = { stamina: 1, slow: 0, stun: 0, haste: 0, seek: 0, sees: false, lingers: 0, chased: false, crouched: false };
 
 /** How fast somebody who cannot move has to be thrown to slide so many metres. */
 export const throwSpeed = (metres: number): number => Math.sqrt(2 * DECELERATION * metres);
@@ -130,8 +138,10 @@ export class MovementWorld {
 
   private readonly world = new RAPIER.World({ x: 0, y: 0, z: 0 });
   private readonly controller = this.world.createCharacterController(CONTACT_OFFSET);
-  /** One capsule is enough: it is moved to whichever player is being stepped. */
-  private readonly capsule: RAPIER.Collider;
+  /** One capsule is enough for all who stand, and one for all who crouch. They are moved to whichever player is being stepped, and nothing else meets them. */
+  private readonly upright: RAPIER.Collider;
+  private readonly low: RAPIER.Collider;
+  private readonly head = new RAPIER.Ball(HEADROOM);
 
   private readonly doors: ReadonlyMap<string, RAPIER.Collider>;
   private readonly racks: ReadonlyMap<string, RAPIER.Collider>;
@@ -165,9 +175,8 @@ export class MovementWorld {
         return [id, this.world.createCollider(thing)];
       }));
     [this.doors, this.racks] = [comeAndGo(layout.doors), comeAndGo(layout.racks)];
-    this.capsule = this.world.createCollider(
-      RAPIER.ColliderDesc.capsule(PLAYER_HEIGHT / 2 - PLAYER_RADIUS, PLAYER_RADIUS),
-    );
+    [this.upright, this.low] = [PLAYER_HEIGHT, CROUCH_HEIGHT].map((height) =>
+      this.world.createCollider(RAPIER.ColliderDesc.capsule(height / 2 - PLAYER_RADIUS, PLAYER_RADIUS).setCollisionGroups(NOTHING))) as [RAPIER.Collider, RAPIER.Collider];
     this.controller.enableAutostep(STEP_HEIGHT, STEP_MIN_WIDTH, false);
     this.controller.enableSnapToGround(SNAP_DISTANCE);
     // Builds the query structures. The layout never moves, so once is enough.
@@ -186,6 +195,7 @@ export class MovementWorld {
 
   step(state: MoveState, command: MoveCommand, dt: number, others: readonly Vec3[] = [], gait: Gait = SURVIVOR_GAIT, fires: Iterable<Fire> = []): void {
     const wasGrounded = state.grounded;
+    state.crouched = gait.crouches && (command.crouch === true || (state.crouched && !this.canStandUp(state)));
     this.accelerate(state, command, dt, gait);
     // Snap-to-ground alone keeps a walking player on the floor. Also pushing down makes the
     // controller drop the horizontal movement of some steps.
@@ -196,9 +206,10 @@ export class MovementWorld {
     const wantedX = state.vx * dt + push.x;
     const wantedZ = state.vz * dt + push.z;
 
-    this.capsule.setTranslation({ x: state.x, y: state.y + CENTER_HEIGHT, z: state.z });
+    const [body, height] = state.crouched ? [this.low, CROUCH_HEIGHT] : [this.upright, PLAYER_HEIGHT];
+    body.setTranslation({ x: state.x, y: state.y + centerOf(height), z: state.z });
     this.controller.computeColliderMovement(
-      this.capsule,
+      body,
       { x: wantedX, y: state.vy * dt, z: wantedZ },
       undefined,
       gait.passesDoors ? ALL_BUT_DOORS : ALL,
@@ -260,7 +271,6 @@ export class MovementWorld {
       true,
       undefined,
       ALL,
-      this.capsule,
     );
     return hit ? hit.timeOfImpact : maxDistance;
   }
@@ -274,16 +284,16 @@ export class MovementWorld {
 
   /** Whether a player fits with their feet at `feet`. */
   isClear(feet: Vec3): boolean {
-    const center = { x: feet.x, y: feet.y + CENTER_HEIGHT, z: feet.z };
-    const hit = this.world.intersectionWithShape(
-      center,
-      { x: 0, y: 0, z: 0, w: 1 },
-      this.capsule.shape,
-      undefined,
-      ALL,
-      this.capsule,
-    );
-    return hit === null;
+    return this.isFree(feet, centerOf(PLAYER_HEIGHT), this.upright.shape);
+  }
+
+  /** Whether nothing is where the head of somebody would be who crouches now. What is lower was not in their way before. */
+  private canStandUp(feet: Vec3): boolean {
+    return this.isFree(feet, CONTACT_OFFSET + PLAYER_HEIGHT - PLAYER_RADIUS, this.head);
+  }
+
+  private isFree({ x, y, z }: Vec3, up: number, shape: RAPIER.Shape): boolean {
+    return this.world.intersectionWithShape({ x, y: y + up, z }, { x: 0, y: 0, z: 0, w: 1 }, shape, undefined, ALL) === null;
   }
 
   dispose(): void {
@@ -316,14 +326,14 @@ function chooseSpeed(state: MoveState, command: MoveCommand, wants: boolean, dt:
   state.slow = Math.max(0, state.slow - dt);
   state.stun = Math.max(0, state.stun - dt);
   state.haste = Math.max(0, state.haste - dt);
-  const runs = command.run && !command.crouch && wants && state.slow === 0 && state.stun === 0;
+  const runs = command.run && !state.crouched && wants && state.slow === 0 && state.stun === 0;
   if (runs && gait.tires) {
     state.stamina = Math.max(0, state.stamina - dt / RUN_SECONDS);
     if (state.stamina === 0) state.slow = BREATHLESS_SECONDS;
   } else state.stamina = Math.min(1, state.stamina + dt / (state.chased ? REST_SECONDS * CHASED_REST : REST_SECONDS));
   changeSeek(state, dt, gait);
   if (state.stun > 0) return 0;
-  if (command.crouch) return CROUCH_SPEED;
+  if (state.crouched) return CROUCH_SPEED;
   return runs ? gait.run * (state.haste > 0 ? HASTE : 1) + seekSteps(state.seek) * SEEK.faster : gait.walk;
 }
 

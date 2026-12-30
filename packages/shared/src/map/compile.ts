@@ -4,6 +4,7 @@ import { doorsOf } from "./doors";
 import { FIXTURES } from "./fixtures";
 import type {
   BoxKind,
+  Closet,
   CurtainWall,
   Fixture,
   MapData,
@@ -24,6 +25,8 @@ export const WALL_THICKNESS = 0.2;
 export const GLASS_THICKNESS = 0.06;
 /** Server racks, which stand in the way like any other furniture. */
 export const RACK_SIZE = { width: 0.8, height: 2.1, depth: 0.9 };
+/** Cupboards to hide in. */
+export const CLOSET_SIZE = { width: 0.95, height: 2, depth: 0.6 };
 /** Metres between a rack and the wall behind it. */
 export const RACK_GAP = 0.2;
 /** Width, height and depth of the boxes that players search, with their lids closed. */
@@ -43,15 +46,19 @@ export const OPENINGS: Record<OpeningKind, { bottom: number; top: number; free: 
   autoDoor: { bottom: 0, top: 2.4, free: 2.4 },
   doorway: { bottom: 0, top: 2.25, free: 2.25 },
   niche: { bottom: 0, top: 2.7, free: 2.7 },
+  shutDoor: { bottom: 0, top: 2.95, free: 0 },
+  crawl: { bottom: 0, top: 1.15, free: 1.15 },
   window: { bottom: 1, top: 2.6, free: 0 },
   wideWindow: { bottom: 0.9, top: 2.95, free: 0 },
+  tallWindow: { bottom: 0.25, top: 2.95, free: 0 },
   shopWindow: { bottom: 0, top: 2.95, free: 0 },
   galleryWindow: { bottom: 0.3, top: 4.6, free: 0 },
+  colorWindow: { bottom: 1, top: 1.7, free: 0 },
   clerestory: { bottom: 2.4, top: 3, free: 0 },
 };
 
-/** A niche is only a hollow in a wall. Everything else that can be walked through is a door. */
-export const isDoor = ({ kind }: Opening): boolean => OPENINGS[kind].free > 0 && kind !== "niche";
+/** A niche is only a hollow in a wall, and nothing closes a hole to crawl through. Everything else that lets somebody pass is a door. */
+export const isDoor = ({ kind }: Opening): boolean => OPENINGS[kind].free > 0 && kind !== "niche" && kind !== "crawl";
 
 export interface CompiledMap {
   data: MapData;
@@ -77,9 +84,10 @@ export function compileMap(data: MapData): CompiledMap {
   }));
 
   const searched = data.boxes.map(({ kind, at, turn }) => turnedBox(at, BOX_SIZES[kind], turn));
+  const closets = data.closets.map(({ at, turn }) => turnedBox(at, [CLOSET_SIZE.width, CLOSET_SIZE.height, CLOSET_SIZE.depth], turn));
   const boxes: Box[] = [];
   const hulls: Vec3[][] = [];
-  for (const solid of [...data.fixtures.flatMap(fixtureSolids), ...searched]) {
+  for (const solid of [...data.fixtures.flatMap(fixtureSolids), ...searched, ...closets]) {
     if (Array.isArray(solid)) hulls.push(solid);
     else boxes.push(solid);
   }
@@ -256,6 +264,9 @@ const [KNEELING_DISTANCE, STANDING_DISTANCE] = [0.5, 0.5];
 /** Where somebody kneels to search a box. They look at it when they are turned by as much as the box is. */
 export const placeAtBox = ({ kind, at, turn }: SearchSpot): Vec3 => inFrontOf(at, turn, BOX_SIZES[kind][2] / 2 + KNEELING_DISTANCE);
 
+/** Where somebody stands who is about to hide in a closet, and where they are again when they come out. */
+export const placeAtCloset = ({ at, turn }: Closet): Vec3 => inFrontOf(at, turn, CLOSET_SIZE.depth / 2 + STANDING_DISTANCE);
+
 /** A place where somebody works, and how much they are turned there, in degrees. */
 export interface WorkPlace extends Vec3 {
   turn: number;
@@ -280,8 +291,10 @@ function inFrontOf([x, y, z]: Point3, turn: number, far: number, right = 0): Vec
   return { x: x + sin * far + cos * right, y, z: z + cos * far - sin * right };
 }
 
-/** The storey of a floor at this height: 0 at the front of the building, 1 for the mezzanine and 2 upstairs. The foyer and the auditorium lie a little higher than the rest of the ground floor. */
-export const storeyOf = (y: number): 0 | 1 | 2 => (y < 1 ? 0 : y < 3 ? 1 : 2);
+/** How many storeys the building has. */
+export const STOREYS = 4;
+/** The storey of a floor at this height: 0 at the front of the building, 1 for the mezzanine, and 2 and 3 upstairs. The foyer and the auditorium lie a little higher than the rest of the ground floor. */
+export const storeyOf = (y: number): 0 | 1 | 2 | 3 => (y < 1 ? 0 : y < 3 ? 1 : y < 6.8 ? 2 : 3);
 
 /** The room a player with their feet at `point` is in: the highest floor that is not above them. */
 export function roomAt(data: MapData, { x, y, z }: Vec3): MapRoom | undefined {

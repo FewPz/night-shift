@@ -36,7 +36,9 @@ export const ClientMessage = {
   Use: "use",
   /** Pushes the way out open that they stand at. */
   Escape: "escape",
-  /** Does not want to eat or to push any more. */
+  /** Gets into the closet with this id, or opens it as the ghost. */
+  UseCloset: "use-closet",
+  /** Does not want to eat, to push or to get into something any more, or comes out of a closet. */
   StopDoing: "stop-doing",
   /** A `RepairWish`. */
   Repair: "repair",
@@ -50,7 +52,7 @@ export const ClientMessage = {
   /** Helps the player with this session id up. The ghost kills them instead. */
   Help: "help",
   StopHelp: "stop-help",
-  /** Calls the lift, or leaves with it. */
+  /** Calls the lift, or leaves with it to the stop with this number. */
   UseLift: "use-lift",
   /** A `TrickWish`, from the ghost. */
   Trick: "trick",
@@ -143,6 +145,8 @@ export const ServerMessage = {
   SearchCheck: "search-check",
   /** The id of a box whose lid has slipped out of somebody's hands. Everybody hears it, and the ghost knows where it was. */
   BoxSlammed: "box-slammed",
+  /** The id of a closet that somebody has been in for a long time. Everybody hears it, and the ghost knows where it was. */
+  ClosetCreaked: "closet-creaked",
   /** A `RepairCommand`, for the player who repairs. */
   RepairCommand: "repair-command",
   /** A `RackSpark`. Everybody hears it, and the ghost knows where it was. */
