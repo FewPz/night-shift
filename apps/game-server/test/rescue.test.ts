@@ -1,6 +1,6 @@
 import { RACKS_PER_MATCH, type RepairCommand } from "@night-shift/shared";
 import { IT_BUILDING, placeAtBox, placesAtRack } from "@night-shift/shared/map";
-import { ClientMessage, type MatchState, type RackSpark, type RepairPress, ServerMessage } from "@night-shift/shared/net";
+import { ClientMessage, type MatchState, MoveInput, type RackSpark, type RepairPress, ServerMessage } from "@night-shift/shared/net";
 import { matchMaker } from "colyseus";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { gather, getReady, startGameServer } from "./setup";
@@ -77,4 +77,40 @@ test("somebody finds a part, brings a rack back with commands that everybody can
   await room.leave();
   await expect.poll(() => [...watcher.state.things.values()].map(({ kind }) => kind)).toEqual(["usb"]);
   await watcher.leave();
+}, 30_000);
+
+test("a friend is helped up by whoever gets to them and begins at once, again and again, although their steps come late", async () => {
+  const { rooms, roomId } = await gather(server.url, 2);
+  const [ghost, room, lying] = rooms;
+  getReady(rooms);
+  await expect.poll(() => room!.state.phase).toBe("playing");
+  const { players } = matchMaker.getLocalRoomById(roomId).state as MatchState;
+  const [helper, friend] = [players.get(room!.sessionId)!, players.get(lying!.sessionId)!];
+  Object.assign(friend, { life: "down", health: 0 });
+  players.get(ghost!.sessionId)!.x += 1000;
+  const input = room!.input({ type: MoveInput });
+  let answered = 0;
+  room!.onMessage(ServerMessage.Answer, (number: number) => void (answered = number));
+  const isOn = () => room!.state.players.get(room!.sessionId)!.helping;
+  const asks = async (number: number) => {
+    room!.send(ClientMessage.Ask, number);
+    await expect.poll(() => answered, { timeout: 3000, interval: 10 }).toBe(number);
+  };
+  const seen: string[] = [];
+  for (let time = 1; time <= 6; time++) {
+    Object.assign(helper, { x: friend.x - 2.4, y: friend.y, z: friend.z, vx: 0, vz: 0 });
+    // The net held back a second of walking, and all of it comes together with what they do then.
+    Object.assign(input.data, { moveX: 127 });
+    for (let step = 0; step < 24; step++) input.send();
+    Object.assign(input.data, { moveX: 0 });
+    for (let step = 0; step < 6; step++) input.send();
+    room!.send(ClientMessage.Help, lying!.sessionId);
+    await asks(time * 2);
+    seen.push(isOn());
+    // The other way round, they are not held by what is over.
+    room!.send(ClientMessage.StopHelp);
+    await asks(time * 2 + 1);
+    seen.push(isOn());
+  }
+  expect(seen).toEqual(Array.from({ length: 6 }, () => [lying!.sessionId, ""]).flat());
 }, 30_000);

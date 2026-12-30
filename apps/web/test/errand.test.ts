@@ -21,8 +21,12 @@ test("whoever comes back at once goes on, whatever the server still says about t
   }
 });
 
-test("somebody stops once the server says that it is over or that they may not, or if it says nothing", () => {
+test("whoever waits for a slow net does not give up before the server has answered", () => {
+  expect(goThrough(3400, (time) => time < 900 || time >= 3400)).toBe(Infinity);
+  expect(goThrough(Infinity, () => false)).toBe(Infinity);
+});
+
+test("somebody stops once the server says that it is over or that they may not", () => {
   expect(goThrough(60, (time) => time >= 60 && time < 3000)).toBe(3000);
   expect(goThrough(400, () => false)).toBe(400);
-  expect(goThrough(Infinity, () => false)).toBe(2010);
 });

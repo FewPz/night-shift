@@ -167,8 +167,16 @@ export class MatchSession {
     this.pings = setInterval(measure, PING_MS);
     measure();
     room.onMessage(ServerMessage.Answer, (number: number) => void (this.questions.answered = number));
-    room.onDrop(() => this.publish({ status: "reconnecting" }));
-    room.onReconnect(() => this.publish({ status: "online" }));
+    // Questions get lost with the connection. The server ends everything that somebody was at when they are gone.
+    const settle = () => (this.questions.answered = this.questions.asked);
+    room.onDrop(() => {
+      settle();
+      this.publish({ status: "reconnecting" });
+    });
+    room.onReconnect(() => {
+      settle();
+      this.publish({ status: "online" });
+    });
     room.onLeave((code) => {
       // Colyseus closes the older connection like this when someone else reclaims its seat.
       const moved = code === CloseCode.WITH_ERROR;
@@ -178,7 +186,8 @@ export class MatchSession {
 
   /**
    * Asks the server whether it has heard everything that was sent so far. What it returns says whether that is so, and then the
-   * state is no older than that. Nobody can tell from the ping alone, because the next message may need much longer.
+   * state is no older than that. Nobody can tell from the ping alone, because the next message may need much longer. When the
+   * connection is lost there is nothing left to wait for.
    */
   readonly asks = (): (() => boolean) => {
     const { questions } = this;
