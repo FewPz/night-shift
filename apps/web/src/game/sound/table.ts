@@ -125,7 +125,7 @@ export const AFRAID = 7;
 export const STARTLED = { far: 14, after: 15 } as const;
 
 /** How loud the music is, in decibels beside how it is written. */
-export const MUSIC: Readonly<Record<Mood, number>> = { launch: 3, match: -8, finale: -2 };
+export const MUSIC: Readonly<Record<Mood, number>> = { launch: 3, match: -8, late: -5, chase: -4, finale: -2, caught: -5, burnt: -5 };
 
 export type Sound = keyof typeof SOUNDS;
 export const heardOf = (sound: Sound): Heard => SOUNDS[sound];

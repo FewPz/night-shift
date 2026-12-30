@@ -5,11 +5,13 @@ import { MUSIC } from "./table";
 /** Notes are given to the browser so many seconds ahead, because a page that draws a building is not on time. That is looked after so often, in milliseconds. */
 const [AHEAD, OFTEN] = [1.5, 400];
 /** Seconds in which a piece comes, and in which it goes. */
-const COMES: Readonly<Record<Mood, number>> = { launch: 3, match: 5, finale: 1.5 };
+const COMES: Readonly<Record<Mood, number>> = { launch: 3, match: 5, late: 5, chase: 0.8, finale: 1.5, caught: 0.1, burnt: 0.1 };
 const GOES = 5;
+/** What comes all of a sudden does not wait for the last piece, which goes in so many times the seconds that the next one takes to come. */
+const MAKES_WAY = 10;
 const ALL = Object.keys(KEYS) as Instrument[];
 /** What has to be ready before a piece begins. The finale comes all of a sudden, so that a match gets everything ready for it. */
-export const BANDS: Readonly<Record<Mood, readonly Instrument[]>> = { launch: ["felt", "pad", "far"], match: ALL, finale: ALL };
+export const BANDS: Readonly<Record<Mood, readonly Instrument[]>> = { launch: ["felt", "pad", "far"], match: ALL, late: ALL, chase: ALL, finale: ALL, caught: ALL, burnt: ALL };
 
 interface Playing {
   mood: Mood;
@@ -35,7 +37,7 @@ export class Music {
   /** Goes over to the piece for a moment, or to silence. */
   play(mood: Mood | undefined): void {
     if (this.playing?.mood === mood) return;
-    if (this.playing) this.fade(this.playing);
+    if (this.playing) this.fade(this.playing, mood ? Math.min(GOES, MAKES_WAY * COMES[mood]) : GOES);
     clearInterval(this.timer);
     this.playing = this.timer = undefined;
     if (!mood) return;
@@ -46,6 +48,7 @@ export class Music {
     gain.gain.setTargetAtTime(10 ** (MUSIC[mood] / 20), this.context.currentTime, COMES[mood] / 3);
     this.playing = { mood, piece: PIECES[mood](this.random), gain, until: 0, sources: new Set() };
     this.timer = setInterval(() => this.fill(this.context.currentTime + AHEAD), OFTEN);
+    this.fill(this.context.currentTime + AHEAD);
   }
 
   /** Gives the browser all notes up to a moment. */
@@ -75,10 +78,10 @@ export class Music {
     source.start(at);
   }
 
-  private fade({ gain, sources }: Playing): void {
+  private fade({ gain, sources }: Playing, seconds: number): void {
     const now = this.context.currentTime;
     gain.gain.cancelScheduledValues(now);
-    gain.gain.setTargetAtTime(0, now, GOES / 4);
-    for (const source of sources) source.stop(now + GOES);
+    gain.gain.setTargetAtTime(0, now, seconds / 4);
+    for (const source of sources) source.stop(now + seconds);
   }
 }
