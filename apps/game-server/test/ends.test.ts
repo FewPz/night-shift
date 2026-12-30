@@ -1,6 +1,6 @@
-import { DOING_MS, EXITS_PER_MATCH, RACKS_NEEDED, SCORES } from "@night-shift/shared";
+import { DOING_MS, EXITS_PER_MATCH, GHOST_FALLS_MS, RACKS_NEEDED, SCORES } from "@night-shift/shared";
 import { IT_BUILDING } from "@night-shift/shared/map";
-import { ClientMessage, type MatchResult, type MatchState, type PlayerState } from "@night-shift/shared/net";
+import { ClientMessage, type MatchResult, type MatchState, type PlayerState, ServerMessage } from "@night-shift/shared/net";
 import { matchMaker } from "colyseus";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { gather, getReady, startGameServer } from "./setup";
@@ -11,6 +11,7 @@ vi.mock("@night-shift/shared", async (original) => ({
   INTRO_MS: 100,
   LAST_BREATH_MS: 300,
   DOING_MS: { eats: 600, escapes: 600 },
+  GHOST_FALLS_MS: 500,
 }));
 
 let server: Awaited<ReturnType<typeof startGameServer>>;
@@ -120,7 +121,35 @@ test("survivors who defeat the ghost with what they carry win the match", async 
   repair(state, RACKS_NEEDED);
   second!.life = "escaped";
   ghost.health = 30;
-  await throwMouse().catch(() => {});
-  await expect.poll(() => outcome(results)).toEqual([["ghost-beaten", [["up", 0], ["up", SCORES.victory], ["escaped", SCORES.escape]]]]);
+  // Nobody gets out any more once it falls.
+  const [exit] = waysOut(state)[0];
+  second!.life = "up";
+  goTo(second!, exit!.at);
+  rooms[2]!.send(ClientMessage.Escape);
+  await expect.poll(() => second!.doing).toBe("escapes");
+  await throwMouse();
+  expect([ghost.health, results.length]).toEqual([0, 0]);
+  expect(second!.doing).toBe("");
+  rooms[2]!.send(ClientMessage.Escape);
+  await wait(100);
+  expect([second!.doing, state.phase]).toEqual(["", "playing"]);
+  second!.life = "escaped";
+  await expect.poll(() => outcome(results), { timeout: GHOST_FALLS_MS + 1000 }).toEqual([["ghost-beaten", [["up", 0], ["up", SCORES.victory], ["escaped", SCORES.escape]]]]);
   expect(ghost.health).toBe(300);
+});
+
+test("a ghost that leaves while it falls is beaten all the same", async () => {
+  const { rooms, state, ghost, people: [first] } = await play(1);
+  const results: MatchResult[] = [];
+  rooms[1]!.onMessage(ServerMessage.MatchOver, (result: MatchResult) => results.push(result));
+  repair(state, RACKS_NEEDED);
+  goTo(ghost, [14, 0, 26]);
+  goTo(first!, [14, 0, 28]);
+  await wait(500);
+  ghost.health = 1;
+  first!.item = "mouse";
+  rooms[1]!.send(ClientMessage.Use, { yaw: 0, delay: 50 });
+  await expect.poll(() => ghost.health).toBe(0);
+  await rooms[0]!.leave();
+  await expect.poll(() => outcome(results)).toEqual([["ghost-beaten", [["dead", 0], ["up", SCORES.victory]]]]);
 });

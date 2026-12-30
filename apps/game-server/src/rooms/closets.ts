@@ -30,7 +30,7 @@ export class Closets {
   use(sessionId: string, id: unknown, now: number): void {
     const player = this.state.players.get(sessionId);
     const closet = typeof id === "string" ? CLOSETS.get(id) : undefined;
-    if (!player || !closet || isHeld(this.state, player) || isBusy(player) || player.stun > 0 || !isAt(player, placeAtCloset(closet))) return;
+    if (!player || !closet || isHeld(this.state, player) || isBusy(player) || player.stun > 0 || player.wipes || !isAt(player, placeAtCloset(closet))) return;
     if (player.role === "survivor" && (!isClosetFree(this.state, closet.id) || now < (this.rests.get(closet.id) ?? 0))) return;
     player.closet = closet.id;
     this.around.begin(sessionId, player.role === "ghost" ? "opens" : "hides", now);

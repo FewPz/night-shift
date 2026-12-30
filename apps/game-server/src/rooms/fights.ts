@@ -6,6 +6,7 @@ import {
   CLOSET,
   damageTo,
   FULL_HEALTH,
+  GHOST_FALLS_MS,
   GRIP,
   isInBlow,
   isInCables,
@@ -57,6 +58,10 @@ export class Fights {
   private blow: { by: string; hitsAt: number; delay: number } | undefined;
   private nextBlow = 0;
   private stunRestsUntil = 0;
+  /** Until when the ghost wipes its blade. */
+  private wipesUntil = 0;
+  /** When the ghost lies on the floor for good, or nothing as long as nobody has defeated it. */
+  private fallenAt: number | undefined;
   /** The last moments, oldest first, to judge a blow by what the ghost saw. */
   private moments: Moment[] = [];
   private readonly helps = new Map<string, Help>();
@@ -73,6 +78,7 @@ export class Fights {
   reset(): void {
     this.blow = undefined;
     this.nextBlow = this.stunRestsUntil = 0;
+    this.fallenAt = undefined;
     this.moments = [];
     this.helps.clear();
     this.bleeding.clear();
@@ -84,7 +90,7 @@ export class Fights {
       player.helped = 0;
       player.stamina = 1;
       player.slow = player.stun = player.haste = player.seek = player.lingers = 0;
-      player.sees = player.chased = false;
+      player.sees = player.chased = player.wipes = false;
     }
   }
 
@@ -92,7 +98,7 @@ export class Fights {
   attack(sessionId: string, delay: unknown, now: number): void {
     const ghost = this.state.players.get(sessionId);
     if (ghost?.role !== "ghost" || this.state.phase !== "playing") return;
-    if (now < this.nextBlow || ghost.stun > 0 || isHeld(this.state, ghost) || isBusy(ghost)) return;
+    if (now < this.nextBlow || ghost.wipes || ghost.stun > 0 || isHeld(this.state, ghost) || isBusy(ghost)) return;
     this.blow = { by: sessionId, hitsAt: now + ATTACK.hits, delay: believed(delay) };
     this.nextBlow = now + ATTACK.pause;
     ghost.blows = (ghost.blows + 1) % 256;
@@ -136,9 +142,31 @@ export class Fights {
   /** The more servers run, the more it hurts. A stun is for so many seconds. */
   hurtGhost(damage: number, stuns: number, now: number): void {
     const [id, ghost] = [...this.state.players].find(([, { role }]) => role === "ghost") ?? [];
-    if (!id || !ghost) return;
+    if (!id || !ghost || this.isBeaten) return;
     ghost.health = Math.max(0, ghost.health - damageTo(damage, runningRacks(this.state)));
-    if (stuns > 0) this.stun(id, stuns, now);
+    if (ghost.health === 0) this.beat(id, ghost, now);
+    else if (stuns > 0) this.stun(id, stuns, now);
+  }
+
+  /** The ghost falls. Whom it holds is free, and nobody gets out any more, because everybody has won. */
+  private beat(sessionId: string, ghost: PlayerState, now: number): void {
+    this.fallenAt = now + GHOST_FALLS_MS;
+    this.blow = undefined;
+    ghost.wipes = false;
+    ghost.stun = 0;
+    this.letGo(sessionId);
+    halt(ghost);
+    for (const [id, { doing }] of this.state.players) if (doing === "escapes") this.around.interrupt(id);
+  }
+
+  /** Somebody has defeated the ghost. */
+  get isBeaten(): boolean {
+    return this.fallenAt !== undefined;
+  }
+
+  /** It was defeated, and everybody has seen it fall. */
+  hasFallen(now: number): boolean {
+    return this.fallenAt !== undefined && now >= this.fallenAt;
   }
 
   /** Returns whether it worked. The ghost cannot be stunned again until it had time to recover. */
@@ -146,6 +174,7 @@ export class Fights {
     const ghost = this.state.players.get(sessionId);
     if (ghost?.role !== "ghost" || this.state.phase !== "playing" || now < this.stunRestsUntil) return false;
     ghost.stun = seconds;
+    ghost.wipes = false;
     this.blow = undefined;
     this.letGo(sessionId);
     this.stunRestsUntil = now + seconds * 1000 + STUN_REST_MS;
@@ -158,7 +187,7 @@ export class Fights {
     const target = typeof targetId === "string" ? this.state.players.get(targetId) : undefined;
     if (!helper || !target || typeof targetId !== "string") return;
     if (helper.role === "ghost" && helper.helping === targetId) helper.kills = true;
-    if (isHeld(this.state, helper) || isBusy(helper) || helper.stun > 0) return;
+    if (isHeld(this.state, helper) || isBusy(helper) || helper.stun > 0 || helper.wipes) return;
     if (target.life !== "down" || !canReach(helper, target) || !isOpenTo(this.state, this.around, helper, target)) return;
     if ([...this.helps.values()].some((help) => help.target === targetId)) return;
     if (helper.role === "ghost") {
@@ -226,7 +255,8 @@ export class Fights {
   update(now: number): void {
     const passed = this.last ? now - this.last : 0;
     this.last = now;
-    if (this.state.phase !== "playing") return;
+    if (this.state.phase !== "playing" || this.isBeaten) return;
+    for (const player of this.state.players.values()) if (player.wipes && now >= this.wipesUntil) player.wipes = false;
     const places = new Map([...this.state.players].map(([id, { x, y, z }]) => [id, { x, y, z }]));
     this.moments.push({ at: now, places });
     // The oldest one that is still needed was before the longest delay.
@@ -254,7 +284,10 @@ export class Fights {
     if (!hit) return;
     this.hurt(hit.id, ATTACK.damage);
     const player = this.state.players.get(hit.id)!;
-    if (player.life === "down" && !isHeld(this.state, ghost) && !isBusy(ghost)) this.grip(by, ghost, hit.id, player);
+    if (isHeld(this.state, ghost) || isBusy(ghost)) return;
+    if (player.life === "down") return this.grip(by, ghost, hit.id, player);
+    ghost.wipes = true;
+    this.wipesUntil = now + ATTACK.wipes;
   }
 
   /** The nearest one of a side who was hit at a moment, with nothing in between. */

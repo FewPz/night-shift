@@ -92,9 +92,10 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       [ClientMessage.Escape]: (client: Client) => this.escape(client.sessionId),
       [ClientMessage.UseCloset]: (client: Client, id: unknown) => this.closets.use(client.sessionId, id, performance.now()),
       [ClientMessage.StopDoing]: (client: Client) => {
-        // Whoever comes out of a closet is out when they are out.
+        // Whoever comes out of a closet or a lift is out when they are out.
         const { sessionId } = client;
-        if (!this.closets.leave(sessionId, performance.now()) && this.state.players.get(sessionId)?.doing !== "leaves") this.stopDoing(sessionId);
+        const { doing } = this.state.players.get(sessionId) ?? {};
+        if (!this.closets.leave(sessionId, performance.now()) && doing !== "leaves" && doing !== "alights") this.stopDoing(sessionId);
       },
       [ClientMessage.Repair]: (client: Client, wish: unknown) =>
         this.repairs.begin(client.sessionId, wish, performance.now()),
@@ -110,7 +111,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
         this.fights.attack(client.sessionId, (wish as { delay?: unknown } | null)?.delay, performance.now()),
       [ClientMessage.Help]: (client: Client, targetId: unknown) => this.fights.help(client.sessionId, targetId),
       [ClientMessage.StopHelp]: (client: Client) => this.fights.stopHelp(client.sessionId),
-      [ClientMessage.UseLift]: (client: Client, to: unknown) => this.tricks.useLift(client.sessionId, to, performance.now()),
+      [ClientMessage.UseLift]: (client: Client) => this.tricks.useLift(client.sessionId, performance.now()),
       [ClientMessage.Trick]: (client: Client, wish: unknown) =>
         this.tricks.use(client.sessionId, wish, performance.now()),
       [ClientMessage.Ping]: (client: Client, ping: unknown) => {
@@ -151,6 +152,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
     });
     private readonly doings = new Doings(this.state, (sessionId, what) => {
       if (what === "eats") return this.items.feed(sessionId);
+      if (what === "boards" || what === "alights") return;
       if (what !== "escapes") return this.closets.done(sessionId, what, performance.now());
       this.state.players.get(sessionId)!.life = "escaped";
       this.things.drop(sessionId);
@@ -166,6 +168,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       show: (flight) => this.broadcast(ServerMessage.Cables, flight),
       isClear: (feet) => this.movement.isClear(feet),
       isOpen: (from, to) => this.movement.isOpen(from, to),
+      begin: (sessionId, what, now) => this.doings.begin(sessionId, what, now),
+      stop: (sessionId) => this.stopDoing(sessionId),
     });
     private movement!: MovementWorld;
     /** Only what nobody can look through. */
@@ -283,7 +287,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
     /** Somebody at a way out begins to push it open. */
     private escape(sessionId: string) {
       const player = this.state.players.get(sessionId);
-      if (player?.role !== "survivor" || !isFinale(this.state) || isHeld(this.state, player) || isBusy(player)) return;
+      if (player?.role !== "survivor" || this.fights.isBeaten || !isFinale(this.state) || isHeld(this.state, player) || isBusy(player)) return;
       const exit = exitAt(IT_BUILDING.data, player);
       if (exit && this.state.waysOut.has(exit.id)) this.doings.begin(sessionId, "escapes", performance.now());
     }
@@ -371,13 +375,14 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       }, INTRO_MS);
     }
 
-    /** A match needs a ghost, somebody who can still be saved, and time. */
+    /** A match needs a ghost, somebody who can still be saved, and time. Once the ghost is beaten nothing changes that, not even when it leaves. */
     private checkEnd() {
       if (this.state.phase === "waiting") return;
       const players = [...this.state.players.values()];
       const ghost = players.find(({ role }) => role === "ghost");
-      if (!ghost) this.end("ghost-left");
-      else if (ghost.health === 0) this.end("ghost-beaten");
+      if (this.fights.isBeaten) {
+        if (!ghost || this.fights.hasFallen(performance.now())) this.end("ghost-beaten");
+      } else if (!ghost) this.end("ghost-left");
       else if (players.some(({ role, life }) => role === "survivor" && (life === "up" || life === "down"))) {
         if (this.state.secondsLeft === 0) this.end("time-up");
       } else if (!isBusy(ghost)) {

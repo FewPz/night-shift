@@ -170,10 +170,18 @@ describe("the ghost at a closet", () => {
     expect(steps).toBeGreaterThan(0);
     expect((ghost.vx * Math.sin(ghost.yaw) + ghost.vz * Math.cos(ghost.yaw)) / steps).toBeCloseTo(1);
     fights.attack("ghost", 0, now);
-    expect(ghost.blows).toBe(0);
+    // There was no blow, and nothing to wipe off.
+    expect([ghost.blows, ghost.wipes]).toEqual([0, false]);
     pass(ATTACK.pause);
     fights.attack("ghost", 0, now);
     expect(ghost.blows).toBe(1);
+  });
+
+  test("does not open it with a blade that it still wipes", () => {
+    hide("first");
+    ghost.wipes = true;
+    use("ghost");
+    expect([ghost.closet, ghost.doing]).toEqual(["", ""]);
   });
 
   test("gets hold of whoever cannot take any more", () => {
