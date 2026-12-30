@@ -254,4 +254,56 @@ export function serverRack(mesh: MeshWriter, random: () => number): Vec3[] {
   return lamps;
 }
 
+const WHITE_POST: Finish = { layer: "paintedMetal", color: "#cfd0cb", wear: 0.9 };
+
+/**
+ * What a class practised on: a frame of two white posts without any walls, with whatever fitted into it. It stands on the
+ * origin with its front to the south, and has not worked for years.
+ */
+export function openRack(mesh: MeshWriter, random: () => number, variant = 0): void {
+  mesh.within(standing([0, 0, -0.12]), () => {
+    for (const side of [-1, 1]) {
+      const at = (x: number) => side * x;
+      const post = (x0: number, x1: number, z0: number, z1: number) =>
+        box(mesh, WHITE_POST, [Math.min(at(x0), at(x1)), 0.06, z0], [Math.max(at(x0), at(x1)), 2.02, z1], { soft: 0.003, step: 0.5 });
+      post(0.228, 0.29, FACE - 0.012, FACE - 0.006);
+      post(0.284, 0.29, FACE - 0.13, FACE - 0.012);
+      post(0.244, 0.29, FACE - 0.136, FACE - 0.13);
+      box(mesh, WHITE_POST, [Math.min(at(0.215), at(0.3)), 0, FACE - 0.42], [Math.max(at(0.215), at(0.3)), 0.06, FACE + 0.2], { soft: 0.006 });
+      pieces(mesh, HOLE, FACE - 0.0054, row(42, FIRST + UNIT / 2, UNIT).map((y) => [side * (HALF + 0.012), y, 0.008, 0.008] as const));
+    }
+    box(mesh, WHITE_POST, [-0.29, 2.02, FACE - 0.14], [0.29, 2.05, FACE], { soft: 0.004, step: 0.3 });
+    const one = (count: number) => Math.floor(random() * count);
+    const none: Vec3[] = [];
+    // Nothing hides their backs here, or where their power comes from.
+    for (const [unit, units] of [[1, 2], [4, 1], [5, 1], [6, 1], [8, 1], [18, 1], [20, 1], [22, 1], [24, 1], [25, 1], [27, 1], [29, 1], [31, 1], [35, 1], [38, 1]] as const) {
+      const [low, high] = [height(unit) + 0.0012, height(unit + units) - 0.0012];
+      mesh.within(standing([0, 0, DEEP], 180), () => {
+        pieces(mesh, INSIDE, 0, [[0, (low + high) / 2, 2 * HALF - 0.04, high - low]]);
+        pieces(mesh, HOLE, 0.0012, [[-0.1, (low + high) / 2, 0.12, 0.024], [0.06, (low + high) / 2, 0.08, 0.024], [0.17, (low + high) / 2, 0.03, 0.022]]);
+        if (random() < 0.6) tube(mesh, POWER, [[0.17, low + 0.02, 0.004], [0.18, low - 0.01, 0.05], [0.22 + random() * 0.03, low - 0.12, 0.03], [0.25, Math.max(0.1, low - 0.5), 0.01]], 0.0042, { sides: 5 });
+      });
+    }
+    drives(mesh, none, 1, 2, [4, 3], false, [one(12), one(12)]);
+    for (const unit of [4, 5, 6, 8]) flat(mesh, none, unit, random() < 0.3);
+    // A tray with keys that nobody pushed back.
+    box(mesh, WHITE_POST, [-HALF, height(15), -0.1], [HALF, height(15) + 0.018, FACE + 0.17], { soft: 0.003, step: 0.25 });
+    if (variant !== 1) mesh.within(standing([0.01, height(15) + 0.019, FACE + 0.07], random() * 16 - 8), () => keyboard(mesh));
+    const switches = [[18, SLATE], [20, PARTS.blackPlastic], [22, SLATE], [27, SLATE], [31, PARTS.blackPlastic], [35, SLATE]] as const;
+    const found = switches.filter((_, i) => i !== variant + 1).map(([unit, finish]) => ports(mesh, unit, finish));
+    patches(mesh, random, found[0]!, found[1]!, 12);
+    patches(mesh, random, found[1]!, found[2]!, 10);
+    patches(mesh, random, found[3]!, found[4]!, 14);
+    for (const unit of [24, 25, 29, 38]) flat(mesh, none, unit, random() < 0.25);
+    loose(mesh, random, height(27), 8, 0.4);
+    loose(mesh, random, height(18), 7, 0.5);
+    if (variant === 2) {
+      swung(mesh, [-HALF + 0.009, height(34) - 0.012, FACE + 0.003], 15, () => mesh.within(standing([HALF - 0.009, 0.012 - 2 * UNIT, 0], 0), () => blank(mesh, 2)));
+      loose(mesh, random, height(40), 6, 0.9);
+    } else flat(mesh, none, 40);
+    bundle(mesh, random, 0.262, [1.86, 0.1], [0, 1, 4, 6, 6].map((i) => CABLES[i]!));
+    bundle(mesh, random, -0.262, [1.74, 0.5], [6, 6, 3, 2].map((i) => CABLES[i]!));
+  });
+}
+
 export const rackLamps = (): Vec3[] => serverRack(new MeshWriter(), Math.random);

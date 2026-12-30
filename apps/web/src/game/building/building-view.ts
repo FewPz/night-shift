@@ -1,5 +1,6 @@
 import { type CompiledMap, IT_BUILDING } from "@night-shift/shared/map";
 import {
+  Box3,
   BufferAttribute,
   BufferGeometry,
   type CompressedArrayTexture,
@@ -9,9 +10,11 @@ import {
   InterleavedBuffer,
   InterleavedBufferAttribute,
   LinearFilter,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   NearestFilter,
+  Object3D,
   RGBAFormat,
   type Texture,
   Vector3,
@@ -25,7 +28,9 @@ import wayUrl from "../../assets/light/way.ktx2?url";
 import { Air } from "./air";
 import type { AirLamp } from "./air-map";
 import { glassMaterial } from "./glass-material";
+import { LEAF } from "./leaves";
 import type { Cell } from "./light-map";
+import { fall, stillFalls } from "./loose-chain";
 import { moodSky, moodZones } from "./mood";
 import type { DrawData, GlassData, Prepared } from "./prepare";
 import { skyMesh } from "./sky";
@@ -42,6 +47,9 @@ const LAMPS_FOLLOW = 14;
 /** In the finale every room is lit by an alarm: how much brighter than its lamps, the share of the other two colours, and in how many seconds it comes. */
 const ALARM = { bright: 2.1, rest: 0.045, comes: 2.6 };
 
+/** How far the leaves of a closet turn, in radians. */
+const LEAVES_OPEN = 1.85;
+
 /** The building as three.js draws it. */
 export class BuildingView {
   readonly group = new Group();
@@ -51,6 +59,10 @@ export class BuildingView {
   private readonly lamps: { light: Vector3; full: Vector3; left: number; at: ((seconds: number) => number) | undefined }[];
   /** What is drawn of every place for a server rack. */
   private readonly racks: Mesh[][];
+  /** The leaves of the closets, two for each of them, and the place that each one turns around. */
+  private readonly leaves: { mesh: Mesh; hinge: Vector3; open: number }[] = [];
+  /** The chains of the ways out, the box that each one hangs in, when it came off its door, and whether it lies still since then. */
+  private readonly chains: { mesh: Mesh; hangs: Box3; inside: Vector3; since: number | undefined; lies: boolean }[] = [];
   /** Numbers of the room without light, and of the one where a screen flickers, or 0. */
   private haunted = { dark: 0, wavers: 0 };
   private last = 0;
@@ -81,6 +93,15 @@ export class BuildingView {
       const mesh = new Mesh(geometryOf(data), materials[Number(data.charted)]);
       mesh.castShadow = mesh.receiveShadow = data.room !== 0;
       this.add(mesh);
+      if (data.leaf !== undefined) {
+        this.leaves[data.leaf] = { mesh, hinge: hingeOf(map, data.leaf), open: 0 };
+        continue;
+      }
+      if (data.chain !== undefined) {
+        const hangs = new Box3().setFromBufferAttribute(mesh.geometry.getAttribute("position") as BufferAttribute);
+        this.chains[data.chain] = { mesh, hangs, inside: new Vector3(...map.data.exits[data.chain]!.at), since: undefined, lies: true };
+        continue;
+      }
       const before = new Mesh(mesh.geometry, distance);
       before.renderOrder = -2;
       this.add(before);
@@ -103,7 +124,7 @@ export class BuildingView {
   }
 
   private add(mesh: Mesh): void {
-    // Nothing of the building ever moves.
+    // Nothing of the building ever moves, but for the leaves of the closets and the chains of the ways out.
     mesh.matrixAutoUpdate = false;
     this.group.add(mesh);
   }
@@ -124,6 +145,28 @@ export class BuildingView {
     });
   }
 
+  /** Opens the leaves of a closet: 0 is shut, and 1 is as far as they go. */
+  openCloset(closet: number, left: number, right = left): void {
+    for (const [k, open] of [left, right].entries()) {
+      const leaf = this.leaves[closet * 2 + k]!;
+      if (leaf.open === open) continue;
+      leaf.open = open;
+      const { mesh, hinge } = leaf;
+      // Its corners are stored where they are while it is shut.
+      mesh.matrix.makeRotationY((k === 0 ? -1 : 1) * open * LEAVES_OPEN).multiply(moved.makeTranslation(-hinge.x, -hinge.y, -hinge.z)).premultiply(moved.makeTranslation(hinge));
+      mesh.matrixWorldNeedsUpdate = true;
+    }
+  }
+
+  /** Lets the chain that holds a way out shut fall to the floor, or hangs it up again. */
+  unlock(exit: number, isOpen: boolean): void {
+    const chain = this.chains[exit];
+    if (!chain || isOpen === (chain.since !== undefined)) return;
+    Object.assign(chain, { since: isOpen ? this.last : undefined, lies: !isOpen });
+    chain.mesh.matrix.identity();
+    chain.mesh.matrixWorldNeedsUpdate = true;
+  }
+
   /** How bright the lamps of a zone are right now, as a share of their usual light. */
   burning(zone: number): number {
     const { light, full } = this.lamps[zone]!;
@@ -141,6 +184,12 @@ export class BuildingView {
     const share = 1 - Math.exp(-LAMPS_FOLLOW * passed);
     this.last = seconds;
     this.uniforms.seconds.value = seconds;
+    for (const chain of this.chains) {
+      if (chain.lies || chain.since === undefined) continue;
+      fall(chain.mesh.matrix, chain.hangs, chain.inside.y, chain.inside, seconds - chain.since);
+      chain.mesh.matrixWorldNeedsUpdate = true;
+      chain.lies = !stillFalls(seconds - chain.since);
+    }
     const { dark, wavers } = this.haunted;
     this.alarmed = Math.max(0, Math.min(1, this.alarmed + (this.finale ? passed : -passed) / ALARM.comes));
     // It breathes once in three seconds. Anything that flashes could cause seizures.
@@ -167,6 +216,13 @@ export class BuildingView {
 }
 
 const red = new Vector3();
+const moved = new Matrix4();
+
+/** Where a leaf of a closet hangs. */
+function hingeOf({ data }: CompiledMap, leaf: number): Vector3 {
+  const { at, turn } = data.closets[leaf >> 1]!;
+  return new Vector3(...LEAF.hinges[leaf & 1]!).applyAxisAngle(Object3D.DEFAULT_UP, (turn * Math.PI) / 180).add(new Vector3(...at));
+}
 
 function geometryOf(data: DrawData): BufferGeometry {
   const geometry = new BufferGeometry();

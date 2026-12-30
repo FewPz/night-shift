@@ -1,7 +1,7 @@
 import { Color, Vector3 } from "three";
 import probesUrl from "../../assets/light/probes.bin?url";
 import { fetchPacked } from "../../lib/fetch-packed";
-import { LIGHT_RANGE, LUX, PROBE_BYTES, PROBE_FLOOR, PROBE_SIDES, PROBES, SKY_RANGE, UPPER_STOREY } from "../building/light-map";
+import { LIGHT_RANGE, LUX, PROBE_BYTES, PROBE_FLOOR, PROBE_SIDES, PROBES, SKY_RANGE, storeyAt } from "../building/light-map";
 import type { BuildingUniforms } from "../building/uniforms";
 
 /** Light from six sides, near the floor and at the height of the chest. */
@@ -30,7 +30,7 @@ export class LightAround {
     const [x, z] = [(at.x - x0) / step, (at.z - z0) / step];
     const [column, row] = [Math.floor(x), Math.floor(z)];
     const [fx, fz] = [x - column, z - row];
-    const storey = at.y > UPPER_STOREY - 0.05 ? 1 : 0;
+    const storey = storeyAt(at.y);
     for (const color of out) color.setRGB(0, 0, 0);
     let total = 0;
     let room = 0;

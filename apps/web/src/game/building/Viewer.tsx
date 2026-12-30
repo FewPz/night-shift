@@ -1,3 +1,4 @@
+import { IT_BUILDING } from "@night-shift/shared/map";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, use, useEffect, useRef, useState } from "react";
 import { type Camera, CatmullRomCurve3, CustomToneMapping, type Object3D, type SpotLight, Vector3, type WebGLRenderer } from "three";
@@ -184,6 +185,7 @@ function Scene() {
     Object.assign(window, { look: (at: Point, look: Point) => place(camera, at, look), ready: true, renderer: gl, camera, view, particles });
   }, [camera, gl]);
   useFrame(({ clock }) => {
+    IT_BUILDING.data.exits.forEach((_, i) => view.unlock(i, view.finale));
     view.update(clock.elapsedTime);
     particles.update(clock.elapsedTime, camera, view.finale);
     const counter = window as unknown as { frameCount?: number };

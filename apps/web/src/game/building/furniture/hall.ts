@@ -4,6 +4,7 @@ import { leaning, type MeshWriter, standing, type Vec3 } from "../mesh";
 import { steelLeaf } from "../openings";
 import { box, cylinder, lathe, tube } from "../shapes";
 import { sign } from "../signs";
+import { HANDLE } from "./chains";
 import { type Draw, fallen, papers, pile } from "./disorder";
 import type { Models } from "./index";
 
@@ -278,7 +279,8 @@ export const hall: Models = {
         mesh.pane(GLASS.door, [x0 + rail, 0.1, z], [x1 - x0 - 2 * rail, 0, 0], [0, h - rail - 0.1, 0]);
       }
       for (const x of [-0.42, 0.42]) sign(mesh, "door-auto", [0.24, 0.24], { x, y: 1.45, out: 0.052 });
-      // Chained for the night.
+      // Handles for the night, with a chain around them. There is one on the inside as well, see `CHAINS`.
+      for (const way of [-1, 1]) tube(mesh, PARTS.steel, [[way * HANDLE.x, HANDLE.low, 0.01], [way * HANDLE.x, HANDLE.low, -HANDLE.out], [way * HANDLE.x, HANDLE.high, -HANDLE.out], [way * HANDLE.x, HANDLE.high, 0.01]], 0.009);
       for (const way of [-1, 1]) tube(mesh, PARTS.steel, [[way * 0.03, 0.98, 0.05], [way * 0.03, 0.98, 0.085], [way * 0.03, 1.2, 0.085], [way * 0.03, 1.2, 0.05]], 0.009);
       for (let i = 0; i < 9; i++) {
         const x = -0.055 + i * 0.0138;

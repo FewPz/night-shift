@@ -18,13 +18,15 @@ import { opening } from "./openings";
 import { spotlightOn } from "./lamps";
 import { brokenPane, buildHole, ceilingAround, HOLES, splinters } from "./ruin";
 import { box, lathe, tube } from "./shapes";
-import { isPublic, OUTSIDE, randomFrom, spaceAt, zonesOf } from "./spaces";
+import { isPublic, OUTSIDE, randomFrom, SHUT, spaceAt, zonesOf } from "./spaces";
 
 // Floors, walls, stairs and everything that is part of the building itself.
 
 const SKIRTING = { height: 0.1, depth: 0.012 };
 /** Floors that people never see from above. */
-const ROOF = 8.5;
+const ROOF = 12;
+/** Heights between two storeys, where what passes through them is cut because the light differs: the ceiling below and the floor above. */
+const BETWEEN: readonly number[] = [4.5, 4.8, 8.4, 8.7];
 const STEP_RISE = 0.17;
 /** Only three lamps' zones can light one piece of the light map, so long floors get several. */
 const LONGEST_CHART = 8;
@@ -99,6 +101,7 @@ function buildSlab({ map: { data }, mesh }: Builder, slab: Slab): void {
         const cz = (zs[j - 1]! + zs[j]!) / 2;
         if (hidden(cx, cz)) continue;
         const room = spaceAt(data, cx, up > 0 ? y + 0.5 : y - 0.4, cz);
+        if (room === SHUT) continue;
         const cells = byRoom.get(room);
         if (cells) cells.push([i, j]);
         else byRoom.set(room, [[i, j]]);
@@ -320,7 +323,8 @@ function side(data: MapData, mesh: MeshWriter, options: SideOptions): void {
     else stretches.push({ from: lines[i - 1]!, to: lines[i]!, room });
   }
 
-  const short = stretches.flatMap(({ from: start, to: end, room }) => pieces([start, end]).map(([a, b]) => ({ from: a, to: b, room })));
+  const seen = stretches.filter(({ room }) => room !== SHUT);
+  const short = seen.flatMap(({ from: start, to: end, room }) => pieces([start, end]).map(([a, b]) => ({ from: a, to: b, room })));
   for (const stretch of short) {
     const chart = mesh.chart({
       origin: point(stretch.from, top), u, v, normal,
@@ -554,7 +558,7 @@ function buildBlock({ map: { data }, mesh }: Builder, { x, y, z, m }: MapData["b
     for (const facing of [-1, 1] as const) {
       const part = { from: along[0], to: along[1], bottom: y[0], top: y[1] };
       // Upper floors look at their own part of it.
-      const levels = cuts(y, y[1] > 5 ? [4.5, 4.8] : []);
+      const levels = cuts(y, BETWEEN);
       for (let i = 1; i < levels.length; i++) {
         const [bottom, top] = [levels[i - 1]!, levels[i]!];
         side(data, mesh, {

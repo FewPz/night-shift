@@ -46,13 +46,13 @@ const carton = (w: number, h: number, d: number, open = false): Draw => (mesh) =
   flap(d, w * 0.4, 90, w / 2, 167);
   flap(d, w * 0.4, 270, w / 2, -24);
 };
-const BIG = carton(0.46, 0.34, 0.4);
-const FLAT = carton(0.42, 0.22, 0.34);
-const SMALL = carton(0.3, 0.24, 0.26);
-const OPEN = carton(0.38, 0.28, 0.34, true);
+export const BIG = carton(0.46, 0.34, 0.4);
+export const FLAT = carton(0.42, 0.22, 0.34);
+export const SMALL = carton(0.3, 0.24, 0.26);
+export const OPEN = carton(0.38, 0.28, 0.34, true);
 
 /** A network cable that was wound up and thrown on a shelf. */
-function coil(mesh: MeshWriter, random: () => number, [x, y, z]: Vec3, radius: number): void {
+export function coil(mesh: MeshWriter, random: () => number, [x, y, z]: Vec3, radius: number): void {
   const finish = CABLE_COLORS[Math.floor(random() * CABLE_COLORS.length)]!;
   const points = Array.from({ length: 31 }, (_, i): Vec3 => {
     const angle = i * 0.63;
@@ -63,7 +63,7 @@ function coil(mesh: MeshWriter, random: () => number, [x, y, z]: Vec3, radius: n
 }
 
 /** An old box-shaped computer lying flat. */
-const oldComputer: Draw = (mesh) => {
+export const oldComputer: Draw = (mesh) => {
   box(mesh, PARTS.creamSteel, [-0.21, 0, -0.2], [0.21, 0.13, 0.19], { soft: 0.004 });
   box(mesh, { layer: "plastic", color: "#a59f8c", rough: 1.1 }, [-0.212, 0.002, 0.19], [0.212, 0.128, 0.205], { soft: 0.004, skip: ["back"] });
   for (const y of [0.075, 0.1]) box(mesh, PARTS.blackPlastic, [0.03, y - 0.008, 0.205], [0.18, y + 0.008, 0.2062], { skip: ["back"] });

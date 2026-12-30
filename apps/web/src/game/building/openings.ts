@@ -1,12 +1,20 @@
 import type { Opening } from "@night-shift/shared/map";
 import { type Finish, FINISHES, PARTS } from "./finishes";
 import { GLASS } from "./glass";
-import { type MeshWriter, type Placement, standing, steps, type Vec3 } from "./mesh";
+import { leaning, type MeshWriter, type Placement, standing, steps, type Vec2, type Vec3 } from "./mesh";
+import { hangingCable, plate, rubble } from "./ruin";
 import { box, cylinder, tube } from "./shapes";
 import { sign } from "./signs";
-import { randomFrom } from "./spaces";
+import { randomFrom, SHUT } from "./spaces";
 
 // Doors and windows. They are modelled around the middle of their opening, at floor level.
+
+/** What is inside of a wall. */
+const CORE: Finish = { layer: "concrete", color: "#4a4742", rough: 1.3 };
+const CORE_BACK: Finish = { layer: "linen", color: "#8f8674", rough: 1.2 };
+const PLANK: Finish = { layer: "plank", color: "#6d5238", rough: 1.3 };
+const BLUE_STEEL: Finish = { layer: "paintedMetal", color: "#2f63ad", rough: 0.9 };
+const FRAME_COLORS = ["#b3271f", "#2456a6", "#d3a62c"].map((color): Finish => ({ layer: "paint", color, rough: 0.9 }));
 
 export interface OpeningOptions {
   mesh: MeshWriter;
@@ -44,11 +52,11 @@ export function opening(options: OpeningOptions): void {
     wall: front > 0 ? wall.far : wall.near,
     random: randomFrom(Math.round(placement.at[0] * 37 + placement.at[2] * 101 + placement.at[1] * 13)),
   };
-  mesh.thing(room(front), () => mesh.within(placement, () => BUILDERS[hole.kind](local)));
+  mesh.thing(room(front) === SHUT ? room(back) : room(front), () => mesh.within(placement, () => BUILDERS[hole.kind](local)));
 }
 
 const BUILDERS: Record<Opening["kind"], (local: Local) => void> = {
-  glassDoor, steelDoor, woodDoor, autoDoor, doorway, niche,
+  glassDoor, steelDoor, woodDoor, autoDoor, doorway, niche, shutDoor, crawl, tallWindow, colorWindow,
   window: glazing, wideWindow: glazing, shopWindow: glazing, galleryWindow: glazing, clerestory: glazing,
 };
 
@@ -87,7 +95,7 @@ function leaves(local: Local, count: number, frameSize: number, draw: (width: nu
 
 /** Aluminium door with large panes, a second pane above it and the name of the room. */
 function glassDoor(local: Local): void {
-  const { mesh, w, top, hole, outside } = local;
+  const { mesh, w, top } = local;
   const finish = PARTS.aluminium;
   const size = 0.055;
   const depth = 0.1;
@@ -123,12 +131,16 @@ function glassDoor(local: Local): void {
     box(mesh, PARTS.greySteel, [c, high - 0.075, 0.022], [d, high - 0.02, 0.07], { soft: 0.006 });
   });
 
-  if (hole.label) {
-    const width = Math.min(w - 0.25, 1.35);
-    mesh.within(standing([0, 0, 0], outside > 0 ? 0 : 180), () => {
-      sign(mesh, hole.label!.join("|"), [width, width * 0.24], { y: (clear + 0.06 + top - size) / 2, out: 0.052, thick: 0.006, edge: PARTS.whitePlastic });
-    });
-  }
+  nameOf(local, (clear + 0.06 + top - size) / 2);
+}
+
+/** The name of the room, above its door. */
+function nameOf({ mesh, w, hole, outside }: Local, y: number): void {
+  if (!hole.label) return;
+  const width = Math.min(w - 0.25, 1.35);
+  mesh.within(standing([0, 0, 0], outside > 0 ? 0 : 180), () => {
+    sign(mesh, hole.label!.join("|"), [width, width * 0.24], { y, out: 0.052, thick: 0.006, edge: PARTS.whitePlastic });
+  });
 }
 
 /** Painted steel door with a small window. */
@@ -164,6 +176,32 @@ export function steelLeaf(mesh: MeshWriter, a: number, b: number, height: number
   for (const y of [0.2, 1.05, height - 0.25]) {
     cylinder(mesh, PARTS.steel, [hand > 0 ? a : b, y, 0.026], 0.009, 0.1, 8);
   }
+}
+
+/** The door of a room that is locked for good, below a pane that lets nothing be seen. Somebody has nailed boards across the worst of them. */
+function shutDoor(local: Local): void {
+  const { mesh, w, top, outside, random } = local;
+  const [size, clear, depth] = [0.05, 2.3, 0.16];
+  reveal(local);
+  frame(local, PARTS.greySteel, 0, top, depth, size, 0.006);
+  box(mesh, PARTS.greySteel, [-w / 2 + size, clear, -depth / 2], [w / 2 - size, clear + 0.05, depth / 2], { soft: 0.005, step: 0.7 });
+  box(mesh, PARTS.darkGlass, [-w / 2 + size, clear + 0.05, -0.01], [w / 2 - size, top - size, 0.01], { step: 0.6 });
+  const count = w >= 1.4 ? 2 : 1;
+  const width = (w - 2 * size) / count;
+  for (let i = 0; i < count; i++) {
+    const from = -w / 2 + size + i * width;
+    mesh.within(standing([0, 0.008, 0]), () => steelLeaf(mesh, from + 0.002, from + width - 0.002, clear - 0.012, i === 0 ? 1 : -1));
+  }
+  nameOf(local, (clear + 0.05 + top - size) / 2);
+  if (random() > 0.4) return;
+  mesh.within(standing([0, 0, 0], outside > 0 ? 0 : 180), () => {
+    for (const [y, lean] of [[0.72, 7], [1.5, -9]] as const) {
+      mesh.within(leaning([0, y, depth / 2 + 0.014], 0, 0, lean), () => {
+        box(mesh, PLANK, [-w / 2 - 0.12, -0.06, 0], [w / 2 + 0.1, 0.06, 0.022], { soft: 0.003, step: 0.5 });
+        for (const x of [-w / 2 - 0.06, -w / 2 - 0.02, w / 2 + 0.02, w / 2 + 0.05]) box(mesh, PARTS.steel, [x - 0.004, -0.004, 0.022], [x + 0.004, 0.004, 0.0245]);
+      });
+    }
+  });
 }
 
 /** Doors of the auditorium: orange wood with a padded panel. */
@@ -205,6 +243,72 @@ function doorway(local: Local): void {
 
 function niche(local: Local): void {
   reveal(local);
+}
+
+/** Somebody broke through both sides of the wall here, just wide enough to crawl through. */
+function crawl(local: Local): void {
+  const { mesh, w, top, thick, wall, random } = local;
+  reveal(local, CORE);
+  // Steel posts carried the boards. One of them was cut off, and hangs from above.
+  for (const [x, low] of [[-w / 2 + 0.012, 0], [w * 0.17, top - 0.16]] as const) {
+    for (const side of [0, 0.034]) box(mesh, PARTS.greySteel, [x + side, low, -thick / 2 + 0.03], [x + side + 0.003, top, thick / 2 - 0.03], { step: 0.5 });
+    box(mesh, PARTS.greySteel, [x, low, -thick / 2 + 0.03], [x + 0.037, top, -thick / 2 + 0.033], { step: 0.5 });
+  }
+  for (const way of [-1, 1] as const) {
+    // What is left of the boards around it, broken off in pieces.
+    mesh.within(standing([0, 0, 0], way > 0 ? 0 : 180), () => {
+      const around = 2 * top + w;
+      const edge = (distance: number): { at: Vec2; out: Vec2 } => {
+        if (distance < top) return { at: [-w / 2, distance], out: [-1, 0] };
+        if (distance < top + w) return { at: [-w / 2 + distance - top, top], out: [0, 1] };
+        return { at: [w / 2, around - distance], out: [1, 0] };
+      };
+      for (let at = 0; at < around - 0.06; ) {
+        const length = Math.min(0.08 + random() * 0.17, around - at);
+        const [a, b] = [edge(at + 0.003), edge(at + length - 0.003)];
+        const point = ({ at: [x, y], out: [ox, oy] }: { at: Vec2; out: Vec2 }, outwards: number): Vec3 => [x + ox * outwards, Math.max(0.004, y + oy * outwards), thick / 2 + 0.001];
+        const inside = () => -0.015 - random() ** 2 * 0.11;
+        if (random() < 0.86) {
+          const middle = edge(at + length * (0.3 + random() * 0.4));
+          plate(mesh, [point(a, 0.03 + random() * 0.05), point(b, 0.03 + random() * 0.05), point(b, inside()), point(middle, inside() - 0.02), point(a, inside())], [0, 0, 1], 0.011, [CORE_BACK, wall]);
+        }
+        at += length;
+      }
+    });
+    rubble(mesh, random, [(random() - 0.5) * 0.2, 0, way * (thick / 2 + 0.34)], 0.52, 22, 0.24);
+  }
+  for (const x of [-0.24, -0.2, 0.3]) hangingCable(mesh, PARTS.rubber, [x, top, (random() - 0.5) * 0.06], 0.16 + random() * 0.4, random);
+}
+
+/** From the floor nearly to the ceiling, with a railing in front of it. */
+function tallWindow(local: Local): void {
+  const { mesh, w, thick, outside } = local;
+  glazing(local);
+  mesh.within(standing([0, 0, 0], outside > 0 ? 180 : 0), () => {
+    const z = thick / 2 + 0.05;
+    for (const y of [0.42, 0.68, 0.94]) tube(mesh, BLUE_STEEL, steps(w - 0.1, 1.2).map((x): Vec3 => [x - w / 2 + 0.05, y, z]), 0.021, { sides: 8 });
+    for (const x of steps(w - 0.3, 1.5)) {
+      box(mesh, BLUE_STEEL, [x - w / 2 + 0.13, 0.36, z - 0.012], [x - w / 2 + 0.17, 0.96, z + 0.012], { soft: 0.003, step: 0.6 });
+      for (const y of [0.42, 0.94]) box(mesh, BLUE_STEEL, [x - w / 2 + 0.135, y - 0.02, thick / 2 - 0.05], [x - w / 2 + 0.165, y + 0.02, z], { soft: 0.002 });
+    }
+  });
+}
+
+/** The small windows around the hall in the middle: each lies deep in the wall, in a hollow of its own colour. */
+function colorWindow(local: Local): void {
+  const { mesh, w, bottom, top, thick, hole } = local;
+  const paint = FRAME_COLORS[Math.round(hole.at * 10) % FRAME_COLORS.length]!;
+  reveal(local, paint);
+  for (const way of [-1, 1]) {
+    const [z0, z1] = way > 0 ? [thick / 2, thick / 2 + 0.012] : [-thick / 2 - 0.012, -thick / 2];
+    for (const side of [-1, 1]) box(mesh, paint, [Math.min(side * (w / 2), side * (w / 2 + 0.045)), bottom - 0.045, z0], [Math.max(side * (w / 2), side * (w / 2 + 0.045)), top + 0.045, z1], { soft: 0.003, step: 0.6 });
+    for (const y of [bottom - 0.045, top]) box(mesh, paint, [-w / 2, y, z0], [w / 2, y + 0.045, z1], { soft: 0.003, step: 0.6 });
+  }
+  frame(local, PARTS.aluminium, bottom, top, 0.05, 0.035);
+  box(mesh, PARTS.aluminium, [-w / 2 + 0.035, bottom, -0.025], [w / 2 - 0.035, bottom + 0.035, 0.025], { soft: 0.003 });
+  const middle = (bottom + top) / 2;
+  box(mesh, PARTS.aluminium, [-w / 2 + 0.035, middle - 0.014, -0.02], [w / 2 - 0.035, middle + 0.014, 0.02], { soft: 0.003 });
+  for (const [low, high] of [[bottom + 0.035, middle - 0.014], [middle + 0.014, top - 0.035]] as const) mesh.pane(GLASS.window, [-w / 2 + 0.035, low, 0], [w - 0.07, 0, 0], [0, high - low, 0]);
 }
 
 /** Every kind of fixed or sliding window. */

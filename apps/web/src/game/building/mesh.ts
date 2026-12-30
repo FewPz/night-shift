@@ -62,13 +62,21 @@ class Numbers<T extends NumberArray> {
   }
 }
 
+/** What is drawn on its own, because it is not always there or moves: nothing else is in the same piece. */
+export interface OnItsOwn {
+  /** The number of a server rack. A match only has some of them. */
+  rack?: number | undefined;
+  /** The number of a leaf of a closet, two for every closet. They open and shut. */
+  leaf?: number | undefined;
+  /** The number of a way out. The chain that holds it shut falls down once it is open. */
+  chain?: number | undefined;
+}
+
 /** One piece of the building that is drawn in a single call. */
-export interface MeshData {
+export interface MeshData extends OnItsOwn {
   room: number;
   /** Charted parts read their light from the light map. The others carry it in every vertex. */
   charted: boolean;
-  /** The number of the server rack that this is. A match only has some of them, so nothing else is in it. */
-  rack?: number | undefined;
   position: Float32Array;
   normal: Int16Array;
   /** Position on the texture in metres. */
@@ -98,16 +106,16 @@ class Part {
   constructor(
     readonly room: number,
     readonly charted: boolean,
-    readonly rack?: number,
+    readonly own: OnItsOwn = {},
   ) {}
 
   done(): MeshData {
-    const { room, charted, rack } = this;
+    const { room, charted, own } = this;
     const copy = <T extends NumberArray>(numbers: Numbers<T>) => numbers.values.slice() as T;
     return {
       room,
       charted,
-      rack,
+      ...own,
       position: copy(this.position),
       normal: copy(this.normal),
       uv: copy(this.uv),
@@ -264,7 +272,7 @@ export class MeshWriter {
   }
 
   /** Puts a copy of a model there. */
-  stamp(model: Model, room: number, placement: Placement, flat = false, rack?: number): void {
+  stamp(model: Model, room: number, placement: Placement, flat = false, own?: OnItsOwn): void {
     const { x, y, z, at } = placement;
     if (flat) this.flat.add(this.things);
     this.within(placement, () => {
@@ -273,7 +281,7 @@ export class MeshWriter {
         else this.pane(look, origin, u, v);
       }
     });
-    const part = this.part(room, false, rack);
+    const part = this.part(room, false, own);
     const count = model.position.length / 3;
     const start = part.position.reserve(count * 3);
     const normals = part.normal.reserve(count * 4);
@@ -316,11 +324,11 @@ export class MeshWriter {
     return this.charts.length - 1;
   }
 
-  private part(room: number, charted: boolean, rack?: number): Part {
-    const key = `${charted ? "map" : "own"} ${room} ${rack ?? ""}`;
+  private part(room: number, charted: boolean, own?: OnItsOwn): Part {
+    const key = `${charted ? "map" : "own"} ${room} ${own?.rack ?? ""} ${own?.leaf ?? ""} ${own?.chain ?? ""}`;
     let part = this.parts.get(key);
     if (!part) {
-      part = new Part(room, charted, rack);
+      part = new Part(room, charted, own);
       this.parts.set(key, part);
     }
     return part;

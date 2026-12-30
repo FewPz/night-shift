@@ -1,5 +1,5 @@
 import type { MapData } from "@night-shift/shared/map";
-import { type Cell, PROBE_SIDES, PROBES, UPPER_STOREY } from "../../../apps/web/src/game/building/light-map";
+import { type Cell, PROBE_SIDES, PROBES, storeyAt } from "../../../apps/web/src/game/building/light-map";
 import type { Vec3 } from "../../../apps/web/src/game/building/mesh";
 import { OUTSIDE, spaceAt } from "../../../apps/web/src/game/building/spaces";
 import type { Places } from "./scene";
@@ -107,14 +107,16 @@ export interface Probe {
 }
 
 /** Height of the floor on a storey, counting stairs. */
-function floorAt({ slabs, ramps }: MapData, x: number, z: number, storey: number): number | undefined {
+function floorAt(data: MapData, x: number, z: number, storey: number): number | undefined {
+  const { slabs, ramps } = data;
   const heights = slabs.filter((slab) => x >= slab.x[0] && x <= slab.x[1] && z >= slab.z[0] && z <= slab.z[1]).map(({ top }) => top);
-  for (const { x: xs, z: zs, y, up, hangs } of ramps) {
-    if (hangs || x < xs[0] || x > xs[1] || z < zs[0] || z > zs[1]) continue;
+  for (const { x: xs, z: zs, y, up } of ramps) {
+    if (x < xs[0] || x > xs[1] || z < zs[0] || z > zs[1]) continue;
     const along = up === "east" || up === "west" ? (x - xs[0]) / (xs[1] - xs[0]) : (z - zs[0]) / (zs[1] - zs[0]);
     heights.push(y[0] + (up === "east" || up === "south" ? along : 1 - along) * (y[1] - y[0]));
   }
-  const reach = heights.filter((height) => (storey === 0 ? height < UPPER_STOREY : height >= UPPER_STOREY - 0.05 && height < 6));
+  // Ceilings are slabs as well, but nobody stands on them.
+  const reach = heights.filter((height) => storeyAt(height) === storey && data.rooms.some(({ x: xs, z: zs, y }) => x >= xs[0] && x <= xs[1] && z >= zs[0] && z <= zs[1] && height > y - 1.7 && height < y + 2.2));
   return reach.length > 0 ? Math.max(...reach) : undefined;
 }
 

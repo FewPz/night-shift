@@ -1,8 +1,9 @@
 import { type Finish, PARTS } from "../finishes";
 import { GLASS } from "../glass";
-import { add, cross, leaning, type MeshWriter, type Placement, standing, subtract, unit, type Vec2, type Vec3 } from "../mesh";
+import { leaning, type MeshWriter, type Placement, standing, type Vec2, type Vec3 } from "../mesh";
 import { box, cylinder, lathe, tube } from "../shapes";
 import { sign } from "../signs";
+import { RING } from "./chains";
 import { cracks, type Draw, fallen, hinged, swung } from "./disorder";
 import type { Models } from "./index";
 
@@ -137,34 +138,6 @@ const fireLeaf = (w: number, h: number): Draw => (mesh) => {
   box(mesh, PARTS.darkGlass, [middle - 0.068, 1.402, 0.05], [middle + 0.068, 1.898, 0.0508], { skip: ["back"] });
   box(mesh, PARTS.greySteel, [0.1, h - 0.1, 0.044], [0.34, h - 0.04, 0.09], { soft: 0.006 });
 };
-/** Links of steel along a line, each turned a quarter against the one before. */
-function chain(mesh: MeshWriter, points: readonly Vec3[]): void {
-  const pitch = 0.021;
-  let [left, turned] = [0, false];
-  for (let i = 0; i + 1 < points.length; i++) {
-    const [a, b] = [points[i]!, points[i + 1]!];
-    const line = subtract(b, a);
-    const length = Math.hypot(...line);
-    const along = unit(line);
-    const side = unit(cross(along, Math.abs(along[1]) > 0.9 ? [0, 0, 1] : [0, 1, 0]));
-    const other = cross(along, side);
-    for (; left < length; left += pitch) {
-      const at = add(a, along, left);
-      mesh.within(turned ? { x: along, y: side, z: other, at } : { x: along, y: other, z: [-side[0], -side[1], -side[2]], at }, () =>
-        box(mesh, PARTS.steel, [-0.0145, -0.0085, -0.003], [0.0145, 0.0085, 0.003]),
-      );
-      turned = !turned;
-    }
-    left -= length;
-  }
-}
-/** A line that hangs between two points. */
-const hanging = (a: Vec3, b: Vec3, sag: number, forward: number): Vec3[] =>
-  Array.from({ length: 9 }, (_, i): Vec3 => {
-    const t = i / 8;
-    const low = 4 * t * (1 - t);
-    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * low, a[2] + (b[2] - a[2]) * t + forward * low];
-  });
 function doorFrame(mesh: MeshWriter, finish: Finish, w: number, h: number, size: number, depth: number, back = 0): void {
   for (const way of [-1, 1]) box(mesh, finish, [Math.min((way * w) / 2, way * (w / 2 - size)), 0, back], [Math.max((way * w) / 2, way * (w / 2 - size)), h, back + depth], { soft: 0.004, step: 0.6 });
   box(mesh, finish, [-w / 2 + size, h - size, back], [w / 2 - size, h, back + depth], { soft: 0.004, step: 0.6 });
@@ -506,21 +479,16 @@ export const rooms: Models = {
       doorFrame(mesh, PARTS.greySteel, w, h, size, 0.14, back);
       const leaf = fireLeaf(w / 2 - size, h - size - 0.004);
       for (const x of [-w / 2 + size, 0]) put(mesh, leaf, [x, 0, -0.03]);
-      // Somebody made sure that nobody gets out: a chain around both bars, with a padlock.
-      const [bar, z] = [1.04, 0.068];
-      for (const x of [-0.17, 0.17]) {
-        chain(mesh, Array.from({ length: 9 }, (_, i): Vec3 => {
-          const angle = (i / 8) * Math.PI * 2;
-          return [x + (i - 4) * 0.004, bar + Math.sin(angle) * 0.025, z + Math.cos(angle) * 0.025];
-        }));
-      }
-      chain(mesh, hanging([-0.17, bar - 0.01, z + 0.028], [0.17, bar - 0.01, z + 0.028], 0.05, 0.004));
-      chain(mesh, hanging([-0.165, bar - 0.02, z + 0.03], [0.165, bar - 0.02, z + 0.03], 0.15, 0.01));
-      mesh.within(leaning([0.01, bar - 0.24, z + 0.036], 0, 0, 7), () => {
-        box(mesh, { layer: "steel", color: "#8d7440", metal: true, rough: 1.2 }, [-0.026, -0.03, -0.011], [0.026, 0.024, 0.011], { soft: 0.005 });
-        tube(mesh, PARTS.steel, [[-0.016, 0.022, 0], [-0.016, 0.058, 0], [-0.009, 0.07, 0], [0.009, 0.07, 0], [0.016, 0.058, 0], [0.016, 0.022, 0]], 0.0038, { sides: 6 });
-        box(mesh, PARTS.blackPlastic, [-0.004, -0.012, 0.011], [0.004, 0.004, 0.0116], { skip: ["back"] });
-      });
+    },
+  },
+
+  closedRedDoor: {
+    build(mesh) {
+      const [w, h, size, back] = [1.1, 2.28, 0.055, -0.07];
+      doorFrame(mesh, PARTS.greySteel, w, h, size, 0.14, back);
+      put(mesh, fireLeaf(w - 2 * size, h - size - 0.004), [-w / 2 + size, 0, -0.03]);
+      // The chain is tied to a ring in the frame.
+      tube(mesh, PARTS.steel, Array.from({ length: 9 }, (_, i): Vec3 => [RING.x, RING.y + Math.sin((i / 8) * Math.PI * 2) * 0.026, 0.074 + Math.cos((i / 8) * Math.PI * 2) * 0.022]), 0.0045, { sides: 6, caps: false });
     },
   },
 

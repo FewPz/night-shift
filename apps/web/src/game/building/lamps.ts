@@ -35,7 +35,7 @@ const SIZES: Record<LampKind, readonly [w: number, d: number]> = {
 const POWER: Record<LampKind, readonly [candela: number, focus: number]> = {
   downlight: [520, 3.2],
   panel: [980, 1.15],
-  tube: [330, 1],
+  tube: [520, 1],
   gridLight: [1250, 1.7],
   pendant: [240, 0.8],
   flood: [1900, 2.6],
