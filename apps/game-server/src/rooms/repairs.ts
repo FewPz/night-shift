@@ -94,7 +94,7 @@ export class Repairs {
     const player = this.state.players.get(sessionId);
     if (!spot || player?.role !== "survivor" || isHeld(this.state, player) || isBusy(player) || !isAt(player, spot) || !hasRoom(this.around, spot)) return;
     const rack = this.state.racks.get(rackId);
-    if (!rack || rack.needs === "nothing" || missingPart(rack, player) || runningRacks(this.state) >= RACKS_NEEDED || !isPlaceFree(this.state, rackId, place)) return;
+    if (!rack || rack.needs === "nothing" || missingPart(rack, player) || runningRacks(this.state) >= RACKS_NEEDED || !isPlaceFree(this.state, rackId, place, sessionId)) return;
     [player.repairing, player.place] = [rackId, place];
     const counted = rack.needs === "repair" ? now + SETTLE_MS : now;
     this.all.set(sessionId, { rackId, place, player, rack, work: this.works.get(rackId)!, easy: easy === true, counted, plugs: 0 });

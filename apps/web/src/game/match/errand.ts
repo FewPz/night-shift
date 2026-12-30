@@ -40,9 +40,10 @@ export class Errand {
     }
     controls.guide = { x: 0, z: 0, facing };
     if (arrives) return "arrives";
-    this.confirmed ||= isOn;
-    // Until then the server may still speak of the last time, if they walked away and came back at once.
-    if (now - this.since < this.ping + LATE_MS) return "stays";
+    // Until then the server may still speak of the last time, if they walked away and came back at once. What it says last counts.
+    const mayBeOld = now - this.since < this.ping + LATE_MS;
+    this.confirmed = isOn || (this.confirmed && !mayBeOld);
+    if (mayBeOld) return "stays";
     return (this.confirmed ? !isOn : now - this.since > ANSWER_MS) ? "over" : "stays";
   }
 }

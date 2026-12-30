@@ -365,8 +365,8 @@ export class MatchSession {
     const { state } = this.room;
     const player = this.self?.player;
     if (!player || player.stun > 0 || isHeld(state, player) || state.players.get(id)?.life !== "down") return false;
-    // One at a time.
-    if ([...state.players.values()].some(({ helping }) => helping === id)) return false;
+    // One at a time. The server says a moment later than the player themself that they have let go.
+    if ([...state.players].some(([other, { helping }]) => other !== this.selfId && helping === id)) return false;
     const [from, to] = [{ x: 0, y: 0, z: 0, yaw: 0 }, { x: 0, y: 0, z: 0, yaw: 0 }];
     return this.readPose(this.selfId, from) && this.readPose(id, to) && canReach(from, to) && isOpenTo(state, this.world, { ...from, role: player.role }, to);
   }
@@ -458,7 +458,7 @@ export class MatchSession {
   }
 
   isPlaceFree(rackId: string, place: number): boolean {
-    return isPlaceFree(this.room.state, rackId, place);
+    return isPlaceFree(this.room.state, rackId, place, this.selfId);
   }
 
   /** The parts and items that nobody carries, by their ids. Those in an open box have the id of the box. */

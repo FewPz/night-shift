@@ -40,9 +40,9 @@ export const runningRacks = ({ racks }: MatchState): number => [...racks.values(
 /** Enough of them run: the lights are red, the ways out are open, and the ghost is faster. */
 export const isFinale = (state: MatchState): boolean => state.phase === "playing" && runningRacks(state) >= RACKS_NEEDED;
 
-/** Whether nobody has this place at a rack, see `placesAtRack`. Parts only go in from the first one. */
-export const isPlaceFree = ({ players, racks }: MatchState, rackId: string, place: number): boolean =>
-  (place === 0 || racks.get(rackId)?.needs === "repair") && ![...players.values()].some((other) => other.repairing === rackId && other.place === place);
+/** Whether nobody else has this place at a rack, see `placesAtRack`, than whoever asks. Parts only go in from the first one. */
+export const isPlaceFree = ({ players, racks }: MatchState, rackId: string, place: number, asks: string): boolean =>
+  (place === 0 || racks.get(rackId)?.needs === "repair") && ![...players].some(([id, other]) => id !== asks && other.repairing === rackId && other.place === place);
 
 /** The part that somebody has to bring before they can go on with a rack, or nothing. */
 export const missingPart = ({ needs }: RackState, player: PlayerState): Part | undefined =>

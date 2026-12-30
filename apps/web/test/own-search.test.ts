@@ -134,7 +134,10 @@ test("whoever walks away ends the search quietly, but not while the lid jams", (
   expect([own.box, sent, slams]).toEqual(["", ["stop, jammed"], [BOX]]);
 });
 
-test("whoever walks away and comes back at once is not sent away by what the server says about the first time", () => {
+test.each([
+  ["as fast as usual", 310],
+  ["later than usual", 700],
+])("whoever walks away and comes back at once is not sent away by what the server says about the first time, when its answer comes %s", (_, answers) => {
   const { own, server, update } = setUp(200);
   own.begin(BOX, 0);
   update(0);
@@ -142,13 +145,13 @@ test("whoever walks away and comes back at once is not sent away by what the ser
   own.begin(BOX, 100);
   update(100);
   // The answers to both of them, and to the end of the first one, come one after the other.
-  for (const [at, now] of [[BOX, 210], ["", 260], [BOX, 310], [BOX, 500]] as const) {
+  for (const [at, now] of [[BOX, 210], ["", 260], ["", answers - 1], [BOX, answers], [BOX, 800]] as const) {
     server.at = at;
     update(now);
     expect(own.kneels).toBe(true);
   }
   server.at = "";
-  update(600);
+  update(900);
   expect(own.kneels).toBe(false);
 });
 
