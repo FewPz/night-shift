@@ -108,40 +108,54 @@ const ORANGE: Finish = { layer: "leather", color: "#b9702a", rough: 0.9 };
 const DOORS = [13.3, 15.7] as const;
 const FRONT = 25.17;
 
+/** Strands that were wound around a front, and hang through a little, from one side of a door to the other one over the floor at `y`. */
+function strands(mesh: MeshWriter, random: () => number, [from, to]: Vec2, y: number, torn = false): void {
+  for (let i = 0; i < 5; i++) {
+    const at = y + 1.34 + i * 0.052 + random() * 0.02;
+    const sag = torn ? 0.01 : 0.03 + i * 0.006;
+    const line = Array.from({ length: 13 }, (_, k): Vec3 => {
+      const t = k / 12;
+      return [from + (to - from) * t, at - sag * 4 * t * (1 - t) - (torn ? t ** 3 * (0.5 + i * 0.12) : 0), FRONT + 0.004 * Math.sin(t * 9 + i) + (torn ? t * 0.05 : 0)];
+    });
+    tube(mesh, THREAD, line, 0.0024, { sides: 4, caps: false });
+  }
+}
+
+/** A painted cloth against spirits, on a door that is shut or on the stone beside it. It leans by so many radians. */
+function cloth(mesh: MeshWriter, page: string, at: Vec3, lean: number): void {
+  const [c, s] = [Math.cos(lean), Math.sin(lean)];
+  mesh.within({ x: [c, s, 0], y: [-s, c, 0], z: [0, 0, 1], at }, () => sign(mesh, page, [0.24, 0.32]));
+}
+
+/** The doors that never open again are tied shut: on the left of floor 1, with something to eat for what is behind it, and on the right of floor 3. */
 function sealedLifts(data: MapData, mesh: MeshWriter): Lamp[] {
   const room = spaceAt(data, 14.5, 0.4, 25.8);
   const zone = zonesOf(data).candles;
   const random = randomFrom(98);
 
-  // Three strands that were wound around the whole front, and hang through a little.
   mesh.thing(room, () => {
-    for (let i = 0; i < 5; i++) {
-      const y = 1.34 + i * 0.052 + random() * 0.02;
-      const line = (from: number, to: number, sag: number, torn = false): Vec3[] =>
-        Array.from({ length: 13 }, (_, k) => {
-          const t = k / 12;
-          return [from + (to - from) * t, y - sag * 4 * t * (1 - t) - (torn ? t ** 3 * (0.5 + i * 0.12) : 0), FRONT + 0.004 * Math.sin(t * 9 + i) + (torn ? t * 0.05 : 0)];
-        });
-      tube(mesh, THREAD, line(12.02, 14.5, 0.03 + i * 0.006), 0.0024, { sides: 4, caps: false });
-      // The strands over the right door have been pulled apart.
-      if (i < 2) tube(mesh, THREAD, line(14.5, 16.98, 0.05 + i * 0.03), 0.0024, { sides: 4, caps: false });
-      else {
-        tube(mesh, THREAD, line(14.5, 15.35, 0.01, true), 0.0024, { sides: 4, caps: false });
-        tube(mesh, THREAD, line(16.98, 16.2, 0.01, true), 0.0024, { sides: 4, caps: false });
-      }
-    }
+    strands(mesh, random, [12.02, 14.5], 0);
+    // Those over the right door have been pulled apart, and it opens.
+    strands(mesh, random, [14.5, 15.17], 0, true);
+    strands(mesh, random, [16.98, 16.33], 0, true);
   });
   mesh.thing(room, () => {
-    const cloth = (page: string, x: number, y: number, lean: number) => {
-      const [c, s] = [Math.cos(lean), Math.sin(lean)];
-      mesh.within({ x: [c, s, 0], y: [-s, c, 0], z: [0, 0, 1], at: [x, y, 25.0575] }, () => sign(mesh, page, [0.24, 0.32]));
-    };
-    cloth("yantra-1", DOORS[0], 1.72, 0.03);
-    cloth("yantra-2", DOORS[0] - 0.01, 1.08, -0.05);
-    // Only the upper one still holds on, by one corner.
-    cloth("yantra-1", DOORS[1] - 0.16, 1.66, 0.62);
+    cloth(mesh, "yantra-1", [DOORS[0], 1.72, 25.0575], 0.03);
+    cloth(mesh, "yantra-2", [DOORS[0] - 0.01, 1.08, 25.0575], -0.05);
+    // Only one of the others still holds on, by one corner.
+    cloth(mesh, "yantra-1", [16.72, 1.6, 25.1025], 0.62);
   }, true);
   mesh.thing(room, () => mesh.within(lying([15.15, 0.005, 26.2], 38), () => sign(mesh, "yantra-2", [0.24, 0.32])), true);
+
+  const [top, upstairs] = [8.7, spaceAt(data, 14.5, 9.1, 25.8)];
+  mesh.thing(upstairs, () => {
+    strands(mesh, random, [14.5, 16.98], top);
+    strands(mesh, random, [14.5, 16.98], top - 0.62);
+  });
+  mesh.thing(upstairs, () => {
+    cloth(mesh, "yantra-2", [DOORS[1] + 0.02, top + 1.7, 25.0575], -0.04);
+    cloth(mesh, "yantra-1", [DOORS[1] - 0.03, top + 1.06, 25.0575], 0.06);
+  }, true);
 
   const table: Vec3 = [13.35, 0, 25.72];
   mesh.thing(room, () => offerings(mesh, random, table, zone));

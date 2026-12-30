@@ -55,8 +55,9 @@ function walk(points: readonly Vec2[], y: number, [first, last]: Vec2, look: Loo
 }
 
 const [HALL, UPSTAIRS, TOP] = [0, 4.8, 8.7];
-/** Middles of the two lifts. */
+/** Middles of the two lifts. The leaves of a door that opens lie deeper than those of the others. */
 const LIFTS = [13.3, 15.7] as const;
+const [ON_SHUT, ON_LEAVES] = [25.1, 24.98] as const;
 
 export const STAINS: readonly Stain[] = [
   // On the side of the lift shaft, where the last spotlight points, and higher than anybody can reach.
@@ -83,9 +84,9 @@ export const STAINS: readonly Stain[] = [
   dragged([[15.3, 19.2], [16.9, 19.35], [18.2, 20.2], [18.75, 21.7], [18.7, 23.3], [18.1, 24.7], [17, 25.6], [15.6, 25.75]], HALL, { wet: 0.7, age: 0.17 }),
   trail("fingers", [18.35, 21.2], [18.95, 23], HALL, { wet: 0.6 }),
   floor("pool", [LIFTS[1], HALL, 25.42], 200, { width: 1.15, wet: 1, age: 0.05, depth: 0.12 }),
-  wall("drips", [LIFTS[1] - 0.06, 1.35, 25.1], "south", 0, { width: 1.05, wet: 0.7, age: 0.15, depth: 0.12 }),
-  wall("handSpread", [LIFTS[0] + 0.2, 1.42, 25.1], "south", 14, { wet: 0.6, age: 0.2, depth: 0.12 }),
-  wall("slide", [LIFTS[0] - 0.18, 1.22, 25.1], "south", 90, { wet: 0.6, age: 0.2, depth: 0.12 }),
+  wall("drips", [LIFTS[1] - 0.06, 1.35, ON_LEAVES], "south", 0, { width: 1.05, wet: 0.7, age: 0.15, depth: 0.12 }),
+  wall("handSpread", [LIFTS[0] + 0.2, 1.42, ON_SHUT], "south", 14, { wet: 0.6, age: 0.2, depth: 0.12 }),
+  wall("slide", [LIFTS[0] - 0.18, 1.22, ON_SHUT], "south", 90, { wet: 0.6, age: 0.2, depth: 0.12 }),
 
   // Somebody got as far as the main door.
   ...walk([[16.4, 18.9], [18.9, 17.6], [20.2, 15.4], [21.05, 13.2]], HALL, [1, 0.62], { wet: 0.4 }),
@@ -104,10 +105,10 @@ export const STAINS: readonly Stain[] = [
   floor("writing", [14.35, UPSTAIRS, 28.35], 0, { width: 3.7, wet: 0.7, age: 0.12 }),
   dragged([[16.2, 28.75], [16.5, 27.7], [16.2, 26.5], [15.75, 25.4]], UPSTAIRS, { wet: 0.7, age: 0.15, width: 0.72 }),
   floor("pool", [LIFTS[1], UPSTAIRS, 25.5], 20, { width: 1.1, wet: 1, age: 0.05, depth: 0.12 }),
-  wall("slide", [LIFTS[1] + 0.2, UPSTAIRS + 0.85, 25.1], "south", 90, { width: 0.85, wet: 0.7, age: 0.1, depth: 0.12 }),
-  wall("slide", [LIFTS[1] - 0.14, UPSTAIRS + 0.72, 25.1], "south", 82, { width: 0.75, wet: 0.7, age: 0.1, depth: 0.12, flip: true }),
+  wall("slide", [LIFTS[1] + 0.2, UPSTAIRS + 0.85, ON_LEAVES], "south", 90, { width: 0.85, wet: 0.7, age: 0.1, depth: 0.12 }),
+  wall("slide", [LIFTS[1] - 0.14, UPSTAIRS + 0.72, ON_LEAVES], "south", 82, { width: 0.75, wet: 0.7, age: 0.1, depth: 0.12, flip: true }),
   wall("hand", [LIFTS[1] - 0.72, UPSTAIRS + 1.15, 25.1], "south", -20, { wet: 0.6, age: 0.1, depth: 0.12 }),
-  wall("curtain", [LIFTS[0], UPSTAIRS + 1.62, 25.1], "south", 0, { width: 1.12, wet: 0.6, age: 0.25, depth: 0.14 }),
+  wall("curtain", [LIFTS[0], UPSTAIRS + 1.62, 25.05], "south", 0, { width: 1.12, wet: 0.6, age: 0.25, depth: 0.14 }),
   ...walk([[13.3, 25.6], [13.1, 27.1], [12, 28.9], [10.9, 30.6]], UPSTAIRS, [1, 0.5], { wet: 0.35, age: 0.25 }),
   wall("spray", [9.1, UPSTAIRS + 1.75, 28.9], "east", 0, { wet: 0.35, age: 0.35, depth: 0.12, flip: true }),
   // Something lies above the ceiling.

@@ -70,6 +70,8 @@ export interface OnItsOwn {
   leaf?: number | undefined;
   /** The number of a way out. The chain that holds it shut falls down once it is open. */
   chain?: number | undefined;
+  /** The number of a leaf of a lift, see `liftLeaf`. They slide aside. */
+  lift?: number | undefined;
 }
 
 /** One piece of the building that is drawn in a single call. */
@@ -325,7 +327,7 @@ export class MeshWriter {
   }
 
   private part(room: number, charted: boolean, own?: OnItsOwn): Part {
-    const key = `${charted ? "map" : "own"} ${room} ${own?.rack ?? ""} ${own?.leaf ?? ""} ${own?.chain ?? ""}`;
+    const key = `${charted ? "map" : "own"} ${room} ${own?.rack ?? ""} ${own?.leaf ?? ""} ${own?.chain ?? ""} ${own?.lift ?? ""}`;
     let part = this.parts.get(key);
     if (!part) {
       part = new Part(room, charted, own);

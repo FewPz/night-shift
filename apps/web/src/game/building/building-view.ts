@@ -29,6 +29,7 @@ import { Air } from "./air";
 import type { AirLamp } from "./air-map";
 import { glassMaterial } from "./glass-material";
 import { LEAF } from "./leaves";
+import { LIFT_DOOR, liftLeaf } from "./lifts";
 import type { Cell } from "./light-map";
 import { fall, stillFalls } from "./loose-chain";
 import { moodSky, moodZones } from "./mood";
@@ -47,9 +48,6 @@ const LAMPS_FOLLOW = 14;
 /** In the finale every room is lit by an alarm: how much brighter than its lamps, the share of the other two colours, and in how many seconds it comes. */
 const ALARM = { bright: 2.1, rest: 0.045, comes: 2.6 };
 
-/** How far the leaves of a closet turn, in radians. */
-const LEAVES_OPEN = 1.85;
-
 /** The building as three.js draws it. */
 export class BuildingView {
   readonly group = new Group();
@@ -61,6 +59,8 @@ export class BuildingView {
   private readonly racks: Mesh[][];
   /** The leaves of the closets, two for each of them, and the place that each one turns around. */
   private readonly leaves: { mesh: Mesh; hinge: Vector3; open: number }[] = [];
+  /** What is drawn of every leaf of the lifts, and how far it is open. */
+  private readonly lifts: { meshes: Mesh[]; open: number }[] = [];
   /** The chains of the ways out, the box that each one hangs in, when it came off its door, and whether it lies still since then. */
   private readonly chains: { mesh: Mesh; hangs: Box3; inside: Vector3; since: number | undefined; lies: boolean }[] = [];
   /** Numbers of the room without light, and of the one where a screen flickers, or 0. */
@@ -97,6 +97,10 @@ export class BuildingView {
         this.leaves[data.leaf] = { mesh, hinge: hingeOf(map, data.leaf), open: 0 };
         continue;
       }
+      if (data.lift !== undefined) {
+        this.lifts[data.lift] = { meshes: [mesh], open: 0 };
+        continue;
+      }
       if (data.chain !== undefined) {
         const hangs = new Box3().setFromBufferAttribute(mesh.geometry.getAttribute("position") as BufferAttribute);
         this.chains[data.chain] = { mesh, hangs, inside: new Vector3(...map.data.exits[data.chain]!.at), since: undefined, lies: true };
@@ -116,6 +120,7 @@ export class BuildingView {
       mesh.receiveShadow = true;
       mesh.renderOrder = 2;
       this.add(mesh);
+      if (data.lift !== undefined) this.lifts[data.lift]!.meshes.push(mesh);
     }
     const sky = skyMesh(this.uniforms.air);
     // It is painted first, whosever camera it is.
@@ -124,7 +129,7 @@ export class BuildingView {
   }
 
   private add(mesh: Mesh): void {
-    // Nothing of the building ever moves, but for the leaves of the closets and the chains of the ways out.
+    // Nothing of the building ever moves, but for the leaves of the closets and lifts, and the chains of the ways out.
     mesh.matrixAutoUpdate = false;
     this.group.add(mesh);
   }
@@ -153,8 +158,21 @@ export class BuildingView {
       leaf.open = open;
       const { mesh, hinge } = leaf;
       // Its corners are stored where they are while it is shut.
-      mesh.matrix.makeRotationY((k === 0 ? -1 : 1) * open * LEAVES_OPEN).multiply(moved.makeTranslation(-hinge.x, -hinge.y, -hinge.z)).premultiply(moved.makeTranslation(hinge));
+      mesh.matrix.makeRotationY((k === 0 ? -1 : 1) * open * LEAF.opens).multiply(moved.makeTranslation(-hinge.x, -hinge.y, -hinge.z)).premultiply(moved.makeTranslation(hinge));
       mesh.matrixWorldNeedsUpdate = true;
+    }
+  }
+
+  /** Opens the door at one of the stops of a lift: 0 is shut, and 1 is as far as it goes. */
+  openLift(lift: number, stop: number, open: number): void {
+    for (const [k, way] of [-1, 1].entries()) {
+      const leaf = this.lifts[liftLeaf(lift, stop, k)]!;
+      if (leaf.open === open) continue;
+      leaf.open = open;
+      for (const mesh of leaf.meshes) {
+        mesh.matrix.makeTranslation(way * open * LIFT_DOOR.slides, 0, 0);
+        mesh.matrixWorldNeedsUpdate = true;
+      }
     }
   }
 

@@ -129,7 +129,7 @@ export function prepare(map: CompiledMap, light: StoredLight, cells: readonly Ce
 
   let vertex = 0;
   const meshes = building.meshes.map((mesh): DrawData => {
-    const { room, charted, rack, leaf, chain, position, normal, uv, tint, look, owner, place, index } = mesh;
+    const { room, charted, rack, leaf, chain, lift, position, normal, uv, tint, look, owner, place, index } = mesh;
     const count = owner.length;
     const zones = new Uint8Array(count * 4);
     const from = charted ? light.charts : light.things;
@@ -165,15 +165,17 @@ export function prepare(map: CompiledMap, light: StoredLight, cells: readonly Ce
       vertex += count;
     }
     return {
-      room, charted, rack, leaf, chain, position, normal, uv, tint, look, zones, light: stored,
+      room, charted, rack, leaf, chain, lift, position, normal, uv, tint, look, zones, light: stored,
       index: count < 65536 ? Uint16Array.from(index) : index,
     };
   });
+  const spilled = [...damage(map.data), ...STAINS];
+  const [still, sliding] = [meshes.filter(({ rack, leaf, chain, lift }) => (rack ?? leaf ?? chain ?? lift) === undefined), meshes.filter(({ lift }) => lift !== undefined)];
   return {
     meshes,
     glass: prepareGlass(map, building.panes, cells),
-    // Nothing is spilled on what is not always there, because it would hang in the air then.
-    stains: spill([...damage(map.data), ...STAINS], meshes.filter(({ rack, leaf, chain }) => (rack ?? leaf ?? chain) === undefined), building.panes),
+    // Nothing is spilled on what is not always there, because it would hang in the air then. What is on the leaves of the lifts slides aside with them.
+    stains: [...spill(spilled, still, building.panes), ...sliding.flatMap((mesh) => spill(spilled, [mesh], []).map((stain) => ({ ...stain, lift: mesh.lift })))],
     air: airOf(map, building.lamps, building.panes),
   };
 }

@@ -1,8 +1,8 @@
 import { type Ref, useImperativeHandle, useRef } from "react";
 
 export interface ActionHandle {
-  /** Says what a key does here, and perhaps what another one does. Without a key it is only a remark. */
-  show(key: string, does: string, otherKey?: string, otherDoes?: string): void;
+  /** Says what a key does here. Without a key it is only a remark. */
+  show(key: string, does: string): void;
   hide(): void;
 }
 
@@ -23,8 +23,6 @@ export function ActionHint({ ref }: { ref: Ref<ActionHandle> }) {
   }), []);
   return (
     <p ref={root} className="action-hint">
-      <kbd />
-      <span />
       <kbd />
       <span />
     </p>

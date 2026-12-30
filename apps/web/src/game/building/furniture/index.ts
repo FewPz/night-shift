@@ -11,6 +11,7 @@ import { CHAINS } from "./chains";
 import { closetBody, closetLeaf } from "./closet";
 import { heaps } from "./heaps";
 import { leisure } from "./leisure";
+import { placeLifts } from "./lift";
 import { outdoors } from "./outdoors";
 import { openRack, RACK_LIGHTS, serverRack } from "./rack";
 import { rooms } from "./rooms";
@@ -93,6 +94,7 @@ export function placeFurniture(data: MapData, mesh: MeshWriter): Lamp[] {
   });
   placeClosets(data, mesh);
   placeChains(data, mesh);
+  lamps.push(...placeLifts(data, mesh));
   return lamps;
 }
 

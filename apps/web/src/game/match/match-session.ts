@@ -74,6 +74,8 @@ export interface RosterEntry {
   /** What items have done to the ghost. */
   blurred: boolean;
   blocked: boolean;
+  /** It wipes its blade, and can do nothing else with its hands. */
+  wipes: boolean;
   isSelf: boolean;
 }
 
@@ -275,9 +277,14 @@ export class MatchSession {
     return (others.find(([, { life }]) => life === "up") ?? others[0])?.[0] ?? this.selfId;
   }
 
-  /** What the ghost has done to the building, and where the lift is. */
-  get haunting(): Pick<MatchState, "darkRoom" | "lockedDoor" | "screen" | "emerges" | "lift" | "liftAt" | "liftTo"> {
+  /** What the ghost has done to the building. */
+  get haunting(): Pick<MatchState, "darkRoom" | "lockedDoor" | "screen" | "emerges"> {
     return this.room.state;
+  }
+
+  /** Where the lifts are and what they do, by their ids. */
+  get lifts(): Pick<MatchState["lifts"], "get"> {
+    return this.room.state.lifts;
   }
 
   /** Until the match is over. */
@@ -319,7 +326,7 @@ export class MatchSession {
   }
 
   /** What can be seen of how somebody is. Another number of blows is a new blow. */
-  bodyOf(id: string): Pick<PlayerState, "life" | "health" | "stamina" | "crouched" | "helping" | "blows" | "stun" | "sees" | "exposed" | "item" | "doing" | "closet" | "hidden"> | undefined {
+  bodyOf(id: string): Pick<PlayerState, "life" | "health" | "stamina" | "crouched" | "helping" | "blows" | "wipes" | "stun" | "sees" | "exposed" | "item" | "doing" | "closet" | "hidden"> | undefined {
     return this.room.state.players.get(id);
   }
 
@@ -327,7 +334,7 @@ export class MatchSession {
   attack(now: number): boolean {
     const player = this.self?.player;
     const { state } = this.room;
-    if (player?.role !== "ghost" || now < this.nextBlow || player.stun > 0 || isHeld(state, player)) return false;
+    if (player?.role !== "ghost" || now < this.nextBlow || player.wipes || player.stun > 0 || isHeld(state, player)) return false;
     this.nextBlow = now + ATTACK.pause;
     this.room.send(ClientMessage.Attack, { delay: this.lateness } satisfies AttackWish);
     return true;
@@ -384,16 +391,16 @@ export class MatchSession {
     return this.ping + INTERPOLATION_DELAY_MS;
   }
 
-  /** Calls the lift, or leaves with it to the stop with this number. */
-  useLift(to: number): void {
-    this.room.send(ClientMessage.UseLift, to);
+  /** Calls the lift that the player stands in front of, or leaves with it if it is there. */
+  useLift(): void {
+    this.room.send(ClientMessage.UseLift);
   }
 
   /** Whether the player could help somebody up who lies on the floor, or kill them as the ghost, as far as the page knows. */
   canTend(id: string): boolean {
     const { state } = this.room;
     const player = this.self?.player;
-    if (!player || player.stun > 0 || isHeld(state, player) || state.players.get(id)?.life !== "down") return false;
+    if (!player || player.stun > 0 || player.wipes || isHeld(state, player) || state.players.get(id)?.life !== "down") return false;
     // One at a time. The server says a moment later than the player themself that they have let go.
     if ([...state.players].some(([other, { helping }]) => other !== this.selfId && helping === id)) return false;
     const [from, to] = [{ x: 0, y: 0, z: 0, yaw: 0 }, { x: 0, y: 0, z: 0, yaw: 0 }];
@@ -481,7 +488,7 @@ export class MatchSession {
     return this.room.state.players.get(id)?.repairing ?? "";
   }
 
-  /** Which of the places at their rack somebody has. */
+  /** Which of the places at their rack or in their lift somebody has. */
   placeOf(id: string): number {
     return this.room.state.players.get(id)?.place ?? 0;
   }
@@ -580,7 +587,7 @@ export class MatchSession {
     const perPlayer = new Map<string, (() => void)[]>();
     const detachAdd = callbacks.onAdd("players", (player, id) => {
       perPlayer.set(id, [
-        ...(["name", "role", "connected", "ready", "signal", "health", "life", "helping", "kills", "helped", "usb", "lan", "item", "doing", "hidden", "blurred", "blocked"] as const).map((field) => callbacks.listen(player, field, refresh, false)),
+        ...(["name", "role", "connected", "ready", "signal", "health", "life", "helping", "kills", "helped", "usb", "lan", "item", "doing", "hidden", "blurred", "blocked", "wipes"] as const).map((field) => callbacks.listen(player, field, refresh, false)),
       ]);
       refresh();
     });
@@ -654,6 +661,7 @@ export class MatchSession {
       hidden: player.hidden,
       blurred: player.blurred,
       blocked: player.blocked,
+      wipes: player.wipes,
       isSelf: id === this.selfId,
     }));
   }

@@ -35,5 +35,5 @@ export const STANDS: WorkCamera = { back: 1.4, up: 1.58, aside: 0.45, around: 0.
  */
 export const PEEKS = { up: 1.47, ahead: 0.12, aside: 0.21, view: { wide: 0.6, down: 0.5, up: 0.2 } } as const;
 
-/** How much lower it is behind somebody who crouches, and who lies on the floor, and how far it follows the ghost under it. */
+/** How much lower it is behind somebody who crouches, and who lies on the floor or falls there, and how far it follows the ghost under it. */
 export const CAMERA_LOW = { crouched: 0.35, down: 0.8, under: 1.2 };

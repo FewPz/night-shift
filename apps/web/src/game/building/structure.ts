@@ -17,6 +17,7 @@ import { add, type Corner, type MeshWriter, type Placement, scale, standing, ste
 import { opening } from "./openings";
 import { spotlightOn } from "./lamps";
 import { brokenPane, buildHole, ceilingAround, HOLES, splinters } from "./ruin";
+import { LIFT_DOOR, liftDoorsOf } from "./lifts";
 import { box, lathe, tube } from "./shapes";
 import { isPublic, OUTSIDE, randomFrom, SHUT, spaceAt, zonesOf } from "./spaces";
 
@@ -553,6 +554,9 @@ function buildBalustrade({ map: { data }, mesh }: Builder, { from, to, y, h }: W
 }
 
 function buildBlock({ map: { data }, mesh }: Builder, { x, y, z, m }: MapData["blocks"][number]): void {
+  // Where a lift opens, there is only a cabin behind the front.
+  const doors = liftDoorsOf(data).filter(({ at, opens }) => opens && at[2] === z[1] && within(at[0], x))
+    .map(({ at }) => ({ from: at[0] - LIFT_DOOR.width / 2, to: at[0] + LIFT_DOOR.width / 2, bottom: at[1], top: at[1] + LIFT_DOOR.height }));
   for (const axis of ["x", "z"] as const) {
     const [along, plane] = axis === "x" ? [x, z] : [z, x];
     for (const facing of [-1, 1] as const) {
@@ -563,7 +567,7 @@ function buildBlock({ map: { data }, mesh }: Builder, { x, y, z, m }: MapData["b
         const [bottom, top] = [levels[i - 1]!, levels[i]!];
         side(data, mesh, {
           axis, at: facing < 0 ? plane[0] : plane[1], facing, from: along[0], to: along[1], bottom, top, look: bottom + 0.5,
-          layers: [{ finish: finishOf(m), parts: [{ ...part, bottom, top }] }],
+          layers: [{ finish: finishOf(m), parts: uncovered([{ ...part, bottom, top }], axis === "x" && facing > 0 ? doors : []) }],
         });
       }
     }

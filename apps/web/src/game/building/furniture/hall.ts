@@ -12,7 +12,6 @@ const WHITE_LAMINATE: Finish = { layer: "plastic", color: "#dcdcd7", rough: 0.6 
 /** Nobody has watered them for years. */
 const LEAF: Finish = { layer: "leather", color: "#54452a", rough: 1.5 };
 const CANE: Finish = { layer: "bark", color: "#7b6a52" };
-const HEADER_BROWN: Finish = { layer: "blackGranite", color: "#5b2c22" };
 const AMBER_GLOW: Finish = { layer: "plastic", color: "#ffb347", glow: 3, always: true };
 
 const BOOKS = ["#7a2f2a", "#25496b", "#3d5b3f", "#b89b5e", "#d8d4c8", "#33343a", "#6a4d7c", "#a85a2a", "#1f6f78", "#c3bdb0"].map(
@@ -44,40 +43,21 @@ export function bookRow(mesh: MeshWriter, random: () => number, [x0, x1]: readon
   }
 }
 
-/** A frame around a lift door with its two steel leaves, and what shows the floor above. */
-function liftDoor(mesh: MeshWriter, x: number, header: Finish, leaf: Finish): void {
-  const [w, h] = [1.1, 2.15];
-  for (const way of [-1, 1]) {
-    const a = x + way * (w / 2);
-    box(mesh, PARTS.steel, [Math.min(a, a + way * 0.07), 0, 0.02], [Math.max(a, a + way * 0.07), h + 0.07, 0.15], { soft: 0.006, step: 0.6 });
-    const b = x + way * 0.002;
-    box(mesh, leaf, [Math.min(b, x + way * (w / 2)), 0.01, 0.02], [Math.max(b, x + way * (w / 2)), h, 0.055], { soft: 0.004, step: 0.55 });
+/** Black stone around the doors of two lifts, which `placeLifts` puts into it. */
+function liftPortal(mesh: MeshWriter): void {
+  const [half, h] = [2.5, 3.2];
+  const openings = [-1.25, 1.25];
+  const edges = [-half, openings[0]! - 0.62, openings[0]! + 0.62, openings[1]! - 0.62, openings[1]! + 0.62, half];
+  for (let i = 0; i < edges.length; i += 2) box(mesh, FINISHES.blackStone, [edges[i]!, 0, 0], [edges[i + 1]!, h, 0.1], { soft: 0.004, step: 0.6 });
+  for (const x of openings) box(mesh, FINISHES.blackStone, [x - 0.62, 2.22, 0], [x + 0.62, h, 0.1], { soft: 0.004, step: 0.6 });
+  // Call buttons, and a screen that has not shown anything new for years.
+  box(mesh, PARTS.steel, [-0.075, 0.95, 0.1], [0.075, 1.32, 0.112], { soft: 0.005 });
+  for (const y of [1.04, 1.13]) {
+    box(mesh, AMBER_GLOW, [-0.014, y - 0.014, 0.112], [0.014, y + 0.014, 0.117], { soft: 0.003 });
   }
-  box(mesh, PARTS.steel, [x - w / 2, h, 0.02], [x + w / 2, h + 0.07, 0.15], { soft: 0.006, step: 0.6 });
-  box(mesh, header, [x - w / 2 - 0.07, h + 0.09, 0.1], [x + w / 2 + 0.07, h + 0.56, 0.135], { soft: 0.004, step: 0.6 });
-  box(mesh, PARTS.darkGlass, [x - 0.2, h + 0.24, 0.135], [x + 0.2, h + 0.4, 0.145], { soft: 0.003 });
-  sign(mesh, "lift-1", [0.12, 0.12], { x, y: h + 0.32, out: 0.1455, look: { glow: 3, always: true } });
-  box(mesh, PARTS.steel, [x - w / 2, 0, 0.02], [x + w / 2, 0.012, 0.16], { soft: 0.003 });
-}
-
-function liftPortal(leaf: Finish) {
-  return (mesh: MeshWriter): void => {
-    const [half, h] = [2.5, 3.2];
-    // Slabs of black granite around both doors.
-    const openings = [-1.25, 1.25];
-    const edges = [-half, openings[0]! - 0.62, openings[0]! + 0.62, openings[1]! - 0.62, openings[1]! + 0.62, half];
-    for (let i = 0; i < edges.length; i += 2) box(mesh, FINISHES.blackStone, [edges[i]!, 0, 0], [edges[i + 1]!, h, 0.1], { soft: 0.004, step: 0.6 });
-    for (const x of openings) box(mesh, FINISHES.blackStone, [x - 0.62, 2.22, 0], [x + 0.62, h, 0.1], { soft: 0.004, step: 0.6 });
-    for (const x of openings) liftDoor(mesh, x, HEADER_BROWN, leaf);
-    // Call buttons, and a screen that has not shown anything new for years.
-    box(mesh, PARTS.steel, [-0.075, 0.95, 0.1], [0.075, 1.32, 0.112], { soft: 0.005 });
-    for (const y of [1.04, 1.13]) {
-      box(mesh, AMBER_GLOW, [-0.014, y - 0.014, 0.112], [0.014, y + 0.014, 0.117], { soft: 0.003 });
-    }
-    box(mesh, PARTS.blackPlastic, [-0.36, 1.62, 0.1], [0.36, 2.06, 0.135], { soft: 0.008 });
-    sign(mesh, "lift-screen", [0.68, 0.4], { y: 1.84, out: 0.1355, look: { glow: 1.6, always: true, wear: 0.2 } });
-    sign(mesh, "lift-notice", [0.21, 0.297], { x: 0, y: 1.47 + 0.01, out: 0.1008 });
-  };
+  box(mesh, PARTS.blackPlastic, [-0.36, 1.62, 0.1], [0.36, 2.06, 0.135], { soft: 0.008 });
+  sign(mesh, "lift-screen", [0.68, 0.4], { y: 1.84, out: 0.1355, look: { glow: 1.6, always: true, wear: 0.2 } });
+  sign(mesh, "lift-notice", [0.21, 0.297], { x: 0, y: 1.47 + 0.01, out: 0.1008 });
 }
 
 /** Louvres at the foot of a service door. */
@@ -171,8 +151,8 @@ const LIFT_LIGHTS = [{ at: [0, 1.84, 0.13], towards: "front", size: [0.68, 0.4],
 const PORTAL: Finish = { layer: "paintedMetal", color: "#1c1d20", rough: 0.8 };
 
 export const hall: Models = {
-  liftPortal: { lights: LIFT_LIGHTS, build: liftPortal(PARTS.steel) },
-  liftPortalRed: { lights: LIFT_LIGHTS, build: liftPortal({ layer: "paintedMetal", color: "#8e2b25", rough: 0.8 }) },
+  liftPortal: { lights: LIFT_LIGHTS, build: liftPortal },
+  liftPortalRed: { lights: LIFT_LIGHTS, build: liftPortal },
   steelDoors: { build: serviceDoors(2, 1.7, 2.2) },
   shaftDoors: { build: serviceDoors(4, 2.4, 2.4) },
 
