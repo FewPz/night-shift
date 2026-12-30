@@ -59,12 +59,14 @@ interface TorchProps {
   hangs?: { color: string; brightness: number; angle: number };
   /** Nothing of its light gets out right now. */
   covered?: RefObject<boolean>;
+  /** How much of its light it gives where it hangs, from 0 to 1. */
+  share?: RefObject<number>;
 }
 
 /**
  * The light in the player's hand. Where it is held and what it points at is up to whoever has the `light`.
  */
-export function Torch({ light, startsOn = false, color = "#fff3df", hangs, covered }: TorchProps) {
+export function Torch({ light, startsOn = false, color = "#fff3df", hangs, covered, share }: TorchProps) {
   const on = useRef(startsOn);
   const beam = useMemo(drawBeam, []);
   useEffect(() => () => beam.dispose(), [beam]);
@@ -85,8 +87,8 @@ export function Torch({ light, startsOn = false, color = "#fff3df", hangs, cover
   useFrame((_, delta) => {
     const lamp = light.current;
     if (!lamp) return;
-    const wanted = hangs?.brightness ?? (on.current && !covered?.current ? BRIGHTNESS : 0);
-    const change = (BRIGHTNESS * delta) / (wanted > lamp.intensity ? WARM_UP : COOL_DOWN);
+    const wanted = hangs ? hangs.brightness * (share?.current ?? 1) : (on.current && !covered?.current ? BRIGHTNESS : 0);
+    const change = (Math.max(BRIGHTNESS, hangs?.brightness ?? 0) * delta) / (wanted > lamp.intensity ? WARM_UP : COOL_DOWN);
     lamp.intensity += Math.max(-change, Math.min(change, wanted - lamp.intensity));
     // It stays in the scene when it is off, because three.js would build every shader again
     // for another number of lamps. Only its shadows are not drawn then.

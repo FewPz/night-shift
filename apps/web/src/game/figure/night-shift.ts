@@ -67,6 +67,8 @@ export class NightShift {
   private readonly seen = { at: new Vector3(), way: new Vector3() };
   /** Blood seek, from 0 to 1. The more of it, the more its eyes burn. */
   seek = 0;
+  /** Its screen is out, and only its eyes can be seen. */
+  isDark = false;
   /** It dives through the floor, and stays below until this is over. */
   dives = false;
   /** Something has hit it so hard that it cannot move. */
@@ -142,7 +144,7 @@ export class NightShift {
     const dies = this.burnt === undefined ? lightOf(defeat.since, this.calm.matches) : 1 - MathUtils.smoothstep(burnt, 0.45, 0.8);
     if (isBelow || (this.burnt === undefined ? defeat.since > 0.9 : dies < 0.05)) this.eyes.putOut();
     else this.eyes.update(head, defeat.since < 0 || this.burnt !== undefined ? this.seek * dies : 0, seconds, delta);
-    const left = MathUtils.lerp(level, DIMMED, this.flinch.bent) * dies;
+    const left = this.isDark ? 0 : MathUtils.lerp(level, DIMMED, this.flinch.bent) * dies;
     this.puppet.glow = GLOW * left;
     this.light.intensity = isBelow ? 0 : LIGHT * left;
     this.building.people.value[this.number]!.set(x, y, z, 0.8 * (1 - this.under) * (1 - defeat.gone) * (1 - burnt));
@@ -187,7 +189,7 @@ export class NightShift {
 
   /** Nobody sees it until it is updated again. */
   leave(): void {
-    this.shown = this.dives = this.stunned = this.falls = this.exposed = this.rears = this.wipes = false;
+    this.shown = this.dives = this.stunned = this.falls = this.exposed = this.rears = this.wipes = this.isDark = false;
     this.held = this.burnt = undefined;
     this.seek = this.puppet.burnt = 0;
     this.eyes.putOut();

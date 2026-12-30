@@ -28,6 +28,8 @@ export interface BuildingUniforms {
   air: AirUniforms;
   /** On the clock of the scene, for the mist on the floors. */
   seconds: IUniform<number>;
+  /** How much of the morning is in the sky, from 0 to 1. */
+  dawn: IUniform<number>;
 }
 
 export function buildingUniforms(zones: readonly Vec3[], sky: Vec3): BuildingUniforms {
@@ -45,6 +47,7 @@ export function buildingUniforms(zones: readonly Vec3[], sky: Vec3): BuildingUni
     people: { value: Array.from({ length: PEOPLE }, () => new Vector4(0, -100, 0, 0)) },
     air: airUniforms(),
     seconds: { value: 0 },
+    dawn: { value: 0 },
   };
 }
 
