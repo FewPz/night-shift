@@ -239,7 +239,7 @@ function Scene({ session, roster, waits, arrives, finale, page, onReady }: Match
         ? <Heads session={session} roster={roster} names={page.names} />
         : <Actions session={session} hiding={hiding} roster={roster} controls={controls} next={next} searches={isSearching} boxes={boxes} racks={racks} repair={repair} eyes={sight.eyes} hint={page.hint} bar={page.bar} choice={page.choice} />}
       {role === "ghost" && <Alarms session={session} boxes={boxes} racks={racks} eyes={sight.eyes} alarms={page.alarms} />}
-      {role === "survivor" && !isOut(self?.life) && finale && <WaysOut eyes={sight.eyes} marks={page.alarms} />}
+      {role === "survivor" && !isOut(self?.life) && finale && <WaysOut session={session} eyes={sight.eyes} marks={page.alarms} />}
       <primitive object={ghost.group as Object3D} />
       <Shroud session={session} player={hidden} />
       {roster.map((player) => {

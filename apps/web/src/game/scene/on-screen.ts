@@ -34,4 +34,24 @@ export function onScreen(camera: Camera, { width, height }: { width: number; hei
   return { x: halfWide + right, y: halfHigh - up, way };
 }
 
+/** The room that a mark with its label takes, in pixels. */
+const [WIDE, HIGH] = [150, 76];
+
+/** Moves marks that would lie on each other apart, each of them half of the shorter way. The ways out in the north are one above the other. */
+export function keepApart(marks: readonly OnScreen[]): void {
+  // One that has moved can come too close to a third one.
+  for (let round = 0; round < marks.length; round++) {
+    marks.forEach((a, i) => {
+      for (const b of marks.slice(i + 1)) {
+        const [right, down] = [b.x - a.x, b.y - a.y];
+        const [wide, high] = [WIDE - Math.abs(right), HIGH - Math.abs(down)];
+        if (wide <= 0 || high <= 0) continue;
+        const [x, y] = high < wide ? [0, (down < 0 ? -high : high) / 2] : [(right < 0 ? -wide : wide) / 2, 0];
+        Object.assign(a, { x: a.x - x, y: a.y - y });
+        Object.assign(b, { x: b.x + x, y: b.y + y });
+      }
+    });
+  }
+}
+
 const seen = new Vector3();
