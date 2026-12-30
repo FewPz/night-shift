@@ -8,16 +8,16 @@ import { DoorSign, SignField, SlideSign } from "./signs";
 import { Volumes } from "./Volumes";
 
 const KEYS = [
-  ["W A S D", "เดิน หรือเลิกทำที่ทำอยู่"],
   ["เมาส์", "หันมอง"],
   ["F", "ไฟฉาย"],
   ["V", "สลับกล้องซ้าย / ขวา"],
   ["- =", "เมาส์ช้า / ไว"],
   ["Esc", "เมนู"],
 ] as const;
-/** What only one of the sides can do. */
+/** What only one of the sides can do. Moving comes first, before the keys that both have. */
 const ROLE_KEYS: Record<Role, readonly (readonly [key: string, does: string])[]> = {
   survivor: [
+    ["W A S D", "เดิน หรือเลิกทำที่ทำอยู่"],
     ["Shift", "วิ่ง"],
     ["C", "ย่อตัว มุดช่องที่กำแพง"],
     ["E", "เปิดกล่อง หยิบของ ซ่อม ช่วยเพื่อน ซ่อนในตู้ เรียกลิฟต์ ผลักประตูหนี"],
@@ -27,7 +27,7 @@ const ROLE_KEYS: Record<Role, readonly (readonly [key: string, does: string])[]>
     ["A - Z", "ตอนซ่อม พิมพ์คำสั่งให้ทัน"],
   ],
   ghost: [
-    ["Shift", "วิ่งไล่ ยิ่งเห็นเหยื่อนาน ยิ่งเร็ว"],
+    ["W A S D", "วิ่งไล่ ยิ่งเห็นเหยื่อนาน ยิ่งเร็ว"],
     ["คลิกซ้าย", "ฟัน"],
     ["คลิกขวา", "สายรัด จับคน หรือปิดประตู"],
     ["Q", "ตัดไฟทั้งห้องและลิฟต์"],
@@ -91,7 +91,7 @@ export function MatchMenu({ session, roster, hidden, onPlay }: MatchMenuProps) {
 /** What every key does. */
 export const KeyList = ({ role }: { role: Role }) => (
   <dl className="keys">
-    {[...KEYS.slice(0, 4), ...ROLE_KEYS[role], ...KEYS.slice(4)].map(([key, does]) => (
+    {[...ROLE_KEYS[role].slice(0, 1), ...KEYS.slice(0, 3), ...ROLE_KEYS[role].slice(1), ...KEYS.slice(3)].map(([key, does]) => (
       <div key={key}>
         <dt>{key}</dt>
         <dd>{does}</dd>

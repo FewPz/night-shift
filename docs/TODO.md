@@ -60,7 +60,8 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 - [x] Twelve closets to hide in. Nobody sees whoever is in one, and they look out through the slits. The ghost
       opens one after the other: whoever it finds is pulled out, loses 25 health and cannot move for a moment.
       A closet creaks after 40 s, and the ghost gets to know where
-- [x] The ghost is slower than survivors who run, and slightly faster with all of its blood seek
+- [x] The ghost always runs, without a key for it. It is slower than survivors who run, and slightly faster
+      with all of its blood seek. After an attack or a skill it is 1 m/s slower for a moment
 - [x] Attack of the ghost: reach, pause, hits judged by the server with allowance for delay
 - [x] Four blows bring a survivor down, and teammates can revive them
 - [x] The last blow brings a survivor to their knees, and the ghost holds them there while the camera goes

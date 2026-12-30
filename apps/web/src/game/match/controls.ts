@@ -57,6 +57,8 @@ export class Controls {
   /** Where to go, with a length of 1 at full speed. */
   private readonly way: Flow = { x: 0, z: 0 };
   private runs = false;
+  /** Metres a second of somebody who always runs, and does not choose. */
+  pace: number | undefined;
   /** Only survivors can. */
   mayCrouch = false;
   crouches = false;
@@ -162,7 +164,9 @@ export class Controls {
     }
     if (guide) {
       const left = Math.hypot(guide.x, guide.z);
-      const speed = left > 0.01 ? Math.min(1, left / NEAR) / left : 0;
+      // Whoever always runs is led at a walk as well, or they would run past the place.
+      const share = this.pace ? WALK_SPEED / this.pace : 1;
+      const speed = left > 0.01 ? (share * Math.min(1, left / NEAR)) / left : 0;
       [way.x, way.z, this.runs] = [guide.x * speed, guide.z * speed, false];
       if (left < NEAR) return facing.turnTo(guide.facing, delta);
     } else {
@@ -180,7 +184,7 @@ export class Controls {
       const long = Math.hypot(right, forward) || 1;
       way.x = (right * cos - forward * sin) / long;
       way.z = (-right * sin - forward * cos) / long;
-      this.runs = this.pressed.has("ShiftLeft") || this.pressed.has("ShiftRight");
+      this.runs = this.pace !== undefined || this.pressed.has("ShiftLeft") || this.pressed.has("ShiftRight");
     }
     if (performance.now() < this.aimsUntil) return facing.turnTo(this.yaw, delta);
     const speed = this.runs ? RUN_SPEED : WALK_SPEED;

@@ -3,18 +3,16 @@ import { SCREENS } from "@night-shift/shared/map";
 import { type CSSProperties, useEffect, useState } from "react";
 import cables from "../../assets/hud/cables.webp";
 import power from "../../assets/hud/power.webp";
-import run from "../../assets/hud/run.webp";
 import screen from "../../assets/hud/screen.webp";
 import type { MatchSession } from "../match/match-session";
 import { ink } from "./Portrait";
 
-/** What the ghost can do, as its pictures stand on the screen. Running needs no pause, and the cables fly with the right button of the mouse. */
+/** What the ghost can do, as its pictures stand on the screen. The cables fly with the right button of the mouse. */
 const SKILLS = [
   { trick: "power", name: "ตัดไฟ", picture: power, button: "Q" },
-  { trick: undefined, name: "ไล่ล่า", picture: run, button: "Shift" },
   { trick: "cables", name: "สายรัด", picture: cables, button: undefined },
   { trick: "screen", name: "โผล่จากจอ", picture: screen, button: "R" },
-] as const satisfies readonly { trick: Trick | undefined; name: string; picture: string; button: string | undefined }[];
+] as const satisfies readonly { trick: Trick; name: string; picture: string; button: string | undefined }[];
 
 /** Milliseconds for which the page says that something did not work here. */
 const REFUSED_MS = 1800;
@@ -84,10 +82,10 @@ export function GhostTricks({ session, blocked }: { session: MatchSession; block
       {(blocked || now - refusedAt < REFUSED_MS) && <p role="status" className="hud-refused">{blocked ? "ใช้สกิลไม่ได้ชั่วคราว" : "ใช้ตรงนี้ไม่ได้"}</p>}
       <ul className="hud-skills">
         {SKILLS.map(({ trick, name, picture, button }) => {
-          const { until, long } = (trick && pauses[trick]) ?? { until: 0, long: 1 };
+          const { until, long } = pauses[trick] ?? { until: 0, long: 1 };
           const left = until - now;
           return (
-            <li key={name} data-skill={trick} data-waits={left > 0 || (blocked && trick !== undefined) || undefined} data-chosen={(trick === "screen" && chooses) || undefined}>
+            <li key={name} data-skill={trick} data-waits={left > 0 || blocked || undefined} data-chosen={(trick === "screen" && chooses) || undefined}>
               <span className="ink" style={ink(picture)} />
               {left > 0 && (
                 <>

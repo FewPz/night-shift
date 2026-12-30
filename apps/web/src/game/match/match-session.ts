@@ -3,7 +3,7 @@ import { CloseCode, type InputHandle } from "@colyseus/sdk";
 import { Predict, type Reconciler } from "@colyseus/sdk/predict";
 import { ATTACK, canReach, type Doing, GRIP, type Item, type Life, type Look, type Part, type RackNeed, type RepairCommand, type Role, type SearchCheck, type Trick } from "@night-shift/shared";
 import { IT_BUILDING, type Standing, yawOf } from "@night-shift/shared/map";
-import { MovementWorld } from "@night-shift/shared/movement";
+import { MovementWorld, seekSpeed } from "@night-shift/shared/movement";
 import {
   type AttackWish,
   type CableThrow,
@@ -182,6 +182,8 @@ export class MatchSession {
     this.world.standOnly(this.room.state.racks);
     const player = this.self?.player;
     controls.mayCrouch = player?.role === "survivor" && !isHeld(this.room.state, player);
+    const gait = player && gaitOf(this.room.state, player);
+    controls.pace = gait?.alwaysRuns ? gait.run + seekSpeed(this.seek) : undefined;
     controls.update({ x: player ? this.predict.value(player, "vx") : 0, z: player ? this.predict.value(player, "vz") : 0 }, delta);
     // Neither mouse nor keys disturb what everybody is shown before a match. The server says which way they look when it begins.
     if (this.room.state.phase !== "playing") controls.turnTo(player?.yaw ?? 0);

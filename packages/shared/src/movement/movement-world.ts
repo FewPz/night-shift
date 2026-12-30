@@ -14,6 +14,8 @@ export const CROUCH_SPEED = 1.9;
 export interface Gait {
   walk: number;
   run: number;
+  /** Runs whenever it moves, without being asked to. It only walks while something slows it down. */
+  alwaysRuns: boolean;
   /** Runs only for as long as the breath lasts. */
   tires: boolean;
   /** Gets faster the longer it sees somebody, see `SEEK`. */
@@ -23,9 +25,9 @@ export interface Gait {
   /** Can crouch, and crawls through holes that way. */
   crouches: boolean;
 }
-export const SURVIVOR_GAIT: Gait = { walk: WALK_SPEED, run: RUN_SPEED, tires: true, seeks: false, passesDoors: false, crouches: true };
+export const SURVIVOR_GAIT: Gait = { walk: WALK_SPEED, run: RUN_SPEED, alwaysRuns: false, tires: true, seeks: false, passesDoors: false, crouches: true };
 /** Whoever runs gets away from it, until they are out of breath or it has all of its blood seek. */
-export const GHOST_GAIT: Gait = { walk: 3.5, run: 4.5, tires: false, seeks: true, passesDoors: true, crouches: false };
+export const GHOST_GAIT: Gait = { walk: 3.5, run: 4.5, alwaysRuns: true, tires: false, seeks: true, passesDoors: true, crouches: false };
 /** The same ghost once enough servers run again. */
 export const FINALE_GAIT: Gait = { ...GHOST_GAIT, walk: GHOST_GAIT.walk * 1.1, run: GHOST_GAIT.run * 1.1 };
 /** How much faster somebody runs who has just had a coffee. */
@@ -33,11 +35,13 @@ export const HASTE = 1.25;
 /**
  * Blood seek comes in so many steps, and each makes the ghost faster by so many metres a second. While it sees a survivor the
  * first step takes `first` seconds and every other one `next`. Out of sight all of it stays for `lingers` seconds, and then
- * the steps go one by one, as slowly as they came. Running alone does not bring it.
+ * the steps go one by one, as slowly as they came. It counts while something slows the ghost down as well.
  */
 export const SEEK = { steps: 5, faster: 0.25, first: 6, next: 4, lingers: 5 } as const;
 /** How many steps of blood seek the ghost has. The little that is added makes up for rounding. */
 export const seekSteps = (seek: number): number => Math.floor(seek * SEEK.steps + 1e-4);
+/** How much faster so much blood seek makes the ghost, in metres a second. */
+export const seekSpeed = (seek: number): number => seekSteps(seek) * SEEK.faster;
 
 /** Seconds that somebody can run at a stretch, and that they need to get their breath back. */
 export const [RUN_SECONDS, REST_SECONDS] = [8, 5.3];
@@ -326,7 +330,7 @@ function chooseSpeed(state: MoveState, command: MoveCommand, wants: boolean, dt:
   state.slow = Math.max(0, state.slow - dt);
   state.stun = Math.max(0, state.stun - dt);
   state.haste = Math.max(0, state.haste - dt);
-  const runs = command.run && !state.crouched && wants && state.slow === 0 && state.stun === 0;
+  const runs = (command.run || gait.alwaysRuns) && !state.crouched && wants && state.slow === 0 && state.stun === 0;
   if (runs && gait.tires) {
     state.stamina = Math.max(0, state.stamina - dt / RUN_SECONDS);
     if (state.stamina === 0) state.slow = BREATHLESS_SECONDS;
@@ -334,7 +338,7 @@ function chooseSpeed(state: MoveState, command: MoveCommand, wants: boolean, dt:
   changeSeek(state, dt, gait);
   if (state.stun > 0) return 0;
   if (state.crouched) return CROUCH_SPEED;
-  return runs ? gait.run * (state.haste > 0 ? HASTE : 1) + seekSteps(state.seek) * SEEK.faster : gait.walk;
+  return (runs ? gait.run * (state.haste > 0 ? HASTE : 1) : gait.walk) + seekSpeed(state.seek);
 }
 
 /**

@@ -20,7 +20,7 @@ export const ATTACK = {
   height: 1.2,
   /** How far beside the way that the ghost faces, in radians. */
   aside: 0.95,
-  /** Seconds for which the ghost cannot run afterwards. After a hit it is longer, so that nobody is hit twice in a row. */
+  /** Seconds for which the ghost is slower afterwards. After a hit it is longer, so that nobody is hit twice in a row. */
   slowAfterHit: 1.8,
   slowAfterMiss: 0.7,
 } as const;

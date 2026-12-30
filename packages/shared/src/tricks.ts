@@ -16,7 +16,7 @@ export const TRICK_LASTS_MS = { power: 20_000, door: 12_000 } as const;
 /** Milliseconds for which a screen flickers before the ghost is free in front of it. For the last of them it comes out of the floor there. */
 export const SCREEN_WARNS_MS = 2500;
 export const SCREEN_RISES_MS = 1200;
-/** Seconds for which the ghost cannot run when it has come out. */
+/** Seconds for which the ghost is slower when it has come out. */
 export const SLOW_AFTER_SCREEN = 1;
 
 /** The cables fly straight ahead, and pull whoever they hit first to the ghost. */
@@ -33,7 +33,7 @@ export const CABLES = {
   /** Seconds for which whoever they caught cannot move, and cannot run after that. */
   holds: 0.7,
   slow: 1.5,
-  /** Seconds for which the ghost cannot run when it has thrown them. */
+  /** Seconds for which the ghost is slower when it has thrown them. */
   slowsGhost: 0.7,
   /** Milliseconds until the next throw if they hit nobody and no door. */
   missPause: 5000,

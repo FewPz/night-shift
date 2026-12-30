@@ -44,8 +44,8 @@ The game is in development. This is what it can do today:
 
 | Key | |
 | --- | --- |
-| W A S D | Walk, or walk away from what you do: searching, repairing, helping, eating or pushing. The ghost lets go of whom it holds |
-| Shift | Run. The ghost gets faster the longer it sees somebody |
+| W A S D | Walk, or walk away from what you do: searching, repairing, helping, eating or pushing. The ghost always runs, gets faster the longer it sees somebody, and lets go of whom it holds |
+| Shift | Run (survivors) |
 | Mouse | Look around |
 | F | Torch |
 | V | Look over the other shoulder |
