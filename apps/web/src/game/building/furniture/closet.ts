@@ -1,6 +1,6 @@
 import { CLOSET_SIZE } from "@night-shift/shared/map";
 import { type Finish, PARTS } from "../finishes";
-import { LEAF, SHEET, THICK } from "../leaves";
+import { FOOT, LEAF, SHEET, THICK } from "../leaves";
 import type { MeshWriter, Vec3 } from "../mesh";
 import { box, cylinder, tube } from "../shapes";
 import { niche } from "./storage";
@@ -14,8 +14,7 @@ const INSIDE: Finish = { layer: "paintedMetal", color: "#28322f", rough: 1.25 };
 const PLATE: Finish = { layer: "plastic", color: "#c3c0b2", rough: 1.1, wear: 1.2 };
 
 const { width: W, height: H, depth: D } = CLOSET_SIZE;
-/** How high its foot is, and how high a leaf is. */
-const FOOT = 0.075;
+/** How high a leaf is. */
 const TALL = H - FOOT - 2 * SHEET;
 /** The slits, from the lowest to the highest, above the floor. */
 const SLITS = { low: 1.3, high: 1.64, count: 9, edge: 0.065 };

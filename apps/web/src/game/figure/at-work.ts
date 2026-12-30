@@ -81,6 +81,8 @@ export interface Workable {
   hold(side: Side, out: Hold): void;
   /** Metres from a place in the world to the outside of the thing, so that fingers can close around it. */
   outside?(at: Vector3): number;
+  /** Seconds to get there and back again, if it is not the usual time. */
+  readonly takes?: { readonly goes: number; readonly returns: number };
   /** What the right hand has just taken out of it. */
   readonly finds?: ThingKind | undefined;
 }
@@ -128,7 +130,8 @@ export class AtWork {
   /** `thing` is what they work on, if they do. `group` is where they are. */
   update(thing: Workable | undefined, group: Group, seconds: number, delta: number): void {
     if (thing) this.thing = thing;
-    const { goes, returns, low } = this.posture;
+    const { low } = this.posture;
+    const { goes, returns } = this.thing?.takes ?? this.posture;
     this.there = clamp(this.there + (thing ? delta / goes : -delta / returns), 0, 1);
     const { bones, there, thing: held } = this;
     if (held?.isSlammed && there > 0.2) this.slipped = 0;

@@ -70,10 +70,14 @@ for (const kind of ["general", "equipment"] as const) {
     });
   });
 
-  test(`hands never jump at a ${kind} box, and never go through it, whatever happens`, () => {
-    const long = OPENING_MS[kind] / 1000;
-    const times = Array.from({ length: 6 }, (_, i) => 0.6 + ((long - 0.7) * i) / 5);
-    for (const ends of [{}, ...times.map((gives) => ({ gives })), ...times.map((slams) => ({ slams }))]) {
+  const moments = Array.from({ length: 6 }, (_, i) => 0.6 + ((OPENING_MS[kind] / 1000 - 0.7) * i) / 5);
+  const endings: Record<string, readonly Ends[]> = {
+    "nothing happens": [{}],
+    "somebody gives up": moments.map((gives) => ({ gives })),
+    "the lid slips": moments.map((slams) => ({ slams })),
+  };
+  test.each(Object.keys(endings))(`hands never jump at a ${kind} box, and never go through it, when %s`, (how) => {
+    for (const ends of endings[how]!) {
       const tips = watchTips();
       let [most, deepest] = [0, 0];
       open(kind, (box, bones, time) => {
