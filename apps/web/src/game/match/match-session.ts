@@ -135,6 +135,8 @@ export class MatchSession {
   /** Milliseconds for a message to the server and back. */
   ping = 0;
   private readonly pings: ReturnType<typeof setInterval>;
+  /** The number of the last question to the server, and of the last one that it has answered. */
+  private readonly questions = { asked: 0, answered: 0 };
   private nextBlow = 0;
   private held: Grip | undefined;
   private readonly subscribers = new Set<() => void>();
@@ -162,6 +164,7 @@ export class MatchSession {
       });
     this.pings = setInterval(measure, PING_MS);
     measure();
+    room.onMessage(ServerMessage.Answer, (number: number) => void (this.questions.answered = number));
     room.onDrop(() => this.publish({ status: "reconnecting" }));
     room.onReconnect(() => this.publish({ status: "online" }));
     room.onLeave((code) => {
@@ -170,6 +173,17 @@ export class MatchSession {
       if (!this.disposed) this.publish({ status: moved ? "moved" : "ended" });
     });
   }
+
+  /**
+   * Asks the server whether it has heard everything that was sent so far. What it returns says whether that is so, and then the
+   * state is no older than that. Nobody can tell from the ping alone, because the next message may need much longer.
+   */
+  readonly asks = (): (() => boolean) => {
+    const { questions } = this;
+    const number = ++questions.asked;
+    this.room.send(ClientMessage.Ask, number);
+    return () => questions.answered >= number;
+  };
 
   get selfId(): string {
     return this.room.sessionId;

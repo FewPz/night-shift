@@ -118,6 +118,9 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
         const player = this.state.players.get(client.sessionId);
         if (player && typeof ping === "number") player.signal = signalOf(ping);
       },
+      [ClientMessage.Ask]: (client: Client, number: unknown) => {
+        if (typeof number === "number") client.send(ServerMessage.Answer, number, { afterNextPatch: true });
+      },
     };
 
     private readonly seats = new Map<string, Seat>();

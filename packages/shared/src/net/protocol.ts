@@ -58,6 +58,8 @@ export const ClientMessage = {
   Trick: "trick",
   /** How many milliseconds a message of this page needs to the server and back, for `signalOf`. */
   Ping: "ping",
+  /** A number that comes back as an `Answer` after the next state, in which everything can be seen that was sent before. */
+  Ask: "ask",
 } as const;
 
 /** How well somebody is connected, from 1 to 3. Everybody sees it next to their picture. */
@@ -157,6 +159,8 @@ export const ServerMessage = {
   Cables: "cables",
   /** An `ItemUse`, for everybody. */
   ItemUsed: "item-used",
+  /** The number of an `Ask`, for whoever has asked. */
+  Answer: "answer",
   /** A `MatchResult`, for everybody. */
   MatchOver: "match-over",
 } as const;

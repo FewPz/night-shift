@@ -171,13 +171,13 @@ export function Actions({ session, hiding, roster, controls, next, searches, box
       // The ghost does not get to know their names.
       hint.current?.show("E", survives ? `ช่วย ${fallen.name}` : "สังหาร");
       if (!pressed || !session.readPose(fallen.id, other)) return;
-      if (survives) now.tends = { id: fallen.id, errand: new Errand({ ...self }, facingTo(self, other), time, session.ping) };
+      if (survives) now.tends = { id: fallen.id, errand: new Errand({ ...self }, facingTo(self, other), time, session.asks) };
       else session.help(fallen.id);
     } else if (isOpen) {
       hint.current?.show("E", "ผลักประตูหนีออกไป");
       if (!pressed) return;
       const { place, facing } = placeAtExit(exit.id, self);
-      now.goes = { errand: new Errand(place, facing, time, session.ping), doing: "escapes", begin: () => session.escape() };
+      now.goes = { errand: new Errand(place, facing, time, session.asks), doing: "escapes", begin: () => session.escape() };
     } else if (free) {
       next.offers = free[0];
       hint.current?.show("E", `หยิบ${behindThai(THING_TEXT[free[1].kind])}`);
@@ -192,7 +192,7 @@ export function Actions({ session, hiding, roster, controls, next, searches, box
       hint.current?.show(says ? "E" : "", says ?? "เพิ่งมีคนออกจากตู้นี้ รอสักครู่");
       if (says === "") hint.current?.show("", "มีคนใช้ตู้นี้อยู่");
       if (!pressed || !says) return;
-      now.goes = { errand: new Errand(closet.place, closet.out + Math.PI, time, session.ping), doing: survives ? "hides" : "opens", begin: () => session.useCloset(id) };
+      now.goes = { errand: new Errand(closet.place, closet.out + Math.PI, time, session.asks), doing: survives ? "hides" : "opens", begin: () => session.useCloset(id) };
     } else if (inFront) atLift(inFront, pressed);
     else {
       next.busy = false;

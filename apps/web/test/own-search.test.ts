@@ -12,13 +12,13 @@ const CHECK: SearchCheck = { index: 0, ring: RINGS_MS.equipment[0]!, marks: [0.3
 const [ON_E, ON_Q] = CHECK.marks.map((mark) => WAIT_MS + mark * CHECK.ring) as [number, number];
 
 /** Somebody in front of a box. The server only does what the test says. */
-function setUp(ping = 0) {
-  const server = { at: "" };
+function setUp() {
+  const server = { at: "", answers: true };
   const sent: string[] = [];
   const slams: string[] = [];
   const session = {
     selfId: "me",
-    ping,
+    asks: () => () => server.answers,
     boxOf: () => server.at,
     search: (id: string) => sent.push(`search ${id}`),
     stopSearch: (jammed: boolean) => sent.push(jammed ? "stop, jammed" : "stop"),
@@ -134,29 +134,31 @@ test("whoever walks away ends the search quietly, but not while the lid jams", (
   expect([own.box, sent, slams]).toEqual(["", ["stop, jammed"], [BOX]]);
 });
 
-test.each([
-  ["as fast as usual", 310],
-  ["later than usual", 700],
-])("whoever walks away and comes back at once is not sent away by what the server says about the first time, when its answer comes %s", (_, answers) => {
-  const { own, server, update } = setUp(200);
+test("whoever walks away and comes back at once is not sent away by what the server says about the first time", () => {
+  const { own, server, update } = setUp();
+  server.answers = false;
   own.begin(BOX, 0);
   update(0);
   own.stop(50);
   own.begin(BOX, 100);
   update(100);
   // The answers to both of them, and to the end of the first one, come one after the other.
-  for (const [at, now] of [[BOX, 210], ["", 260], ["", answers - 1], [BOX, answers], [BOX, 800]] as const) {
+  for (const [at, now] of [[BOX, 210], ["", 260], ["", 1700], [BOX, 1710]] as const) {
     server.at = at;
     update(now);
     expect(own.kneels).toBe(true);
   }
+  server.answers = true;
+  update(1720);
+  expect(own.kneels).toBe(true);
   server.at = "";
-  update(900);
+  update(1800);
   expect(own.kneels).toBe(false);
 });
 
 test("nobody stays on their knees when the server does not want them there", () => {
   const unheard = setUp();
+  unheard.server.answers = false;
   unheard.own.begin(BOX, 0);
   unheard.update(0);
   unheard.update(1900);
