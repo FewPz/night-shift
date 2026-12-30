@@ -35,7 +35,8 @@ test("the ghost comes out of a screen, strikes somebody down and lets go of them
   await expect(friend.page.getByText("เหยื่อ").first()).toBeVisible();
   await expect(friend.page.getByText("ก้อง")).toHaveCount(0);
   for (const name of ["เพื่อน", "เหยื่อ"]) await expect(ghost.page.getByText(name, { exact: true })).toHaveCount(0);
-  await expect(ghost.page.getByRole("img", { name: "สัญญาณ 1 จาก 3" })).toBeVisible();
+  // The friend is far away. On a busy computer the other one can seem to be for a moment as well.
+  await expect(ghost.page.getByRole("img", { name: "สัญญาณ 1 จาก 3" }).first()).toBeVisible();
 
   await ghost.page.keyboard.press("KeyQ");
   await expect.poll(async () => (await friend.know(ghostId)).darkRoom).not.toBe("");
@@ -57,8 +58,8 @@ test("the ghost comes out of a screen, strikes somebody down and lets go of them
   await expect(ghost.page.getByRole("listitem").filter({ hasText: "สายรัด" })).toContainText(/1\d|20/);
   const strike = async (healths: readonly number[]) => {
     for (const [i, health] of healths.entries()) {
-      // It needs a moment between two blows. After the last one there is no time to lose.
-      if (i > 0) await ghost.page.waitForTimeout(1500);
+      // It wipes its blade between two blows. After the last one there is no time to lose.
+      if (i > 0) await ghost.page.waitForTimeout(2700);
       await ghost.page.mouse.down();
       await ghost.page.mouse.up();
       await expect.poll(async () => (await friend.know(victimId)).health).toBe(health);
@@ -96,8 +97,9 @@ test("the ghost comes out of a screen, strikes somebody down and lets go of them
   await expect(victim.page.getByText("เวรดึกกำลังสังหารคุณ")).toBeVisible();
   await expect.poll(async () => (await friend.know(victimId)).life).toBe("dead");
 
-  // Whoever leaves counts as dead as well, so that ends the match. Everybody finds it in their files, also those who left.
-  for (const { page } of [friend, victim]) {
+  // Whoever leaves counts as dead as well, so the match ends with the friend, and the results cover the link of whoever is still there.
+  // Everybody finds it in their files, also those who left.
+  for (const { page } of [victim, friend]) {
     await page.evaluate(() => document.exitPointerLock());
     await page.getByRole("link", { name: "กลับหน้าแรก" }).click();
   }

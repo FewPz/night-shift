@@ -46,6 +46,11 @@ export const FIXTURES = {
   /** It leans on what stands in front of it, and nobody fits below it. */
   fallenShelf: standing(1.2, 1.17, 1.78),
   metalShelf: standing(1.6, 2, 0.55),
+  /** What a server lab has standing around, without doors. Those that players repair are not among them. */
+  openRack: standing(0.62, 2.05, 0.7),
+  /** Old tables and chairs, thrown onto each other. */
+  heap: standing(2.2, 1.5, 1.6),
+  longDesk: standing(2.1, 0.78, 0.75),
   cabinet: standing(0.9, 1.9, 0.45),
   navyCabinet: standing(1.8, 0.85, 0.45),
   lockers: standing(1.8, 1.55, 0.45),
@@ -86,6 +91,7 @@ export const FIXTURES = {
   // Doors that stay shut until a later phase opens them
   closedMainDoor: standing(3, 2.4, 0.14),
   closedFireDoor: standing(1.8, 2.3, 0.14),
+  closedRedDoor: standing(1.1, 2.3, 0.14),
   stairBarrier: standing(2, 1, 0.1),
 
   // On walls
@@ -107,6 +113,7 @@ export const FIXTURES = {
   controlWindow: hanging(2.4, 1.1, 0.08),
   facetedWall: hanging(3.4, 4.3, 0.4),
   slatScreen: hanging(2.4, 2.4, 0.14),
+  woodSlats: hanging(2.4, 2.6, 0.14),
   curtain: hanging(2.4, 5.2, 0.4),
   speaker: hanging(0.22, 0.36, 0.2),
 

@@ -43,6 +43,14 @@ const noFood = poster("ห้ามนำอาหารเข้าห้อง
   <div class="c" style="position:absolute;left:0;right:0;top:33.4em;font-size:1em"><div style="font-size:1.28em;line-height:1.5">น้ำหกใส่เครื่อง ผู้ใช้ต้องรับผิดชอบค่าซ่อม<br>วางของกินได้ที่ชั้นหน้าห้อง</div></div>
   <div class="c" style="position:absolute;left:0;right:0;bottom:.35em;font-size:.95em;color:#555">งานห้องปฏิบัติการ</div></div>`);
 
+const leaveIt = poster("ของเก่ารอจำหน่าย", `<div class="full" style="background:#f3efe2;color:#1a1a1a">
+  <div style="position:absolute;left:0;right:0;top:0;height:7.4em;background:#b5181a;color:#fff" class="c b"><div style="font-size:3.5em;line-height:2.1">ของเก่า</div></div>
+  <div class="c b" style="position:absolute;left:0;right:0;top:8.4em"><div style="font-size:3.4em;line-height:1.3">รอจำหน่าย</div><div style="font-size:2.3em;line-height:1.45;color:#b5181a">ห้ามเคลื่อนย้าย</div></div>
+  <svg viewBox="0 0 240 150" style="position:absolute;left:3.5em;top:17.2em;width:23em;height:14.4em" fill="none" stroke="#1a1a1a" stroke-width="6" stroke-linejoin="round"><path d="M20 140 V74 H88 V140 Z M20 92 H88 M46 74 V92 H62 V74"/><path d="M88 140 V66 H164 V140 Z M88 84 H164 M118 66 V84 H134 V66"/><path d="M40 74 V22 H104 V66 M40 38 H104"/><path d="M176 140 V96 H222 V140 M170 96 H228 M184 96 L178 40 H216 L216 96"/></svg>
+  <div class="c" style="position:absolute;left:0;right:0;top:31.9em"><div style="font-size:1.45em;line-height:1.5">ผู้รับผิดชอบจะมารับภายใน 31 ต.ค. 2566</div></div>
+  <div class="pen" style="right:1.2em;bottom:1.05em;font-size:2em;transform:rotate(-4deg);color:#b5181a">แล้วเมื่อไหร่จะมา?</div>
+  <div style="position:absolute;left:1.6em;bottom:.7em;font-size:1.05em;color:#555">งานพัสดุ</div></div>`, { rough: 0.6 });
+
 const stand = (name: string, html: string): Item => ({ name, size: [0.42, 0.594], density: 560, unit: 0.02, rough: 0.55, html });
 
 const circle = (number: string, text: string) => `<div style="display:flex;align-items:center;gap:.8em;margin-top:.75em"><div class="b" style="width:2.3em;height:2.3em;border-radius:50%;background:#0f6b63;color:#fff;text-align:center;line-height:2.25em;flex:none"><span style="font-size:1.35em">${number}</span></div><div style="font-size:1.45em;line-height:1.3">${text}</div></div>`;
@@ -73,4 +81,4 @@ const banner: Item = {
     ${["left:.25em;top:.25em", "right:.25em;top:.25em", "left:.25em;bottom:.25em", "right:.25em;bottom:.25em"].map(eyelet).join("")}</div>`,
 };
 
-export const POSTERS: readonly Item[] = [closing, switchOff, noFood, queue, examWay, banner];
+export const POSTERS: readonly Item[] = [closing, switchOff, noFood, leaveIt, queue, examWay, banner];

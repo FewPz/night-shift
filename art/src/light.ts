@@ -27,10 +27,13 @@ const way = result["way"]!;
 
 /** Rounds up as often as the rest asks for, so that slow changes do not turn into steps. */
 const round = (value: number) => Math.max(0, Math.min(255, Math.floor(value * 255 + Math.random())));
+/** To the nearest step. What changes evenly from corner to corner hides those, and packs into two thirds of the bytes. */
+const coarsely = (value: number, step: number) => Math.min(255, Math.round((value * 255) / step) * step);
 const space = result["space"]!;
 /** 1 in a corner where dirt collects, and 0 in the open. */
 const corner = (place: number) => Math.exp(-Math.max(0, space[place]!) / CORNER);
-const amount = (value: number, slot: number) => round(Math.sqrt(value / (slot === 3 ? SKY_RANGE : LIGHT_RANGE)));
+const share = (value: number, slot: number) => Math.sqrt(Math.max(0, value) / (slot === 3 ? SKY_RANGE : LIGHT_RANGE));
+const amount = (value: number, slot: number) => round(share(value, slot));
 
 const [width, height] = LIGHT_MAP;
 const amounts = new Uint8Array(width * height * 4);
@@ -47,8 +50,8 @@ spots.forEach(({ x, y, w, h }, chart) => {
       const lux = Math.max(1e-6, light[at]! + light[at + 1]! + light[at + 2]! + light[at + 3]!);
       for (let k = 0; k < 4; k++) amounts[to + k] = amount(light[at + k]!, k);
       axes.forEach((axis, k) => {
-        const share = (way[at]! * axis[0] + way[at + 1]! * axis[1] + way[at + 2]! * axis[2]) / lux;
-        ways[to + k] = round(k === 2 ? share : share * 0.5 + 0.5);
+        const part = (way[at]! * axis[0] + way[at + 1]! * axis[1] + way[at + 2]! * axis[2]) / lux;
+        ways[to + k] = round(k === 2 ? part : part * 0.5 + 0.5);
       });
       ways[to + 3] = round(corner(at / 4));
     }
@@ -67,8 +70,8 @@ let vertex = 0;
 for (const { charted, owner } of building.meshes) {
   for (let i = 0; !charted && i < owner.length; i++) {
     const place = pointOf[vertex + i]!;
-    corners[to / 4] = round(corner(place));
-    for (let k = 0; k < 4; k++) vertices[to++] = amount(light[place * 4 + k]!, k);
+    corners[to / 4] = coarsely(corner(place), 8);
+    for (let k = 0; k < 4; k++) vertices[to++] = coarsely(share(light[place * 4 + k]!, k), 2);
   }
   vertex += owner.length;
 }
@@ -145,7 +148,8 @@ async function calculate(): Promise<Record<string, Packed>> {
     page.on("console", (message) => say(message.text()));
     page.on("pageerror", (error) => answer.reject(error));
     page.on("crash", () => answer.reject(new Error("the page crashed")));
-    await page.goto(`${server.url.href}${quick ? "?quick" : ""}`);
+    // The page only counts as loaded once it has built all of the building, and nobody knows how long that takes.
+    await page.goto(`${server.url.href}${quick ? "?quick" : ""}`, { waitUntil: "commit" });
     return unpack(await answer.promise);
   } finally {
     await browser.close();

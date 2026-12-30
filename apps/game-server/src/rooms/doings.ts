@@ -3,7 +3,7 @@ import type { MatchState } from "@night-shift/shared/net";
 
 type What = Exclude<Doing, "">;
 
-/** Whoever stands still until something is done: a meal, or a door out of the building. `now` is always in milliseconds. */
+/** Whoever stands still until something is done, such as a meal, or a door out of the building. `now` is always in milliseconds. */
 export class Doings {
   private readonly all = new Map<string, { what: What; until: number }>();
 

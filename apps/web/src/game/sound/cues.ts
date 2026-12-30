@@ -11,6 +11,11 @@ export type Cue =
   | "growl"
   | "swing"
   | "stab"
+  /** It draws its blade through its hand after a blow that has hit, and shakes it off. */
+  | "wipe"
+  | "flick"
+  /** Nothing is left of the ghost: its knees and then all of it hit the floor, and the floor takes it. */
+  | "collapse"
   /** At a box: its padlock or a latch comes off, its lid creaks under a pull, knocks against its stop, falls shut or is slammed, and hands go through what lies in it. */
   | "padlock"
   | "latch"
@@ -19,6 +24,14 @@ export type Cue =
   | "lid-shut"
   | "slam"
   | "rummage"
+  /** The leaves of a closet open or fall shut, the ghost shakes at them, and they fly open. */
+  | "closet-opens"
+  | "closet-shuts"
+  | "closet-rattles"
+  | "closet-bursts"
+  /** The door of a lift opens or shuts. */
+  | "lift-opens"
+  | "lift-closes"
   /** Somebody eats noodles, drinks through a straw, or swallows. */
   | "slurp"
   | "sip"

@@ -42,6 +42,9 @@ export const SOUNDS = {
   "breath-ghost": { reach: 6, loud: -9, own: -14 },
   growl: { reach: 14, loud: -3, own: -6 },
   swing: { reach: 10, loud: -7 },
+  wipe: { reach: 7, loud: -13 },
+  flick: { reach: 8, loud: -11 },
+  collapse: { reach: 22, loud: -2 },
   cables: { reach: 16, loud: -3 },
   caught: { reach: 16, loud: -1 },
   shock: { reach: 16, loud: -1 },
@@ -68,6 +71,13 @@ export const SOUNDS = {
   /** Everybody hears these two, and the ghost knows where they were. */
   slam: { reach: 45, loud: 4 },
   spark: { reach: 45, loud: 2 },
+
+  "closet-opens": { reach: 8, loud: -13 },
+  "closet-shuts": { reach: 10, loud: -10 },
+  "closet-rattles": { reach: 15, loud: -5 },
+  "closet-bursts": { reach: 24, loud: 1 },
+  /** Everybody hears this one as well. */
+  "closet-creaks": { reach: 45, loud: 0 },
 
   take: { reach: 5, loud: -13 },
   drop: { reach: 8, loud: -9 },
@@ -100,6 +110,7 @@ export const SOUNDS = {
   drip: { reach: 13, loud: -15 },
   metal: { reach: 60, loud: -9, through: true },
   "exit-opens": { reach: 40, loud: -1 },
+  "chain-falls": { reach: 26, loud: -7 },
   alarm: { reach: 45, loud: -4, steady: true },
 
   won: { loud: -7, steady: true },

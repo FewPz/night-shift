@@ -180,6 +180,21 @@ test("everybody sees how well somebody is connected", async () => {
   expect(seen()).toBe(2);
 });
 
+test("an answer comes after the state in which everything can be seen that was sent before", async () => {
+  const { rooms: [self] } = await gather(1);
+  const seen: [number, number | undefined][] = [];
+  self!.onMessage(ServerMessage.Answer, (number: number) => void seen.push([number, self!.state.players.get(self!.sessionId)?.signal]));
+  // The number of a question is how many bars the ping before it stands for.
+  for (const [ping, signal] of [[400, 1], [100, 2], [20, 3]]) {
+    self!.send(ClientMessage.Ping, ping);
+    self!.send(ClientMessage.Ask, signal);
+    await expect.poll(() => seen.at(-1)).toEqual([signal, signal]);
+  }
+  self!.send(ClientMessage.Ask, "4");
+  await wait(150);
+  expect(seen).toHaveLength(3);
+});
+
 test("the ghost comes out of a screen in the lobby, and the match ends when nobody is left", async () => {
   const { rooms, ends, roomId } = await gather(1);
   const [ghost, victim] = rooms;

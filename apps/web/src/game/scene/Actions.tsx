@@ -1,5 +1,5 @@
-import { canTake, type Doing, DOING_MS, GRIP, type Item, LIFT, type Part, RACKS_NEEDED } from "@night-shift/shared";
-import { exitAt, IT_BUILDING, toVec3 } from "@night-shift/shared/map";
+import { canTake, CLOSET, type Doing, DOING_MS, GRIP, type Item, type Part, RACKS_NEEDED } from "@night-shift/shared";
+import { exitAt, IT_BUILDING, liftAt } from "@night-shift/shared/map";
 import { useFrame } from "@react-three/fiber";
 import { type RefObject, useEffect, useState } from "react";
 import type { Vector3 } from "three";
@@ -11,15 +11,15 @@ import type { ActionHandle } from "../hud/ActionHint";
 import type { ChoiceHandle } from "../hud/Choice";
 import type { Controls } from "../match/controls";
 import { Errand } from "../match/errand";
+import { CLOSETS, type ClosetSpot, type Hiding } from "../match/hiding";
 import type { Grip, MatchSession, Pose, RosterEntry } from "../match/match-session";
 import type { OwnRepair } from "../match/own-repair";
 import { placeAtExit } from "../match/way-out";
 import type { RackView } from "../racks/rack-view";
 import { hasRoom } from "../things/loose-things";
 
-const STOPS = IT_BUILDING.data.elevator.stops.map(({ floor, at }) => ({ floor, at: toVec3(at) }));
-/** What the bar says while somebody stands still for something. */
-const DOING_TEXT: Readonly<Record<Exclude<Doing, "">, string>> = { eats: "กำลังกินมาม่าคัพ", escapes: "กำลังผลักประตู" };
+/** What the bar says while somebody stands still for something. Whoever gets into a closet or a lift, or out of it, sees that. */
+const DOING_TEXT: Readonly<Partial<Record<Doing, string>>> = { eats: "กำลังกินมาม่าคัพ", escapes: "กำลังผลักประตู", opens: "กำลังงัดตู้" };
 
 const isPart = (kind: Part | Item): kind is Part => kind === "usb" || kind === "lan";
 
@@ -36,6 +36,7 @@ export interface NextAction {
 
 interface ActionsProps {
   session: MatchSession;
+  hiding: Hiding;
   roster: readonly RosterEntry[];
   controls: RefObject<Controls | null>;
   next: NextAction;
@@ -52,29 +53,38 @@ interface ActionsProps {
 }
 
 /**
- * Everything that E does apart from boxes: it helps others up or kills them, picks things up, begins with a server, calls the lift, and
- * pushes a way out open. G lays things down. It has to run after the boxes, which let go of the player in every frame.
+ * Everything that E does apart from boxes: it helps others up or kills them, picks things up, begins with a server, gets into a closet
+ * or opens it as the ghost, uses the lifts, and pushes a way out open. G lays things down. It has to run after the boxes, which let go
+ * of the player in every frame.
  */
-export function Actions({ session, roster, controls, next, searches, boxes, racks, repair, eyes, hint, bar, choice }: ActionsProps) {
+export function Actions({ session, hiding, roster, controls, next, searches, boxes, racks, repair, eyes, hint, bar, choice }: ActionsProps) {
   const [now] = useState(() => ({
     self: newPose(), other: newPose(), pressed: false, drops: false,
     /** Whom on the floor they help up. */
     tends: undefined as { id: string; errand: Errand } | undefined,
     /** What they stand still for, since when, and which way they look meanwhile. */
     doing: "" as Doing, began: 0, facing: 0,
-    /** They walk up to a way out, and push it open. */
-    leaves: undefined as Errand | undefined,
+    /** They walk up to a way out or a closet, and begin with it there. */
+    goes: undefined as { errand: Errand; doing: Doing; begin: () => void } | undefined,
+    /** Their closet has made a noise. */
+    creaked: false,
   }));
 
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
-      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.code === "KeyE") now.pressed = true;
       if (event.code === "KeyG") now.drops = true;
     };
     window.addEventListener("keydown", press);
-    return () => window.removeEventListener("keydown", press);
-  }, [now]);
+    const detach = session.onClosetCreaked((id) => {
+      if (session.bodyOf(session.selfId)?.closet === id) now.creaked = true;
+    });
+    return () => {
+      window.removeEventListener("keydown", press);
+      detach();
+    };
+  }, [session, now]);
 
   // The match can end in the middle of anything, such as when the last one gets out. Then no further frame takes it off the page.
   useEffect(() => {
@@ -93,14 +103,25 @@ export function Actions({ session, roster, controls, next, searches, boxes, rack
       if (!doing) bar.current?.hide();
       Object.assign(now, { doing, began: time, facing: controls.current?.facing.yaw ?? 0 });
     }
-    if ((doing || now.leaves) && controls.current && session.readPose(session.selfId, self)) {
+    const body = session.bodyOf(session.selfId);
+    if (body?.hidden && controls.current) {
+      now.goes = undefined;
+      controls.current.guide = { x: 0, z: 0, facing: CLOSETS.get(body.closet)!.out };
+      hint.current?.show("E", now.creaked ? "ออกจากตู้ เวรดึกได้ยินเสียงตู้ลั่นแล้ว" : "ออกจากตู้");
+      if (pressed) session.stopDoing();
+      next.busy = true;
+      return;
+    }
+    now.creaked = false;
+    if ((doing || now.goes) && controls.current && session.readPose(session.selfId, self)) {
       const stops = controls.current.takeLeave();
       controls.current.guide = { x: 0, z: 0, facing: now.facing };
-      const went = now.leaves?.update(time, self, controls.current, doing === "escapes");
-      if (went === "arrives") session.escape();
+      const went = now.goes?.errand.update(time, self, controls.current, doing === now.goes.doing);
+      if (went === "arrives") now.goes!.begin();
       if (stops) session.stopDoing();
-      if (stops || went === "over") now.leaves = undefined;
-      if (doing) bar.current?.show(DOING_TEXT[doing], Math.min(1, (time - now.began) / DOING_MS[doing]));
+      if (stops || went === "over") now.goes = undefined;
+      const says = DOING_TEXT[doing];
+      if (doing && says) bar.current?.show(says, Math.min(1, (time - now.began) / DOING_MS[doing]));
       next.busy = true;
       return hint.current?.hide();
     }
@@ -124,7 +145,8 @@ export function Actions({ session, roster, controls, next, searches, boxes, rack
         return hint.current?.hide();
       }
     }
-    if (!me || me.life !== "up" || !session.readPose(me.id, self) || searches() || repair.rack) {
+    // The ghost has nothing left to do when it is beaten.
+    if (!me || me.life !== "up" || me.health === 0 || !session.readPose(me.id, self) || searches() || repair.rack) {
       next.busy = repair.rack !== "";
       return hint.current?.hide();
     }
@@ -132,27 +154,30 @@ export function Actions({ session, roster, controls, next, searches, boxes, rack
     if (drops && survives) session.drop();
     const fallen = roster.find(({ id }) => session.canTend(id));
     const exit = survives && session.finale ? exitAt(IT_BUILDING.data, self) : undefined;
+    const isOpen = exit !== undefined && session.waysOut.has(exit.id);
     // The nearest one first, so that they can choose between two that lie side by side.
     const farTo = ({ x, z }: Omit<Pose, "yaw">) => Math.hypot(x - self.x, z - self.z);
     const lying = survives ? [...session.things].filter(([, thing]) => canTake(self, thing)).sort(([, a], [, b]) => farTo(a) - farTo(b)) : [];
     const free = lying.find(([, { kind }]) => hasRoom(me, kind));
     const second = lying.find(([, { kind }]) => !isPart(kind)) ?? lying[0];
-    // A box that is still shut may stand beside a rack. What they look at counts.
-    const [id = "", thing] = (survives && inReach<RackView | SearchBox>([...racks, ...[...boxes].filter(([, box]) => !box.open)], eyes, camera.matrixWorld)) || [];
+    // A box that is still shut may stand beside a rack or a closet. What they look at counts. The ghost needs its hands for its blade after a blow, but not to use a lift.
+    const near: Iterable<[string, RackView | SearchBox | ClosetSpot]> = survives ? [...racks, ...[...boxes].filter(([, box]) => !box.open), ...CLOSETS] : me.wipes ? [] : CLOSETS;
+    const [id = "", thing] = inReach(near, eyes, camera.matrixWorld) ?? [];
     const rack = thing && racks.get(id) === thing ? atRack(id, self, time) : undefined;
-    const stop = STOPS.findIndex(({ at }) => Math.hypot(self.x - at.x, self.z - at.z) < LIFT.reach && Math.abs(self.y - at.y) < 1);
+    const closet = thing && CLOSETS.get(id) === thing ? CLOSETS.get(id) : undefined;
+    const inFront = liftAt(IT_BUILDING.data, self);
     next.busy = true;
     if (fallen) {
       // The ghost does not get to know their names.
       hint.current?.show("E", survives ? `ช่วย ${fallen.name}` : "สังหาร");
       if (!pressed || !session.readPose(fallen.id, other)) return;
-      if (survives) now.tends = { id: fallen.id, errand: new Errand({ ...self }, facingTo(self, other), time, session.ping) };
+      if (survives) now.tends = { id: fallen.id, errand: new Errand({ ...self }, facingTo(self, other), time, session.asks) };
       else session.help(fallen.id);
-    } else if (exit) {
+    } else if (isOpen) {
       hint.current?.show("E", "ผลักประตูหนีออกไป");
       if (!pressed) return;
       const { place, facing } = placeAtExit(exit.id, self);
-      now.leaves = new Errand(place, facing, time, session.ping);
+      now.goes = { errand: new Errand(place, facing, time, session.asks), doing: "escapes", begin: () => session.escape() };
     } else if (free) {
       next.offers = free[0];
       hint.current?.show("E", `หยิบ${behindThai(THING_TEXT[free[1].kind])}`);
@@ -161,14 +186,17 @@ export function Actions({ session, roster, controls, next, searches, boxes, rack
       next.busy = rack.key !== "";
       hint.current?.show(rack.key, rack.does);
       if (pressed && next.busy) repair.begin(id, self, time);
-    } else if (stop >= 0) {
-      const { lift, liftAt } = session.haunting;
-      const goes = `ชั้น ${STOPS[1 - stop]!.floor}`;
-      if (lift === "waits") hint.current?.show("E", liftAt === stop ? `ขึ้นลิฟต์ไป${goes}` : "เรียกลิฟต์");
-      else hint.current?.show("", { leaves: liftAt === stop ? `ลิฟต์กำลังจะไป${goes} ยืนรอหน้าลิฟต์` : "ลิฟต์อยู่อีกชั้น", comes: "ลิฟต์กำลังมา…", dead: "ลิฟต์ไม่มีไฟ" }[lift]);
-      if (pressed && lift === "waits") session.useLift();
-    } else {
+    } else if (closet) {
+      const says = !survives ? "เปิดตู้ดู" : !session.isClosetFree(id) ? "" : hiding.wasLeft(id, CLOSET.rests) ? undefined : "เข้าไปซ่อนในตู้";
+      next.busy = Boolean(says);
+      hint.current?.show(says ? "E" : "", says ?? "เพิ่งมีคนออกจากตู้นี้ รอสักครู่");
+      if (says === "") hint.current?.show("", "มีคนใช้ตู้นี้อยู่");
+      if (!pressed || !says) return;
+      now.goes = { errand: new Errand(closet.place, closet.out + Math.PI, time, session.asks), doing: survives ? "hides" : "opens", begin: () => session.useCloset(id) };
+    } else if (inFront) atLift(inFront, pressed);
+    else {
       next.busy = false;
+      if (exit && !second) return hint.current?.show("", "ประตูนี้ถูกปิดตาย ยังมีทางอื่นเปิดอยู่");
       // Nobody can carry two of the same part, or two items.
       if (second && isPart(second[1].kind)) hint.current?.show("", `มี${behindThai(THING_TEXT[second[1].kind])} อยู่แล้ว`);
       else if (second) {
@@ -195,6 +223,18 @@ export function Actions({ session, roster, controls, next, searches, boxes, rack
     if (grip.wants || held < GRIP.takes) return choice.current?.hide();
     // What the player wants has to get to the server before the time there is up.
     choice.current?.show((GRIP.lasts - session.ping - held) / (GRIP.lasts - GRIP.takes));
+  }
+
+  /** Calls a lift, or goes to its other floor with it. */
+  function atLift({ lift: { id, stops }, stop }: NonNullable<ReturnType<typeof liftAt>>, pressed: boolean): void {
+    const { does, at } = session.lifts.get(id)!;
+    const goal = `ชั้น ${stops[stop === 0 ? 1 : 0].floor}`;
+    const isHere = at === stop;
+    if (does === "dead") return hint.current?.show("", "ลิฟต์ไม่มีไฟ");
+    if (does === "leaves" && isHere) return hint.current?.show("", `ลิฟต์กำลังจะไป${goal} ยืนรอหน้าลิฟต์`);
+    if (does !== "waits") return hint.current?.show("", isHere ? `ลิฟต์กำลังไป${goal}` : "ลิฟต์กำลังมา…");
+    hint.current?.show("E", isHere ? `ขึ้นลิฟต์ไป${goal}` : `เรียกลิฟต์ไป${goal}`);
+    if (pressed) session.useLift();
   }
 
   /** What E does at a rack, or why it does nothing. */

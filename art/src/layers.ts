@@ -297,6 +297,31 @@ async function ceilingPanels(): Promise<Surface> {
   });
 }
 
+/** What covers the cables in the floor of a computer room: bars in a square grid over a channel that nobody has cleaned. */
+async function gratings(): Promise<Surface> {
+  const dust = await readScan("white_plaster_02");
+  const cells = 12;
+  const pitch = 0.72 / cells;
+  const [bar, hole] = [hexToLinear("#b8b09a"), hexToLinear("#1b1a16")];
+  const grain = newTexel();
+  return Surface.paint((u, v, texel) => {
+    dust.sample(u, v, grain);
+    const grit = 0.72 + 0.4 * brightness(grain[0]!, grain[1]!, grain[2]!);
+    // From the middle of the nearest bar on either axis.
+    const [x, y] = [u, v].map((at) => (((at * cells + 0.5) % 1) - 0.5) * pitch) as [number, number];
+    const [near, far] = [0.0042, 0.0062];
+    const across = Math.min(Math.abs(x), Math.abs(y));
+    const top = 1 - step(near, far, across);
+    for (let k = 0; k < 3; k++) texel[k] = (hole[k]! + (bar[k]! - hole[k]!) * top) * grit;
+    if (across > near && across < far + 0.001) {
+      if (Math.abs(x) < Math.abs(y)) texel[3] = Math.sign(x) * 0.8;
+      else texel[4] = Math.sign(y) * 0.8;
+    }
+    texel[5] = 0.62 + 0.3 * (1 - top);
+    texel[6] = 0.45 + 0.55 * top;
+  });
+}
+
 /** Sloping paving in rows that lean left and right in turn. */
 async function chevronPaving(): Promise<Surface> {
   const scan = await plainGranite();
@@ -485,6 +510,7 @@ export const LAYERS: readonly Layer[] = [
   { name: "leather", metres: square(0.6), make: () => plain("leather_white", { to: "#b2b0ab", contrast: 1.1, saturation: 0.3, relief: 1.3, rough: 0.42, roughRange: 0.8, repeat: 2 }) },
   { name: "velvet", metres: square(0.56), make: () => plain("velour_velvet", { to: "#b0a9aa", contrast: 1, saturation: 0.1, rough: 0.95, roughRange: 0.2, repeat: 2 }) },
   { name: "rubber", metres: square(2), make: () => plain("rubber_tiles", { to: "#2a2b2d", contrast: 0.9, saturation: 0.3, rough: 0.7, roughRange: 0.8 }) },
+  { name: "grating", metres: square(0.72), make: gratings },
   { name: "poplin", metres: square(0.58), make: () => plain("stretch_poplin", { to: "#e4e6e8", contrast: 1, saturation: 0.05, rough: 0.85, roughRange: 0.4, repeat: 2 }) },
   { name: "twill", metres: square(0.54), make: () => plain("denim_fabric_05", { to: "#8b8c90", contrast: 1, saturation: 0.1, rough: 0.85, roughRange: 0.4, repeat: 2 }) },
   { name: "grass", metres: square(2), make: () => plain("leafy_grass", { to: "#4f5a34", contrast: 0.9, saturation: 0.8, rough: 0.95 }) },
@@ -506,6 +532,7 @@ export const LAYERS: readonly Layer[] = [
   { name: "signs2", metres: square(1), drawn: true, make: () => signPage(1) },
   { name: "signs3", metres: square(1), drawn: true, make: () => signPage(2) },
   { name: "signs4", metres: square(1), drawn: true, make: () => signPage(3) },
+  { name: "signs5", metres: square(1), drawn: true, make: () => signPage(4) },
 ];
 
 export type { Rgb };

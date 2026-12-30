@@ -69,6 +69,8 @@ test("opening the room in a second tab moves the player there", async ({ browser
   await secondTab.goto(link);
   await secondTab.waitForFunction((expected) => window.__matchSession?.selfId === expected, id);
   await expect(player.page.getByRole("button", { name: "เล่นในแท็บนี้แทน" })).toBeVisible();
+  // It has to load the building once more, which takes as long as for anybody else.
+  await Player.of("สองแท็บ", secondTab).waitUntilInside();
   await expect(secondTab.getByText("ผู้เล่น 1/5")).toBeVisible();
 });
 

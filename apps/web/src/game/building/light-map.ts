@@ -4,7 +4,7 @@ import type { Chart, Vec3 } from "./mesh";
 // reads them, so both use the same numbers.
 
 /** Size of the light map in texels. */
-export const LIGHT_MAP = [2048, 1024] as const;
+export const LIGHT_MAP = [2048, 1152] as const;
 /** Brightest light of lamps and of the sky that can be stored, in lux, both as square roots. */
 export const LIGHT_RANGE = 160;
 export const SKY_RANGE = 44;
@@ -104,13 +104,15 @@ export function lightFrame(normal: Vec3): [along: Vec3, downwards: Vec3] {
 
 
 /**
- * Light around the people in the building, on a grid over both storeys. Every place has a
+ * Light around the people in the building, on a grid over all storeys. Every place has a
  * record: the height of the floor, its room, its three zones, and for two heights above the
  * floor how much light every zone and the sky send from each of six sides.
  */
-export const PROBES = { x: -13.5, z: 0.5, step: 1.5, columns: 32, rows: 42, storeys: 2, heights: [0.35, 1.45] } as const;
-/** Where the upper storey begins, for finding the storey that somebody is on. */
-export const UPPER_STOREY = 3;
+export const PROBES = { x: -13.5, z: 0.5, step: 1.5, columns: 32, rows: 42, storeys: 3, heights: [0.35, 1.45] } as const;
+/** From which height on somebody counts as on the second and on the third of these storeys, halfway up the stairs to it. */
+const STOREYS = [2.95, 6.8] as const;
+/** The storey of the grid that belongs to a height. */
+export const storeyAt = (y: number): number => STOREYS.filter((start) => y >= start).length;
 export const PROBE_BYTES = 2 + 4 + PROBES.heights.length * 6 * 4;
 /** The six sides, in the order in which they are stored. */
 export const PROBE_SIDES: readonly Vec3[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];

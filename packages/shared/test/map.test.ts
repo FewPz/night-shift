@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { MATCH_PLAYER_COUNT, PARTS, RACKS_PER_MATCH, SERVER_TICK_RATE } from "../src";
+import { EXITS_PER_MATCH, MATCH_PLAYER_COUNT, PARTS, RACKS_PER_MATCH, SERVER_TICK_RATE } from "../src";
 import {
-  type Door, doorsOf, SCREENS, BOX_SIZES, compileMap, FIXTURES, hasRoom, IT_BUILDING, isDoor, type MapRoom, placeAtBox, placesAtRack, type Point3, RACK_GAP, RACK_SIZE, type RackSpot, roomAt, type SearchSpot,
-  type Standing, storeyOf, toVec3, TURNS,
+  type Door, doorsOf, SCREENS, BOX_SIZES, CLOSET_SIZE, compileMap, FIXTURES, hasRoom, IT_BUILDING, isDoor, type MapRoom, placeAtBox, placeAtCloset, placesAtRack, type Point3, RACK_GAP, RACK_SIZE, type RackSpot, roomAt,
+  type SearchSpot, type Standing, storeyOf, STOREYS, toVec3, TURNS,
 } from "../src/map";
 import { GHOST_GAIT, type MoveState, MovementWorld, PLAYER_RADIUS, RESTED, RUN_SPEED, SURVIVOR_GAIT, type Vec3 } from "../src/movement";
 
@@ -13,6 +13,8 @@ const doors = data.walls.flatMap((wall) =>
     return { id, x: alongX ? at : wall.from[0], z: alongX ? wall.from[1] : at, y: wall.y + up, w };
   }),
 );
+/** The holes to crawl through, and the way through each of them. */
+const holes = data.walls.flatMap(({ from, to, y, open = [] }) => open.filter(({ kind }) => kind === "crawl").map(({ at }) => (from[1] === to[1] ? { x: at, y, z: from[1], wayX: 0, wayZ: 1 } : { x: from[0], y, z: at, wayX: 1, wayZ: 0 })));
 const dt = 1 / SERVER_TICK_RATE;
 /** Distance between the points where the tests check if a player can stand. */
 const GRID = 0.25;
@@ -20,7 +22,7 @@ const SEARCH_HEIGHT = 0.6;
 /** A rack at every place where one can stand, or at none of them. */
 const [ALL_RACKS, NO_RACKS] = [{ has: () => true }, { has: () => false }];
 let world: MovementWorld;
-/** The same building without the boxes that players search. */
+/** The same building without the boxes that players search and the closets that they hide in. */
 let cleared: MovementWorld;
 /** Every place that can be walked to from the lobby, as "column,row,height". */
 let reachable: Map<string, Vec3>;
@@ -136,7 +138,7 @@ const cuts = (before: readonly Set<string>[], after: readonly Set<string>[]) =>
 /** What everything has to keep away from, and by how many metres. */
 const KEPT: readonly [Point3, number][] = [
   ...doors.map(({ x, y, z, w }): [Point3, number] => [[x, y, z], w / 2 + 0.3]),
-  ...[...data.exits, ...data.elevator.stops].map(({ at }): [Point3, number] => [at, 2]),
+  ...[...data.exits, ...data.lifts.flatMap(({ stops }) => stops)].map(({ at }): [Point3, number] => [at, 2]),
   ...data.spawns.map(({ at }): [Point3, number] => [at, 2]),
 ];
 /** Whether something that is so wide and so deep comes too close to one of these places. */
@@ -173,7 +175,7 @@ function run(start: Point3, waypoints: readonly (readonly [number, number])[], s
 
 beforeAll(async () => {
   world = await MovementWorld.create(layout);
-  cleared = await MovementWorld.create(compileMap({ ...data, boxes: [] }).layout);
+  cleared = await MovementWorld.create(compileMap({ ...data, boxes: [], closets: [] }).layout);
   // More than there ever are, so that every one of them is looked at.
   for (const each of [world, cleared]) each.standOnly(ALL_RACKS);
   reachable = explore(toVec3(data.spawns[0]!.at));
@@ -185,11 +187,24 @@ afterAll(() => {
 
 describe("the map file", () => {
   test("has what a match needs", () => {
-    expect(data.racks).toHaveLength(12);
-    expect(data.boxes.filter(({ kind }) => kind === "general")).toHaveLength(12);
-    // Every rack of a match can get its drive and its cable.
-    expect(data.boxes.filter(({ kind }) => kind === "equipment")).toHaveLength(PARTS.length * RACKS_PER_MATCH);
-    expect(data.exits).toHaveLength(2);
+    expect(data.racks).toHaveLength(16);
+    expect(data.closets).toHaveLength(12);
+    expect(data.boxes.filter(({ kind }) => kind === "general")).toHaveLength(22);
+    // Every rack of a match can get its drive and its cable, and not all of the boxes have to be found for that.
+    expect(data.boxes.filter(({ kind }) => kind === "equipment")).toHaveLength(12);
+    expect(12).toBeGreaterThan(PARTS.length * RACKS_PER_MATCH);
+  });
+
+  test("has more ways out than a match opens, and each of them is a door in a wall of its own", () => {
+    expect(data.exits).toHaveLength(7);
+    expect(new Set(data.exits.map(({ id, stair }) => stair ?? id)).size).toBeGreaterThan(EXITS_PER_MATCH);
+    for (const { id, at } of data.exits) {
+      const door = doors.find((other) => other.id === id)!;
+      expect(Math.hypot(door.x - at[0], door.z - at[2])).toBeLessThan(1.3);
+      expect(Math.abs(door.y - at[1])).toBeLessThan(0.1);
+      // It is shut, and nobody gets through before it is pushed open.
+      expect(run(at, [[door.x * 2 - at[0], door.z * 2 - at[2]]], 1).time).toBeGreaterThanOrEqual(1);
+    }
   });
 
   test("gives every door its own id, and nothing a negative size", () => {
@@ -216,8 +231,8 @@ describe("the boxes that players search", () => {
   test("have their own ids, and those with equipment are spread over the whole building", () => {
     expect(new Set(data.boxes.map(({ id }) => id)).size).toBe(data.boxes.length);
     const rooms = data.boxes.filter(({ kind }) => kind === "equipment").map(({ at }) => roomAt(data, toVec3(at)));
-    expect(new Set(rooms.map((room) => room?.id)).size).toBeGreaterThanOrEqual(6);
-    expect(new Set(rooms.map((room) => storeyOf(room!.y))).size).toBe(3);
+    expect(new Set(rooms.map((room) => room?.id)).size).toBeGreaterThanOrEqual(10);
+    expect(new Set(rooms.map((room) => storeyOf(room!.y))).size).toBe(STOREYS);
   });
 
   test("stand flat on a floor and stick in nothing", () => {
@@ -262,13 +277,14 @@ describe("the racks", () => {
   test("have their own ids and rooms, and as many places on every storey", () => {
     for (const names of [data.racks.map(({ id }) => id), data.racks.map(({ at }) => roomAt(data, toVec3(at))?.id)]) expect(new Set(names).size).toBe(data.racks.length);
     const storeys = data.racks.map(({ at }) => storeyOf(at[1]));
-    expect([0, 1, 2].map((storey) => storeys.filter((other) => other === storey).length)).toEqual([4, 4, 4]);
+    expect(Array.from({ length: STOREYS }, (_, storey) => storeys.filter((other) => other === storey).length)).toEqual([4, 4, 4, 4]);
   });
 
   test("have as many places for people as what stands beside them leaves", () => {
     const [all, left, right] = [[true, true, true], [true, true, false], [true, false, true]];
     expect(Object.fromEntries(data.racks.map((rack) => [rack.id, placesAtRack(rack).map((place) => hasRoom(world, place))]))).toEqual({
       auditorium: all, common: right, lobby: all, "room-111": left, m21: right, m03: all, m05: left, atrium: all, inter: left, "lab-203": left, "room-209": all, pb2: right,
+      "lab-306": all, "lab-304": all, "room-322": all, pb4: all,
     });
   });
 
@@ -318,6 +334,33 @@ describe("the racks", () => {
   });
 });
 
+describe("the closets that players hide in", () => {
+  const { width, height, depth } = CLOSET_SIZE;
+  /** The ids of the closets for which something is not as it should be. */
+  const closetsWhere = (wrong: (closet: Standing) => boolean) => data.closets.filter(wrong).map(({ id }) => id);
+
+  test("have their own ids, and there are as many on every storey", () => {
+    expect(new Set(data.closets.map(({ id }) => id)).size).toBe(data.closets.length);
+    const storeys = data.closets.map(({ at }) => storeyOf(at[1]));
+    expect(Array.from({ length: STOREYS }, (_, storey) => storeys.filter((other) => other === storey).length)).toEqual([3, 3, 3, 3]);
+  });
+
+  test("stand flat on a floor and stick in nothing, with a wall right behind them", () => {
+    const [across, deep] = [spread(width / 2), spread(depth / 2)];
+    expect(closetsWhere((closet) => across.some((along) => deep.some((out) => Math.abs(cleared.raycast(beside(closet, along, 0.4, out), { x: 0, y: -1, z: 0 }, 1) - 0.4) > 0.005)))).toEqual([]);
+    expect(closetsWhere((closet) => across.some((along) => [0.02, height / 2, height].some((up) => freeFrom(closet, [along, up, -depth / 2], 1, depth) < depth)))).toEqual([]);
+    expect(closetsWhere((closet) => across.some((along) => [0.1, height].some((up) => freeFrom(closet, [along, up, -depth / 2], -1, 1) > 0.05)))).toEqual([]);
+  });
+
+  test("leave room in front of them, narrow no way to less than 1.2 metres, and are in the way of nothing", () => {
+    expect(closetsWhere((closet) => spread(width / 2).some((along) => [0.1, 1.2].some((up) => freeFrom(closet, [along, up, depth / 2], 1, 1.2) < 1.2)))).toEqual([]);
+    expect(data.closets.filter((closet) => !hasRoom(world, placeAtCloset(closet))).map(({ id }) => id)).toEqual([]);
+    expect(closetsWhere((closet) => cuts(wideWays(cleared, closet), wideWays(world, closet)))).toEqual([]);
+    const others = [...data.racks.map(({ at }): [Point3, number] => [at, 1.4]), ...data.boxes.map(({ at }): [Point3, number] => [at, 1])];
+    expect(closetsWhere((closet) => isInTheWay(closet, [width, depth], [...KEPT, ...others]))).toEqual([]);
+  });
+});
+
 test("in the line-up everybody stands on the floor with room around them, and is seen in the light", () => {
   const { survivors, ghost, camera, lamp } = data.lineUp;
   // Without a ghost, all of them are survivors until the match begins.
@@ -343,7 +386,7 @@ describe("the places at which a match begins", () => {
   test("are in other rooms, on every storey", () => {
     const rooms = data.spawns.map(({ at }) => roomAt(data, toVec3(at)));
     expect(new Set(rooms.map((room) => room?.id)).size).toBe(data.spawns.length);
-    expect(new Set(rooms.map((room) => storeyOf(room!.y))).size).toBe(3);
+    expect(new Set(rooms.map((room) => storeyOf(room!.y))).size).toBe(STOREYS);
   });
 
   test("leave room for the camera to go around whoever is there", () => {
@@ -360,15 +403,62 @@ describe("the places at which a match begins", () => {
   });
 });
 
+describe("the holes to crawl through", () => {
+  /** How far somebody has come through a hole who goes straight at it from one side. */
+  const through = ({ x, y, z, wayX, wayZ }: (typeof holes)[number], side: 1 | -1, crouch: boolean, gait = SURVIVOR_GAIT) => {
+    const state: MoveState = { x: x - wayX * side * 0.8, y: y + 0.02, z: z - wayZ * side * 0.8, vx: 0, vy: 0, vz: 0, grounded: true, ...RESTED };
+    for (let i = 0; i < 40; i++) world.step(state, { moveX: wayX * side * 127, moveZ: wayZ * side * 127, run: !crouch, crouch }, dt, [], gait);
+    return ((state.x - x) * wayX + (state.z - z) * wayZ) * side;
+  };
+
+  test("let those through who crouch, from both sides, and nobody else", () => {
+    expect(holes).toHaveLength(2);
+    for (const hole of holes) for (const side of [1, -1] as const) {
+      expect(through(hole, side, true)).toBeGreaterThan(0.6);
+      expect(through(hole, side, false)).toBeLessThan(-0.3);
+      expect(through(hole, side, true, GHOST_GAIT)).toBeLessThan(-0.3);
+    }
+  });
+
+  test("keep whoever is in them low until they are out", () => {
+    const [{ x, y, z, wayX, wayZ }] = holes as [(typeof holes)[number]];
+    const state: MoveState = { x, y: y + 0.02, z, vx: 0, vy: 0, vz: 0, grounded: true, ...RESTED, crouched: true };
+    world.step(state, { moveX: 0, moveZ: 0, run: false }, dt);
+    expect(state.crouched).toBe(true);
+    const out = { moveX: wayX * 127, moveZ: wayZ * 127, run: true };
+    for (let i = 0; i < 4; i++) world.step(state, out, dt);
+    expect(state.crouched).toBe(true);
+    for (let i = 0; i < 20; i++) world.step(state, out, dt);
+    expect(state.crouched).toBe(false);
+    expect((state.x - x) * wayX + (state.z - z) * wayZ).toBeGreaterThan(0.6);
+  });
+
+  test("spare whoever crawls a long way that the ghost has to go", () => {
+    for (const { x, y, z, wayX, wayZ } of holes) {
+      const [from, to] = [-1, 1].map((side) => ({ x: Math.round((x + wayX * side * 0.6) / GRID) * GRID, y, z: Math.round((z + wayZ * side * 0.6) / GRID) * GRID })) as [Vec3, Vec3];
+      const far = new Map([[keyOf(from), 0]]);
+      const queue = [reachable.get(keyOf(from))!];
+      for (const point of queue) for (const [dx, dz] of SIDES) for (const dy of [0, 0.5, -0.5]) {
+        const next = reachable.get(keyOf({ x: point.x + dx, y: point.y + dy, z: point.z + dz }));
+        if (!next || far.has(keyOf(next)) || Math.abs(next.y - point.y) > 0.32) continue;
+        far.set(keyOf(next), far.get(keyOf(point))! + Math.hypot(dx, dz));
+        queue.push(next);
+      }
+      expect(far.get(keyOf(to))).toBeGreaterThan(9);
+    }
+  });
+});
+
 describe("walking around", () => {
   test("every spawn, box, rack, exit and lift stop can be reached", () => {
     const inFront = ({ x, y, z }: Vec3): Point3 => [x, y, z];
     const targets: [string, Point3, number][] = [
       ...data.boxes.map((box): [string, Point3, number] => [`box ${box.id}`, inFront(placeAtBox(box)), 0.3]),
+      ...data.closets.map((closet): [string, Point3, number] => [`closet ${closet.id}`, inFront(placeAtCloset(closet)), 0.3]),
       ...data.spawns.map(({ at }, i): [string, Point3, number] => [`spawn ${i}`, at, 0.3]),
       ...data.racks.flatMap((rack) => placesAtRack(rack).filter((place) => hasRoom(world, place)).map((place, i): [string, Point3, number] => [`rack ${rack.id} ${i}`, inFront(place), 0.3])),
       ...data.exits.map(({ id, at }): [string, Point3, number] => [id, at, 0.3]),
-      ...data.elevator.stops.map(({ floor, at }): [string, Point3, number] => [`lift ${floor}`, at, 0.3]),
+      ...data.lifts.flatMap(({ id, stops }) => stops.map(({ floor, at }): [string, Point3, number] => [`${id} lift ${floor}`, at, 0.3])),
     ];
     expect(targets.filter(([, at, reach]) => nearestReachable(at) > reach).map(([name]) => name)).toEqual([]);
   });
@@ -418,6 +508,8 @@ describe("walking around", () => {
     ["the auditorium", [-7, -0.4, 30.3], [[-7, 18.8]], 0.6],
     ["the stage steps", [-12.9, -0.4, 28.9], [[-12.9, 32.4]], 0.5],
     ["the fire stairs", [10.2, 1.2, 59.3], [[0, 59.3]], 4.8],
+    ["the stairs to the third floor", [16.3, 4.8, 32], [[16.3, 42]], 8.7],
+    ["the upper fire stairs", [10.2, 4.8, 59.3], [[0, 59.3]], 8.7],
   ] as [string, Point3, [number, number][], number][])("a player can run up and down %s", (_, start, path, top) => {
     const up = run(start, path);
     expect(up.state.y).toBeCloseTo(top, 1);

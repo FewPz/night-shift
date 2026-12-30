@@ -1,6 +1,6 @@
-import { DOING_MS, RACKS_NEEDED, SCORES } from "@night-shift/shared";
+import { DOING_MS, EXITS_PER_MATCH, GHOST_FALLS_MS, RACKS_NEEDED, SCORES } from "@night-shift/shared";
 import { IT_BUILDING } from "@night-shift/shared/map";
-import { ClientMessage, type MatchResult, type MatchState, type PlayerState } from "@night-shift/shared/net";
+import { ClientMessage, type MatchResult, type MatchState, type PlayerState, ServerMessage } from "@night-shift/shared/net";
 import { matchMaker } from "colyseus";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { gather, getReady, startGameServer } from "./setup";
@@ -11,6 +11,7 @@ vi.mock("@night-shift/shared", async (original) => ({
   INTRO_MS: 100,
   LAST_BREATH_MS: 300,
   DOING_MS: { eats: 600, escapes: 600 },
+  GHOST_FALLS_MS: 500,
 }));
 
 let server: Awaited<ReturnType<typeof startGameServer>>;
@@ -31,19 +32,31 @@ async function play(survivors: number) {
   return { ...match, state, ghost: everybody[0]!, people: everybody.slice(1) };
 }
 const repair = (state: MatchState, count: number) => [...state.racks.values()].forEach((rack, i) => (rack.needs = i < count ? "nothing" : "usb"));
+/** The ways out of this match, once enough servers run, and the others. */
+const waysOut = (state: MatchState) => {
+  const open = IT_BUILDING.data.exits.filter(({ id }) => state.waysOut.has(id));
+  return [open, IT_BUILDING.data.exits.filter((exit) => !open.includes(exit))] as const;
+};
 const goTo = (player: PlayerState, [x, y, z]: readonly [number, number, number]) => Object.assign(player, { x, y, z });
 const outcome = (results: MatchResult[]) => results.map(({ end, players }) => [end, players.map(({ life, score }) => [life, score])]);
 
 test("whoever stands at a way out for long enough is out, once enough servers run", async () => {
   const { rooms, results, state, people: [first, second] } = await play(2);
-  const [exit, other] = IT_BUILDING.data.exits;
-  goTo(first!, exit!.at);
+  goTo(first!, IT_BUILDING.data.exits[0]!.at);
   first!.item = "coffee";
   repair(state, RACKS_NEEDED - 1);
   rooms[1]!.send(ClientMessage.Escape);
   await wait(150);
-  expect(first!.doing).toBe("");
+  expect([first!.doing, state.waysOut.size]).toEqual(["", 0]);
   repair(state, RACKS_NEEDED);
+  await expect.poll(() => rooms[1]!.state.waysOut.size).toBe(EXITS_PER_MATCH);
+  const [[exit, other], [shut]] = waysOut(state);
+  // Not at one of those that stay shut.
+  goTo(first!, shut!.at);
+  rooms[1]!.send(ClientMessage.Escape);
+  await wait(150);
+  expect(first!.doing).toBe("");
+  goTo(first!, exit!.at);
   // Not from somewhere else, and only for as long as they stay.
   rooms[2]!.send(ClientMessage.Escape);
   rooms[1]!.send(ClientMessage.Escape);
@@ -61,6 +74,7 @@ test("whoever stands at a way out for long enough is out, once enough servers ru
   rooms[2]!.send(ClientMessage.Escape);
   await expect.poll(() => outcome(results), { timeout: DOING_MS.escapes + 1000 }).toEqual([["escaped", [["up", 0], ["escaped", SCORES.escape], ["escaped", SCORES.escape]]]]);
   await expect.poll(() => rooms[1]!.state.phase).toBe("waiting");
+  expect(state.waysOut.size).toBe(0);
   expect(rooms[1]!.state.players.get(rooms[1]!.sessionId)!.life).toBe("up");
 });
 
@@ -70,9 +84,21 @@ test("nobody is left to help when the others are out", async () => {
   second!.life = "down";
   await rooms[3]!.leave();
   await expect.poll(() => third!.life).toBe("dead");
-  goTo(first!, IT_BUILDING.data.exits[0]!.at);
+  await expect.poll(() => state.waysOut.size).toBe(EXITS_PER_MATCH);
+  goTo(first!, waysOut(state)[0][0]!.at);
   rooms[1]!.send(ClientMessage.Escape);
   await expect.poll(() => outcome(results), { timeout: DOING_MS.escapes + 1000 }).toEqual([["escaped", [["up", 2 * SCORES.kill], ["escaped", SCORES.escape], ["dead", 0], ["dead", 0]]]]);
+});
+
+test("only whom the ghost sees is chased", async () => {
+  const { ghost, people: [first, second] } = await play(2);
+  goTo(ghost, [14, 0, 28]);
+  goTo(first!, [14, 0, 25]);
+  goTo(second!, IT_BUILDING.data.exits[0]!.at);
+  await expect.poll(() => [ghost.sees, first!.chased, second!.chased]).toEqual([true, true, false]);
+  // Now it is behind the ghost.
+  goTo(first!, [14, 0, 31]);
+  await expect.poll(() => [ghost.sees, first!.chased, second!.chased]).toEqual([false, false, false]);
 });
 
 test("survivors who defeat the ghost with what they carry win the match", async () => {
@@ -95,7 +121,35 @@ test("survivors who defeat the ghost with what they carry win the match", async 
   repair(state, RACKS_NEEDED);
   second!.life = "escaped";
   ghost.health = 30;
-  await throwMouse().catch(() => {});
-  await expect.poll(() => outcome(results)).toEqual([["ghost-beaten", [["up", 0], ["up", SCORES.victory], ["escaped", SCORES.escape]]]]);
+  // Nobody gets out any more once it falls.
+  const [exit] = waysOut(state)[0];
+  second!.life = "up";
+  goTo(second!, exit!.at);
+  rooms[2]!.send(ClientMessage.Escape);
+  await expect.poll(() => second!.doing).toBe("escapes");
+  await throwMouse();
+  expect([ghost.health, results.length]).toEqual([0, 0]);
+  expect(second!.doing).toBe("");
+  rooms[2]!.send(ClientMessage.Escape);
+  await wait(100);
+  expect([second!.doing, state.phase]).toEqual(["", "playing"]);
+  second!.life = "escaped";
+  await expect.poll(() => outcome(results), { timeout: GHOST_FALLS_MS + 1000 }).toEqual([["ghost-beaten", [["up", 0], ["up", SCORES.victory], ["escaped", SCORES.escape]]]]);
   expect(ghost.health).toBe(300);
+});
+
+test("a ghost that leaves while it falls is beaten all the same", async () => {
+  const { rooms, state, ghost, people: [first] } = await play(1);
+  const results: MatchResult[] = [];
+  rooms[1]!.onMessage(ServerMessage.MatchOver, (result: MatchResult) => results.push(result));
+  repair(state, RACKS_NEEDED);
+  goTo(ghost, [14, 0, 26]);
+  goTo(first!, [14, 0, 28]);
+  await wait(500);
+  ghost.health = 1;
+  first!.item = "mouse";
+  rooms[1]!.send(ClientMessage.Use, { yaw: 0, delay: 50 });
+  await expect.poll(() => ghost.health).toBe(0);
+  await rooms[0]!.leave();
+  await expect.poll(() => outcome(results)).toEqual([["ghost-beaten", [["dead", 0], ["up", SCORES.victory]]]]);
 });

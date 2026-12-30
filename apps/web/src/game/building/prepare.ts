@@ -4,7 +4,7 @@ import { type Building, buildBuilding } from "./build";
 import type { GlassLook } from "./glass";
 import { hexToLinear } from "./finishes";
 import { type Cell, LIGHT_MAP, packCharts } from "./light-map";
-import { add, cross, type Pane, scale, unit, type Vec3 } from "./mesh";
+import { add, cross, type OnItsOwn, type Pane, scale, unit, type Vec3 } from "./mesh";
 import { damage } from "./damage";
 import { STAINS } from "./haunting";
 import { spaceAt } from "./spaces";
@@ -12,11 +12,10 @@ import { spill } from "./stains";
 
 // Turns the building and its light into the numbers that the graphics card reads.
 
-/** One draw call: everything of one room that is lit in the same way, or a server rack. */
-export interface DrawData {
+/** One draw call: everything of one room that is lit in the same way, or what is drawn on its own. */
+export interface DrawData extends OnItsOwn {
   room: number;
   charted: boolean;
-  rack?: number | undefined;
   position: Float32Array;
   /** Direction, and how much the vertex is in a corner. */
   normal: Int16Array;
@@ -75,24 +74,33 @@ export function markOf({ charts, things, meshes }: Building): [charts: number, t
 }
 
 const MARK_BYTES = 24;
+/** Numbers for every vertex: light of the three zones and the sky. */
+const AMOUNTS = 4;
 
-export function writeLight(mark: readonly number[], ...lists: readonly Uint8Array[]): Uint8Array {
-  const file = new Uint8Array(MARK_BYTES + lists.reduce((sum, { length }) => sum + length, 0));
+/** `zones` has the three zones of every chart, and then of every thing. */
+export function writeLight(mark: readonly number[], zones: Uint8Array, vertices: Uint8Array, corners: Uint8Array): Uint8Array {
+  const file = new Uint8Array(MARK_BYTES + zones.length + vertices.length + corners.length);
   new Float32Array(file.buffer, 0, 6).set(mark);
-  let at = MARK_BYTES;
-  for (const list of lists) {
-    file.set(list, at);
-    at += list.length;
-  }
+  file.set(zones, MARK_BYTES);
+  // All numbers of one kind stand together, because they pack better that way.
+  const [first, count] = [MARK_BYTES + zones.length, corners.length];
+  for (let k = 0; k < AMOUNTS; k++) for (let i = 0; i < count; i++) file[first + k * count + i] = vertices[i * AMOUNTS + k]!;
+  file.set(corners, first + vertices.length);
   return file;
 }
 
 export function readLight(file: ArrayBuffer): StoredLight {
   const mark = [...new Float32Array(file, 0, 6)];
-  const [charts, things, vertices] = mark as [number, number, number];
+  const [charts, things, count] = mark as [number, number, number];
   let at = MARK_BYTES;
   const next = (length: number) => new Uint8Array(file, (at += length) - length, length);
-  return { mark, charts: next(charts * 3), things: next(things * 3), vertices: next(vertices * 4), corners: next(vertices) };
+  const zones = { charts: next(charts * 3), things: next(things * 3) };
+  const vertices = new Uint8Array(count * AMOUNTS);
+  for (let k = 0; k < AMOUNTS; k++) {
+    const amounts = next(count);
+    for (let i = 0; i < count; i++) vertices[i * AMOUNTS + k] = amounts[i]!;
+  }
+  return { mark, ...zones, vertices, corners: next(count) };
 }
 
 /** Light only fits the building that it was made for. */
@@ -121,7 +129,7 @@ export function prepare(map: CompiledMap, light: StoredLight, cells: readonly Ce
 
   let vertex = 0;
   const meshes = building.meshes.map((mesh): DrawData => {
-    const { room, charted, rack, position, normal, uv, tint, look, owner, place, index } = mesh;
+    const { room, charted, rack, leaf, chain, lift, position, normal, uv, tint, look, owner, place, index } = mesh;
     const count = owner.length;
     const zones = new Uint8Array(count * 4);
     const from = charted ? light.charts : light.things;
@@ -157,15 +165,17 @@ export function prepare(map: CompiledMap, light: StoredLight, cells: readonly Ce
       vertex += count;
     }
     return {
-      room, charted, rack, position, normal, uv, tint, look, zones, light: stored,
+      room, charted, rack, leaf, chain, lift, position, normal, uv, tint, look, zones, light: stored,
       index: count < 65536 ? Uint16Array.from(index) : index,
     };
   });
+  const spilled = [...damage(map.data), ...STAINS];
+  const [still, sliding] = [meshes.filter(({ rack, leaf, chain, lift }) => (rack ?? leaf ?? chain ?? lift) === undefined), meshes.filter(({ lift }) => lift !== undefined)];
   return {
     meshes,
     glass: prepareGlass(map, building.panes, cells),
-    // Nothing is spilled on a rack, because it would hang in the air whenever that is not there.
-    stains: spill([...damage(map.data), ...STAINS], meshes.filter(({ rack }) => rack === undefined), building.panes),
+    // Nothing is spilled on what is not always there, because it would hang in the air then. What is on the leaves of the lifts slides aside with them.
+    stains: [...spill(spilled, still, building.panes), ...sliding.flatMap((mesh) => spill(spilled, [mesh], []).map((stain) => ({ ...stain, lift: mesh.lift })))],
     air: airOf(map, building.lamps, building.panes),
   };
 }

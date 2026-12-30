@@ -44,6 +44,16 @@ const blades = (seconds: number, speed: (t: number) => number): Wave =>
     [by(tone(seconds, (t) => 353 * speed(t)), (t) => speed(t) ** 3), 0.012],
   );
 
+/** A thin sheet of steel is struck: it rings with pitches that do not belong together, and moves air. */
+const sheet = (hz: number, rings: number): Wave =>
+  add(rings * 9, [knock(hz, rings, [1, 1.59, 2.14, 2.65, 3.6, 4.9])], [thump(hz * 0.36, rings * 0.6), 0.8], [burst("low", hz * 7, rings * 0.16), 1.1]);
+/** Hinges that nobody has oiled for years stick and slip. */
+function squeaks(seconds: number, hz: number, loud: (t: number) => number): Wave {
+  const [sticks, turns] = [wavers(seconds, 55), wavers(seconds, 6)];
+  const cry = tone(seconds, (t) => hz * (1 + 0.24 * turns(t) + (0.25 * t) / seconds), (n) => tanh(3 * sin(2 * PI * n)));
+  return filter(by(cry, (t) => loud(t) * (0.1 + 0.9 * between(0.25, 0.6, sticks(t)))), "band", hz * 2.3, 1.6);
+}
+
 const beep = (hz: number, seconds: number) => by(tone(seconds, hz, (turns) => tanh(1.3 * sin(2 * PI * turns))), (t) => min(1, t / 0.006, (seconds - t) / 0.02));
 
 /** Everything that code can make as well as a microphone. `static`, `lift-moves`, `server-runs`, `wind`, `room`, `lamp` and `alarm` can be repeated without a seam. */
@@ -98,6 +108,29 @@ export const EFFECTS = {
       return finish(add(0.6, [filter(scrape, "band", (t) => 480 + 500 * slow(t), 0.9)], [filter(scrape, "high", 2600), 0.1], [plugs, 0.05]), { from: 0.03, to: 0.08 });
     }),
   swing: () => takes(2, (n) => finish(filter(by(hiss(0.36), (t) => swells(0.12, 0.055)(t)), "band", (t) => 480 + (1300 + 200 * n) * swells(0.11, 0.06)(t), 1.5), { from: 0.02, to: 0.06 })),
+  // A wet hand along steel, which rings the higher the shorter it gets.
+  wipe: () =>
+    takes(2, (n) => {
+      const [wet, rough] = [wavers(0.65, 32), wavers(0.65, 90)];
+      const slides = by(hiss(0.65), (t) => between(0, 0.1, t) * between(0.63, 0.5, t) * (0.35 + 0.65 * wet(t)) * (0.6 + 0.4 * rough(t)));
+      const rings = tone(0.65, (t) => 1900 + 160 * n + 1300 * (t / 0.65) ** 1.5);
+      return finish(add(0.65, [filter(slides, "band", (t) => 700 + 1100 * (t / 0.65), 1.4)], [filter(slides, "high", 3600), 0.16], [by(rings, (t) => between(0.05, 0.3, t) * between(0.64, 0.55, t) * rough(t) ** 2), 0.05]), { from: 0.02, to: 0.06 });
+    }),
+  flick: () =>
+    takes(2, (n) => {
+      const whips = filter(by(hiss(0.5), swells(0.13, 0.035)), "band", (t) => 700 + (1700 + 250 * n) * swells(0.13, 0.05)(t), 1.4);
+      const drops = scatter(0.5, 9, () => some(0.2, 0.44), () => bubble(some(700, 1500), some(0.004, 0.009)), () => some(0.3, 1));
+      return finish(add(0.5, [whips], [drops, 0.3]), { from: 0.02, to: 0.05 });
+    }),
+  // Knees and body hit the floor at 0.88 and 1.5 seconds, as `figure/defeat.ts` lets them, and its screen dies meanwhile.
+  collapse: () => {
+    const long = 2.7;
+    const [rough, slow, breaks] = [wavers(long, 60), wavers(long, 7), wavers(long, 15)];
+    const dies = filter(by(tone(long, (t) => 120 * exp(-t / 1.6) + 6 * breaks(t), (turns) => tanh(4 * sin(2 * PI * turns))), (t) => between(0, 0.05, t) * between(2.1, 0.9, t) * (0.35 + 0.65 * breaks(t))), "low", (t) => 1500 * exp(-t / 1.1) + 160);
+    const sinks = filter(by(hiss(long), (t) => between(1.55, 1.9, t) * between(2.65, 2.2, t) * (0.3 + rough(t) ** 2)), "band", (t) => 320 + 260 * slow(t), 1);
+    const rattles = scatter(long, 24, () => some(1.45, 1.95), () => knock(some(900, 2700), 0.004), (t) => exp(-(t - 1.45) / 0.18));
+    return [finish(add(long, [dies, 0.3], [thump(58, 0.07), 0.8, 0.86], [burst("low", 700, 0.03), 0.5, 0.86], [thump(43, 0.13, 1.1), 1.2, 1.48], [burst("low", 950, 0.045), 0.9, 1.48], [rattles, 0.25], [sinks, 0.7]), { to: 0.3 })];
+  },
   cables: () =>
     takes(2, (n) => {
       const flutter = wavers(0.8, 48);
@@ -188,6 +221,25 @@ export const EFFECTS = {
     return [finish(add(2.5, [roar, 1.5], [crackles, 0.55]), { from: 0.02, to: 0.15 })];
   },
 
+  // The closets that people hide in.
+  "closet-opens": () => takes(2, (n) => finish(add(0.75, [knock(1350 + 130 * n, 0.005), 0.45], [sheet(205 + 15 * n, 0.02), 0.4, 0.015], [squeaks(0.6, 560 + 70 * n, swells(0.2, 0.12)), 0.3, 0.03]), { to: 0.1 })),
+  "closet-shuts": () => takes(2, (n) => finish(add(0.7, [squeaks(0.2, 690, swells(0.07, 0.05)), 0.14], [sheet(172 + 12 * n, 0.045), 1, 0.12], [knock(1180 + 90 * n, 0.006), 0.4, 0.2]), { to: 0.12 })),
+  "closet-rattles": () => {
+    const blows = [0, 0.13, 0.2, 0.34, 0.45, 0.52, 0.64].map((at) => [sheet(some(165, 215), some(0.018, 0.03)), some(0.45, 1), at] as const);
+    return [finish(add(1, ...blows, [scatter(0.8, 18, () => some(0, 0.72), () => knock(some(1100, 2400), 0.004)), 0.2]), { to: 0.1 })];
+  },
+  "closet-bursts": () => {
+    const loose = scatter(1, 20, () => 0.03 + 0.7 * random() ** 1.7, () => knock(some(900, 2600), some(0.003, 0.007)), (t) => exp(-t / 0.25));
+    // They fly open, and hit the wall beside them.
+    return [finish(add(1.3, [burst("low", 3000, 0.012), 1.2], [thump(58, 0.07), 1.1], [sheet(148, 0.085)], [sheet(186, 0.06), 0.8, 0.11], [sheet(163, 0.05), 0.4, 0.27], [loose, 0.3]), { to: 0.25 })];
+  },
+  "closet-creaks": () => {
+    // Steel gives way under somebody's weight, with a crack, and swings back.
+    const groans = squeaks(1.9, 215, (t) => swells(0.55, 0.3)(t) + 0.6 * swells(1.35, 0.2)(t));
+    const cracks = add(2.4, [sheet(118, 0.12), 0.9, 0.2], [sheet(131, 0.09), 0.6, 1.15]);
+    return [finish(add(2.6, [groans, 0.6], [cracks], [echo(cracks, 1.8, 1700), 0.3]), { from: 0.02, to: 0.4 })];
+  },
+
   // Servers.
   spark: () =>
     takes(2, () => {
@@ -208,6 +260,14 @@ export const EFFECTS = {
   refused: () => [finish(add(0.15, [knock(310, 0.012, [1, 1.5])], [burst("low", 700, 0.01), 0.7]))],
 
   // The building.
+  "chain-falls": () =>
+    takes(2, () => {
+      const link = () => knock(some(1900, 4400), some(0.006, 0.018), [1, 1.43, 2.17]);
+      // The padlock springs open, the links run over the bar, and all of it comes down in a heap.
+      const runs = scatter(0.5, 15, () => some(0.02, 0.4), link, (t) => 0.25 + 1.2 * t);
+      const lands = scatter(1.1, 34, () => 0.39 + 0.42 * random() ** 2.4, link, (t) => exp(-(t - 0.39) / 0.16));
+      return finish(add(1.3, [knock(1240, 0.014, [1, 1.6, 2.4]), 0.7], [runs, 0.4], [lands], [thump(135, 0.03), 0.7, 0.39], [knock(870, 0.02, [1, 1.52, 2.6]), 0.8, 0.41]), { to: 0.2 });
+    }),
   wind: () => {
     const [blows, whistles, turns] = [wavers(17, 0.45), wavers(17, 0.6), wavers(17, 0.9)];
     const gusts = filter(filter(by(hiss(17), (t) => 0.25 + 0.75 * blows(t) ** 1.5), "low", (t) => 180 + 420 * blows(t)), "high", 70);

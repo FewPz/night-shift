@@ -42,7 +42,7 @@ export class Cast {
   }
 
   ghost(number: number): NightShift {
-    return new NightShift(this.nightShift, this.uniforms, this.light, number, this.bursts);
+    return new NightShift(this.nightShift, this.uniforms, this.light, number, this.bursts, this.blood);
   }
 }
 

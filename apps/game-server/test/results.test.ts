@@ -102,15 +102,14 @@ test("a room works on while the api does not answer", async () => {
 });
 
 test("a match is cancelled when the server stops", async () => {
-  api.got.length = 0;
-  const { roomId, start } = await gather(["ghost", "a"]);
+  const { roomId, start } = await gather(["last ghost", "z"]);
   await start();
   matchMaker.getLocalRoomById(roomId).onBeforeShutdown();
-  await expect.poll(() => api.got.length).toBe(1);
+  // What the api has refused in another test may come once more in the meantime.
+  const sent = () => api.got.map(({ record }) => [record.end, fates(record)] as const).filter(([, [ghost]]) => ghost![0] === "last ghost");
+  await expect.poll(() => sent().length).toBe(1);
   await wait(200);
-  expect(api.got.map(({ record }) => [record.end, fates(record)])).toEqual([
-    ["ghost-left", [["ghost", "ghost", "up", 0], ["a", "survivor", "up", 0]]],
-  ]);
+  expect(sent()).toEqual([["ghost-left", [["last ghost", "ghost", "up", 0], ["z", "survivor", "up", 0]]]]);
 });
 
 const record: MatchRecord = {

@@ -2,7 +2,7 @@ import { IT_BUILDING } from "@night-shift/shared/map";
 import { PLAN_SHEET } from "../../../apps/web/src/game/building/plan-sheet";
 import type { Item } from "./kit";
 
-// The escape plan in the corridors, drawn from the walls of the map. It shows both floors
+// The escape plan in the corridors, drawn from the walls of the map. It shows all floors
 // beside each other, north at the top.
 
 const { data } = IT_BUILDING;
@@ -11,10 +11,10 @@ const n = (value: number) => value.toFixed(2);
 const area = ([x0, x1]: Span, [z0, z1]: Span, look: string) => `<rect x="${n(x0)}" y="${n(z0)}" width="${n(x1 - x0)}" height="${n(z1 - z0)}" ${look}/>`;
 
 const TINTS: readonly (readonly [test: RegExp, color: string])[] = [
-  [/^toilet/, "#cfe3ee"], [/^(m0|m2|20|pb)/, "#f3e7b5"], [/^(auditorium|common|inter|111|creative|peer)/, "#e4ecd2"], [/^(m1|227)/, "#f1dccb"],
+  [/^toilet/, "#cfe3ee"], [/^(m0|m2|20|30|pb)/, "#f3e7b5"], [/^(auditorium|common|inter|111|creative|peer)/, "#e4ecd2"], [/^(m1|227|31|32|33)/, "#f1dccb"],
 ];
 const LABELS: Record<string, string> = {
-  common: "107", auditorium: "หอประชุม", inter: "211", creative: "LAB 2", pb1: "PB 1", pb2: "PB 2", lobby: "โถง", "toilet-1": "WC", "toilet-m": "WC", "toilet-2": "WC", m13: "", m15: "M15", m17: "", m19: "M19",
+  common: "107", auditorium: "หอประชุม", inter: "211", creative: "LAB 2", pb1: "PB 1", pb2: "PB 2", pb4: "PB 4", 313: "313-315", 325: "324-325", 332: "332-333", 322: "", lobby: "โถง", "toilet-1": "WC", "toilet-m": "WC", "toilet-2": "WC", "toilet-3": "WC", m13: "", m15: "M15", m17: "", m19: "M19",
 };
 const UNNAMED = /corridor|passage|foyer|atrium|stairs|hall|balcony|peer/;
 
@@ -37,7 +37,12 @@ const FLOORS: readonly Floor[] = [
   {
     title: "ชั้น 2", levels: [4.7, 5],
     routes: [[[10.5, 3], [10.5, 60]], [[23.5, 31.5], [23.5, 52.1], [12.6, 52.1]], [[14.5, 27], [12, 29]], [[14, 16], [12, 17.5]]],
-    exits: [[10.5, 65.4, "ทางหนีไฟ"]],
+    exits: [[10.5, 65.4, "ทางหนีไฟ"], [10.5, -3.1, "ทางหนีไฟ"]],
+  },
+  {
+    title: "ชั้น 3", levels: [8.6, 8.9],
+    routes: [[[10.5, 29], [10.5, 60]], [[10.5, 24], [10.5, 2]], [[23.5, 15.5], [23.5, 52.1], [12.6, 52.1]], [[14.5, 27], [12, 28]], [[16.3, 43], [12, 44.2]]],
+    exits: [[10.5, 65.4, "ทางหนีไฟ"], [10.5, -3.1, "ทางหนีไฟ"]],
   },
 ];
 
@@ -85,7 +90,7 @@ function drawFloor({ title, levels: [low, high], routes, exits }: Floor): string
   const doors = exits.map(([x, z, name]) => `<rect x="${x - 4.4}" y="${z - 1.5}" width="8.8" height="2.7" fill="#12924f"/><text x="${x}" y="${z + 0.5}" font-size="1.85" font-weight="700" text-anchor="middle" fill="#fff">${name}</text>`);
   const tools = data.fixtures.filter(({ kind, y }) => (kind === "extinguisher" || kind === "hoseCabinet") && here(y)).map(({ kind, at: [x, z] }) =>
     kind === "extinguisher" ? `<circle cx="${x}" cy="${z}" r=".85" fill="#c4201c"/>` : `<rect x="${x - 0.8}" y="${z - 0.8}" width="1.6" height="1.6" fill="#c4201c"/>`);
-  return `<g><text x="10" y="-3.2" font-size="3.2" font-weight="700" text-anchor="middle" fill="#24282c">${title}</text>
+  return `<g><text x="24" y="-2" font-size="3.2" font-weight="700" text-anchor="middle" fill="#24282c">${title}</text>
     ${[...floor, ...rooms, ...shafts].join("")}<g fill="none">${stairs.join("")}</g><g fill="none" stroke="#24282c" stroke-linecap="square">${walls.join("")}</g><g fill="none">${holes.join("")}${glass.join("")}</g>${ways.join("")}${names.join("")}${tools.join("")}${doors.join("")}</g>`;
 }
 
@@ -97,13 +102,13 @@ const legend = [
 ] as const;
 
 export const PLAN: Item = {
-  name: "plan", size: [1.05, 0.75], density: 500, unit: 0.01, rough: 0.28,
+  name: "plan", size: [1.35, 0.75], density: 460, unit: 0.01, rough: 0.28,
   html: `<div class="full" style="background:#eceae2">
     <svg viewBox="0 0 ${PLAN_SHEET.size.join(" ")}" class="full" style="width:100%;height:100%">
-      <rect width="126" height="9.4" fill="#0f7f45"/><text x="3" y="6.7" font-size="5.6" font-weight="700" fill="#fff">แผนผังอาคารและเส้นทางหนีไฟ</text><text x="123" y="6.4" font-size="3.5" text-anchor="end" fill="#fff">FIRE ESCAPE PLAN</text>
-      <g transform="translate(${PLAN_SHEET.lower.join(" ")}) scale(${PLAN_SHEET.scale})">${drawFloor(FLOORS[0]!)}</g>
-      <g transform="translate(${PLAN_SHEET.upper.join(" ")}) scale(${PLAN_SHEET.scale})">${drawFloor(FLOORS[1]!)}<path d="${SCRATCHES}" stroke="#efeee8" stroke-width=".34" fill="none"/><path d="${SCRATCHES}" transform="translate(.22 .16)" stroke="#8c8a80" stroke-width=".12" fill="none"/></g>
-      <g transform="translate(103.4 57)">${legend.map(([icon, text], i) => `<g transform="translate(0 ${i * 4.1})">${icon}<text x="5" y="1" font-size="2.7" fill="#24282c">${text}</text></g>`).join("")}
+      <rect width="162" height="9.4" fill="#0f7f45"/><text x="3" y="6.7" font-size="5.6" font-weight="700" fill="#fff">แผนผังอาคารและเส้นทางหนีไฟ</text><text x="159" y="6.4" font-size="3.5" text-anchor="end" fill="#fff">FIRE ESCAPE PLAN</text>
+      ${FLOORS.map((floor, i) => `<g transform="translate(${PLAN_SHEET.floors[i]!.join(" ")}) scale(${PLAN_SHEET.scale})">${drawFloor(floor)}</g>`).join("")}
+      <g transform="translate(${PLAN_SHEET.floors[1].join(" ")}) scale(${PLAN_SHEET.scale})"><path d="${SCRATCHES}" stroke="#efeee8" stroke-width=".34" fill="none"/><path d="${SCRATCHES}" transform="translate(.22 .16)" stroke="#8c8a80" stroke-width=".12" fill="none"/></g>
+      <g transform="translate(141.2 57)">${legend.map(([icon, text], i) => `<g transform="translate(0 ${i * 4.1})">${icon}<text x="5" y="1" font-size="2.7" fill="#24282c">${text}</text></g>`).join("")}
         <text x="-.4" y="19.4" font-size="2.7" font-weight="700" fill="#24282c">จุดรวมพล</text><text x="-.4" y="22.9" font-size="2.7" fill="#24282c">ลานหน้าอาคาร</text><text x="-.4" y="28.4" font-size="2.2" fill="#54585c">ห้ามใช้ลิฟต์</text></g>
     </svg></div>`,
 };

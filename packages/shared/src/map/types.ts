@@ -15,11 +15,11 @@ export type Direction = "north" | "south" | "east" | "west";
 export type Material =
   // Floors
   | "granite" | "blackGranite" | "blueGranite" | "creamTile" | "beigeTile" | "washTile"
-  | "tealTile" | "yellowTile" | "orangeTile" | "brownTile" | "greyPlank" | "palePlank" | "woodPlank"
+  | "tealTile" | "yellowTile" | "orangeTile" | "brownTile" | "skyTile" | "grating" | "greyPlank" | "palePlank" | "woodPlank"
   | "redPlank" | "chevron" | "whiteStone" | "concrete" | "blackMat"
   // Walls
-  | "wall" | "mint" | "slate" | "parapet" | "skyBlue" | "yellow" | "blue" | "orangeRed" | "brown"
-  | "navy" | "wainscot" | "cladding" | "blackStone" | "marble" | "orange" | "bareConcrete"
+  | "wall" | "mint" | "slate" | "parapet" | "skyBlue" | "yellow" | "blue" | "brightBlue" | "orangeRed" | "brown"
+  | "navy" | "steelBlue" | "brownWood" | "wainscot" | "cladding" | "blackStone" | "marble" | "orange" | "bareConcrete"
   // Ceilings
   | "ceiling" | "gridCeiling" | "darkCeiling" | "coveBlue" | "ledBlue"
   | "glass";
@@ -63,7 +63,11 @@ export interface Ramp {
 
 export type OpeningKind =
   | "glassDoor" | "steelDoor" | "woodDoor" | "autoDoor" | "doorway" | "niche"
-  | "window" | "wideWindow" | "shopWindow" | "galleryWindow" | "clerestory";
+  /** The door of a room that nobody gets into. */
+  | "shutDoor"
+  /** A hole that only somebody who crouches fits through. */
+  | "crawl"
+  | "window" | "wideWindow" | "tallWindow" | "shopWindow" | "galleryWindow" | "colorWindow" | "clerestory";
 
 export interface Opening {
   /** Middle of the opening, as a coordinate on the wall's own axis. */
@@ -198,6 +202,20 @@ export interface RackSpot {
   facing: Direction;
 }
 
+/** A steel cupboard that somebody can hide in. It stands against a wall. */
+export interface Closet extends Standing {
+  id: string;
+}
+
+/** A way out of the building. Only some of them can be opened in a match. */
+export interface Exit {
+  id: string;
+  name: string;
+  at: Point3;
+  /** Those that lead to the same stairs outside. No more than one of them is ever open. */
+  stair?: string;
+}
+
 /** Where somebody stands and which way they look. */
 export interface Standing {
   at: Point3;
@@ -215,6 +233,17 @@ export interface LineUp {
   lamp: Readonly<Record<Role, { at: Point3; look: Point3 }>>;
 }
 
+/** Where people stand in front of the door of a lift, and which floor that is. */
+export interface LiftStop {
+  floor: string;
+  at: Point3;
+}
+/** It only goes between two floors, so that whoever is at one of its stops can only go to the other one. */
+export interface Lift {
+  id: string;
+  stops: readonly [lower: LiftStop, upper: LiftStop];
+}
+
 export interface MapData {
   name: string;
   slabs: readonly Slab[];
@@ -230,10 +259,11 @@ export interface MapData {
   pictures: readonly Picture[];
   /** Listed from specific to general: the first one that contains a point names it. */
   rooms: readonly MapRoom[];
-  elevator: { stops: readonly { floor: string; at: Point3 }[] };
+  lifts: readonly Lift[];
   racks: readonly RackSpot[];
-  exits: readonly { id: string; name: string; at: Point3 }[];
+  exits: readonly Exit[];
   boxes: readonly SearchSpot[];
+  closets: readonly Closet[];
   /** Where somebody can be when a match begins. Chance picks another one for everybody, so there are more than players. */
   spawns: readonly Standing[];
   lineUp: LineUp;

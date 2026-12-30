@@ -155,7 +155,7 @@ for (const pictures of [60, 30]) {
         if (hips) expect(Math.abs(y - hips) * pictures).toBeLessThan(2.4);
         hips = y;
       }, lost);
-      // In radians a second. The knee of somebody who runs does 26.
+      // In radians a second. The knee of somebody who runs does 29.
       expect(fastest).toBeLessThan(30);
     }
   });

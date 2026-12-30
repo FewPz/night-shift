@@ -1,7 +1,7 @@
 import { IT_BUILDING } from "@night-shift/shared/map";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { RefObject } from "react";
-import { Color, type Object3D, Vector3 } from "three";
+import { Color, MathUtils, type Object3D, Vector3 } from "three";
 import { tellOf, THING_TEXT } from "../../lib/thing-text";
 import type { SearchBox } from "../boxes/search-box";
 import type { LabelHandle } from "../hud/ThingLabel";
@@ -16,8 +16,11 @@ const INSIDE = 0.2;
 const LABELLED = 0.29;
 /** How bright the light over a trap is for those whom it does not catch. */
 const WARNS = 0.4;
-/** The light over the ways out in the finale: its colour, how high it is and half its width, in metres. */
-const WAY_OUT = { color: new Color("#4dff8e"), high: 3.4, wide: 0.55 };
+/**
+ * The light over the open ways out in the finale: its colour, how high it is and half its width, in metres. It leads people
+ * there, and is not in front of their eyes any more when they stand at the door.
+ */
+const WAY_OUT = { color: new Color("#4dff8e"), high: 3.4, wide: 0.55, from: 8, near: 3, left: 0.12 };
 
 interface ItemsProps {
   session: MatchSession;
@@ -35,7 +38,7 @@ interface ItemsProps {
 export function Items({ session, survives, boxes, loose, flames, next, label }: ItemsProps) {
   const size = useThree((state) => state.size);
   useFrame(({ camera, clock }, delta) => {
-    const { things, set: { traps, fires }, finale } = session;
+    const { things, set: { traps, fires }, waysOut } = session;
     const shines = survives ? 1 : 0;
     const all: Loose[] = [];
     for (const [id, { kind, x, y, z }] of things) {
@@ -55,7 +58,11 @@ export function Items({ session, survives, boxes, loose, flames, next, label }: 
       label.current?.show(THING_TEXT[thing.kind], tellOf(thing.kind, session.getSnapshot().running.length), ((1 + x) / 2) * size.width, ((1 - y) / 2) * size.height);
     } else label.current?.hide();
     flames.update(fires, clock.elapsedTime, Math.min(delta, 0.1));
-    if (finale) for (const { at: [x, y, z] } of IT_BUILDING.data.exits) loose.beams.add({ x, y, z }, WAY_OUT.color, 1, WAY_OUT.high, WAY_OUT.wide);
+    for (const { id, at: [x, y, z] } of IT_BUILDING.data.exits) {
+      if (!waysOut.has(id)) continue;
+      const bright = MathUtils.lerp(WAY_OUT.left, 1, MathUtils.smoothstep(camera.position.distanceTo(spot.set(x, y + 1.2, z)), WAY_OUT.near, WAY_OUT.from));
+      loose.beams.add({ x, y, z }, WAY_OUT.color, bright, WAY_OUT.high, WAY_OUT.wide);
+    }
   });
   return (
     <>

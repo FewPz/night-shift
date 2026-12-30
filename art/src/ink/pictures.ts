@@ -1,6 +1,6 @@
 // Every picture of the HUD in a frame: how a model stands for it and where the lamp is, and what is painted behind and over it.
 import type { Item } from "@night-shift/shared";
-import { BLOOD, type Color, css, type Ink, PAPER } from "./plate";
+import { BLOOD, css, type Ink, PAPER } from "./plate";
 import { fill, hair, type Point, random, stroke } from "./strokes";
 
 /** Metres to the right for somebody in front of the model, up, and forward. */
@@ -41,24 +41,6 @@ const second = { state: { seconds: 2, look: 1 } } satisfies Partial<Pose>;
 const FACE: Ink = { line: 1.9, dark: 0.45, local: 0.5 };
 const PORTRAIT = { heavy: 1, size: 384 } as const;
 const SKILL = { heavy: 1.25, size: 288 } as const;
-
-/** A slash of blood: many thin strokes that run dry on their way, and drops that flew ahead of it. */
-const slash = (points: readonly Point[], wide: number, color: Color = BLOOD): Paint => (brush) => {
-  for (let i = 0; i < 70; i++) {
-    const r = (k: number) => random(i * 7 + k);
-    const off = (r(0) + r(1) - 1) * wide * 0.62;
-    const middle = 1 - Math.abs(off) / (wide * 0.62);
-    const shade = 0.72 + 0.4 * r(2);
-    stroke(brush, points.map(([x, y], k) => [x, y + off * (0.35 + (0.65 * k) / (points.length - 1))] as Point), 2 + 9 * middle * r(3), css([color[0] * shade, color[1] * shade, color[2] * shade]), 0.3 * r(4) * (1.3 - middle), 1 - 0.5 * r(5) * (1.25 - middle));
-  }
-  const [x, y] = points.at(-1)!;
-  brush.fillStyle = css(color);
-  for (let i = 0; i < 34; i++) {
-    brush.beginPath();
-    brush.arc(x + (random(i + 200) - 0.75) * 190, y + (random(i + 300) - 0.5) * wide * 1.9, 1 + 6 * random(i + 400) ** 4, 0, 7);
-    brush.fill();
-  }
-};
 
 /** Dark hair shines in lines, and light hair is drawn with dark ones. */
 const DARK = { base: BLACK, line: WHITE } as const;
@@ -195,12 +177,6 @@ export const PICTURES: Record<string, Picture> = {
   "student-3": { pose: student([0.55, 1.6, 1.6], [1.5, 2.4, 1.4], { ...second, bald: true }), ink: FACE, ...long, ...PORTRAIT },
   "student-4": { pose: student([-0.95, 1.65, 1.35], [-1, 2.3, 1.7], { ...second, bald: true }), ink: FACE, over: knot, ...PORTRAIT },
   "student-5": { pose: student([-0.4, 1.58, 1.65], [-1.9, 2, 0.9], { ...second, bald: true }), ink: FACE, over: masked, ...PORTRAIT },
-  run: {
-    pose: { model: "night-shift", state: { seconds: 3.1, speed: 5.5 }, camera: [1.9, 0.9, 1.9], to: [-0.05, 0.96, -0.05], wide: 44, lamp: [2.2, 2.6, 2] },
-    ink: { line: 2.6, dark: 0.33, local: 0.35, blue: 2.4 },
-    ground: slash([[560, 372], [420, 350], [240, 344], [80, 318]], 96),
-    ...SKILL,
-  },
   cables: {
     pose: { model: "night-shift", state: { seconds: 3, thrown: 0.3 }, camera: [-0.55, 1.35, 1.4], to: [0.14, 1.47, 0.1], wide: 47, lamp: [-1.4, 2.4, 1.8] },
     ink: { line: 2.6, dark: 0.36, local: 0.35, blue: 2.4 },

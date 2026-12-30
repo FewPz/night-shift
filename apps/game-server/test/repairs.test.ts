@@ -95,18 +95,16 @@ beforeEach(() => {
 });
 
 describe("the racks of a match", () => {
-  test("are drawn from all places, with at least one on every storey and never two close together", () => {
+  test("are drawn from all places, one on every storey", () => {
     const times = new Map(IT_BUILDING.data.racks.map(({ id }) => [id, 0]));
     for (let i = 0; i < 600; i++) {
       repairs.place();
       const racks = standing();
       expect([racks.length, state.racks.size]).toEqual([RACKS_PER_MATCH, RACKS_PER_MATCH]);
-      const storeys = [0, 1, 2].map((storey) => racks.filter(({ at }) => storeyOf(at[1]) === storey));
-      expect(storeys.every(({ length }) => length > 0)).toBe(true);
-      for (const [a, b] of storeys) if (a && b) expect(Math.hypot(a.at[0] - b.at[0], a.at[2] - b.at[2])).toBeGreaterThanOrEqual(12);
+      expect(racks.map(({ at }) => storeyOf(at[1])).sort()).toEqual([0, 1, 2, 3]);
       for (const { id } of racks) times.set(id, times.get(id)! + 1);
     }
-    // No place is so rare that nobody has to look there. Without any rule, each of them had one 200 times.
+    // No place is so rare that nobody has to look there. Each of them has one about 150 times.
     expect(Math.min(...times.values())).toBeGreaterThan(90);
   });
 

@@ -6,15 +6,13 @@ import type { Pose } from "./match-session";
 const [THERE, CLOSE] = [0.05, 0.6];
 /** Milliseconds after which nobody tries any longer to get there, or waits for an answer. */
 const [WALK_MS, ANSWER_MS] = [1600, 2000];
-/** An answer comes at most so many milliseconds later than a message needs for the way there and back. */
-const LATE_MS = 120;
 
 /** Leads the player to a place where they need both hands, and keeps them there until they are done. */
 export class Errand {
   /** They are there. */
   there = false;
-  /** The server has said that they may. */
-  private confirmed = false;
+  /** Whether the server has heard that they are there, see `asks`. */
+  private isAnswered: (() => boolean) | undefined;
 
   constructor(
     private readonly place: Vec3,
@@ -22,8 +20,8 @@ export class Errand {
     private readonly facing: number,
     /** When they set out, and later when they got there. */
     private since: number,
-    /** Milliseconds for a message to the server and back. */
-    private readonly ping: number,
+    /** Asks the server whether it has heard everything so far, see `MatchSession`. */
+    private readonly asks: () => () => boolean,
   ) {}
 
   /** Called in every frame, with where the player is. `isOn` says whether they are at work, as far as the server knows. */
@@ -39,10 +37,11 @@ export class Errand {
       [this.there, this.since] = [true, now];
     }
     controls.guide = { x: 0, z: 0, facing };
+    // Whoever leads them tells the server only now that they are there, so the question comes with the next frame.
     if (arrives) return "arrives";
-    this.confirmed ||= isOn;
+    this.isAnswered ??= this.asks();
     // Until then the server may still speak of the last time, if they walked away and came back at once.
-    if (now - this.since < this.ping + LATE_MS) return "stays";
-    return (this.confirmed ? !isOn : now - this.since > ANSWER_MS) ? "over" : "stays";
+    const isOver = this.isAnswered() ? !isOn : !isOn && now - this.since > ANSWER_MS;
+    return isOver ? "over" : "stays";
   }
 }

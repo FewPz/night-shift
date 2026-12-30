@@ -19,6 +19,7 @@ import { speakers } from "./speakers";
 import { Surroundings } from "./surroundings";
 import { type Sound, SOUNDS } from "./table";
 
+const CREAKS = new Map(IT_BUILDING.data.closets.map(({ id, at: [x, y, z] }) => [id, new Vector3(x, y + 1.2, z)]));
 const BOXES = new Map(IT_BUILDING.data.boxes.map(({ id, at }) => [id, new Vector3().copy(toVec3(at))]));
 /** Whoever hears a strength of this or more hears somebody run. */
 const RUNS = 0.7;
@@ -80,6 +81,7 @@ export function MatchSounds({ session, roster, waits, own, repair, racks, ghost,
         if (sound) hear(sound, at, strength, sound === "slam" ? FALLS : 0);
       }),
       session.onBoxSlammed((id) => hear("slam", BOXES.get(id)!, 1, FALLS)),
+      session.onClosetCreaked((id) => hear("closet-creaks", CREAKS.get(id)!)),
       session.onCables(({ x, y, z, caught }) => {
         hear("cables", ghost.readHand(new Vector3()));
         if (caught) hear("caught", new Vector3(x, y, z), 1, FLIES);

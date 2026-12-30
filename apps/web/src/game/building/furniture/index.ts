@@ -1,14 +1,19 @@
 import { FIXTURES, type FixtureKind, type MapData, places, TURNS } from "@night-shift/shared/map";
 import { type Finish, PARTS } from "../finishes";
 import type { Lamp } from "../lamps";
+import { LEAF } from "../leaves";
 import { add, MeshWriter, type Model, scale, standing, type Vec2, type Vec3 } from "../mesh";
 import { box } from "../shapes";
 import { randomFrom, spaceAt, zonesOf } from "../spaces";
 import { fittings } from "./fittings";
 import { hall } from "./hall";
+import { CHAINS } from "./chains";
+import { closetBody, closetLeaf } from "./closet";
+import { heaps } from "./heaps";
 import { leisure } from "./leisure";
+import { placeLifts } from "./lift";
 import { outdoors } from "./outdoors";
-import { RACK_LIGHTS, serverRack } from "./rack";
+import { openRack, RACK_LIGHTS, serverRack } from "./rack";
 import { rooms } from "./rooms";
 import { seating } from "./seating";
 import { stage } from "./stage";
@@ -37,7 +42,10 @@ interface Glow {
 }
 type Shining = Omit<Glow, "zone"> & { zone: number };
 
-const MODELS: Models = { ...seating, ...hall, ...fittings, ...outdoors, ...tables, ...storage, ...rooms, ...leisure, ...stage };
+const MODELS: Models = {
+  ...seating, ...hall, ...fittings, ...outdoors, ...tables, ...storage, ...rooms, ...leisure, ...stage, ...heaps,
+  openRack: { variants: 3, build: openRack },
+};
 
 /** Things whose `y` is the ceiling that they hang from. */
 const FROM_CEILING = new Set<FixtureKind>(["projector", "ceilingAc", "vent", "roundSpeaker", "exitSign", "spotRow", "timberSlats"]);
@@ -55,7 +63,7 @@ export function placeFurniture(data: MapData, mesh: MeshWriter): Lamp[] {
     // Just in front of it, because walls belong to no room.
     const room = spaceAt(data, x + Math.sin(angle) * 0.25, y + (fromCeiling ? -0.7 : 0.4), z + Math.cos(angle) * 0.25);
     const placement = standing([x, y, z], turn);
-    mesh.stamp(model, room, placement, flat, rack);
+    mesh.stamp(model, room, placement, flat, { rack });
     for (const { at: [lx, ly, lz], towards, size: [w, h], candela, zone } of lights) {
       const facing: Vec3 = towards === "floor" ? [0, -1, 0] : scale(placement.z, towards === "front" ? 1 : -1);
       const middle = add(add(add([x, y + ly, z], placement.x, lx), placement.z, lz), facing, 0.03);
@@ -84,7 +92,38 @@ export function placeFurniture(data: MapData, mesh: MeshWriter): Lamp[] {
     const model = MeshWriter.model((part) => void serverRack(part, randomFrom(i + 1)));
     place(model, at, TURNS[facing], RACK_LIGHTS.map((light) => ({ ...light, zone: zones.racks + i })), false, false, i);
   });
+  placeClosets(data, mesh);
+  placeChains(data, mesh);
+  lamps.push(...placeLifts(data, mesh));
   return lamps;
+}
+
+/** What holds the ways out shut, on the side of the doors that people see from inside the building. */
+function placeChains(data: MapData, mesh: MeshWriter): void {
+  data.exits.forEach(({ at: [x, y, z] }, i) => {
+    const door = data.fixtures.find((fixture) => CHAINS[fixture.kind] && fixture.y === y && Math.hypot(fixture.at[0] - x, fixture.at[1] - z) < 1.5);
+    if (!door) return;
+    const [away, along] = [z - door.at[1], x - door.at[0]];
+    const turn = Math.abs(away) > Math.abs(along) ? (away > 0 ? TURNS.south : TURNS.north) : along > 0 ? TURNS.east : TURNS.west;
+    mesh.stamp(MeshWriter.model(CHAINS[door.kind]!), spaceAt(data, x, y + 0.4, z), standing([door.at[0], y, door.at[1]], turn), false, { chain: i });
+  });
+}
+
+/** The cupboards to hide in. Their leaves are parts of their own, two for every closet. */
+function placeClosets(data: MapData, mesh: MeshWriter): void {
+  const bodies = [0, 1].map((variant) => MeshWriter.model((part) => closetBody(part, variant)));
+  const leaves = ([1, -1] as const).map((hand) => MeshWriter.model((part) => closetLeaf(part, hand)));
+  data.closets.forEach(({ at, turn }, i) => {
+    const angle = (turn * Math.PI) / 180;
+    const room = spaceAt(data, at[0] + Math.sin(angle) * 0.5, at[1] + 0.4, at[2] + Math.cos(angle) * 0.5);
+    const placement = standing(at, turn);
+    mesh.stamp(bodies[i % 2]!, room, placement);
+    leaves.forEach((leaf, k) => {
+      const [x, y, z] = LEAF.hinges[k]!;
+      const hinge = add(add(add(at, placement.x, x), placement.y, y), placement.z, z);
+      mesh.stamp(leaf, room, { ...placement, at: hinge }, false, { leaf: i * 2 + k });
+    });
+  });
 }
 
 const PLAIN: Finish = { layer: "veneer", color: "#a48b6c" };

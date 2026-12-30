@@ -16,12 +16,12 @@ const letter = (key: string) => ({ key, code: `Key${key.toUpperCase()}` });
 /** Somebody in front of a rack. The server only does what the test says. `blocked` are the places where something stands. */
 function setUp(easy = false, blocked: readonly Vec3[] = []) {
   /** `taken` are the places that others have. */
-  const server = { at: "", taken: [] as number[] };
+  const server = { at: "", answers: true, taken: [] as number[] };
   const sent: string[] = [];
   const sparks: string[] = [];
   const session = {
     selfId: "me",
-    ping: 0,
+    asks: () => () => server.answers,
     world: { isClear: ({ x, z }: Vec3) => !blocked.some((place) => place.x === x && place.z === z) },
     rackOf: () => server.at,
     isPlaceFree: (_: string, place: number) => !server.taken.includes(place),

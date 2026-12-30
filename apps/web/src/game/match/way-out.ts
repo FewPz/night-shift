@@ -26,19 +26,17 @@ const WAYS_OUT = new Map(
 
 /**
  * How far inside of the middle of a door its leaves are, so many metres to one side of that. The panes of the main one have
- * frames, and slide in front of each other.
+ * frames, and slide in front of each other. All others are of steel.
  */
-const LEAVES: Readonly<Record<string, (aside: number) => number>> = {
-  "exit-main": (aside) => (aside < 0.09 ? -0.01 : aside < 0.66 ? -0.03 : aside < 0.84 || aside > 1.34 ? 0.05 : 0.03),
-  "exit-fire": () => 0.014,
-};
+const leafAt = (id: string, aside: number): number =>
+  id !== "exit-main" ? 0.014 : aside < 0.09 ? -0.01 : aside < 0.66 ? -0.03 : aside < 0.84 || aside > 1.34 ? 0.05 : 0.03;
 
 /** Moves a place in the world onto the leaves of the way out that is next to it. */
 export function ontoDoor(at: Vec3): void {
   const far = ({ door: { x, y, z } }: WayOut) => Math.hypot(at.x - x, at.y - y, at.z - z);
   const [id, { door, in: way }] = [...WAYS_OUT].reduce((best, one) => (far(one[1]) < far(best[1]) ? one : best));
-  if (way.z) at.z = door.z + way.z * LEAVES[id]!(Math.abs(at.x - door.x));
-  else at.x = door.x + way.x * LEAVES[id]!(Math.abs(at.z - door.z));
+  if (way.z) at.z = door.z + way.z * leafAt(id, Math.abs(at.x - door.x));
+  else at.x = door.x + way.x * leafAt(id, Math.abs(at.z - door.z));
 }
 
 /** Where somebody who comes from there stands to push a way out open, and which way they look then. */

@@ -3,7 +3,7 @@ import { CloseCode, type InputHandle } from "@colyseus/sdk";
 import { Predict, type Reconciler } from "@colyseus/sdk/predict";
 import { ATTACK, canReach, type Doing, GRIP, type Item, type Life, type Look, type Part, type RackNeed, type RepairCommand, type Role, type SearchCheck, type Trick } from "@night-shift/shared";
 import { IT_BUILDING, type Standing, yawOf } from "@night-shift/shared/map";
-import { MovementWorld } from "@night-shift/shared/movement";
+import { MovementWorld, seekSpeed } from "@night-shift/shared/movement";
 import {
   type AttackWish,
   type CableThrow,
@@ -12,6 +12,7 @@ import {
   firesFor,
   gaitOf,
   inTheWayOf,
+  isClosetFree,
   isFinale,
   isHeld,
   isOpenTo,
@@ -67,11 +68,14 @@ export interface RosterEntry {
   usb: boolean;
   lan: boolean;
   item: Item | "";
-  /** What they stand still for. */
+  /** What they stand still for, and whether they are in a closet. */
   doing: Doing;
+  hidden: boolean;
   /** What items have done to the ghost. */
   blurred: boolean;
   blocked: boolean;
+  /** It wipes its blade, and can do nothing else with its hands. */
+  wipes: boolean;
   isSelf: boolean;
 }
 
@@ -131,6 +135,8 @@ export class MatchSession {
   /** Milliseconds for a message to the server and back. */
   ping = 0;
   private readonly pings: ReturnType<typeof setInterval>;
+  /** The number of the last question to the server, and of the last one that it has answered. */
+  private readonly questions = { asked: 0, answered: 0 };
   private nextBlow = 0;
   private held: Grip | undefined;
   private readonly subscribers = new Set<() => void>();
@@ -158,6 +164,7 @@ export class MatchSession {
       });
     this.pings = setInterval(measure, PING_MS);
     measure();
+    room.onMessage(ServerMessage.Answer, (number: number) => void (this.questions.answered = number));
     room.onDrop(() => this.publish({ status: "reconnecting" }));
     room.onReconnect(() => this.publish({ status: "online" }));
     room.onLeave((code) => {
@@ -166,6 +173,17 @@ export class MatchSession {
       if (!this.disposed) this.publish({ status: moved ? "moved" : "ended" });
     });
   }
+
+  /**
+   * Asks the server whether it has heard everything that was sent so far. What it returns says whether that is so, and then the
+   * state is no older than that. Nobody can tell from the ping alone, because the next message may need much longer.
+   */
+  readonly asks = (): (() => boolean) => {
+    const { questions } = this;
+    const number = ++questions.asked;
+    this.room.send(ClientMessage.Ask, number);
+    return () => questions.answered >= number;
+  };
 
   get selfId(): string {
     return this.room.sessionId;
@@ -180,6 +198,8 @@ export class MatchSession {
     this.world.standOnly(this.room.state.racks);
     const player = this.self?.player;
     controls.mayCrouch = player?.role === "survivor" && !isHeld(this.room.state, player);
+    const gait = player && gaitOf(this.room.state, player);
+    controls.pace = gait?.alwaysRuns ? gait.run + seekSpeed(this.seek) : undefined;
     controls.update({ x: player ? this.predict.value(player, "vx") : 0, z: player ? this.predict.value(player, "vz") : 0 }, delta);
     // Neither mouse nor keys disturb what everybody is shown before a match. The server says which way they look when it begins.
     if (this.room.state.phase !== "playing") controls.turnTo(player?.yaw ?? 0);
@@ -271,9 +291,14 @@ export class MatchSession {
     return (others.find(([, { life }]) => life === "up") ?? others[0])?.[0] ?? this.selfId;
   }
 
-  /** What the ghost has done to the building, and where the lift is. */
-  get haunting(): Pick<MatchState, "darkRoom" | "lockedDoor" | "screen" | "emerges" | "lift" | "liftAt"> {
+  /** What the ghost has done to the building. */
+  get haunting(): Pick<MatchState, "darkRoom" | "lockedDoor" | "screen" | "emerges"> {
     return this.room.state;
+  }
+
+  /** Where the lifts are and what they do, by their ids. */
+  get lifts(): Pick<MatchState["lifts"], "get"> {
+    return this.room.state.lifts;
   }
 
   /** Until the match is over. */
@@ -299,13 +324,23 @@ export class MatchSession {
     return this.self?.player.sees ?? false;
   }
 
-  /** Enough servers run: the lights are red, and whoever pushes a way out open is free. */
+  /** Enough servers run: the lights are red, and whoever pushes one of the `waysOut` open is free. */
   get finale(): boolean {
     return isFinale(this.room.state);
   }
 
+  /** The ids of those ways out that can be opened. There are none before the finale. */
+  get waysOut(): Pick<MatchState["waysOut"], "has"> {
+    return this.room.state.waysOut;
+  }
+
+  /** Whether the player crouches. Their own screen knows it at once, and also when there is no room to stand up. */
+  get crouches(): boolean {
+    return this.self?.reconciler.state.crouched ?? false;
+  }
+
   /** What can be seen of how somebody is. Another number of blows is a new blow. */
-  bodyOf(id: string): Pick<PlayerState, "life" | "health" | "stamina" | "crouched" | "helping" | "blows" | "stun" | "sees" | "exposed" | "item" | "doing"> | undefined {
+  bodyOf(id: string): Pick<PlayerState, "life" | "health" | "stamina" | "crouched" | "helping" | "blows" | "wipes" | "stun" | "sees" | "exposed" | "item" | "doing" | "closet" | "hidden"> | undefined {
     return this.room.state.players.get(id);
   }
 
@@ -313,7 +348,7 @@ export class MatchSession {
   attack(now: number): boolean {
     const player = this.self?.player;
     const { state } = this.room;
-    if (player?.role !== "ghost" || now < this.nextBlow || player.stun > 0 || isHeld(state, player)) return false;
+    if (player?.role !== "ghost" || now < this.nextBlow || player.wipes || player.stun > 0 || isHeld(state, player)) return false;
     this.nextBlow = now + ATTACK.pause;
     this.room.send(ClientMessage.Attack, { delay: this.lateness } satisfies AttackWish);
     return true;
@@ -342,7 +377,21 @@ export class MatchSession {
     this.room.send(ClientMessage.Escape);
   }
 
-  /** The player does not want to eat or to push any more. */
+  /** Gets into a closet, or opens it as the ghost. */
+  useCloset(id: string): void {
+    this.room.send(ClientMessage.UseCloset, id);
+  }
+
+  isClosetFree(id: string): boolean {
+    return isClosetFree(this.room.state, id);
+  }
+
+  /** The closet with this id makes a noise, because somebody has been in it for too long. */
+  onClosetCreaked(listener: (closetId: string) => void): () => void {
+    return this.room.onMessage(ServerMessage.ClosetCreaked, listener);
+  }
+
+  /** The player does not want to eat or to push any more, or wants to get out of their closet. */
   stopDoing(): void {
     this.room.send(ClientMessage.StopDoing);
   }
@@ -356,6 +405,7 @@ export class MatchSession {
     return this.ping + INTERPOLATION_DELAY_MS;
   }
 
+  /** Calls the lift that the player stands in front of, or leaves with it if it is there. */
   useLift(): void {
     this.room.send(ClientMessage.UseLift);
   }
@@ -364,9 +414,9 @@ export class MatchSession {
   canTend(id: string): boolean {
     const { state } = this.room;
     const player = this.self?.player;
-    if (!player || player.stun > 0 || isHeld(state, player) || state.players.get(id)?.life !== "down") return false;
-    // One at a time.
-    if ([...state.players.values()].some(({ helping }) => helping === id)) return false;
+    if (!player || player.stun > 0 || player.wipes || isHeld(state, player) || state.players.get(id)?.life !== "down") return false;
+    // One at a time. The server says a moment later than the player themself that they have let go.
+    if ([...state.players].some(([other, { helping }]) => other !== this.selfId && helping === id)) return false;
     const [from, to] = [{ x: 0, y: 0, z: 0, yaw: 0 }, { x: 0, y: 0, z: 0, yaw: 0 }];
     return this.readPose(this.selfId, from) && this.readPose(id, to) && canReach(from, to) && isOpenTo(state, this.world, { ...from, role: player.role }, to);
   }
@@ -452,13 +502,13 @@ export class MatchSession {
     return this.room.state.players.get(id)?.repairing ?? "";
   }
 
-  /** Which of the places at their rack somebody has. */
+  /** Which of the places at their rack or in their lift somebody has. */
   placeOf(id: string): number {
     return this.room.state.players.get(id)?.place ?? 0;
   }
 
   isPlaceFree(rackId: string, place: number): boolean {
-    return isPlaceFree(this.room.state, rackId, place);
+    return isPlaceFree(this.room.state, rackId, place, this.selfId);
   }
 
   /** The parts and items that nobody carries, by their ids. Those in an open box have the id of the box. */
@@ -551,7 +601,7 @@ export class MatchSession {
     const perPlayer = new Map<string, (() => void)[]>();
     const detachAdd = callbacks.onAdd("players", (player, id) => {
       perPlayer.set(id, [
-        ...(["name", "role", "connected", "ready", "signal", "health", "life", "helping", "kills", "helped", "usb", "lan", "item", "doing", "blurred", "blocked"] as const).map((field) => callbacks.listen(player, field, refresh, false)),
+        ...(["name", "role", "connected", "ready", "signal", "health", "life", "helping", "kills", "helped", "usb", "lan", "item", "doing", "hidden", "blurred", "blocked", "wipes"] as const).map((field) => callbacks.listen(player, field, refresh, false)),
       ]);
       refresh();
     });
@@ -622,8 +672,10 @@ export class MatchSession {
       lan: player.lan,
       item: player.item,
       doing: player.doing,
+      hidden: player.hidden,
       blurred: player.blurred,
       blocked: player.blocked,
+      wipes: player.wipes,
       isSelf: id === this.selfId,
     }));
   }

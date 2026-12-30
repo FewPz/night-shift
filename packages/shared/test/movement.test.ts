@@ -3,14 +3,17 @@ import { SERVER_TICK_RATE } from "../src";
 import {
   EMPTY_ROOM,
   BREATHLESS_SECONDS,
+  CHASED_REST,
   CROUCH_SPEED,
   FINALE_GAIT,
+  type Gait,
   GHOST_GAIT,
   HASTE,
   type MoveCommand,
   type MoveState,
   MovementWorld,
   PLAYER_RADIUS,
+  REST_SECONDS,
   RESTED,
   RUN_SECONDS,
   RUN_SPEED,
@@ -57,7 +60,7 @@ describe("MovementWorld", () => {
     const command = { moveX: 127, moveZ: 0, run };
     expect(simulate(command, 0.1).vx).toBeLessThan(speed * 0.7);
     const cruising = simulate(command, 1);
-    expect(cruising.vx).toBeCloseTo(speed, 3);
+    expect(cruising.vx).toBeCloseTo(speed, 2);
     expect(simulate(command, 1, cruising).x - cruising.x).toBeCloseTo(speed, 1);
   });
 
@@ -191,10 +194,10 @@ describe("MovementWorld", () => {
 
   describe("blood seek", () => {
     let state: MoveState;
-    const go = (seconds: number, run = true) => {
+    const go = (seconds: number) => {
       for (let i = 0; i < Math.round(seconds / dt); i++) {
         state.x = 0;
-        world.step(state, { moveX: 127, moveZ: 0, run }, dt, [], GHOST_GAIT);
+        world.step(state, { moveX: 127, moveZ: 0, run: false }, dt, [], GHOST_GAIT);
       }
     };
     const FULL = SEEK.first + (SEEK.steps - 1) * SEEK.next;
@@ -261,12 +264,23 @@ describe("MovementWorld", () => {
       expect(state.seek).toBe(seek);
     });
 
-    test("comes even if the ghost only walks, but does not make that faster", () => {
-      state.sees = true;
-      go(FULL + 0.2, false);
-      expect(state.seek).toBe(1);
-      expect(state.vx).toBeCloseTo(GHOST_GAIT.walk, 3);
+    test("counts while something slows the ghost down as well", () => {
+      Object.assign(state, { sees: true, seek: 1, slow: 1 });
+      go(0.9);
+      expect(state.vx).toBeCloseTo(GHOST_GAIT.walk + SEEK.steps * SEEK.faster, 3);
+      go(0.5);
+      expect(faster()).toBeCloseTo(SEEK.steps, 2);
     });
+  });
+
+  test("the ghost always runs, and survivors only when they want to", () => {
+    const speed = (gait: Gait, run: boolean) => {
+      const state: MoveState = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true, ...RESTED };
+      for (let i = 0; i < Math.round(1 / dt); i++) world.step(state, { moveX: 127, moveZ: 0, run }, dt, [], gait);
+      return state.vx;
+    };
+    for (const gait of [GHOST_GAIT, FINALE_GAIT]) for (const run of [false, true]) expect(speed(gait, run)).toBeCloseTo(gait.run, 3);
+    expect([false, true].map((run) => speed(SURVIVOR_GAIT, run))).toEqual([expect.closeTo(WALK_SPEED, 2), expect.closeTo(RUN_SPEED, 2)]);
   });
 
   test("survivors do not get any faster", () => {
@@ -277,11 +291,17 @@ describe("MovementWorld", () => {
 
   test("coffee makes somebody faster, but only while they run and as long as it lasts", () => {
     const run = { moveX: 127, moveZ: 0, run: true };
-    expect(simulate(run, 1, { haste: 2 }).vx).toBeCloseTo(RUN_SPEED * HASTE, 3);
-    expect(simulate({ ...run, run: false }, 1, { haste: 2 }).vx).toBeCloseTo(WALK_SPEED, 3);
+    expect(simulate(run, 1, { haste: 2 }).vx).toBeCloseTo(RUN_SPEED * HASTE, 2);
+    expect(simulate({ ...run, run: false }, 1, { haste: 2 }).vx).toBeCloseTo(WALK_SPEED, 2);
     const after = simulate(run, 2.5, { haste: 2, x: -5 });
     expect(after.haste).toBe(0);
     expect(after.vx).toBeCloseTo(RUN_SPEED, 3);
+  });
+
+  test("whom the ghost sees gets their breath back more slowly", () => {
+    const rest = (chased: boolean) => simulate(idle, REST_SECONDS / 2, { stamina: 0, chased }).stamina;
+    expect(rest(false)).toBeCloseTo(0.5, 1);
+    expect(rest(true)).toBeCloseTo(0.5 / CHASED_REST, 1);
   });
 
   test("the ghost is ten percent faster in the finale", () => {

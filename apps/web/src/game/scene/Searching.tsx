@@ -93,7 +93,7 @@ export function Searching({ session, roster, boxes, own, controls, eyes, canSear
   });
 
   const isFree = useCallback(
-    (id: string) => canSearch && !isBusy() && own.mayBegin(performance.now()) && !roster.some((player) => session.boxOf(player.id) === id),
+    (id: string) => canSearch && !isBusy() && own.mayBegin(performance.now()) && !roster.some(({ id: other, isSelf }) => !isSelf && session.boxOf(other) === id),
     [canSearch, isBusy, own, roster, session],
   );
   const press = useCallback((id: string) => !open.has(id) && own.begin(id, performance.now()), [open, own]);

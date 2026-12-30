@@ -18,11 +18,12 @@ function newMatch() {
     bodyOf: (id: string) => bodies[id],
     readPose: (_: string, pose: object) => Boolean(Object.assign(pose, PLACE)),
     breath: { stamina: 1, breathless: false },
-    haunting: { darkRoom: "", lockedDoor: "", screen: "", emerges: false, lift: "waits", liftAt: 0 },
+    haunting: { darkRoom: "", lockedDoor: "", screen: "", emerges: false },
+    lifts: new Map([["left", { at: 0, does: "waits" }], ["right", { at: 0, does: "waits" }]]),
     things: new Map<string, typeof PLACE>(),
     set: { traps: new Map<string, typeof PLACE>(), fires: new Map<string, typeof PLACE>() },
     racks: new Map([[IT_BUILDING.data.racks[0]!.id, { needs: "repair" }]]),
-    finale: false,
+    waysOut: new Set<string>(),
     victim: "",
   };
   const roster = [["ghost", "ghost"], ["one", "survivor"], ["two", "survivor"]].map(([id, role]) => ({ id, role, look: id === "two" ? "skirt" : "trousers", isSelf: id === "one" })) as unknown as RosterEntry[];
@@ -41,7 +42,7 @@ function newMatch() {
     bodies, session, pushed,
     /** What is heard in the next picture. */
     next: (phase: Phase = "playing", pause = 0.02) => tell(() => happenings.hear(mixer, roster, phase, (now += pause), now)),
-    end: (life: string) => tell(() => happenings.end(mixer, roster, { end: "all-dead", players: [{ id: "one", life }] } as never)),
+    end: (life: string, end = "all-dead") => tell(() => happenings.end(mixer, roster, { end, players: [{ id: "one", life }] } as never)),
   };
 }
 
@@ -58,6 +59,14 @@ describe("what has happened", () => {
     expect(next()).toEqual(["effort-woman"]);
     bodies.ghost!.health = 200;
     expect(next()).toEqual(["shock"]);
+  });
+
+  test("the last hit on the ghost is heard when it falls, and not once more when the match ends", () => {
+    const { bodies, next, end } = newMatch();
+    next();
+    bodies.ghost!.health = 0;
+    expect(next()).toEqual(["shock"]);
+    expect(end("up", "ghost-beaten")).toEqual([]);
   });
 
   test("a door creaks as often as somebody leans against it", () => {
@@ -142,22 +151,29 @@ describe("what has happened", () => {
     expect(next("waiting")).toEqual([]);
   });
 
-  test("the lift, a door, a server and the finale", () => {
+  test("the lifts, a door, a server and the finale", () => {
     const { session, next } = newMatch();
     next();
-    session.haunting.lift = "leaves";
-    expect(next()).toEqual(["lift-closes", "lift-moves"]);
+    const [left, right] = [session.lifts.get("left")!, session.lifts.get("right")!];
+    left.does = "comes";
     expect(next()).toEqual(["lift-moves"]);
-    Object.assign(session.haunting, { lift: "waits", liftAt: 1 });
-    expect(next()).toEqual(["lift-opens", "lift-rings"]);
+    Object.assign(left, { does: "waits", at: 1 });
+    expect(next()).toEqual(["lift-rings"]);
+    // It stands still as long as people can get in.
+    right.does = "leaves";
+    expect(next()).toEqual([]);
+    for (let i = 0; i < 3; i++) next("playing", 0.9);
+    expect(next()).toEqual(["lift-moves"]);
+    Object.assign(right, { does: "waits", at: 1 });
+    expect(next()).toEqual(["lift-rings"]);
     session.haunting.lockedDoor = IT_BUILDING.layout.doors![0]!.id;
     expect(next()).toEqual(["cables-grow", "door-shuts"]);
     session.racks.set(IT_BUILDING.data.racks[0]!.id, { needs: "nothing" });
     expect(next()).toEqual(["server-starts"]);
     for (let i = 0; i < 3; i++) next("playing", 0.9);
     expect(next()).toEqual(["server-runs"]);
-    session.finale = true;
-    expect(next()).toEqual(["exit-opens", "exit-opens", "server-runs"]);
+    for (const { id } of IT_BUILDING.data.exits.slice(1, 4)) session.waysOut.add(id);
+    expect(next()).toEqual(["chain-falls", "chain-falls", "chain-falls", "exit-opens", "exit-opens", "exit-opens", "server-runs"]);
   });
 });
 

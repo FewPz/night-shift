@@ -30,7 +30,7 @@ export function damage(data: MapData): Stain[] {
       const into: Vec3 = alongX ? [0, 0, -facing] : [-facing, 0, 0];
       for (let along = start + 0.7 + random() * 1.6; along < end - 0.6; along += 1.5 + random() * 2.4) {
         const [kind, size, pick, flip] = [random(), 0.85 + random() * 0.5, random(), random() < 0.5];
-        if (spaceAt(data, ...point(along, y + 1, 0.4)) === OUTSIDE) continue;
+        if (spaceAt(data, ...point(along, y + 1, 0.4)) <= OUTSIDE) continue;
         if (open.some(({ at, w: width }) => Math.abs(at - along) < width / 2 + 0.6 * size)) continue;
         const on = (art: StainName, height: number, width: number, look: Partial<Stain>): Stain => ({
           art, at: point(along, height, thick / 2), into, up: [0, 1, 0], width, flip, bare: true, age: 0, depth: 0.04, ...look,

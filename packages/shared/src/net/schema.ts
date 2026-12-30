@@ -7,8 +7,8 @@ import type { Role } from "../role";
 
 /** Before a match everybody stands in the line-up of the map, chooses a role and says when they are ready. During the `intro` nobody moves either, see `INTRO_MS`. */
 export type Phase = "waiting" | "intro" | "playing";
-/** `leaves` with whoever stands in front of it, `comes` to where it was called, or is `dead` because the ghost cut the power. */
-export type LiftState = "waits" | "leaves" | "comes" | "dead";
+/** A lift `leaves` with whoever stands in front of it, `comes` to where it was called, or is `dead` because the ghost cut the power. */
+export type LiftDoes = "waits" | "leaves" | "comes" | "dead";
 
 export const PlayerState = schema(
   {
@@ -33,8 +33,8 @@ export const PlayerState = schema(
     searching: t.string().default(""),
     health: t.uint16().default(100),
     life: t.string<Life>().default("up"),
-    crouched: t.boolean().default(false),
     /** What movement needs to know, see `MoveState`. */
+    crouched: t.boolean().default(false),
     stamina: t.float32().default(1),
     slow: t.float32().default(0),
     stun: t.float32().default(0),
@@ -42,8 +42,11 @@ export const PlayerState = schema(
     seek: t.float32().default(0),
     sees: t.boolean().default(false),
     lingers: t.float32().default(0),
+    chased: t.boolean().default(false),
     /** Counts the attacks, and starts again after 255. A new number is a new blow. */
     blows: t.uint8().default(0),
+    /** As the ghost, they wipe their blade, see `ATTACK`. */
+    wipes: t.boolean().default(false),
     /** What items have done to the ghost: its screen is blurred, it cannot use its tricks, and everybody sees where it is. */
     blurred: t.boolean().default(false),
     blocked: t.boolean().default(false),
@@ -61,7 +64,10 @@ export const PlayerState = schema(
     item: t.string<Item | "">().default(""),
     /** Nobody walks as long as they do that. */
     doing: t.string<Doing>().default(""),
-    /** The id of the rack that they work on, and which of the places at it they have. Nobody walks as long as they do that. */
+    /** The id of the closet that they are in, get into or out of, or open as the ghost. Once they are `hidden`, nobody sees them any more. */
+    closet: t.string().default(""),
+    hidden: t.boolean().default(false),
+    /** The id of the rack that they work on, and which of the places at it they have, or in the lift that they get into. Nobody walks as long as they do that. */
     repairing: t.string().default(""),
     place: t.uint8().default(0),
   },
@@ -109,6 +115,16 @@ export const FireState = schema(
 );
 export type FireState = SchemaType<typeof FireState>;
 
+export const LiftState = schema(
+  {
+    /** At which of its two stops it is. It can only go to the other one. */
+    at: t.uint8().default(0),
+    does: t.string<LiftDoes>().default("waits"),
+  },
+  "LiftState",
+);
+export type LiftState = SchemaType<typeof LiftState>;
+
 export const MatchState = schema(
   {
     players: t.map(PlayerState),
@@ -131,9 +147,10 @@ export const MatchState = schema(
     screen: t.string().default(""),
     /** The ghost is there already, and coming out of the floor in front of that screen. */
     emerges: t.boolean().default(false),
-    /** Number of the stop where the lift is, and whether it is on its way or has no power. */
-    liftAt: t.uint8().default(0),
-    lift: t.string<LiftState>().default("waits"),
+    /** By their ids on the map. */
+    lifts: t.map(LiftState),
+    /** The ids of those ways out that can be opened. They are drawn when the finale begins, so that no page knows them before. */
+    waysOut: t.map("boolean"),
   },
   "MatchState",
 );
@@ -155,4 +172,4 @@ export const MoveInput = schema(
 export type MoveInput = SchemaType<typeof MoveInput>;
 
 /** The fields `MovementWorld.step` reads and writes, mirrored by client prediction. */
-export const PREDICTED_FIELDS = ["x", "y", "z", "vx", "vy", "vz", "grounded", "stamina", "slow", "stun", "haste", "seek", "sees", "lingers"] as const;
+export const PREDICTED_FIELDS = ["x", "y", "z", "vx", "vy", "vz", "grounded", "stamina", "slow", "stun", "haste", "seek", "sees", "lingers", "chased", "crouched"] as const;

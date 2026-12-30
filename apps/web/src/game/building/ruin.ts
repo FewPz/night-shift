@@ -27,6 +27,11 @@ export const HOLES: readonly Hole[] = [
   { x: [12.35, 14.05], z: [28.35, 30.05], y: 8.4, floor: 4.8 },
   // Beside the ramp, on the way to the lifts of the first floor.
   { x: [9.9, 11.3], z: [18.6, 19.9], y: 4.5, floor: 0 },
+  // On the third floor, where the corridor of the labs meets the hall with the stairs, and above the old furniture.
+  { x: [9.7, 11.3], z: [38.2, 39.8], y: 12, floor: 8.7 },
+  { x: [14.9, 16.9], z: [43.1, 44.6], y: 12, floor: 8.7 },
+  // In sight of everybody who comes out of the project room.
+  { x: [22.8, 24.4], z: [20.2, 21.9], y: 12, floor: 8.7 },
 ];
 
 const inside = ({ x, z }: Hole, px: number, pz: number) => px > x[0] && px < x[1] && pz > z[0] && pz < z[1];
@@ -140,11 +145,11 @@ function flap(mesh: MeshWriter, random: () => number, a: Vec2, b: Vec2, middle: 
   const long = 0.16 + random() * 0.3;
   const point = (u: number, v: number): Vec3 => add(add([ax, y, az], along, u * width), down, v * long);
   const shape = [point(0, 0), point(1, 0), point(0.96 + random() * 0.1, 0.55 + random() * 0.3), point(0.6, 0.8 + random() * 0.3), point(0.25, 0.7 + random() * 0.4), point(0.02, 0.5 + random() * 0.4)];
-  slab(mesh, shape, unit(cross(along, down)), 0.012);
+  plate(mesh, shape, unit(cross(along, down)), 0.012);
 }
 
 /** A flat broken piece of plasterboard: painted on one side and bare on the other. */
-function slab(mesh: MeshWriter, shape: readonly Vec3[], normal: Vec3, thick: number, faces: readonly [Finish, Finish] = [PAINTED, BOARD_BACK]): void {
+export function plate(mesh: MeshWriter, shape: readonly Vec3[], normal: Vec3, thick: number, faces: readonly [Finish, Finish] = [PAINTED, BOARD_BACK]): void {
   const fan = shape.slice(2).flatMap((_, i) => [0, i + 1, i + 2]);
   const side = (from: Vec3, k: number) => [k ? from[2] : from[0], Math.abs(normal[1]) > 0.7 ? from[2] : from[1]] as Vec2;
   const flat = Math.abs(normal[0]) > 0.7 ? 1 : 0;
@@ -191,7 +196,7 @@ export function rubble(mesh: MeshWriter, random: () => number, [cx, y, cz]: Vec3
       const r = size * (0.34 + random() * 0.24);
       return [Math.cos(angle) * r * 1.25, 0, Math.sin(angle) * r];
     });
-    mesh.within(spot, () => slab(mesh, shape, [0, 1, 0], 0.006 + Math.min(0.012, size * 0.05), random() < 0.5 ? [BOARD_BACK, PAINTED] : [PAINTED, BOARD_BACK]));
+    mesh.within(spot, () => plate(mesh, shape, [0, 1, 0], 0.006 + Math.min(0.012, size * 0.05), random() < 0.5 ? [BOARD_BACK, PAINTED] : [PAINTED, BOARD_BACK]));
   }
 }
 

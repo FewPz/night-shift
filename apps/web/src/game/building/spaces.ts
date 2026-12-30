@@ -4,6 +4,10 @@ import type { Vec3 } from "./mesh";
 
 /** Rooms are numbered from 1 in the order of the map file. */
 export const OUTSIDE = 0;
+/** Behind a door that stays shut for good. Nobody ever sees it, so nothing of it is built. */
+export const SHUT = -1;
+/** A floor that lies higher than this above that of a room belongs to another storey. */
+const HIGHEST_STAGE = 1.5;
 
 /** Lights are switched per zone: one for every room, and some that belong to none. */
 export const zonesOf = ({ rooms, racks }: MapData) => ({
@@ -77,12 +81,16 @@ export function spaceAt(data: MapData, x: number, y: number, z: number): number 
     if (under && slab.top > floor) floor = slab.top;
   }
   const room = floor === Number.NEGATIVE_INFINITY ? undefined : roomAt(data, { x, y: floor, z });
-  return room ? data.rooms.indexOf(room) + 1 : OUTSIDE;
+  if (!room) return OUTSIDE;
+  if (floor - room.y < HIGHEST_STAGE) return data.rooms.indexOf(room) + 1;
+  // No room is on this floor. It is either a roof, or has a ceiling itself.
+  return data.slabs.some((slab) => slab.top > floor + 2 && x >= slab.x[0] && x <= slab.x[1] && z >= slab.z[0] && z <= slab.z[1]) ? SHUT : OUTSIDE;
 }
 
 /** Rooms that people pass through, where the signs of other rooms hang. */
 const PUBLIC = new Set([
   "lobby", "passage", "foyer", "atrium", "north-corridor", "m-corridors", "corridors-2", "lift-hall", "balcony", "creative",
+  "corridors-3", "lift-hall-3", "foyer-3", "322",
 ]);
 export const isPublic = (data: MapData, room: number): boolean => PUBLIC.has(data.rooms[room - 1]?.id ?? "");
 

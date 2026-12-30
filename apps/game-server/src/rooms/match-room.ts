@@ -36,6 +36,7 @@ import {
 import { type AuthContext, type Client, type Delayed, Room, ServerError } from "colyseus";
 import type { SendMatch } from "../api";
 import type { JoinGrant, JoinTokenVerifier } from "../auth/join-token";
+import { Closets } from "./closets";
 import { Doings } from "./doings";
 import { Fights } from "./fights";
 import { InputBudget } from "./input-budget";
@@ -45,6 +46,7 @@ import { Searches } from "./searches";
 import { drawSpawns } from "./spawns";
 import { Things } from "./things";
 import { move, Tricks } from "./tricks";
+import { drawWaysOut } from "./ways-out";
 
 const STAY = { moveX: 0, moveZ: 0, run: false };
 /** How long a room opened by the api waits for its first player. */
@@ -88,7 +90,13 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       [ClientMessage.Drop]: (client: Client) => this.things.layDown(client.sessionId),
       [ClientMessage.Use]: (client: Client, wish: unknown) => this.items.use(client.sessionId, wish, performance.now()),
       [ClientMessage.Escape]: (client: Client) => this.escape(client.sessionId),
-      [ClientMessage.StopDoing]: (client: Client) => this.doings.stop(client.sessionId),
+      [ClientMessage.UseCloset]: (client: Client, id: unknown) => this.closets.use(client.sessionId, id, performance.now()),
+      [ClientMessage.StopDoing]: (client: Client) => {
+        // Whoever comes out of a closet or a lift is out when they are out.
+        const { sessionId } = client;
+        const { doing } = this.state.players.get(sessionId) ?? {};
+        if (!this.closets.leave(sessionId, performance.now()) && doing !== "leaves" && doing !== "alights") this.stopDoing(sessionId);
+      },
       [ClientMessage.Repair]: (client: Client, wish: unknown) =>
         this.repairs.begin(client.sessionId, wish, performance.now()),
       [ClientMessage.RepairPress]: (client: Client, press: unknown) =>
@@ -109,6 +117,9 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       [ClientMessage.Ping]: (client: Client, ping: unknown) => {
         const player = this.state.players.get(client.sessionId);
         if (player && typeof ping === "number") player.signal = signalOf(ping);
+      },
+      [ClientMessage.Ask]: (client: Client, number: unknown) => {
+        if (typeof number === "number") client.send(ServerMessage.Answer, number, { afterNextPatch: true });
       },
     };
 
@@ -131,7 +142,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       interrupt: (sessionId) => {
         this.searches.stop(sessionId);
         this.repairs.stop(sessionId);
-        this.doings.stop(sessionId);
+        this.stopDoing(sessionId);
       },
       bury: (sessionId) => this.things.drop(sessionId),
     });
@@ -144,8 +155,15 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
     });
     private readonly doings = new Doings(this.state, (sessionId, what) => {
       if (what === "eats") return this.items.feed(sessionId);
+      if (what === "boards" || what === "alights") return;
+      if (what !== "escapes") return this.closets.done(sessionId, what, performance.now());
       this.state.players.get(sessionId)!.life = "escaped";
       this.things.drop(sessionId);
+    });
+    private readonly closets = new Closets(this.state, {
+      begin: (sessionId, what, now) => this.doings.begin(sessionId, what, now),
+      pullOut: (ghostId, sessionId, now) => this.fights.pullOut(ghostId, sessionId, now),
+      creak: (closetId) => this.broadcast(ServerMessage.ClosetCreaked, closetId),
     });
     private readonly tricks = new Tricks(this.state, {
       tell: (sessionId, pause) => this.clients.getById(sessionId)?.send(ServerMessage.TrickPause, pause),
@@ -153,6 +171,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       show: (flight) => this.broadcast(ServerMessage.Cables, flight),
       isClear: (feet) => this.movement.isClear(feet),
       isOpen: (from, to) => this.movement.isOpen(from, to),
+      begin: (sessionId, what, now) => this.doings.begin(sessionId, what, now),
+      stop: (sessionId) => this.stopDoing(sessionId),
     });
     private movement!: MovementWorld;
     /** Only what nobody can look through. */
@@ -259,14 +279,31 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
     private letGo(sessionId: string) {
       this.searches.quit(sessionId, true, performance.now());
       this.repairs.quit(sessionId, true, performance.now());
+      this.stopDoing(sessionId);
+    }
+
+    private stopDoing(sessionId: string) {
       this.doings.stop(sessionId);
+      this.closets.stop(sessionId);
     }
 
     /** Somebody at a way out begins to push it open. */
     private escape(sessionId: string) {
       const player = this.state.players.get(sessionId);
-      if (player?.role !== "survivor" || !isFinale(this.state) || isHeld(this.state, player) || isBusy(player)) return;
-      if (exitAt(IT_BUILDING.data, player)) this.doings.begin(sessionId, "escapes", performance.now());
+      if (player?.role !== "survivor" || this.fights.isBeaten || !isFinale(this.state) || isHeld(this.state, player) || isBusy(player)) return;
+      const exit = exitAt(IT_BUILDING.data, player);
+      if (exit && this.state.waysOut.has(exit.id)) this.doings.begin(sessionId, "escapes", performance.now());
+    }
+
+    /** Finds out whom the ghost sees. */
+    private look() {
+      const players = [...this.state.players];
+      const [id, ghost] = players.find(([, { role }]) => role === "ghost") ?? [];
+      const seen = id && ghost ? this.fights.seenBy(ghost, this.seats.get(id)?.view ?? ghost.yaw) : [];
+      for (const [, player] of players) {
+        player.sees = player === ghost && seen.length > 0;
+        player.chased = seen.includes(player);
+      }
     }
 
     private simulate(dt: number) {
@@ -277,13 +314,15 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       this.tricks.update(now);
       this.things.update(now);
       this.doings.update(now);
+      this.closets.update(now);
+      if (this.state.waysOut.size === 0 && isFinale(this.state)) for (const id of drawWaysOut()) this.state.waysOut.set(id, true);
       this.movement.lockOnly(this.state.lockedDoor);
       this.movement.standOnly(this.state.racks);
+      this.look();
       for (const [sessionId, seat] of this.seats) {
         const player = this.state.players.get(sessionId);
         if (!player) continue;
         const { budget } = seat;
-        player.sees = player.role === "ghost" && this.fights.sees(player, seat.view);
         const inputs = this.inputs.get(sessionId);
         const others = inTheWayOf(this.state, player);
         const stays = isHeld(this.state, player) || isBusy(player);
@@ -294,7 +333,6 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
           this.movement.step(player, stays ? STAY : input, dt, others, gaitOf(this.state, player), firesFor(this.state, player));
           if (player.life === "up" && this.state.phase === "playing") player.yaw = input.yaw;
           seat.view = input.view;
-          player.crouched = !stays && input.crouch && player.role === "survivor";
         }
       }
       this.fights.update(now);
@@ -340,13 +378,14 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       }, INTRO_MS);
     }
 
-    /** A match needs a ghost, somebody who can still be saved, and time. */
+    /** A match needs a ghost, somebody who can still be saved, and time. Once the ghost is beaten nothing changes that, not even when it leaves. */
     private checkEnd() {
       if (this.state.phase === "waiting") return;
       const players = [...this.state.players.values()];
       const ghost = players.find(({ role }) => role === "ghost");
-      if (!ghost) this.end("ghost-left");
-      else if (ghost.health === 0) this.end("ghost-beaten");
+      if (this.fights.isBeaten) {
+        if (!ghost || this.fights.hasFallen(performance.now())) this.end("ghost-beaten");
+      } else if (!ghost) this.end("ghost-left");
       else if (players.some(({ role, life }) => role === "survivor" && (life === "up" || life === "down"))) {
         if (this.state.secondsLeft === 0) this.end("time-up");
       } else if (!isBusy(ghost)) {
@@ -378,6 +417,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       this.searches.reset();
       this.repairs.reset();
       this.doings.reset();
+      this.closets.reset();
+      this.state.waysOut.clear();
       this.things.reset();
       this.items.reset();
       this.tricks.reset();

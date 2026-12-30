@@ -54,9 +54,10 @@ function walk(points: readonly Vec2[], y: number, [first, last]: Vec2, look: Loo
   });
 }
 
-const [HALL, UPSTAIRS] = [0, 4.8];
-/** Middles of the two lifts. */
+const [HALL, UPSTAIRS, TOP] = [0, 4.8, 8.7];
+/** Middles of the two lifts. The leaves of a door that opens lie deeper than those of the others. */
 const LIFTS = [13.3, 15.7] as const;
+const [ON_SHUT, ON_LEAVES] = [25.1, 24.98] as const;
 
 export const STAINS: readonly Stain[] = [
   // On the side of the lift shaft, where the last spotlight points, and higher than anybody can reach.
@@ -83,9 +84,9 @@ export const STAINS: readonly Stain[] = [
   dragged([[15.3, 19.2], [16.9, 19.35], [18.2, 20.2], [18.75, 21.7], [18.7, 23.3], [18.1, 24.7], [17, 25.6], [15.6, 25.75]], HALL, { wet: 0.7, age: 0.17 }),
   trail("fingers", [18.35, 21.2], [18.95, 23], HALL, { wet: 0.6 }),
   floor("pool", [LIFTS[1], HALL, 25.42], 200, { width: 1.15, wet: 1, age: 0.05, depth: 0.12 }),
-  wall("drips", [LIFTS[1] - 0.06, 1.35, 25.1], "south", 0, { width: 1.05, wet: 0.7, age: 0.15, depth: 0.12 }),
-  wall("handSpread", [LIFTS[0] + 0.2, 1.42, 25.1], "south", 14, { wet: 0.6, age: 0.2, depth: 0.12 }),
-  wall("slide", [LIFTS[0] - 0.18, 1.22, 25.1], "south", 90, { wet: 0.6, age: 0.2, depth: 0.12 }),
+  wall("drips", [LIFTS[1] - 0.06, 1.35, ON_LEAVES], "south", 0, { width: 1.05, wet: 0.7, age: 0.15, depth: 0.12 }),
+  wall("handSpread", [LIFTS[0] + 0.2, 1.42, ON_SHUT], "south", 14, { wet: 0.6, age: 0.2, depth: 0.12 }),
+  wall("slide", [LIFTS[0] - 0.18, 1.22, ON_SHUT], "south", 90, { wet: 0.6, age: 0.2, depth: 0.12 }),
 
   // Somebody got as far as the main door.
   ...walk([[16.4, 18.9], [18.9, 17.6], [20.2, 15.4], [21.05, 13.2]], HALL, [1, 0.62], { wet: 0.4 }),
@@ -104,12 +105,33 @@ export const STAINS: readonly Stain[] = [
   floor("writing", [14.35, UPSTAIRS, 28.35], 0, { width: 3.7, wet: 0.7, age: 0.12 }),
   dragged([[16.2, 28.75], [16.5, 27.7], [16.2, 26.5], [15.75, 25.4]], UPSTAIRS, { wet: 0.7, age: 0.15, width: 0.72 }),
   floor("pool", [LIFTS[1], UPSTAIRS, 25.5], 20, { width: 1.1, wet: 1, age: 0.05, depth: 0.12 }),
-  wall("slide", [LIFTS[1] + 0.2, UPSTAIRS + 0.85, 25.1], "south", 90, { width: 0.85, wet: 0.7, age: 0.1, depth: 0.12 }),
-  wall("slide", [LIFTS[1] - 0.14, UPSTAIRS + 0.72, 25.1], "south", 82, { width: 0.75, wet: 0.7, age: 0.1, depth: 0.12, flip: true }),
+  wall("slide", [LIFTS[1] + 0.2, UPSTAIRS + 0.85, ON_LEAVES], "south", 90, { width: 0.85, wet: 0.7, age: 0.1, depth: 0.12 }),
+  wall("slide", [LIFTS[1] - 0.14, UPSTAIRS + 0.72, ON_LEAVES], "south", 82, { width: 0.75, wet: 0.7, age: 0.1, depth: 0.12, flip: true }),
   wall("hand", [LIFTS[1] - 0.72, UPSTAIRS + 1.15, 25.1], "south", -20, { wet: 0.6, age: 0.1, depth: 0.12 }),
-  wall("curtain", [LIFTS[0], UPSTAIRS + 1.62, 25.1], "south", 0, { width: 1.12, wet: 0.6, age: 0.25, depth: 0.14 }),
+  wall("curtain", [LIFTS[0], UPSTAIRS + 1.62, 25.05], "south", 0, { width: 1.12, wet: 0.6, age: 0.25, depth: 0.14 }),
   ...walk([[13.3, 25.6], [13.1, 27.1], [12, 28.9], [10.9, 30.6]], UPSTAIRS, [1, 0.5], { wet: 0.35, age: 0.25 }),
   wall("spray", [9.1, UPSTAIRS + 1.75, 28.9], "east", 0, { wet: 0.35, age: 0.35, depth: 0.12, flip: true }),
   // Something lies above the ceiling.
   { art: "pool", at: [13.4, 8.4, 28.2], into: [0, 1, 0], up: [0.6, 0, 0.8], width: 2.1, wet: 0.3, age: 0.85, strength: 0.8 },
+
+  // It lies right there, on the floor above, and got up again: out of the lift hall and to the lab with the open racks.
+  floor("pool", [13.5, TOP, 28.4], 70, { width: 1.5, wet: 0.8, age: 0.2 }),
+  ...walk([[13.4, 28.3], [12.1, 28.05], [10.8, 29.2], [10.2, 31.6], [9.2, 32.6], [8.4, 33.1]], TOP, [1, 0.55], { wet: 0.4, age: 0.25 }),
+  wall("handSpread", [9.1, TOP + 1.38, 31.55], "east", -9, { wet: 0.5, age: 0.2, depth: 0.12 }),
+  dragged([[8.55, 34.2], [8.62, 36.4], [8.5, 38.6], [7.4, 40.95], [5.1, 41], [3.4, 40.6]], TOP, { wet: 0.6, age: 0.2, width: 0.7 }),
+  floor("pool", [3.35, TOP, 40.35], 110, { width: 1.25, wet: 1, age: 0.08 }),
+  wall("spray", [2.2, TOP + 1.5, 42.9], "north", 0, { width: 1.3, wet: 0.4, age: 0.3, depth: 0.3 }),
+  // The white wall above the stairs. It came out of one of its small windows.
+  wall("curtain", [17.4, TOP + 0.3, 38.3], "west", 0, { width: 1.7, wet: 0.55, age: 0.3, depth: 0.12 }),
+  wall("leakBroad", [17.4, TOP + 2.7, 35.4], "west", 0, { width: 1.5, strength: 0.8 }),
+  wall("leak", [17.4, TOP + 2.8, 40.1], "west", 0, { strength: 0.8 }),
+  // Nobody came through the red door at the end of the corridor.
+  wall("hand", [10.24, TOP + 1.36, 0.1], "south", 14, { wet: 0.5, age: 0.25, depth: 0.2 }),
+  wall("slide", [10.62, TOP + 0.96, 0.1], "south", 86, { width: 0.8, wet: 0.6, age: 0.2, depth: 0.2, flip: true }),
+  floor("splat", [10.5, TOP, 1.25], 15, { width: 1.1, wet: 0.7, age: 0.25 }),
+  trail("drops", [10.5, 1.9], [10.7, 4.2], TOP, { wet: 0.6, age: 0.3 }),
+  // Where the wall of the last lab was broken open, and somebody went through.
+  wall("fingers", [1.35, TOP + 0.75, 57.9], "north", 78, { width: 0.6, wet: 0.4, age: 0.3 }),
+  trail("fingers", [1.15, 55.8], [0.62, 57.6], TOP, { wet: 0.5, age: 0.25 }),
+  floor("splat", [19.4, TOP, 55.9], 120, { width: 1.05, wet: 0.5, age: 0.45 }),
 ];

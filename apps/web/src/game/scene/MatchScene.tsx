@@ -1,5 +1,5 @@
-import { FULL_HEALTH, type Item, PARTS } from "@night-shift/shared";
-import { SCREENS } from "@night-shift/shared/map";
+import { ATTACK, FULL_HEALTH, type Item, PARTS } from "@night-shift/shared";
+import { IT_BUILDING, SCREENS } from "@night-shift/shared/map";
 import { useFrame, useThree } from "@react-three/fiber";
 import { type RefObject, Suspense, use, useCallback, useEffect, useRef, useState } from "react";
 import { type Camera, Color, Euler, type FogExp2, type Group, MathUtils, type Object3D, type PerspectiveCamera, type SpotLight, Vector3, type WebGLRenderer } from "three";
@@ -11,6 +11,7 @@ import { type BuildingView, loadBuilding } from "../building/building-view";
 import { HAZE } from "../building/grade";
 import type { Workable } from "../figure/at-work";
 import { type Actor, type Cast, loadCast } from "../figure/cast";
+import { LightAround } from "../figure/light-around";
 import { measureMotion, newMotion } from "../figure/motion";
 import type { Held } from "../figure/kill";
 import type { NightShift } from "../figure/night-shift";
@@ -21,11 +22,15 @@ import type { LabelHandle } from "../hud/ThingLabel";
 import { useNumbers } from "../match/numbers";
 import { Controls } from "../match/controls";
 import { wrapAngle } from "../match/facing";
+import { BURSTS_MS, CLOSETS, Hiding } from "../match/hiding";
 import { isOut, type MatchSession, type Pose, type RosterEntry } from "../match/match-session";
 import { OwnRepair } from "../match/own-repair";
 import { OwnSearch } from "../match/own-search";
+import { LOOKS_OUT, Riding } from "../match/riding";
+import { Strikers } from "../match/strikers";
 import { ontoDoor } from "../match/way-out";
 import { usePointer } from "../menu/pointer";
+import { Particles } from "../particles/particles";
 import { loadServers, type Servers } from "../racks/load-racks";
 import { useSharpness } from "../sharpness";
 import { cue } from "../sound/cues";
@@ -37,6 +42,7 @@ import { Actions, type NextAction } from "./Actions";
 import { Alarms } from "./Alarms";
 import { Arrival, ARRIVAL } from "./arrival";
 import { Cables } from "./Cables";
+import { CAMERA, CAMERA_LOW, type CameraPlace, FOV, KNEELS, PEEKS, STANDS } from "./camera";
 import { Film, FILM_LAMP } from "./film";
 import { Haunted } from "./Haunted";
 import { Items } from "./Items";
@@ -51,35 +57,23 @@ import { WaysOut } from "./WaysOut";
 
 const { lerp, smoothstep } = MathUtils;
 
-/** Where the camera is, seen from the feet of the player: behind them, and over their right shoulder. */
-const CAMERA = { back: 2.9, up: 1.55, aside: 0.5 };
-/** How much it sees from top to bottom, in degrees. */
-export const FOV = 60;
-/** The same for somebody who works on something in front of them, and where their torch is then: beside their head, where the camera is, and pointed at that. */
-interface WorkCamera {
-  back: number;
-  up: number;
-  aside: number;
-  /** From where the camera looks on: so far around their side, and so far down, in radians. */
-  around: number;
-  down: number;
-  /** The torch gets there over their head. Then it looks at a place so far ahead of them, and so much lower than itself. */
-  torch: { aside: number; height: number; ahead: number; over: number; to: number; lower: number };
-}
-const KNEELS: WorkCamera = { back: 2.3, up: 1.2, aside: 0.75, around: 0.72, down: -0.34, torch: { aside: 0.42, height: 1.15, ahead: 0.1, over: 0.4, to: 0.72, lower: 0.8 } };
-const STANDS: WorkCamera = { back: 1.75, up: 1.62, aside: 0.55, around: 0.66, down: -0.2, torch: { aside: 0.5, height: 1.72, ahead: -0.1, over: 0.2, to: 0.7, lower: 0.5 } };
-/** How fast the camera goes from one to the other, in shares a second. */
-const CAMERA_MOVES = 4;
-/** How much lower it is behind somebody who crouches, and who lies on the floor, and how far it follows the ghost under it. */
-const CAMERA_LOW = { crouched: 0.45, down: 0.8, under: 1.2 };
+/** How fast the camera goes to somebody's hands when they work, and from one shoulder to the other, in shares a second. */
+const [CAMERA_MOVES, CAMERA_CROSSES] = [4, 9];
 /** Milliseconds for which the ghost turns to what it strikes or throws its cables at. */
 const AIMS = 700;
 /** Keeps the near plane out of the walls. */
 const CAMERA_MARGIN = 0.25;
 /** How fast the camera goes back to its place after a wall was in the way, in shares a second. */
 const CAMERA_RETURN = 5;
+/** Whoever is suddenly so many metres further away was taken there, and the camera does not travel after them. */
+const CAMERA_JUMPS = 2;
 /** Where a name is over somebody in the line-up, in metres above the floor. */
 const ABOVE = 1.92;
+/** Metres from a closet, whose leaves are still open, after which the camera goes behind whoever was in it. Before that, one of them would be in its way. */
+const OUT_OF_CLOSET = 1.15;
+/** Metres above the floor from which whoever crouches looks for something over them, and so far ahead of them and behind them as well. */
+const [STOOPED, FEELS] = [0.6, 0.5];
+const UP = { x: 0, y: 1, z: 0 };
 /** Nearer than this, the camera would be inside the player. */
 const TOO_CLOSE = 0.75;
 /** How far down the ghost looks at whom it has let go of, and they at its feet, in radians. */
@@ -108,6 +102,7 @@ interface Inside {
   servers: Servers;
   loose: LooseThings;
   flames: Flames;
+  particles: Particles;
 }
 const insides = new WeakMap<WebGLRenderer, Promise<Inside>>();
 
@@ -115,12 +110,12 @@ const insides = new WeakMap<WebGLRenderer, Promise<Inside>>();
 function loadInside(renderer: WebGLRenderer): Promise<Inside> {
   let inside = insides.get(renderer);
   if (!inside) {
-    inside = Promise.all([loadBuilding(renderer), loadCast(renderer), loadBoxes(renderer), loadServers(renderer)]).then(([building, cast, boxes, servers]) => {
+    inside = Promise.all([loadBuilding(renderer), loadCast(renderer), loadBoxes(renderer), loadServers(renderer)]).then(async ([building, cast, boxes, servers]) => {
       const ghost = cast.ghost(0);
       ghost.leave();
       building.air.carried.add(ghost.light);
       for (const box of boxes.values()) box.bursts = cast.bursts;
-      return { building, cast, ghost, boxes, servers, loose: new LooseThings(cast.make), flames: new Flames(cast.bursts) };
+      return { building, cast, ghost, boxes, servers, loose: new LooseThings(cast.make), flames: new Flames(cast.bursts), particles: new Particles(building, await LightAround.load(building.uniforms)) };
     });
     insides.set(renderer, inside);
   }
@@ -184,7 +179,7 @@ export function MatchScene(props: MatchSceneProps) {
 }
 
 function Scene({ session, roster, waits, arrives, finale, page, onReady }: MatchSceneProps) {
-  const { building, cast, ghost, boxes, servers, loose, flames } = use(loadInside(useThree((state) => state.gl)));
+  const { building, cast, ghost, boxes, servers, loose, flames, particles } = use(loadInside(useThree((state) => state.gl)));
   const [sight] = useState<Sight>(() => ({ eyes: new Vector3(), tooClose: false, held: undefined }));
   const { racks } = servers;
   const [own] = useState(() => new OwnSearch(session, (id) => {
@@ -192,6 +187,8 @@ function Scene({ session, roster, waits, arrives, finale, page, onReady }: Match
     box.slam();
     cue("slam", box.group.position);
   }));
+  const [hiding] = useState(() => new Hiding(session));
+  const [riding] = useState(() => new Riding(session));
   const [repair] = useState(() => new OwnRepair(session, loadEasy, (id) => racks.get(id)?.spark()));
   const controls = useRef<Controls>(null);
   const numbers = useNumbers(roster);
@@ -212,18 +209,20 @@ function Scene({ session, roster, waits, arrives, finale, page, onReady }: Match
     if (place === 0 && hands) return { kneelsAt: undefined, standsAt: hands };
     return { kneelsAt: hands ?? boxes.get(isSelf ? (own.kneels ? own.box : "") : session.boxOf(id)), standsAt: undefined };
   };
-  useFrame(({ clock }) => {
+  useFrame(({ clock, camera }) => {
     Object.assign(building, { waits, finale });
     building.update(clock.elapsedTime);
+    particles.update(clock.elapsedTime, camera, finale);
     cast.blood.update(clock.elapsedTime);
     cast.bursts.update(clock.elapsedTime);
   });
   return (
     <>
-      <MatchLoop session={session} controls={controls} role={role} waits={waits} arrives={arrives} isFilm={isFilm} own={own} repair={repair} sight={sight} building={building} ghost={ghost} />
+      <MatchLoop session={session} controls={controls} role={role} waits={waits} arrives={arrives} isFilm={isFilm} own={own} repair={repair} hiding={hiding} riding={riding} sight={sight} building={building} ghost={ghost} />
       <Haunted session={session} building={building} ghost={ghost} />
       <Cables session={session} ghost={ghost} />
       <primitive object={building.group as Object3D} />
+      <primitive object={particles.group as Object3D} />
       <primitive object={cast.blood.group as Object3D} />
       <primitive object={cast.bursts.mesh as Object3D} />
       <Searching
@@ -241,15 +240,15 @@ function Scene({ session, roster, waits, arrives, finale, page, onReady }: Match
       <Repairing session={session} roster={roster} servers={servers} own={repair} controls={controls} page={page} />
       {waits
         ? <Heads session={session} roster={roster} names={page.names} />
-        : <Actions session={session} roster={roster} controls={controls} next={next} searches={isSearching} boxes={boxes} racks={racks} repair={repair} eyes={sight.eyes} hint={page.hint} bar={page.bar} choice={page.choice} />}
+        : <Actions session={session} hiding={hiding} roster={roster} controls={controls} next={next} searches={isSearching} boxes={boxes} racks={racks} repair={repair} eyes={sight.eyes} hint={page.hint} bar={page.bar} choice={page.choice} />}
       {role === "ghost" && <Alarms session={session} boxes={boxes} racks={racks} eyes={sight.eyes} alarms={page.alarms} />}
-      {role === "survivor" && !isOut(self?.life) && finale && <WaysOut eyes={sight.eyes} marks={page.alarms} />}
+      {role === "survivor" && !isOut(self?.life) && finale && <WaysOut session={session} eyes={sight.eyes} marks={page.alarms} />}
       <primitive object={ghost.group as Object3D} />
       <Shroud session={session} player={hidden} />
       {roster.map((player) => {
         if (player === hidden) return null;
         const number = numbers.get(player.id)!;
-        const body = { session, player, number, sight };
+        const body = { session, hiding, riding, player, number, sight };
         return player.role === "ghost" ? (
           <Ghost key={player.id} ghost={ghost} people={people} {...body} />
         ) : (
@@ -322,17 +321,22 @@ interface MatchLoopProps {
   isFilm: boolean;
   own: OwnSearch;
   repair: OwnRepair;
+  hiding: Hiding;
+  riding: Riding;
   sight: Sight;
   building: BuildingView;
   ghost: NightShift;
 }
 
 /** Runs the match before anything else reads poses, then places the camera. */
-function MatchLoop({ session, controls, role, waits, arrives, isFilm, own, repair, sight, building: { air }, ghost }: MatchLoopProps) {
+function MatchLoop({ session, controls, role, waits, arrives, isFilm, own, repair, hiding, riding, sight, building, ghost }: MatchLoopProps) {
+  const { air } = building;
   const camera = useThree((state) => state.camera) as PerspectiveCamera;
   const scene = useThree((state) => state.scene);
   const surface = useThree((state) => state.gl).domElement;
   const torch = useRef<SpotLight>(null);
+  /** Whoever hides keeps their torch in their pocket. */
+  const covered = useRef(false);
   /** Some people get sick when the camera moves by itself. */
   const [calm] = useState(() => matchMedia("(prefers-reduced-motion: reduce)"));
   const pointer = usePointer();
@@ -342,17 +346,29 @@ function MatchLoop({ session, controls, role, waits, arrives, isFilm, own, repai
   const [film] = useState(() => new Film(session.world));
   const [scratch] = useState(() => ({
     pose: { x: 0, y: 0, z: 0, yaw: 0 } satisfies Pose,
+    /** Where they are seen, if they get into a lift. The camera stays in front of it. */
+    seenAt: { x: 0, y: 0, z: 0, yaw: 0 } satisfies Pose,
+    /** Whether they come out of one. */
+    alights: false,
     /** Where somebody is whom the ghost holds, and whom the camera followed last. */
     victim: { x: 0, y: 0, z: 0, yaw: 0 } satisfies Pose,
     watched: "",
     direction: new Vector3(),
     flat: new Vector3(),
+    /** What the camera turns around. It comes a little later than the player. */
+    pivot: new Vector3(),
+    /** How far the camera is behind that and beside it, and on which side of the player, from -1 to 1. */
     back: 0,
+    aside: 0,
+    shoulder: 1,
     /** What they do with their hands, or did last, and how far the camera has gone there, from 0 to 1. */
     work: KNEELS,
     there: 0,
     /** How much lower the camera is, in metres. */
     low: 0,
+    /** The closet that the camera is in, or has just come out of, and whether it is in there. */
+    closet: "",
+    hides: false,
     /** The ghost is coming out of the floor in front of a screen. */
     emerges: false,
     worked: false,
@@ -401,6 +417,14 @@ function MatchLoop({ session, controls, role, waits, arrives, isFilm, own, repai
     if (!active) return;
     const now = performance.now();
     session.update(now, Math.min(delta, 0.1), active);
+    const everybody = session.getSnapshot().roster.map(({ id }) => id);
+    hiding.update(everybody, now, Math.min(delta, 0.1));
+    riding.update(everybody, now, Math.min(delta, 0.1));
+    IT_BUILDING.data.lifts.forEach(({ id }, i) => {
+      for (const stop of [0, 1] as const) building.openLift(i, stop, riding.openOf(id, stop));
+    });
+    for (const [id, { index }] of CLOSETS) building.openCloset(index, hiding.openOf(id), hiding.openOf(id, 1));
+    IT_BUILDING.data.exits.forEach(({ id }, i) => building.unlock(i, session.waysOut.has(id)));
     const { grip } = session;
     sight.held = grip && { since: (now - grip.since) / 1000, kills: grip.killsSince ? (now - grip.killsSince) / 1000 : -1 };
     arrival.update(arrives, calm.matches, now, delta);
@@ -420,7 +444,7 @@ function MatchLoop({ session, controls, role, waits, arrives, isFilm, own, repai
     if (emerges && !scratch.emerges && role === "ghost") {
       // With its back to the screen it looks into the room. There the camera has more space than where it was.
       active.turnTo((SCREENS.find(({ id }) => id === screen)!.turn * Math.PI) / 180 + Math.PI);
-      scratch.back = CAMERA.back;
+      scratch.back = CAMERA.ghost.back;
     }
     scratch.emerges = emerges;
 
@@ -428,14 +452,39 @@ function MatchLoop({ session, controls, role, waits, arrives, isFilm, own, repai
     fog.color.lerpColors(...scratch.hazes, arrival.lit);
     fog.density = lerp(HAZE.density, ARRIVAL.haze.density, arrival.lit);
 
-    const { pose, direction, view, flat: low } = scratch;
+    const { pose, direction, view, pivot, flat: low } = scratch;
     const { around, near } = arrival;
     const { eyes } = sight;
     const { watched } = session;
     if (!session.readPose(watched, pose)) return;
     const body = session.bodyOf(watched);
-    const isLow = watched === session.selfId ? active.crouches : body?.crouched;
-    const sinks = body?.life === "down" || body?.life === "dead" ? CAMERA_LOW.down : isLow ? CAMERA_LOW.crouched : 0;
+    // Whoever comes out of a closet sees where they step.
+    if (body?.doing === "leaves") hiding.place(watched, pose);
+    const alights = body?.doing === "alights";
+    if (alights) {
+      if (!scratch.alights) active.turnTo(LOOKS_OUT);
+      riding.place(watched, pose);
+    }
+    scratch.alights = alights;
+    const seenAt = Object.assign(scratch.seenAt, pose);
+    if (body?.doing === "boards") riding.place(watched, seenAt);
+    const closet = body?.hidden ? CLOSETS.get(body.closet) : undefined;
+    covered.current = closet !== undefined;
+    if (closet) {
+      if (!scratch.hides) active.turnTo(closet.out);
+      scratch.closet = body!.closet;
+    }
+    scratch.hides = closet !== undefined;
+    active.fence = closet && { yaw: closet.out, ...PEEKS.view };
+    const left = closet ? undefined : CLOSETS.get(scratch.closet);
+    if (left && (hiding.openOf(scratch.closet) === 0 || Math.hypot(pose.x - left.place.x, pose.z - left.place.z) > OUT_OF_CLOSET)) scratch.closet = "";
+    /** How far the camera goes away from their eyes. */
+    const away = alights || (left && scratch.closet) ? 0 : 1;
+    const isLow = watched === session.selfId ? session.crouches : body?.crouched;
+    // Where somebody crawls through a wall, the camera has to go through the same hole.
+    const freeOver = (ahead: number) => session.world.raycast({ x: pose.x - Math.sin(pose.yaw) * ahead, y: pose.y + STOOPED, z: pose.z - Math.cos(pose.yaw) * ahead }, UP, 1);
+    const crouched = () => Math.max(CAMERA_LOW.crouched, CAMERA[role].up - STOOPED - Math.min(freeOver(-FEELS), freeOver(0), freeOver(FEELS)) + CAMERA_MARGIN);
+    const sinks = body?.life === "down" || body?.life === "dead" || body?.health === 0 ? CAMERA_LOW.down : isLow ? crouched() : 0;
     scratch.low += (sinks - scratch.low) * (1 - Math.exp(-CAMERA_MOVES * delta));
     const works = own.kneels || repair.works;
     if (works && !scratch.worked) {
@@ -454,17 +503,36 @@ function MatchLoop({ session, controls, role, waits, arrives, isFilm, own, repai
     view.set(active.pitch, active.yaw, 0);
     camera.rotation.set(lerp(view.x, ARRIVAL.camera.pitch, near), view.y + around, 0, "YXZ");
     const under = role === "ghost" && !calm.matches ? smoothstep(ghost.under, 0.3, 1) : 0;
-    const from = (part: "back" | "up" | "aside") => lerp(lerp(CAMERA[part], work[part], there), ARRIVAL.camera[part], near);
+    const usual = CAMERA[role];
+    scratch.shoulder += (active.shoulder - scratch.shoulder) * (1 - Math.exp(-CAMERA_CROSSES * delta));
+    if (closet) {
+      const [sin, cos, aside] = [Math.sin(closet.out), Math.cos(closet.out), PEEKS.aside * scratch.shoulder];
+      camera.position.set(closet.at.x - sin * PEEKS.ahead + cos * aside, closet.at.y + PEEKS.up, closet.at.z - cos * PEEKS.ahead - sin * aside);
+      for (const place of [eyes, pivot, torch.current!.position]) place.copy(camera.position);
+      scratch.back = scratch.aside = 0;
+      scratch.watched = watched;
+      return;
+    }
+    const from = (part: keyof CameraPlace, share = 1) => lerp(lerp(usual[part] * share, work[part], there), ARRIVAL.camera[part], near);
     eyes.set(pose.x, pose.y + from("up") - scratch.low - CAMERA_LOW.under * under, pose.z);
-    direction.set(from("aside"), 0, from("back")).applyEuler(camera.rotation);
-    const wanted = direction.length();
-    direction.divideScalar(wanted);
-    const free = session.world.raycast(eyes, direction, wanted + CAMERA_MARGIN) - CAMERA_MARGIN;
-    // A wall pushes it at once. Back again it takes its time.
-    const back = scratch.back + (wanted - scratch.back) * (1 - Math.exp(-CAMERA_RETURN * delta));
-    scratch.back = Math.max(0.2, Math.min(free, back));
-    camera.position.copy(eyes).addScaledVector(direction, scratch.back);
-    sight.tooClose = scratch.back < TOO_CLOSE;
+    const jumps = calm.matches || pivot.distanceTo(eyes) > CAMERA_JUMPS;
+    pivot.lerp(eyes, jumps ? 1 : 1 - Math.exp(-usual.follows * delta));
+    // It goes to the side first, and back from there. Otherwise it would come very near whenever they walk along a wall.
+    // Something in its way pushes it at once. Back again it takes its time.
+    const goTo = (at: Vector3, wanted: number, was: number) => {
+      const free = session.world.raycast(at, direction, wanted + CAMERA_MARGIN) - CAMERA_MARGIN;
+      const far = Math.max(0, Math.min(free, wanted, was + (wanted - was) * (1 - Math.exp(-CAMERA_RETURN * delta))));
+      at.addScaledVector(direction, far);
+      return far;
+    };
+    const aside = from("aside", scratch.shoulder) * away;
+    camera.position.copy(pivot);
+    direction.set(Math.sign(aside) || 1, 0, 0).applyEuler(camera.rotation);
+    scratch.aside = goTo(camera.position, Math.abs(aside), scratch.aside);
+    direction.set(0, 0, 1).applyEuler(camera.rotation);
+    scratch.back = goTo(camera.position, from("back") * away, scratch.back);
+    sight.tooClose = Math.hypot(camera.position.x - seenAt.x, camera.position.z - seenAt.z) < TOO_CLOSE;
+    camera.rotation.x -= usual.down * (1 - near);
 
     const { victim } = scratch;
     const isHeld = watched === grip?.victim;
@@ -493,7 +561,7 @@ function MatchLoop({ session, controls, role, waits, arrives, isFilm, own, repai
     // Held in front of the body, so that it does not light the player's own back, but not inside of a wall.
     direction.set(0, 0, -1).applyEuler(view);
     low.set(direction.x, 0, direction.z).normalize();
-    lamp.position.set(pose.x, pose.y + HELD[role].height - scratch.low, pose.z);
+    lamp.position.set(seenAt.x, seenAt.y + HELD[role].height - scratch.low, seenAt.z);
     const space = session.world.raycast(lamp.position, low, TORCH_AHEAD + TORCH_MARGIN) - TORCH_MARGIN;
     lamp.position.addScaledVector(low, Math.min(TORCH_AHEAD, space));
     if (there > 0.001) {
@@ -512,7 +580,7 @@ function MatchLoop({ session, controls, role, waits, arrives, isFilm, own, repai
 
   // It goes out for a moment when somebody takes it into their hand.
   useEffect(() => void (!waits && !arrives && (torch.current!.intensity = 0)), [waits, arrives]);
-  return <Torch light={torch} startsOn color={HELD[role].color} hangs={waits ? LINE_UP_LAMP : arrives ? ARRIVAL.lamp : isFilm ? FILM_LAMP : undefined} />;
+  return <Torch light={torch} startsOn color={HELD[role].color} hangs={waits ? LINE_UP_LAMP : arrives ? ARRIVAL.lamp : isFilm ? FILM_LAMP : undefined} covered={covered} />;
 }
 
 /** Tells the page where the heads of everybody in the line-up are on the screen. */
@@ -530,6 +598,8 @@ function Heads({ session, roster, names }: { session: MatchSession; roster: read
 
 interface BodyProps {
   session: MatchSession;
+  hiding: Hiding;
+  riding: Riding;
   player: RosterEntry;
   number: number;
   sight: Sight;
@@ -566,6 +636,7 @@ function Survivor({ cast, ghost, controls, named, workOf, people, ...body }: Sur
   useEffect(() => session.onItemUsed(({ by, item }) => by === player.id && !player.isSelf && uses(item)), [session, uses, player.id, player.isSelf]);
   useFrame(() => {
     Object.assign(actor, workOf(player));
+    actor.standsAt ??= body.hiding.handsOf(player.id);
     const state = session.bodyOf(player.id);
     if (state) {
       actor.lost = 1 - state.health / FULL_HEALTH.survivor;
@@ -581,7 +652,7 @@ function Survivor({ cast, ghost, controls, named, workOf, people, ...body }: Sur
       Object.assign(actor.hand, { carries: state.item, eats: state.doing === "eats" });
       const plugs = session.rack(session.rackOf(player.id))?.needs;
       actor.parts = PARTS.filter((part) => player[part] && part !== plugs);
-      actor.crouches = player.isSelf ? (controls.current?.crouches ?? false) : state.crouched;
+      actor.crouches = player.isSelf ? session.crouches : state.crouched;
     }
     actor.line = session.lineOf(player.id);
     // In the line-up everybody looks around by themselves.
@@ -611,14 +682,27 @@ function Ghost({ ghost, people, ...body }: BodyProps & Pick<SurvivorProps, "ghos
     ghost.number = body.number;
     return () => ghost.leave();
   }, [ghost, body.number]);
-  const [last] = useState(() => ({ blows: body.session.bodyOf(body.player.id)?.blows ?? 0, health: 0 }));
+  const [last] = useState(() => ({ blows: body.session.bodyOf(body.player.id)?.blows ?? 0, health: 0, opens: 0 }));
+  const [strikers] = useState(() => new Strikers());
+  useEffect(() => body.session.onItemUsed(({ by, item }) => strikers.uses(by, item, performance.now())), [body.session, strikers]);
   useFrame(() => {
     const state = body.session.bodyOf(body.player.id);
+    // It bursts closets open with its weapon.
+    if (state?.doing !== "opens") last.opens = 0;
+    else if (last.opens >= 0) {
+      last.opens ||= performance.now();
+      if (performance.now() - last.opens > BURSTS_MS - ATTACK.hits) {
+        ghost.strike();
+        last.opens = -1;
+      }
+    }
     const blows = state?.blows ?? last.blows;
     if (state) {
-      if (state.health < last.health) ghost.hit();
+      ghost.falls = state.health === 0;
+      if (state.health < last.health) ghost.hit(people.get(strikers.whoHits(performance.now()) ?? "")?.group.position);
       last.health = state.health;
       ghost.stunned = state.stun > 0;
+      ghost.wipes = state.wipes;
       // It knows where it is itself.
       ghost.exposed = state.exposed && !body.player.isSelf;
     }
@@ -638,7 +722,7 @@ function Ghost({ ghost, people, ...body }: BodyProps & Pick<SurvivorProps, "ghos
 }
 
 /** Moves somebody to where their player is in every frame. */
-function useActor(actor: Actor, { session, player, sight }: BodyProps) {
+function useActor(actor: Actor, { session, hiding, riding, player, sight }: BodyProps) {
   const [now] = useState(() => ({
     pose: { x: 0, y: 0, z: 0, yaw: 0 } satisfies Pose,
     motion: newMotion(),
@@ -647,6 +731,8 @@ function useActor(actor: Actor, { session, player, sight }: BodyProps) {
   useFrame(({ clock }, delta) => {
     const { pose, motion } = now;
     if (!session.readPose(player.id, pose)) return;
+    hiding.place(player.id, pose);
+    riding.place(player.id, pose);
     const { position, rotation } = actor.group;
     // The first frame puts them where they are, which is not a movement.
     if (now.placed && delta > 0) measureMotion(motion, pose, position, rotation.y, delta);
@@ -655,8 +741,8 @@ function useActor(actor: Actor, { session, player, sight }: BodyProps) {
     // The server turns whoever is not on their feet all at once.
     const turned = player.life === "up" ? 1 : 1 - Math.exp(-TURNS * delta);
     rotation.y += wrapAngle(pose.yaw - rotation.y) * turned;
-    if (player.life === "escaped") {
-      // They are outside, and nobody sees them any more.
+    if (player.life === "escaped" || session.bodyOf(player.id)?.hidden) {
+      // They are outside or in a closet, and nobody sees them.
       actor.shown = false;
       actor.leave();
       return;

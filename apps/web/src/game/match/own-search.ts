@@ -52,7 +52,7 @@ export class OwnSearch {
     const spot = IT_BUILDING.data.boxes.find(({ id }) => id === boxId);
     if (!spot || !this.mayBegin(now)) return;
     this.spot = spot;
-    this.errand = new Errand(placeAtBox(spot), (spot.turn * Math.PI) / 180, now, this.session.ping);
+    this.errand = new Errand(placeAtBox(spot), (spot.turn * Math.PI) / 180, now, this.session.asks);
     this.last = undefined;
   }
 

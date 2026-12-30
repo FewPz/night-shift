@@ -21,15 +21,15 @@ const NARROW = [0.62, 0.35] as const;
 /** When a foot lands, in the cycle of the steps. */
 const LANDS = { L: 0.5, R: 0 } as const;
 /** Whole cycles a second: when they hardly move, at a walk, at a jog, at a run, and at most. A jog has long steps, not many. */
-const CADENCE = [1.05, 1.31, 1.25, 1.67, 3] as const;
+const CADENCE = [1.05, 1.8, 1.45, 1.9, 3] as const;
 /** For which part of the cycle a foot carries the body in the same four ways. At a jog and at a run there are moments when none does. */
-const CARRIES = [0.55, 0.51, 0.36, 0.27] as const;
+const CARRIES = [0.55, 0.54, 0.33, 0.23] as const;
 /** How high a foot is lifted in the same four ways, in metres. */
-const LIFTS = [0.04, 0.06, 0.18, 0.24] as const;
+const LIFTS = [0.04, 0.06, 0.155, 0.22] as const;
 /** The part of its way under the body that a foot has in front of the hips. */
 const FRONT = 0.45;
 /** They never put a foot further ahead than this, in metres. */
-const LONG = 0.42;
+const LONG = 0.41;
 /** Seconds for a small step on the spot, and the shortest time in which a foot gets anywhere. */
 const [STEP, QUICK] = [0.28, 0.16];
 /** How far a foot may be from its place, in metres and radians, before somebody who stands takes a step. */
@@ -40,7 +40,7 @@ const TWIST = 0.87;
 const HIP = 0.084;
 const FAR = [0.43, 0.57] as const;
 /** Whoever goes another way than a moment ago lifts a foot that is further away than this, before the leg is stretched. */
-const STRAINED = 0.38;
+const STRAINED = 0.42;
 /** So many times less far does a leg go to the side than to the front and back. */
 const SPREAD = 1.9;
 /** They do so once the other foot is so far on its way. */

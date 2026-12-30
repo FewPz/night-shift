@@ -36,7 +36,9 @@ export const ClientMessage = {
   Use: "use",
   /** Pushes the way out open that they stand at. */
   Escape: "escape",
-  /** Does not want to eat or to push any more. */
+  /** Gets into the closet with this id, or opens it as the ghost. */
+  UseCloset: "use-closet",
+  /** Does not want to eat, to push or to get into something any more, or comes out of a closet. */
   StopDoing: "stop-doing",
   /** A `RepairWish`. */
   Repair: "repair",
@@ -50,12 +52,14 @@ export const ClientMessage = {
   /** Helps the player with this session id up. The ghost kills them instead. */
   Help: "help",
   StopHelp: "stop-help",
-  /** Calls the lift, or leaves with it. */
+  /** Calls the lift that the player stands in front of, or leaves with it if it is there. */
   UseLift: "use-lift",
   /** A `TrickWish`, from the ghost. */
   Trick: "trick",
   /** How many milliseconds a message of this page needs to the server and back, for `signalOf`. */
   Ping: "ping",
+  /** A number that comes back as an `Answer` after the next state, in which everything can be seen that was sent before. */
+  Ask: "ask",
 } as const;
 
 /** How well somebody is connected, from 1 to 3. Everybody sees it next to their picture. */
@@ -143,6 +147,8 @@ export const ServerMessage = {
   SearchCheck: "search-check",
   /** The id of a box whose lid has slipped out of somebody's hands. Everybody hears it, and the ghost knows where it was. */
   BoxSlammed: "box-slammed",
+  /** The id of a closet that somebody has been in for a long time. Everybody hears it, and the ghost knows where it was. */
+  ClosetCreaked: "closet-creaked",
   /** A `RepairCommand`, for the player who repairs. */
   RepairCommand: "repair-command",
   /** A `RackSpark`. Everybody hears it, and the ghost knows where it was. */
@@ -153,6 +159,8 @@ export const ServerMessage = {
   Cables: "cables",
   /** An `ItemUse`, for everybody. */
   ItemUsed: "item-used",
+  /** The number of an `Ask`, for whoever has asked. */
+  Answer: "answer",
   /** A `MatchResult`, for everybody. */
   MatchOver: "match-over",
 } as const;

@@ -18,6 +18,7 @@ const NICHE: Finish = { layer: "paint", color: "#2c5296" };
 const DARK: Finish = { layer: "plastic", color: "#0c0d0e", rough: 1.6 };
 const BATTEN: Finish = { layer: "veneer", color: "#7b6143", rough: 1.35 };
 const SLAT: Finish = { layer: "paintedMetal", color: "#7c8186", rough: 1.1 };
+const WOOD_SLAT: Finish = { layer: "veneer", color: "#9a6138", rough: 1.1 };
 const TIMBERS = ["#6d4a2f", "#64432b", "#775336"].map((color): Finish => ({ layer: "veneer", color, rough: 1.2 }));
 
 interface DrapeOptions {
@@ -119,6 +120,35 @@ const shrunk = ([a, b, c]: Three, by: number): Three => {
   const pull = (p: Vec3): Vec3 => add(p, subtract(middle, p), by);
   return [pull(a), pull(b), pull(c)];
 };
+
+/** Slats on three rails before a wall, from the floor to so high. Some are missing, and some hang down. */
+const slats = (finish: Finish, high: number): NonNullable<Models[keyof Models]> => ({
+  variants: 4,
+  build(mesh, random, variant = 0) {
+    for (const y of [0.14, 1.2, high - 0.16]) box(mesh, PARTS.blackSteel, [-1.2, y, 0], [1.2, y + 0.045, 0.04], { skip: ["back"], step: 1.3 });
+    // [missing, broken off, hanging by its upper screw]
+    const [missing, broken, hanging] = ([
+      [[5], [11], [8]], [[2, 3], [9], []], [[12], [], [6]], [[7, 8, 13], [4], []],
+    ] as const)[variant]! as readonly (readonly number[])[];
+    const slat = (top: number, low: number): Draw => (part) => box(part, finish, [-0.036, low, 0.04], [0.036, top, 0.105], { skip: ["back"], step: 0.9 });
+    for (let i = 0; i < 16; i++) {
+      const x = -1.125 + i * 0.15;
+      const at = (z = 0) => standing([x, 0, z], 0);
+      if (missing!.includes(i)) continue;
+      if (broken!.includes(i)) {
+        // Its lower end is gone.
+        mesh.within(at(), () => slat(high, 1.34 + random() * 0.2)(mesh));
+      } else if (hanging!.includes(i)) {
+        swung(mesh, [x, high - 0.14, 0.067], -7.5, (part) => part.within(standing([0, 0.14 - high, 0]), () => slat(high, 0.01)(part)));
+      } else {
+        mesh.within(at(), () => slat(high, 0.01)(mesh));
+      }
+    }
+    // One that fell leans on the others.
+    if (variant === 1) mesh.within(leaning([-0.42, 0.012, 0.29], 0, -4.4, -9), () => box(mesh, finish, [-0.036, 0, -0.034], [0.036, 2.38, 0.031], { step: 0.9 }));
+    if (variant === 3) mesh.within(standing([-0.02, 0, 0.27], 4), () => box(mesh, finish, [-1.19, 0, -0.036], [1.19, 0.065, 0.036], { skip: ["bottom"], step: 0.9 }));
+  },
+});
 
 export const stage: Models = {
   // It rolls out of a case. One side of that has slipped off its hook, and the bar that kept
@@ -383,33 +413,8 @@ export const stage: Models = {
     },
   },
 
-  slatScreen: {
-    variants: 4,
-    build(mesh, random, variant = 0) {
-      for (const y of [0.14, 1.2, 2.24]) box(mesh, PARTS.blackSteel, [-1.2, y, 0], [1.2, y + 0.045, 0.04], { skip: ["back"], step: 1.3 });
-      // [missing, broken off, hanging by its upper screw]
-      const [missing, broken, hanging] = ([
-        [[5], [11], [8]], [[2, 3], [9], []], [[12], [], [6]], [[7, 8, 13], [4], []],
-      ] as const)[variant]! as readonly (readonly number[])[];
-      const slat = (top: number, low: number): Draw => (part) => box(part, SLAT, [-0.036, low, 0.04], [0.036, top, 0.105], { skip: ["back"], step: 0.9 });
-      for (let i = 0; i < 16; i++) {
-        const x = -1.125 + i * 0.15;
-        const at = (z = 0) => standing([x, 0, z], 0);
-        if (missing!.includes(i)) continue;
-        if (broken!.includes(i)) {
-          // Its lower end is gone.
-          mesh.within(at(), () => slat(2.4, 1.34 + random() * 0.2)(mesh));
-        } else if (hanging!.includes(i)) {
-          swung(mesh, [x, 2.26, 0.067], -7.5, (part) => part.within(standing([0, -2.26, 0]), () => slat(2.4, 0.01)(part)));
-        } else {
-          mesh.within(at(), () => slat(2.4, 0.01)(mesh));
-        }
-      }
-      // One that fell leans on the others.
-      if (variant === 1) mesh.within(leaning([-0.42, 0.012, 0.29], 0, -4.4, -9), () => box(mesh, SLAT, [-0.036, 0, -0.034], [0.036, 2.38, 0.031], { step: 0.9 }));
-      if (variant === 3) mesh.within(standing([-0.02, 0, 0.27], 4), () => box(mesh, SLAT, [-1.19, 0, -0.036], [1.19, 0.065, 0.036], { skip: ["bottom"], step: 0.9 }));
-    },
-  },
+  slatScreen: slats(SLAT, 2.4),
+  woodSlats: slats(WOOD_SLAT, 2.6),
 
   // Long boards on wires. Lamps are fixed to some of them from below, so those stay in place.
   timberSlats: {

@@ -1,5 +1,6 @@
 import type { MapData, Picture } from "@night-shift/shared/map";
 import { type Finish, PARTS } from "./finishes";
+import { storeyAt } from "./light-map";
 import { type MeshWriter, standing, type Vec3 } from "./mesh";
 import { PLAN_SHEET } from "./plan-sheet";
 import { box, cylinder, lathe, tube } from "./shapes";
@@ -81,8 +82,8 @@ const SPECIAL: Record<string, (mesh: MeshWriter, size: Picture["size"], random: 
     box(mesh, PARTS.aluminium, [-w / 2, -h / 2, 0], [w / 2, h / 2, 0.018], { soft: 0.004, step: 0.5 });
     sign(mesh, "plan", [w - 0.05, h - 0.05], { out: 0.0185, look: { rough: 2, wear: 0.9, color: "#cbc6b6" } });
     // A sticker shows where this one hangs.
-    const { size, scale, lower, upper } = PLAN_SHEET;
-    const [left, top] = y > 5 ? upper : lower;
+    const { size, scale, floors } = PLAN_SHEET;
+    const [left, top] = floors[storeyAt(y - 1.8)]!;
     const [x, down] = [((left + at[0] * scale) / size[0] - 0.5) * (w - 0.05), (0.5 - (top + at[1] * scale) / size[1]) * (h - 0.05)];
     const spot = (dx: number, dy: number) => ({ at: [x + dx, down + dy, 0.0212] as Vec3, normal: [0, 0, 1] as Vec3, uv: [dx, dy] as [number, number] });
     const rim = Array.from({ length: 14 }, (_, i) => spot(Math.cos((i / 7) * Math.PI) * 0.0095, Math.sin((i / 7) * Math.PI) * 0.0095));

@@ -5,9 +5,9 @@ import layers from "../../assets/textures/layers.json";
 export type LayerName =
   | "wear" | "granite" | "blackGranite" | "cladding" | "tile" | "wallTile" | "stone" | "chevron" | "concrete"
   | "screed" | "paint" | "ceilingPanel" | "plank" | "wainscot" | "veneer" | "walnut" | "paintedMetal" | "steel"
-  | "plastic" | "linen" | "leather" | "velvet" | "rubber" | "poplin" | "twill" | "grass" | "asphalt" | "bark"
+  | "plastic" | "linen" | "leather" | "velvet" | "rubber" | "grating" | "poplin" | "twill" | "grass" | "asphalt" | "bark"
   | "peel" | "mould" | "moss" | "chips"
-  | "signs1" | "signs2" | "signs3" | "signs4";
+  | "signs1" | "signs2" | "signs3" | "signs4" | "signs5";
 
 /** What a surface looks like: a texture brought to a colour. */
 export interface Finish {
@@ -35,10 +35,12 @@ export const FINISHES: Record<Exclude<Material, "glass">, Finish> = {
   creamTile: { layer: "tile", color: "#d6ccb8" },
   beigeTile: { layer: "tile", color: "#b8ac97" },
   washTile: { layer: "wallTile", color: "#c4cbca" },
-  tealTile: { layer: "tile", color: "#648a8a" },
-  yellowTile: { layer: "tile", color: "#c2b792" },
+  tealTile: { layer: "tile", color: "#4a87a0" },
+  yellowTile: { layer: "tile", color: "#d9c28e" },
   orangeTile: { layer: "tile", color: "#d8964e" },
-  brownTile: { layer: "tile", color: "#574c48" },
+  brownTile: { layer: "tile", color: "#84736d" },
+  skyTile: { layer: "tile", color: "#6fa3b8" },
+  grating: { layer: "grating", color: "#5d5a4e" },
   greyPlank: { layer: "plank", color: "#b0b0ad" },
   palePlank: { layer: "plank", color: "#a5988a" },
   woodPlank: { layer: "plank", color: "#b07645" },
@@ -54,9 +56,12 @@ export const FINISHES: Record<Exclude<Material, "glass">, Finish> = {
   skyBlue: { layer: "paint", color: "#7fa4c5" },
   yellow: { layer: "paint", color: "#dcb044" },
   blue: { layer: "paint", color: "#2c6cc4" },
+  brightBlue: { layer: "paint", color: "#5c90d8" },
   orangeRed: { layer: "paint", color: "#c74c2d" },
   brown: { layer: "paint", color: "#7c6754" },
   navy: { layer: "paint", color: "#3b5379" },
+  steelBlue: { layer: "paint", color: "#6288aa" },
+  brownWood: { layer: "veneer", color: "#6b3f28", rough: 0.95 },
   wainscot: { layer: "wainscot", color: "#86553b" },
   cladding: { layer: "cladding", color: "#8b8b89" },
   blackStone: { layer: "blackGranite", color: "#232325" },

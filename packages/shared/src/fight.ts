@@ -20,10 +20,17 @@ export const ATTACK = {
   height: 1.2,
   /** How far beside the way that the ghost faces, in radians. */
   aside: 0.95,
-  /** Seconds for which the ghost cannot run afterwards. After a hit it is longer, so that nobody is hit twice in a row. */
+  /** Seconds for which the ghost is slower afterwards. After a hit it is longer, so that nobody is hit twice in a row. */
   slowAfterHit: 1.8,
   slowAfterMiss: 0.7,
+  /**
+   * After a blow that hits, the ghost wipes its blade for so many milliseconds, unless it gets hold of whom it has brought down. It
+   * can go wherever it wants meanwhile, but its hands are not free: no blow, no trick, no closet.
+   */
+  wipes: 2500,
 } as const;
+/** Milliseconds that the ghost needs to fall and to be gone once it has no health left. The match is over after that, and nothing else counts any more. */
+export const GHOST_FALLS_MS = 2600;
 
 /** How much somebody bleeds, from 0 to 1, once so much of their health is `lost`. Two blows draw no blood, and the third one does. */
 export const bloodOf = (lost: number): number => (lost > 0.5 ? lost : 0);
@@ -69,7 +76,7 @@ export function canReach(helper: Place, other: Place): boolean {
 }
 
 /** The ghost sees whoever is so near in metres and so little beside the way that it looks, in radians. Next to it everybody is on its screen. */
-export const SIGHT = { far: 20, height: 3, aside: 0.85, near: 2 } as const;
+export const SIGHT = { far: 30, height: 3, aside: 0.8, near: 2 } as const;
 
 /** Whether somebody is where the ghost looks, apart from what is in between. */
 export function isInSight({ yaw, ...ghost }: Place & { yaw: number }, other: Place): boolean {

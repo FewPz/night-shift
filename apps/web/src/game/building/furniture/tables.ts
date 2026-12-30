@@ -42,7 +42,7 @@ const cantilever: Draw = (mesh) => {
 };
 
 /** A classroom chair with cloth on its seat and back. */
-const classroom: Draw = (mesh) => {
+export const classroom: Draw = (mesh) => {
   for (const x of [-0.2, 0.2]) {
     tube(mesh, PARTS.blackSteel, [[x * 1.08, 0, 0.2], [x, 0.415, 0.185], [x, 0.415, -0.2]], 0.0105, { sides: 6 });
     tube(mesh, PARTS.blackSteel, [[x * 1.08, 0, -0.255], [x, 0.42, -0.2], [x * 0.98, 0.83, -0.262]], 0.0105, { sides: 6 });
@@ -76,8 +76,10 @@ const office = (cloth: Finish): Draw => (mesh) => {
 const BLACK_SHELL = stacking(shellOf("#222224"));
 const RED_SHELL = stacking(shellOf("#8f2f29"));
 const BEIGE_SHELL = stacking(shellOf("#aea28b"));
-const BLACK_OFFICE = office(BLACK_CLOTH);
+export const BLACK_OFFICE = office(BLACK_CLOTH);
 const BLUE_OFFICE = office(BLUE_CLOTH);
+/** What stands in the computer rooms, one row in this colour and the next in the other. */
+const LAB_OFFICE = [{ layer: "linen", color: "#26365e" }, { layer: "linen", color: "#1f6f66" }].map((cloth) => office(cloth as Finish)) as [Draw, Draw];
 
 /** On its back, on its face and on its side. */
 const BACK: Tip = { front: -96 };
@@ -104,14 +106,14 @@ function seats(mesh: MeshWriter, random: () => number, usual: Draw, list: readon
 }
 
 /** A chair that was put on a table upside down, with its back over the edge. `side` is the edge: 1 is the south. */
-function upturned(mesh: MeshWriter, chair: Draw, [x, edge]: Vec2, top: number, seat: number, side: 1 | -1, turn = 0): void {
+export function upturned(mesh: MeshWriter, chair: Draw, [x, edge]: Vec2, top: number, seat: number, side: 1 | -1, turn = 0): void {
   // Its back must clear the edge when the chair stands at an angle.
   const out = 0.23 * Math.abs(Math.sin((turn * Math.PI) / 180)) - 0.175;
   const place: Placement = { x: [1, 0, 0], y: [0, -1, 0], z: [0, 0, -1], at: [0, top + seat, out] };
   mesh.within(standing([x, 0, edge], (side > 0 ? 0 : 180) + turn), () => mesh.within(place, () => chair(mesh)));
 }
 /** Height of the highest part of each seat. */
-const SEAT_TOP = { cantilever: 0.482, classroom: 0.468, stacking: 0.457 };
+export const SEAT_TOP = { cantilever: 0.482, classroom: 0.468, stacking: 0.457 };
 
 /** A flat screen on its foot, looking south. */
 const monitor: Draw = (mesh) => {
@@ -129,7 +131,7 @@ export const keyboard: Draw = (mesh) => {
   for (let i = 0; i < 4; i++) box(mesh, PARTS.skirting, [-0.21, 0.016, -0.053 + i * 0.027], [i === 3 ? 0.06 : 0.21, 0.021, -0.031 + i * 0.027], { skip: ["bottom"] });
 };
 const mouse: Draw = (mesh) => box(mesh, PARTS.blackPlastic, [-0.029, 0, -0.05], [0.029, 0.032, 0.05], { soft: 0.012 });
-const tower: Draw = (mesh) => {
+export const tower: Draw = (mesh) => {
   box(mesh, PARTS.blackSteel, [-0.09, 0, -0.2], [0.09, 0.4, 0.2], { soft: 0.004 });
   box(mesh, PARTS.blackPlastic, [-0.084, 0.01, 0.2], [0.084, 0.39, 0.208], { soft: 0.003, skip: ["back"] });
   box(mesh, PARTS.greyPlastic, [-0.07, 0.33, 0.208], [0.07, 0.365, 0.2095], { skip: ["back"] });
@@ -175,7 +177,7 @@ const foldingTop: Draw = (mesh) => {
   box(mesh, EDGE, [-0.902, 0.715, -0.302], [0.902, 0.737, 0.302], { skip: ["top", "bottom"], step: 2 });
   for (const z of [-0.27, 0.27]) box(mesh, PARTS.blackSteel, [-0.82, 0.68, z - 0.012], [0.82, 0.712, z + 0.012], { skip: ["top"], step: 0.9 });
 };
-const foldTable: Draw = (mesh) => {
+export const foldTable: Draw = (mesh) => {
   foldingTop(mesh);
   for (const x of [-0.72, 0.72]) mesh.within(standing([x, 0.7125, 0]), () => foldingLeg(mesh));
 };
@@ -199,7 +201,7 @@ const deskOf = (w: number, d: number, top: Finish): Draw => (mesh) => {
 const modesty = (w: number, d: number): Draw => (mesh) => box(mesh, WHITE_TOP, [-w / 2 + 0.08, 0.3, -d / 2 + 0.03], [w / 2 - 0.08, 0.7, -d / 2 + 0.045], { soft: 0.002, step: 0.6 });
 
 const studyTop = deskOf(1.5, 0.6, WHITE_TOP);
-const studyDesk: Draw = (mesh) => {
+export const studyDesk: Draw = (mesh) => {
   studyTop(mesh);
   modesty(1.5, 0.6)(mesh);
 };
@@ -509,7 +511,7 @@ export const tables: Models = {
         machines.splice(1, 1);
         fallen(mesh, tower, { right: 95 }, [0.32, 0, 0.2], 24);
       }
-      seats(mesh, random, BLACK_OFFICE, chairs);
+      seats(mesh, random, LAB_OFFICE[random() < 0.5 ? 0 : 1], chairs);
       xs.forEach((x, i) => {
         if (!screens[i]) return;
         at(mesh, [x, top, -0.42], (random() - 0.5) * 30, random() < 0.2 ? brokenMonitor : monitor);
