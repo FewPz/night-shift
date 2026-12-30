@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { Tricks } from "../src/rooms/tricks";
 
 const door = doorsOf(IT_BUILDING.data).find(({ id }) => id === "207-north")!;
-const [below, above] = IT_BUILDING.data.elevator.stops.map(({ at: [x, y, z] }) => ({ x, y, z })) as [Place, Place];
+const [below, above, top] = IT_BUILDING.data.elevator.stops.map(({ at: [x, y, z] }) => ({ x, y, z })) as [Place, Place, Place];
 type Place = { x: number; y: number; z: number };
 
 let state: MatchState;
@@ -149,7 +149,7 @@ describe("the lift", () => {
   test("takes everybody along who stands in front of it", () => {
     const beside = add("beside", { ...below, x: below.x + 1 });
     const away = add("away", { ...below, x: below.x + 3 });
-    tricks.useLift("survivor", now);
+    tricks.useLift("survivor", 1, now);
     expect(state.lift).toBe("leaves");
     pass(LIFT.leaves - 1);
     expect(survivor.y).toBe(0);
@@ -160,33 +160,48 @@ describe("the lift", () => {
     expect([state.liftAt, state.lift]).toEqual([1, "waits"]);
   });
 
-  test("has to come first when it is on the other floor", () => {
-    state.liftAt = 1;
-    tricks.useLift("survivor", now);
-    expect(state.lift).toBe("comes");
+  test("goes to the floor that somebody chooses, and from there to every other one", () => {
+    const hides = add("hides", { ...below, hidden: true });
+    tricks.useLift("survivor", 2, now);
+    expect([state.lift, state.liftTo]).toEqual(["leaves", 2]);
+    pass(LIFT.leaves);
+    expect([state.liftAt, survivor.y]).toEqual([2, expect.closeTo(top.y + 0.02)]);
+    // Whoever is in a closet next to it does not come along.
+    expect(hides.y).toBe(0);
+    for (const nowhere of [2, 3, -1, 0.5, "1", undefined, null]) tricks.useLift("survivor", nowhere, now);
+    expect(state.lift).toBe("waits");
+    tricks.useLift("survivor", 0, now);
+    pass(LIFT.leaves);
+    expect([state.liftAt, survivor.y]).toEqual([0, expect.closeTo(0.02)]);
+  });
+
+  test("has to come first when it is on another floor", () => {
+    state.liftAt = 2;
+    tricks.useLift("survivor", 1, now);
+    expect([state.lift, state.liftTo]).toEqual(["comes", 0]);
     pass(LIFT.comes);
     expect([state.liftAt, survivor.y]).toEqual([0, 0]);
-    tricks.useLift("survivor", now);
+    tricks.useLift("survivor", 1, now);
     expect(state.lift).toBe("leaves");
   });
 
   test("does nothing for somebody who is not there", () => {
     survivor.x += 5;
-    tricks.useLift("survivor", now);
+    tricks.useLift("survivor", 1, now);
     expect(state.lift).toBe("waits");
   });
 
   test("stays where it is with everybody in front of it as long as the power is cut", () => {
-    tricks.useLift("survivor", now);
+    tricks.useLift("survivor", 1, now);
     pass(LIFT.leaves - 500);
     use("power");
     pass(500);
     expect([state.lift, survivor.y]).toEqual(["dead", 0]);
-    tricks.useLift("survivor", now);
+    tricks.useLift("survivor", 1, now);
     expect(state.lift).toBe("dead");
     pass(TRICK_LASTS_MS.power);
     expect([state.lift, state.liftAt, survivor.y]).toEqual(["waits", 0, 0]);
-    tricks.useLift("survivor", now);
+    tricks.useLift("survivor", 1, now);
     expect(state.lift).toBe("leaves");
   });
 });

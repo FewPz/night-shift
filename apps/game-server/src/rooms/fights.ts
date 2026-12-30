@@ -3,6 +3,7 @@ import {
   BLEED_OUT_MS,
   CABLES,
   canReach,
+  CLOSET,
   damageTo,
   FULL_HEALTH,
   GRIP,
@@ -34,6 +35,8 @@ interface Surroundings {
 
 /** Where the ghost has its eyes, in metres above the feet. */
 const EYES = 1.6;
+/** Two people who are not even so many metres apart are at the same place. */
+const SAME_PLACE = 0.3;
 
 /** Where everybody was at one moment. */
 interface Moment {
@@ -115,7 +118,7 @@ export class Fights {
     const { x, y, z } = ghost;
     return [...this.state.players.values()].filter(
       (other) =>
-        other.role === "survivor" && other.life === "up" && isInSight({ x, y, z, yaw: view }, other) &&
+        other.role === "survivor" && other.life === "up" && !other.hidden && isInSight({ x, y, z, yaw: view }, other) &&
         this.around.isVisible({ x, y: y + EYES, z }, { x: other.x, y: other.y + CHEST, z: other.z }),
     );
   }
@@ -144,7 +147,7 @@ export class Fights {
     if (ghost?.role !== "ghost" || this.state.phase !== "playing" || now < this.stunRestsUntil) return false;
     ghost.stun = seconds;
     this.blow = undefined;
-    this.stopHelp(sessionId);
+    this.letGo(sessionId);
     this.stunRestsUntil = now + seconds * 1000 + STUN_REST_MS;
     return true;
   }
@@ -185,12 +188,30 @@ export class Fights {
   /** The ghost gets hold of somebody, who cannot do anything against it. They face each other. */
   private grip(sessionId: string, ghost: PlayerState, targetId: string, target: PlayerState): void {
     this.blow = undefined;
+    this.face(ghost, target);
+    this.begin(sessionId, ghost, targetId);
+  }
+
+  /** Whom the ghost has got hold of looks at it, and is right in front of it. */
+  private face(ghost: PlayerState, target: PlayerState): void {
     const way = wayFrom(ghost, target);
     const far = Math.hypot(target.x - ghost.x, target.z - ghost.z) - GRIP.far;
     target.yaw = Math.atan2(way.x, way.z);
     // It pulls them nearer, or steps back from somebody who lies between its feet, because a wall may be behind them.
     slide(far > 0 ? target : ghost, way, -Math.abs(far));
-    this.begin(sessionId, ghost, targetId);
+  }
+
+  /** The ghost has opened a closet with somebody in it, who stands in front of it then. That is as good as a blow, and they cannot run at once. */
+  pullOut(ghostId: string, sessionId: string, now: number): void {
+    const [ghost, player] = [this.state.players.get(ghostId), this.state.players.get(sessionId)];
+    if (!ghost || !player) return;
+    this.nextBlow = now + ATTACK.pause;
+    ghost.slow = ATTACK.slowAfterHit;
+    this.hurt(sessionId, CLOSET.damage);
+    if (player.life === "down") return this.grip(ghostId, ghost, sessionId, player);
+    player.stun = CLOSET.stuns;
+    player.slow = CLOSET.stuns + CLOSET.slow;
+    this.face(ghost, player);
   }
 
   /** To be called when somebody is gone for good. */
@@ -272,7 +293,6 @@ export class Fights {
     this.letGo(sessionId);
     if (player.health > 0) return;
     player.life = "down";
-    player.crouched = false;
     player.helped = 0;
     halt(player);
   }
@@ -326,7 +346,7 @@ function halt(player: PlayerState): void {
 function wayFrom(from: PlayerState, to: PlayerState): { x: number; z: number } {
   const [x, z] = [to.x - from.x, to.z - from.z];
   const far = Math.hypot(x, z);
-  return far > 0.01 ? { x: x / far, z: z / far } : { x: -Math.sin(from.yaw), z: -Math.cos(from.yaw) };
+  return far > SAME_PLACE ? { x: x / far, z: z / far } : { x: -Math.sin(from.yaw), z: -Math.cos(from.yaw) };
 }
 
 /** Lets somebody slide so many metres along a way, or against it when they are below 0. */

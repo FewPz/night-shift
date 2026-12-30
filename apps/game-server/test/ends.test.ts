@@ -1,4 +1,4 @@
-import { DOING_MS, RACKS_NEEDED, SCORES } from "@night-shift/shared";
+import { DOING_MS, EXITS_PER_MATCH, RACKS_NEEDED, SCORES } from "@night-shift/shared";
 import { IT_BUILDING } from "@night-shift/shared/map";
 import { ClientMessage, type MatchResult, type MatchState, type PlayerState } from "@night-shift/shared/net";
 import { matchMaker } from "colyseus";
@@ -31,19 +31,31 @@ async function play(survivors: number) {
   return { ...match, state, ghost: everybody[0]!, people: everybody.slice(1) };
 }
 const repair = (state: MatchState, count: number) => [...state.racks.values()].forEach((rack, i) => (rack.needs = i < count ? "nothing" : "usb"));
+/** The ways out of this match, once enough servers run, and the others. */
+const waysOut = (state: MatchState) => {
+  const open = IT_BUILDING.data.exits.filter(({ id }) => state.waysOut.has(id));
+  return [open, IT_BUILDING.data.exits.filter((exit) => !open.includes(exit))] as const;
+};
 const goTo = (player: PlayerState, [x, y, z]: readonly [number, number, number]) => Object.assign(player, { x, y, z });
 const outcome = (results: MatchResult[]) => results.map(({ end, players }) => [end, players.map(({ life, score }) => [life, score])]);
 
 test("whoever stands at a way out for long enough is out, once enough servers run", async () => {
   const { rooms, results, state, people: [first, second] } = await play(2);
-  const [exit, other] = IT_BUILDING.data.exits;
-  goTo(first!, exit!.at);
+  goTo(first!, IT_BUILDING.data.exits[0]!.at);
   first!.item = "coffee";
   repair(state, RACKS_NEEDED - 1);
   rooms[1]!.send(ClientMessage.Escape);
   await wait(150);
-  expect(first!.doing).toBe("");
+  expect([first!.doing, state.waysOut.size]).toEqual(["", 0]);
   repair(state, RACKS_NEEDED);
+  await expect.poll(() => rooms[1]!.state.waysOut.size).toBe(EXITS_PER_MATCH);
+  const [[exit, other], [shut]] = waysOut(state);
+  // Not at one of those that stay shut.
+  goTo(first!, shut!.at);
+  rooms[1]!.send(ClientMessage.Escape);
+  await wait(150);
+  expect(first!.doing).toBe("");
+  goTo(first!, exit!.at);
   // Not from somewhere else, and only for as long as they stay.
   rooms[2]!.send(ClientMessage.Escape);
   rooms[1]!.send(ClientMessage.Escape);
@@ -61,6 +73,7 @@ test("whoever stands at a way out for long enough is out, once enough servers ru
   rooms[2]!.send(ClientMessage.Escape);
   await expect.poll(() => outcome(results), { timeout: DOING_MS.escapes + 1000 }).toEqual([["escaped", [["up", 0], ["escaped", SCORES.escape], ["escaped", SCORES.escape]]]]);
   await expect.poll(() => rooms[1]!.state.phase).toBe("waiting");
+  expect(state.waysOut.size).toBe(0);
   expect(rooms[1]!.state.players.get(rooms[1]!.sessionId)!.life).toBe("up");
 });
 
@@ -70,7 +83,8 @@ test("nobody is left to help when the others are out", async () => {
   second!.life = "down";
   await rooms[3]!.leave();
   await expect.poll(() => third!.life).toBe("dead");
-  goTo(first!, IT_BUILDING.data.exits[0]!.at);
+  await expect.poll(() => state.waysOut.size).toBe(EXITS_PER_MATCH);
+  goTo(first!, waysOut(state)[0][0]!.at);
   rooms[1]!.send(ClientMessage.Escape);
   await expect.poll(() => outcome(results), { timeout: DOING_MS.escapes + 1000 }).toEqual([["escaped", [["up", 2 * SCORES.kill], ["escaped", SCORES.escape], ["dead", 0], ["dead", 0]]]]);
 });

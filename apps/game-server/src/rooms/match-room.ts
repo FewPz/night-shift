@@ -36,6 +36,7 @@ import {
 import { type AuthContext, type Client, type Delayed, Room, ServerError } from "colyseus";
 import type { SendMatch } from "../api";
 import type { JoinGrant, JoinTokenVerifier } from "../auth/join-token";
+import { Closets } from "./closets";
 import { Doings } from "./doings";
 import { Fights } from "./fights";
 import { InputBudget } from "./input-budget";
@@ -45,6 +46,7 @@ import { Searches } from "./searches";
 import { drawSpawns } from "./spawns";
 import { Things } from "./things";
 import { move, Tricks } from "./tricks";
+import { drawWaysOut } from "./ways-out";
 
 const STAY = { moveX: 0, moveZ: 0, run: false };
 /** How long a room opened by the api waits for its first player. */
@@ -88,7 +90,12 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       [ClientMessage.Drop]: (client: Client) => this.things.layDown(client.sessionId),
       [ClientMessage.Use]: (client: Client, wish: unknown) => this.items.use(client.sessionId, wish, performance.now()),
       [ClientMessage.Escape]: (client: Client) => this.escape(client.sessionId),
-      [ClientMessage.StopDoing]: (client: Client) => this.doings.stop(client.sessionId),
+      [ClientMessage.UseCloset]: (client: Client, id: unknown) => this.closets.use(client.sessionId, id, performance.now()),
+      [ClientMessage.StopDoing]: (client: Client) => {
+        // Whoever comes out of a closet is out when they are out.
+        const { sessionId } = client;
+        if (!this.closets.leave(sessionId, performance.now()) && this.state.players.get(sessionId)?.doing !== "leaves") this.stopDoing(sessionId);
+      },
       [ClientMessage.Repair]: (client: Client, wish: unknown) =>
         this.repairs.begin(client.sessionId, wish, performance.now()),
       [ClientMessage.RepairPress]: (client: Client, press: unknown) =>
@@ -103,7 +110,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
         this.fights.attack(client.sessionId, (wish as { delay?: unknown } | null)?.delay, performance.now()),
       [ClientMessage.Help]: (client: Client, targetId: unknown) => this.fights.help(client.sessionId, targetId),
       [ClientMessage.StopHelp]: (client: Client) => this.fights.stopHelp(client.sessionId),
-      [ClientMessage.UseLift]: (client: Client) => this.tricks.useLift(client.sessionId, performance.now()),
+      [ClientMessage.UseLift]: (client: Client, to: unknown) => this.tricks.useLift(client.sessionId, to, performance.now()),
       [ClientMessage.Trick]: (client: Client, wish: unknown) =>
         this.tricks.use(client.sessionId, wish, performance.now()),
       [ClientMessage.Ping]: (client: Client, ping: unknown) => {
@@ -131,7 +138,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       interrupt: (sessionId) => {
         this.searches.stop(sessionId);
         this.repairs.stop(sessionId);
-        this.doings.stop(sessionId);
+        this.stopDoing(sessionId);
       },
       bury: (sessionId) => this.things.drop(sessionId),
     });
@@ -144,8 +151,14 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
     });
     private readonly doings = new Doings(this.state, (sessionId, what) => {
       if (what === "eats") return this.items.feed(sessionId);
+      if (what !== "escapes") return this.closets.done(sessionId, what, performance.now());
       this.state.players.get(sessionId)!.life = "escaped";
       this.things.drop(sessionId);
+    });
+    private readonly closets = new Closets(this.state, {
+      begin: (sessionId, what, now) => this.doings.begin(sessionId, what, now),
+      pullOut: (ghostId, sessionId, now) => this.fights.pullOut(ghostId, sessionId, now),
+      creak: (closetId) => this.broadcast(ServerMessage.ClosetCreaked, closetId),
     });
     private readonly tricks = new Tricks(this.state, {
       tell: (sessionId, pause) => this.clients.getById(sessionId)?.send(ServerMessage.TrickPause, pause),
@@ -259,14 +272,20 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
     private letGo(sessionId: string) {
       this.searches.quit(sessionId, true, performance.now());
       this.repairs.quit(sessionId, true, performance.now());
+      this.stopDoing(sessionId);
+    }
+
+    private stopDoing(sessionId: string) {
       this.doings.stop(sessionId);
+      this.closets.stop(sessionId);
     }
 
     /** Somebody at a way out begins to push it open. */
     private escape(sessionId: string) {
       const player = this.state.players.get(sessionId);
       if (player?.role !== "survivor" || !isFinale(this.state) || isHeld(this.state, player) || isBusy(player)) return;
-      if (exitAt(IT_BUILDING.data, player)) this.doings.begin(sessionId, "escapes", performance.now());
+      const exit = exitAt(IT_BUILDING.data, player);
+      if (exit && this.state.waysOut.has(exit.id)) this.doings.begin(sessionId, "escapes", performance.now());
     }
 
     /** Finds out whom the ghost sees. */
@@ -288,6 +307,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       this.tricks.update(now);
       this.things.update(now);
       this.doings.update(now);
+      this.closets.update(now);
+      if (this.state.waysOut.size === 0 && isFinale(this.state)) for (const id of drawWaysOut()) this.state.waysOut.set(id, true);
       this.movement.lockOnly(this.state.lockedDoor);
       this.movement.standOnly(this.state.racks);
       this.look();
@@ -305,7 +326,6 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
           this.movement.step(player, stays ? STAY : input, dt, others, gaitOf(this.state, player), firesFor(this.state, player));
           if (player.life === "up" && this.state.phase === "playing") player.yaw = input.yaw;
           seat.view = input.view;
-          player.crouched = !stays && input.crouch && player.role === "survivor";
         }
       }
       this.fights.update(now);
@@ -389,6 +409,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       this.searches.reset();
       this.repairs.reset();
       this.doings.reset();
+      this.closets.reset();
+      this.state.waysOut.clear();
       this.things.reset();
       this.items.reset();
       this.tricks.reset();

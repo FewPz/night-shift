@@ -28,13 +28,13 @@ beforeEach(() => {
   things = new Things(state, (boxId) => shut.push(boxId));
 });
 
-test("four boxes have a drive and four a cable, in another order every time, and nobody knows before", () => {
+test("six boxes have a drive and six a cable, in another order every time, and nobody knows before", () => {
   const orders = new Set<string>();
   for (let match = 0; match < 20; match++) {
     things.reset();
     expect(state.things.size).toBe(0);
     for (const { id } of BOXES) things.show(id);
-    expect(kinds()).toEqual([...Array(4).fill("lan"), ...Array(4).fill("usb")]);
+    expect(kinds()).toEqual([...Array(6).fill("lan"), ...Array(6).fill("usb")]);
     orders.add(BOXES.map(({ id }) => state.things.get(id)!.kind).join());
   }
   expect(orders.size).toBeGreaterThan(5);

@@ -43,9 +43,8 @@ export class Tricks {
   private powerBackAt = 0;
   private doorOpensAt = 0;
   private comesOutAt = 0;
-  /** When the lift does what it is about to do, and where it was called to. */
+  /** When the lift does what it is about to do. */
   private liftAt = 0;
-  private liftTo = 0;
 
   constructor(
     private readonly state: MatchState,
@@ -57,7 +56,7 @@ export class Tricks {
     this.state.darkRoom = this.state.lockedDoor = this.state.screen = "";
     this.state.emerges = false;
     this.state.lift = "waits";
-    this.state.liftAt = 0;
+    this.state.liftAt = this.state.liftTo = 0;
   }
 
   /** `wish` comes from a client and can be anything. */
@@ -78,15 +77,16 @@ export class Tricks {
     this.around.tell(sessionId, { trick, left: pause, ...(!pause && { failed: true }) });
   }
 
-  /** Somebody in front of the lift presses its button. */
-  useLift(sessionId: string, now: number): void {
+  /** Somebody in front of the lift calls it, or presses one of its buttons if it is there. `to` is the number of a stop, but comes from a client and can be anything. */
+  useLift(sessionId: string, to: unknown, now: number): void {
     const player = this.state.players.get(sessionId);
     if (!player || isHeld(this.state, player) || player.stun > 0 || this.state.lift !== "waits") return;
     const stop = STOPS.findIndex((place) => isAtStop(player, place));
     if (stop < 0) return;
     const isHere = this.state.liftAt === stop;
+    if (isHere && (typeof to !== "number" || !STOPS[to] || to === stop)) return;
     this.state.lift = isHere ? "leaves" : "comes";
-    this.liftTo = isHere ? 1 - stop : stop;
+    this.state.liftTo = isHere ? (to as number) : stop;
     this.liftAt = now + (isHere ? LIFT.leaves : LIFT.comes);
   }
 
@@ -101,8 +101,8 @@ export class Tricks {
       state.emerges = false;
     }
     if (state.lift === "waits" || now < this.liftAt) return;
-    if (state.lift === "leaves") this.carry(STOPS[state.liftAt]!, STOPS[this.liftTo]!);
-    state.liftAt = this.liftTo;
+    if (state.lift === "leaves") this.carry(STOPS[state.liftAt]!, STOPS[state.liftTo]!);
+    state.liftAt = state.liftTo;
     state.lift = "waits";
   }
 
@@ -130,7 +130,7 @@ export class Tricks {
     if (!room) return 0;
     this.state.darkRoom = room.id;
     this.state.lift = "dead";
-    this.liftTo = this.state.liftAt;
+    this.state.liftTo = this.state.liftAt;
     this.powerBackAt = this.liftAt = now + TRICK_LASTS_MS.power;
     return TRICK_PAUSE_MS.power;
   }
@@ -187,7 +187,7 @@ export class Tricks {
 
   private carry(from: Vec3, to: Vec3): void {
     for (const player of this.state.players.values()) {
-      if (player.life !== "up" || !isAtStop(player, from)) continue;
+      if (player.life !== "up" || player.hidden || !isAtStop(player, from)) continue;
       const beside = { x: to.x + player.x - from.x, y: to.y + 0.02, z: to.z + player.z - from.z };
       move(player, this.around.isClear(beside) ? beside : { ...to, y: to.y + 0.02 });
     }

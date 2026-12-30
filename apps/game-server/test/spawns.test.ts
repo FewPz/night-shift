@@ -15,7 +15,7 @@ test("everybody begins somewhere else, far away from the ghost, and no place is 
       else if (survivors.includes(time.spawn)) time.survivor++;
     }
   }
-  // Each has the ghost about 100 times. Survivors come to the atrium least, because it is in the middle of the building: 200 times.
-  expect(Math.min(...times.map(({ ghost }) => ghost))).toBeGreaterThan(50);
-  expect(Math.min(...times.map(({ survivor }) => survivor))).toBeGreaterThan(120);
+  // Each has the ghost about 75 times. Survivors come to the atrium least, because it is in the middle of the building: 105 times.
+  expect(Math.min(...times.map(({ ghost }) => ghost))).toBeGreaterThan(40);
+  expect(Math.min(...times.map(({ survivor }) => survivor))).toBeGreaterThan(65);
 });
