@@ -52,7 +52,7 @@ export const ClientMessage = {
   /** Helps the player with this session id up. The ghost kills them instead. */
   Help: "help",
   StopHelp: "stop-help",
-  /** Calls the lift, or leaves with it to the stop with this number. */
+  /** Calls the lift that the player stands in front of, or leaves with it if it is there. */
   UseLift: "use-lift",
   /** A `TrickWish`, from the ghost. */
   Trick: "trick",

@@ -233,6 +233,17 @@ export interface LineUp {
   lamp: Readonly<Record<Role, { at: Point3; look: Point3 }>>;
 }
 
+/** Where people stand in front of the door of a lift, and which floor that is. */
+export interface LiftStop {
+  floor: string;
+  at: Point3;
+}
+/** It only goes between two floors, so that whoever is at one of its stops can only go to the other one. */
+export interface Lift {
+  id: string;
+  stops: readonly [lower: LiftStop, upper: LiftStop];
+}
+
 export interface MapData {
   name: string;
   slabs: readonly Slab[];
@@ -248,7 +259,7 @@ export interface MapData {
   pictures: readonly Picture[];
   /** Listed from specific to general: the first one that contains a point names it. */
   rooms: readonly MapRoom[];
-  elevator: { stops: readonly { floor: string; at: Point3 }[] };
+  lifts: readonly Lift[];
   racks: readonly RackSpot[];
   exits: readonly Exit[];
   boxes: readonly SearchSpot[];

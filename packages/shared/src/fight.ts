@@ -23,7 +23,14 @@ export const ATTACK = {
   /** Seconds for which the ghost is slower afterwards. After a hit it is longer, so that nobody is hit twice in a row. */
   slowAfterHit: 1.8,
   slowAfterMiss: 0.7,
+  /**
+   * After a blow that hits, the ghost wipes its blade for so many milliseconds, unless it gets hold of whom it has brought down. It
+   * can go wherever it wants meanwhile, but its hands are not free: no blow, no trick, no closet.
+   */
+  wipes: 2500,
 } as const;
+/** Milliseconds that the ghost needs to fall and to be gone once it has no health left. The match is over after that, and nothing else counts any more. */
+export const GHOST_FALLS_MS = 2600;
 
 /** How much somebody bleeds, from 0 to 1, once so much of their health is `lost`. Two blows draw no blood, and the third one does. */
 export const bloodOf = (lost: number): number => (lost > 0.5 ? lost : 0);

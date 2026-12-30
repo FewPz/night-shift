@@ -15,8 +15,8 @@ export const gaitOf = (state: MatchState, { role }: PlayerState): Gait => (role 
 export const firesFor = ({ fires }: MatchState, { role }: PlayerState): Iterable<Fire> => (role === "ghost" ? fires.values() : []);
 
 /** Whether something keeps a player where they are, apart from what they do with their own hands. */
-export const isHeld = (state: MatchState, { role, life, hidden }: PlayerState): boolean =>
-  state.phase !== "playing" || life !== "up" || hidden || (role === "ghost" && state.screen !== "");
+export const isHeld = (state: MatchState, { role, life, hidden, health }: PlayerState): boolean =>
+  state.phase !== "playing" || life !== "up" || hidden || (role === "ghost" && (state.screen !== "" || health === 0));
 
 /** Whether somebody has their hands full with a box, a rack, a friend, a meal, a door or a closet, or as the ghost with a victim. They cannot walk or do anything else then. */
 export const isBusy = ({ searching, helping, repairing, doing }: PlayerState): boolean => searching !== "" || helping !== "" || repairing !== "" || doing !== "";

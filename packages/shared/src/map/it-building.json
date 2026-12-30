@@ -1022,7 +1022,10 @@
     { "id": "fire-stairs-3", "name": "บันไดหนีไฟ", "x": [-1, 12], "z": [58, 63], "y": 8.7, "light": { "tint": "#d9e6da", "level": 0.9 } },
     { "id": "corridors-3", "name": "ทางเดินชั้น 3", "x": [9, 25], "z": [0, 58], "y": 8.7, "light": { "tint": "#e4f1f0", "level": 0.72 } }
   ],
-  "elevator": { "stops": [{ "floor": "1", "at": [14.5, 0, 26] }, { "floor": "2", "at": [14.5, 4.8, 26] }, { "floor": "3", "at": [14.5, 8.7, 26] }] },
+  "lifts": [
+    { "id": "left", "stops": [{ "floor": "2", "at": [13.25, 4.8, 26] }, { "floor": "3", "at": [13.25, 8.7, 26] }] },
+    { "id": "right", "stops": [{ "floor": "1", "at": [15.75, 0, 26] }, { "floor": "2", "at": [15.75, 4.8, 26] }] }
+  ],
   "racks": [
     { "id": "auditorium", "at": [-7, 0.5, 33.25], "facing": "north" },
     { "id": "common", "at": [5.75, 0, 13.4], "facing": "east" },

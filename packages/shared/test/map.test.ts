@@ -138,7 +138,7 @@ const cuts = (before: readonly Set<string>[], after: readonly Set<string>[]) =>
 /** What everything has to keep away from, and by how many metres. */
 const KEPT: readonly [Point3, number][] = [
   ...doors.map(({ x, y, z, w }): [Point3, number] => [[x, y, z], w / 2 + 0.3]),
-  ...[...data.exits, ...data.elevator.stops].map(({ at }): [Point3, number] => [at, 2]),
+  ...[...data.exits, ...data.lifts.flatMap(({ stops }) => stops)].map(({ at }): [Point3, number] => [at, 2]),
   ...data.spawns.map(({ at }): [Point3, number] => [at, 2]),
 ];
 /** Whether something that is so wide and so deep comes too close to one of these places. */
@@ -458,7 +458,7 @@ describe("walking around", () => {
       ...data.spawns.map(({ at }, i): [string, Point3, number] => [`spawn ${i}`, at, 0.3]),
       ...data.racks.flatMap((rack) => placesAtRack(rack).filter((place) => hasRoom(world, place)).map((place, i): [string, Point3, number] => [`rack ${rack.id} ${i}`, inFront(place), 0.3])),
       ...data.exits.map(({ id, at }): [string, Point3, number] => [id, at, 0.3]),
-      ...data.elevator.stops.map(({ floor, at }): [string, Point3, number] => [`lift ${floor}`, at, 0.3]),
+      ...data.lifts.flatMap(({ id, stops }) => stops.map(({ floor, at }): [string, Point3, number] => [`${id} lift ${floor}`, at, 0.3])),
     ];
     expect(targets.filter(([, at, reach]) => nearestReachable(at) > reach).map(([name]) => name)).toEqual([]);
   });
