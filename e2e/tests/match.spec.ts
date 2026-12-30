@@ -96,8 +96,9 @@ test("the ghost comes out of a screen, strikes somebody down and lets go of them
   await expect(victim.page.getByText("เวรดึกกำลังสังหารคุณ")).toBeVisible();
   await expect.poll(async () => (await friend.know(victimId)).life).toBe("dead");
 
-  // Whoever leaves counts as dead as well, so that ends the match. Everybody finds it in their files, also those who left.
-  for (const { page } of [friend, victim]) {
+  // Whoever leaves counts as dead as well, so the match ends with the friend, and the results cover the link of whoever is still there.
+  // Everybody finds it in their files, also those who left.
+  for (const { page } of [victim, friend]) {
     await page.evaluate(() => document.exitPointerLock());
     await page.getByRole("link", { name: "กลับหน้าแรก" }).click();
   }
