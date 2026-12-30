@@ -1,14 +1,18 @@
 import { type Bone, type Group, MathUtils, Sphere, SpotLight, Vector3 } from "three";
 import type { BuildingUniforms } from "../building/uniforms";
-import { Sway } from "../scene/sway";
+import type { Blood } from "./blood";
 import { BurningEyes } from "./burning-eyes";
 import type { Bursts } from "./bursts";
+import { cue } from "../sound/cues";
+import { lightOf } from "./defeat";
+import { Flinch } from "./flinch";
 import type { Motion } from "./motion";
 import type { Held } from "./kill";
 import type { LightAround } from "./light-around";
 import type { Figure } from "./load";
 import { chance, Prowl } from "./prowl";
 import { Puppet } from "./puppet";
+import { TIPS } from "./wipe";
 
 /** Also with the weapon over its head, and with the cables that trail behind. */
 const REACH = new Sphere(new Vector3(0, 0.95, 0.35), 2.2);
@@ -25,8 +29,11 @@ const AIM = new Vector3(0, -0.87, -0.5);
 
 /** Metres above the floor where things hit it. */
 const CHEST = 1.15;
-/** How far it is bent as long as it cannot move, in radians, and how much is left of its light then. */
-const [BENT, DIMMED] = [0.95, 0.35];
+/** How many drops it shakes off its blade. */
+const DROPS = 9;
+const UP = new Vector3(0, 1, 0);
+/** How much is left of its light as long as it cannot move. */
+const DIMMED = 0.35;
 
 /** Seconds in which the light drops once or twice. */
 const SLOT = 2.6;
@@ -62,15 +69,16 @@ export class NightShift {
   dives = false;
   /** Something has hit it so hard that it cannot move. */
   stunned = false;
+  /** Nothing is left of it. It falls, and is gone a little later. */
+  falls = false;
   /** Holds the weapon up, as it does in the line-up when it is ready. */
   rears = false;
+  /** It wipes its blade after a blow that has hit. */
+  wipes = false;
   /** What it does with somebody whom it has in its hands, and their neck. */
   held: Held | undefined;
   neck: Bone | undefined;
-  private bent = 0;
-  /** How far a blow throws its upper body back. */
-  private readonly flinch = new Sway(150, 13, -0.3, 0.7);
-  private flinches = 0;
+  private readonly flinch: Flinch;
   /** The same once more, through every wall. */
   private readonly ghostly: Group;
 
@@ -82,6 +90,8 @@ export class NightShift {
     public number: number,
     /** What flies out of it when something hits it. */
     private readonly bursts?: Bursts,
+    /** What it shakes off its blade. */
+    private readonly blood?: Blood,
   ) {
     this.puppet = new Puppet(figure, building, light, REACH);
     this.group = this.puppet.group;
@@ -89,6 +99,7 @@ export class NightShift {
     this.ghostly.visible = false;
     this.group.add(this.eyes.group);
     this.prowl = new Prowl(this.puppet.bones);
+    this.flinch = new Flinch(this.puppet.bones);
     this.light.position.copy(SCREEN.at).addScaledVector(SCREEN.way, AHEAD);
     this.light.target.position.addVectors(this.light.position, AIM);
     this.puppet.bones["head"]!.add(this.light, this.light.target);
@@ -102,24 +113,30 @@ export class NightShift {
 
   update(motion: Motion, seconds: number, delta: number): void {
     this.shown = true;
-    [this.prowl.rears, this.prowl.held] = [this.rears, this.held];
+    [this.prowl.rears, this.prowl.held, this.prowl.wipes] = [this.rears, this.held, this.wipes];
     if (this.held && this.neck) this.group.worldToLocal(this.neck.getWorldPosition(this.prowl.throat));
     this.prowl.update(motion, this.group, seconds, delta, this.dives);
-    this.suffer(seconds, delta);
+    this.flinch.update(this.stunned, seconds, delta);
+    const { defeat } = this.prowl;
+    if (this.falls && !this.prowl.falls) cue("collapse", this.group.position);
+    this.prowl.falls = this.falls;
+    if (this.prowl.flicks) this.shakeOff();
     this.puppet.shine();
     const { x, y, z } = this.group.position;
+    // It sinks with all its cables. Whoever moves it puts it back on the floor in every frame.
+    this.group.position.y -= defeat.sunk;
     // In the room below nobody sees what sticks out of their ceiling.
-    this.puppet.cutAt(this.under > 0 ? y : undefined);
+    this.puppet.cutAt(this.under > 0 || defeat.sunk > 0 ? y : undefined);
     const level = this.calm.matches ? 1 : flicker(seconds);
     const head = this.puppet.bones["head"]!;
     head.updateWorldMatrix(true, false);
     const isBelow = head.matrixWorld.elements[13]! < y;
-    if (isBelow) this.eyes.putOut();
-    else this.eyes.update(head, this.seek, seconds, delta);
-    const left = MathUtils.lerp(level, DIMMED, this.bent);
+    if (isBelow || defeat.since > 0.9) this.eyes.putOut();
+    else this.eyes.update(head, defeat.since < 0 ? this.seek : 0, seconds, delta);
+    const left = MathUtils.lerp(level, DIMMED, this.flinch.bent) * lightOf(defeat.since, this.calm.matches);
     this.puppet.glow = GLOW * left;
     this.light.intensity = isBelow ? 0 : LIGHT * left;
-    this.building.people.value[this.number]!.set(x, y, z, 0.8 * (1 - this.under));
+    this.building.people.value[this.number]!.set(x, y, z, 0.8 * (1 - this.under) * (1 - defeat.gone));
   }
 
   /** Whether it can be seen through walls. */
@@ -127,31 +144,33 @@ export class NightShift {
     this.ghostly.visible = value;
   }
 
-  /** Something hits it, from ahead. */
-  hit(): void {
-    this.flinches = 0.12;
-    const { group: { position, rotation }, bursts } = this;
+  /** Something hits it that comes from a place in the world, or from ahead if nobody knows from where. */
+  hit(by?: Vector3): void {
+    const { group, bursts } = this;
+    const { position, rotation } = group;
+    // The last hit throws it to the floor.
+    if (this.falls) this.prowl.defeat.fromBehind = by !== undefined && isBehind(by, group);
+    else this.flinch.hit(by, group);
     from.copy(position).y += CHEST;
-    bursts?.burst("shock", from, way.set(-Math.sin(rotation.y), 0.35, -Math.cos(rotation.y)), position.y);
+    if (by) way.subVectors(by, position).setY(0).normalize();
+    else way.set(-Math.sin(rotation.y), 0, -Math.cos(rotation.y));
+    way.y = 0.35;
+    bursts?.burst("shock", from, way, position.y);
   }
 
-  /** What a blow does to a body that already walks or stands. */
-  private suffer(seconds: number, delta: number): void {
-    this.bent += (Number(this.stunned) - this.bent) * (1 - Math.exp(-9 * delta));
-    this.flinches = Math.max(0, this.flinches - delta);
-    const back = this.flinch.update(this.flinches > 0 ? 0.6 : 0, delta) - this.bent * BENT;
-    if (Math.abs(back) < 0.001) return;
-    const shakes = Math.sin(seconds * 37) * 0.018 * this.bent;
-    for (const [name, share] of [["spine", 0.36], ["chest", 0.36], ["neck", 0.1], ["head", 0.18]] as const) {
-      const bone = this.puppet.bones[name]!;
-      bone.rotation.x += back * share;
-      bone.rotation.z += shakes;
+  /** A few drops fly off the blade, ahead and out to the right. */
+  private shakeOff(): void {
+    const { group: { position, rotation }, puppet: { bones } } = this;
+    for (let i = 0; i < DROPS; i++) {
+      bones["weapon"]!.localToWorld(from.copy(TIPS[0]).multiplyScalar(0.5 + (0.5 * i) / DROPS));
+      way.set(0.5 + 0.9 * chance(i), 0.2 + 0.7 * chance(i + 9), -1 - 1.2 * chance(i + 20)).applyAxisAngle(UP, rotation.y);
+      this.blood?.drop(from, way, position.y, 0.014 + 0.022 * chance(i + 30));
     }
   }
 
   /** Nobody sees it until it is updated again. */
   leave(): void {
-    this.shown = this.dives = this.stunned = this.exposed = this.rears = false;
+    this.shown = this.dives = this.stunned = this.falls = this.exposed = this.rears = this.wipes = false;
     this.held = undefined;
     this.seek = 0;
     this.eyes.putOut();
@@ -196,3 +215,5 @@ export class NightShift {
 }
 
 const [from, way] = [new Vector3(), new Vector3()];
+/** Whether a place in the world is behind somebody. */
+const isBehind = ({ x, z }: Vector3, { position, rotation }: Group) => (x - position.x) * Math.sin(rotation.y) + (z - position.z) * Math.cos(rotation.y) > 0;

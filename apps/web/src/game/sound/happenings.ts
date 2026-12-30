@@ -4,9 +4,10 @@ import type { MatchResult, Phase } from "@night-shift/shared/net";
 import { MathUtils, Vector3 } from "three";
 import { DOOR, SPEED } from "../figure/palms";
 import type { MatchSession, Pose, RosterEntry } from "../match/match-session";
+import { SHUTS_MS } from "../match/riding";
 import type { Mixer } from "./mixer";
 
-type Session = Pick<MatchSession, "bodyOf" | "readPose" | "breath" | "haunting" | "things" | "set" | "racks" | "waysOut" | "victim">;
+type Session = Pick<MatchSession, "bodyOf" | "readPose" | "breath" | "haunting" | "lifts" | "things" | "set" | "racks" | "waysOut" | "victim">;
 type Spot = { x: number; y: number; z: number };
 
 const vectorOf = ({ x, y, z }: Spot) => new Vector3(x, y, z);
@@ -21,8 +22,11 @@ const SCREENS_AT = new Map(SCREENS.map(({ id, middle, place }) => [id, { screen:
 const ROOMS = new Map(data.rooms.map(({ id, x, y, z }) => [id, new Vector3((x[0] + x[1]) / 2, y + 2.6, (z[0] + z[1]) / 2)]));
 const WAYS_OUT = new Map(data.exits.map(({ id, at }) => [id, vectorOf(toVec3(at)).setY(at[1] + 1.2)]));
 export const EXITS = [...WAYS_OUT.values()];
-const STOPS = data.elevator.stops.map(({ at }) => vectorOf(toVec3(at)).setY(at[1] + 1.2));
-const SHAFT = STOPS[0]!.clone().lerp(STOPS.at(-1)!, 0.5);
+/** Both doors of every lift, and the middle of its shaft. */
+const LIFTS = data.lifts.map(({ id, stops }) => {
+  const doors = stops.map(({ at }) => vectorOf(toVec3(at)).setY(at[1] + 1.2)) as [Vector3, Vector3];
+  return { id, doors, shaft: doors[0].clone().lerp(doors[1], 0.5) };
+});
 
 /** Whoever was away for so many seconds does not hear what has happened meanwhile. */
 const AWAY = 1;
@@ -79,13 +83,12 @@ export class Happenings {
   }
 
   /** The match is over. The server puts everybody back at the same moment, so that only its result tells of the last breath and the last way out. */
-  end(mixer: Pick<Mixer, "play">, roster: readonly RosterEntry[], { end, players }: MatchResult): void {
+  end(mixer: Pick<Mixer, "play">, roster: readonly RosterEntry[], { players }: MatchResult): void {
     this.isFresh = false;
     for (const { id, life } of players) {
       const player = roster.find((one) => one.id === id);
       if (player?.role === "survivor" && this.bodies.has(id)) this.hearLife(mixer, id, voiceOf(player), life, false);
     }
-    if (end === "ghost-beaten") mixer.play("shock", { at: this.ghost?.mouth });
   }
 
   private hearBody(mixer: Pick<Mixer, "play">, player: RosterEntry): void {
@@ -106,7 +109,7 @@ export class Happenings {
     if (role === "ghost") {
       this.ghost = body;
       if ((lost || wasStunned) && this.isDue(`${id} hurts`, [0.4, 0.4])) mixer.play("shock", { at: mouth });
-      if (session.haunting.screen === "" && this.isDue(`${id} breathes`, BREATHES)) mixer.play("breath-ghost", { at: mouth });
+      if (session.haunting.screen === "" && player.health > 0 && this.isDue(`${id} breathes`, BREATHES)) mixer.play("breath-ghost", { at: mouth });
       return;
     }
     const voice = voiceOf(player);
@@ -114,6 +117,8 @@ export class Happenings {
     if (this.was(`${id} is held`, session.victim === id) === false) mixer.play(`groan-${voice}`, { at: mouth, late: GRIP.takes / 1000 });
     this.hearLife(mixer, id, voice, life, lost);
     if (life !== "up") return;
+    // They squeeze into a closet or a lift, or out of a closet.
+    if (this.was(`${id} does`, doing) !== undefined && (doing === "hides" || doing === "leaves" || doing === "boards")) mixer.play("cloth", { at: feet });
     if (this.leans(id, SPEED) && helping) mixer.play("cloth", { at: feet });
     if (this.leans(id, DOOR.pushes[1]) && doing === "escapes") mixer.play("strain", { at: nearest(EXITS, feet), faster: 0.7 });
     // Their own page knows at once how much breath they have left.
@@ -146,7 +151,7 @@ export class Happenings {
   }
 
   private hearTricks(mixer: Pick<Mixer, "play" | "hold">): void {
-    const { darkRoom, lockedDoor, screen, emerges, lift, liftAt } = this.session.haunting;
+    const { darkRoom, lockedDoor, screen, emerges } = this.session.haunting;
     const lit = this.was("dark room", darkRoom);
     if (lit !== undefined && darkRoom) mixer.play("lamps-out", { at: ROOMS.get(darkRoom) });
     if (lit) mixer.play("lamps-on", { at: ROOMS.get(lit) });
@@ -162,14 +167,16 @@ export class Happenings {
     if (screen) mixer.hold("screen", "static", { at: SCREENS_AT.get(screen)?.screen });
     if (this.was("emerges", emerges) === false) mixer.play("emerges", { at: SCREENS_AT.get(screen)?.floor });
 
-    const went = this.was("lift", lift);
-    const moves = lift === "leaves" || lift === "comes";
-    if (went && lift === "leaves") mixer.play("lift-closes", { at: STOPS[liftAt] });
-    if (moves) mixer.hold("lift", "lift-moves", { at: SHAFT });
-    if ((went === "leaves" || went === "comes") && lift === "waits") {
-      // Whoever comes along has to be there first.
-      mixer.play("lift-rings", { at: STOPS[liftAt], late: 0.15 });
-      mixer.play("lift-opens", { at: STOPS[liftAt], late: 0.55 });
+    for (const { id, doors, shaft } of LIFTS) {
+      const lift = this.session.lifts.get(id);
+      if (!lift) continue;
+      const { does, at } = lift;
+      const key = `${id} lift`;
+      const went = this.was(key, does);
+      // As long as its door is open, it stands still. The door itself says when it opens and shuts, see `cue`.
+      if (went && does === "leaves") this.due.set(key, this.now + SHUTS_MS / 1000);
+      if (does === "comes" || (does === "leaves" && this.now >= (this.due.get(key) ?? 0))) mixer.hold(key, "lift-moves", { at: shaft });
+      if ((went === "leaves" || went === "comes") && does === "waits") mixer.play("lift-rings", { at: doors[at] });
     }
   }
 

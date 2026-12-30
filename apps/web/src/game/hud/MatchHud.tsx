@@ -32,7 +32,7 @@ export function MatchHud({ session, faces }: { session: MatchSession; faces: Rea
         <Team roster={roster} faces={faces} />
         <div className="hud-self">
           {isIn && <Self session={session} player={self} face={faces.get(self.id)!} />}
-          {self.role === "ghost" && <GhostTricks session={session} blocked={self.blocked} />}
+          {self.role === "ghost" && self.health > 0 && <GhostTricks session={session} blocked={self.blocked} wipes={self.wipes} />}
           {self.role === "survivor" && isIn && (
             <>
               <Held item={self.item} />

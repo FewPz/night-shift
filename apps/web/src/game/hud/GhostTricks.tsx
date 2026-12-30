@@ -17,8 +17,8 @@ const SKILLS = [
 /** Milliseconds for which the page says that something did not work here. */
 const REFUSED_MS = 1800;
 
-/** The skills of the ghost with their keys, and the screens that it can choose from. `blocked` says that somebody has thrown keys at it. */
-export function GhostTricks({ session, blocked }: { session: MatchSession; blocked: boolean }) {
+/** The skills of the ghost with their keys, and the screens that it can choose from. `blocked` says that somebody has thrown keys at it, and `wipes` that it needs its hands for its blade. */
+export function GhostTricks({ session, blocked, wipes }: { session: MatchSession; blocked: boolean; wipes: boolean }) {
   const [pauses, setPauses] = useState<Partial<Record<Trick, { until: number; long: number }>>>({});
   const [refusedAt, setRefusedAt] = useState(Number.NEGATIVE_INFINITY);
   const [chooses, setChooses] = useState(false);
@@ -56,11 +56,10 @@ export function GhostTricks({ session, blocked }: { session: MatchSession; block
     const click = (event: MouseEvent) => {
       if (event.button === 2 && document.pointerLockElement) session.useTrick("cables");
     };
-    // It comes before everybody else, because the digits choose a stop of the lift as well.
-    window.addEventListener("keydown", press, true);
+    window.addEventListener("keydown", press);
     window.addEventListener("mousedown", click);
     return () => {
-      window.removeEventListener("keydown", press, true);
+      window.removeEventListener("keydown", press);
       window.removeEventListener("mousedown", click);
     };
   }, [session, chooses, pauses]);
@@ -85,7 +84,7 @@ export function GhostTricks({ session, blocked }: { session: MatchSession; block
           const { until, long } = pauses[trick] ?? { until: 0, long: 1 };
           const left = until - now;
           return (
-            <li key={name} data-skill={trick} data-waits={left > 0 || blocked || undefined} data-chosen={(trick === "screen" && chooses) || undefined}>
+            <li key={name} data-skill={trick} data-waits={left > 0 || blocked || wipes || undefined} data-chosen={(trick === "screen" && chooses) || undefined}>
               <span className="ink" style={ink(picture)} />
               {left > 0 && (
                 <>
