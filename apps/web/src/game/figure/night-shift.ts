@@ -32,6 +32,8 @@ const CHEST = 1.15;
 /** How many drops it shakes off its blade. */
 const DROPS = 9;
 const UP = new Vector3(0, 1, 0);
+/** Seconds from one handful of ashes to the next. */
+const FLAKES = 0.06;
 /** How much is left of its light as long as it cannot move. */
 const DIMMED = 0.35;
 
@@ -71,6 +73,8 @@ export class NightShift {
   stunned = false;
   /** Nothing is left of it. It falls, and is gone a little later. */
   falls = false;
+  /** In the scene after a match it stays on its knees, and this is how much of it has burnt to ashes, from 0 to 1. */
+  burnt: number | undefined;
   /** Holds the weapon up, as it does in the line-up when it is ready. */
   rears = false;
   /** It wipes its blade after a blow that has hit. */
@@ -115,10 +119,11 @@ export class NightShift {
     this.shown = true;
     [this.prowl.rears, this.prowl.held, this.prowl.wipes] = [this.rears, this.held, this.wipes];
     if (this.held && this.neck) this.group.worldToLocal(this.neck.getWorldPosition(this.prowl.throat));
+    this.prowl.defeat.kneels = this.burnt !== undefined;
     this.prowl.update(motion, this.group, seconds, delta, this.dives);
     this.flinch.update(this.stunned, seconds, delta);
     const { defeat } = this.prowl;
-    if (this.falls && !this.prowl.falls) cue("collapse", this.group.position);
+    if (this.falls && !this.prowl.falls && this.burnt === undefined) cue("collapse", this.group.position);
     this.prowl.falls = this.falls;
     if (this.prowl.flicks) this.shakeOff();
     this.puppet.shine();
@@ -131,12 +136,24 @@ export class NightShift {
     const head = this.puppet.bones["head"]!;
     head.updateWorldMatrix(true, false);
     const isBelow = head.matrixWorld.elements[13]! < y;
-    if (isBelow || defeat.since > 0.9) this.eyes.putOut();
-    else this.eyes.update(head, defeat.since < 0 ? this.seek : 0, seconds, delta);
-    const left = MathUtils.lerp(level, DIMMED, this.flinch.bent) * lightOf(defeat.since, this.calm.matches);
+    const burnt = (this.puppet.burnt = this.burnt ?? 0);
+    if (this.burnt !== undefined) this.burn(burnt, seconds, delta);
+    // The fire gets to its face last.
+    const dies = this.burnt === undefined ? lightOf(defeat.since, this.calm.matches) : 1 - MathUtils.smoothstep(burnt, 0.45, 0.8);
+    if (isBelow || (this.burnt === undefined ? defeat.since > 0.9 : dies < 0.05)) this.eyes.putOut();
+    else this.eyes.update(head, defeat.since < 0 || this.burnt !== undefined ? this.seek * dies : 0, seconds, delta);
+    const left = MathUtils.lerp(level, DIMMED, this.flinch.bent) * dies;
     this.puppet.glow = GLOW * left;
     this.light.intensity = isBelow ? 0 : LIGHT * left;
-    this.building.people.value[this.number]!.set(x, y, z, 0.8 * (1 - this.under) * (1 - defeat.gone));
+    this.building.people.value[this.number]!.set(x, y, z, 0.8 * (1 - this.under) * (1 - defeat.gone) * (1 - burnt));
+  }
+
+  /** Ashes and sparks rise from where the fire is. */
+  private burn(burnt: number, seconds: number, delta: number): void {
+    if (burnt <= 0 || burnt >= 0.95 || Math.floor(seconds / FLAKES) === Math.floor((seconds - delta) / FLAKES)) return;
+    const { x, y, z } = this.group.position;
+    from.set(x, y + 0.1 + 1.15 * burnt, z);
+    for (const kind of ["ash", "sparks"] as const) this.bursts?.burst(kind, from, UP, y);
   }
 
   /** Whether it can be seen through walls. */
@@ -171,8 +188,8 @@ export class NightShift {
   /** Nobody sees it until it is updated again. */
   leave(): void {
     this.shown = this.dives = this.stunned = this.falls = this.exposed = this.rears = this.wipes = false;
-    this.held = undefined;
-    this.seek = 0;
+    this.held = this.burnt = undefined;
+    this.seek = this.puppet.burnt = 0;
     this.eyes.putOut();
     this.light.intensity = 0;
     this.building.people.value[this.number]!.w = 0;

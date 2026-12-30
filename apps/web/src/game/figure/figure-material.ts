@@ -41,6 +41,9 @@ const WEAVES: Record<MaterialName, Weave> = {
   glow: { layer: "plastic", finer: 1, color: 0, relief: 0, dirt: 0 },
 };
 
+/** How high the fire climbs that burns somebody on their knees, in metres. */
+const BURNS_TO = 1.4;
+
 /** Lower than anything in the building. */
 export const LOWEST = -1000;
 
@@ -56,6 +59,8 @@ export interface FigureUniforms {
   lowest: IUniform<number>;
   /** How bloody it is, from 0 to 1. */
   wounds: IUniform<number>;
+  /** How much of it has burnt to ashes, from the floor up, from 0 to 1. */
+  burnt: IUniform<number>;
 }
 export const figureUniforms = (): FigureUniforms => ({
   around: { value: Array.from({ length: SIDES }, () => new Color(0, 0, 0)) },
@@ -65,6 +70,7 @@ export const figureUniforms = (): FigureUniforms => ({
   glow: { value: 0 },
   lowest: { value: LOWEST },
   wounds: { value: 0 },
+  burnt: { value: 0 },
 });
 
 const VERTEX_PARS = /* glsl */ `
@@ -108,6 +114,9 @@ uniform vec3 viewLight;
 uniform float glow;
 uniform float lowest;
 uniform float wounds;
+uniform float burnt;
+// How near a place is to the edge of the fire, from 0 to 1.
+float glows = 0.0;
 varying vec2 vSpot;
 varying vec2 vPlace;
 varying vec3 vAt;
@@ -172,6 +181,12 @@ float bloodAt(vec3 at) {
   return max(blood, hand * smoothstep(0.62 - 0.45 * wounds, 0.8 - 0.3 * wounds, ragged) * 0.8);
 }
 
+/** How far the fire still is from a place, where it is there at 0. It climbs, and eats holes ahead of itself. */
+float unburnt(vec3 at, float high) {
+  float holes = 0.6 * cloud(at.xy * 13.0 + at.z * 9.0) + 0.3 * cloud(at.yx * 37.0 + at.z * 21.0) + 0.1 * cloud(at.xy * 90.0);
+  return high * 0.62 + holes * 0.5 - burnt * (0.85 + 0.35 * burnt);
+}
+
 /** Scratches and worn edges show the metal, which is grey and bright. Paint, rust and blood are not. */
 float bare(vec3 color, float darkest) {
   float most = max(color.r, max(color.g, color.b));
@@ -223,6 +238,13 @@ float rough = painted.a;
   // Dark glass is all that is left of a screen that is switched off.
   if (kind == GLOW) surface *= 0.04;
 #endif
+if (burnt > 0.0) {
+  float left = unburnt(vRest, clamp((vAt.y - feet) / ${BURNS_TO.toFixed(1)}, 0.0, 1.0));
+  if (left < 0.0) discard;
+  // It is black before it glows, and glows before it is gone.
+  surface *= smoothstep(0.02, 0.22, left);
+  glows = 1.0 - smoothstep(0.0, 0.035, left);
+}
 diffuseColor.rgb = surface;
 `;
 
@@ -329,7 +351,7 @@ export function figureMaterials(figure: Figure, building: BuildingUniforms, own:
         .replace("#include <map_fragment>", SAMPLE)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(rough, 0.05, 1.0);")
         .replace("#include <metalnessmap_fragment>", "float metalnessFactor = kind == METAL ? 1.0 : kind == STEEL ? bare(painted.rgb, 0.05) : kind == COAT ? bare(painted.rgb, 0.3) : 0.0;")
-        .replace("#include <emissivemap_fragment>", "if (kind == GLOW) totalEmissiveRadiance += painted.rgb * glow;")
+        .replace("#include <emissivemap_fragment>", "if (kind == GLOW) totalEmissiveRadiance += painted.rgb * glow;\ntotalEmissiveRadiance += vec3(2.6, 0.62, 0.09) * glows * glows;")
         .replace("#include <normal_fragment_maps>", NORMAL)
         .replace("#include <lights_fragment_maps>", LIGHT)
         .replace("#include <opaque_fragment>", throughMist("feet", "0.35"))

@@ -84,3 +84,26 @@ test("its screen drops no more than twice, never fast enough to hurt anybody, an
   expect(lightOf(-1, false)).toBe(1);
   expect(lightOf(2.1, false)).toBe(0);
 });
+
+test("after the match it stays on its knees, trembles, and lifts its face", () => {
+  const { group, bones } = newGhost();
+  const prowl = new Prowl(bones);
+  prowl.defeat.kneels = prowl.falls = true;
+  const head = (at = new Vector3()) => bones["head"]!.localToWorld(at);
+  const up: number[] = [];
+  let last = new Map<string, Vector3>();
+  for (let now = 0; now < 8; now += FRAME) {
+    prowl.update(STILL, group, now, FRAME);
+    group.updateMatrixWorld(true);
+    // How far its screen looks up.
+    up.push(head(new Vector3(0, 0, -1)).sub(head()).y);
+    const places = new Map(Object.entries(bones).map(([name, bone]) => [name, bone.getWorldPosition(new Vector3())]));
+    if (now < DEFEAT.kneels + 0.1) { last = places; continue; }
+    expect(prowl.defeat.sunk).toBe(0);
+    for (const side of SIDES) expect(places.get(`knee${side}`)!.y).toBeLessThan(0.15);
+    // Two metres a second would be a jump.
+    for (const name of ["hips", "head", "handL", "handR"]) expect(places.get(name)!.distanceTo(last.get(name)!)).toBeLessThan(2 * FRAME);
+    last = places;
+  }
+  expect(up.at(-1)! - up[Math.round((DEFEAT.kneels + 0.2) / FRAME)]!).toBeGreaterThan(0.6);
+});
