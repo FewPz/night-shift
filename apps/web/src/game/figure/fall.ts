@@ -7,8 +7,13 @@ import { Limb, newPlace, placeOf } from "./limb";
 
 const { clamp, smootherstep } = MathUtils;
 
-/** On their feet, on the floor, on their knees in front of the ghost, lifted by it, dropped again, and tipped over to the side. */
-type Stage = "up" | "lies" | "kneels" | "hangs" | "sinks" | "rests";
+/**
+ * On their feet, on the floor, on their knees in front of the ghost, lifted by it, dropped again, and tipped over to the side. Or held
+ * up in the air, or pressed onto the floor, where they stay.
+ */
+type Stage = "up" | "lies" | "kneels" | "hangs" | "sinks" | "rests" | "lifted" | "pinned" | "limp";
+/** What the ghost does with them while it kills them, for every way to do so. */
+const KILLED = ["hangs", "lifted", "pinned"] as const satisfies readonly Stage[];
 
 interface Pose {
   /** Seconds to get there. Some of it is a fall, which gets faster and faster. */
@@ -20,6 +25,8 @@ interface Pose {
   turns: Readonly<Record<string, Point>>;
   /** Where the ankle is on the right side, on which side the knee is, and how far the toes point down and to the back. On the left side it is the same in a mirror. */
   feet?: { ankle: Point; knee: Point; toes: number };
+  /** Where the wrist is on the right side, seen from the neck as the chest sees it, and on which side the elbow is: at the hand that holds them. */
+  hands?: { wrist: Point; elbow: Point };
 }
 
 const POSES: Readonly<Record<Exclude<Stage, "up">, Pose>> = {
@@ -50,6 +57,34 @@ const POSES: Readonly<Record<Exclude<Stage, "up">, Pose>> = {
       armR: [0.08, 0, 0.16], elbowR: [0.35, 0, 0], armL: [0.02, 0, -0.18], elbowL: [0.4, 0, 0],
     },
     feet: { ankle: [0.11, 0.17, 0.2], knee: [0.14, 0, -1], toes: 1.2 },
+  },
+  // High up at the end of its arm, with nothing under their feet and both hands at its wrist.
+  lifted: {
+    takes: 0.95, falls: false, hips: [0, 1.13, -0.13],
+    turns: {
+      hips: [-0.1, 0.03, 0], spine: [0.02, 0, 0], chest: [0.1, 0.03, 0], neck: [0.14, 0, 0.03], head: [0.28, -0.05, 0.08],
+      legR: [0.2, 0, 0.05], kneeR: [-0.5, 0, 0], footR: [-0.75, 0, 0], legL: [0.02, 0, -0.05], kneeL: [-0.28, 0, 0], footL: [-0.8, 0, 0],
+    },
+    hands: { wrist: [0.1, -0.1, -0.16], elbow: [0.7, -1, -0.1] },
+  },
+  // On their back, across in front of it, with their head to its left.
+  pinned: {
+    takes: 0.9, falls: true, hips: [-0.32, 0.12, -0.04],
+    turns: {
+      hips: [1.57, 0, -1.57], spine: [-0.05, 0, 0], chest: [0.02, 0.04, 0], neck: [0.1, 0, 0], head: [0.05, 0.3, 0],
+      // Stretched out, so that a skirt stays over the knees.
+      legR: [0.16, 0, -0.03], kneeR: [-0.34, 0, 0], footR: [-0.5, 0, 0], legL: [0.1, 0, 0.02], kneeL: [-0.22, 0, 0], footL: [-0.6, 0, 0],
+    },
+    hands: { wrist: [0.12, -0.12, -0.17], elbow: [1, -0.5, -0.2] },
+  },
+  // The same with nothing left in them.
+  limp: {
+    takes: 0.6, falls: true, hips: [-0.32, 0.11, -0.04],
+    turns: {
+      hips: [1.57, 0, -1.57], spine: [-0.03, 0, 0], chest: [0, 0.02, 0], neck: [-0.02, 0.15, 0], head: [-0.02, 0.8, 0],
+      armR: [-0.02, 0, 0.14], elbowR: [0.12, 0, 0], armL: [-0.04, 0, -0.95], elbowL: [0.18, 0, 0],
+      legR: [0.1, 0, 0.03], kneeR: [-0.24, 0, 0], footR: [-0.7, 0, 0.15], legL: [0.04, 0, -0.03], kneeL: [-0.1, 0, 0], footL: [-0.8, 0, -0.15],
+    },
   },
   // On their heels, with nothing left that holds up the head.
   sinks: {
@@ -82,6 +117,9 @@ const JOLTS: Readonly<Record<string, Point>> = {
 const [TOUCHES, THICK] = [["kneeL", "kneeR", "footL", "footR", "handL", "handR", "head"], 0.03] as const;
 /** How far it throws their hips back and up, in metres. */
 const THROWN: Point = [0, 0.02, 0.07];
+
+/** Seconds after the stab until they do not kick any more. */
+const KICKS = 0.25;
 
 interface Place {
   readonly hips: Vector3;
@@ -158,9 +196,10 @@ export class Fall {
 
   private next(life: Life, held: Held | undefined): Stage {
     if (life === "up") return "up";
-    if (held && held.kills < DROPS) return held.kills < 0 ? "kneels" : "hangs";
-    const wasKilled = this.stage === "sinks" || this.stage === "rests";
+    if (held && held.kills < DROPS) return held.kills < 0 ? "kneels" : KILLED[held.way ?? 0];
+    const wasKilled = this.stage === "sinks" || this.stage === "rests" || this.stage === "limp";
     if (!held && !(life === "dead" && wasKilled)) return "lies";
+    if (this.stage === "limp" || held?.way === 2) return "limp";
     return this.stage === "rests" || (this.stage === "sinks" && this.since > TIPS) ? "rests" : "sinks";
   }
 
@@ -169,20 +208,33 @@ export class Fall {
     const { stage } = this;
     // As long as somebody could still help.
     if (stage === "lies" && life === "down") this.turn("chest", [Math.sin(seconds * 2.4) * 0.025, 0, 0], share);
-    if (stage === "kneels" || stage === "hangs") {
+    if (stage === "kneels" || KILLED.some((one) => one === stage)) {
       // They shiver, and gasp for air.
       const [shiver, gasp] = [Math.sin(seconds * 47) * 0.6 + Math.sin(seconds * 31 + 1) * 0.4, Math.sin(seconds * 5.3)];
       const slow = Math.sin(seconds * 1.3);
-      this.turn("hips", [0.006 * shiver, 0.03 * slow, 0.025 * Math.sin(seconds * 1.9)], share);
+      // On the floor their body does not swing any more, but their legs try to find a hold.
+      const hangs = stage === "pinned" ? 0 : share;
+      // Until the blade goes in.
+      const kicks = stage === "lifted" || stage === "pinned" ? share * (stage === "pinned" ? 0.3 : 1) * (this.stabbed > this.since ? 1 : Math.max(0, 1 - this.stabbed / KICKS)) : 0;
+      this.turn("legR", [0.16 * Math.sin(seconds * 7.1) * kicks, 0, 0], 1);
+      this.turn("kneeR", [-0.22 * (1 + Math.sin(seconds * 7.1 - 1)) * kicks, 0, 0], 1);
+      this.turn("legL", [0.16 * Math.sin(seconds * 6.3 + 2) * kicks, 0, 0], 1);
+      this.turn("kneeL", [-0.22 * (1 + Math.sin(seconds * 6.3 + 1)) * kicks, 0, 0], 1);
+      this.turn("hips", [0.006 * shiver, 0.03 * slow, 0.025 * Math.sin(seconds * 1.9)], hangs);
       this.turn("spine", [0.012 * gasp, 0, 0.008 * shiver], share);
       this.turn("chest", [0.035 * gasp, 0, 0.006 * shiver], share);
       this.turn("head", [0.03 * gasp + 0.012 * shiver, 0.09 * slow, 0.05 * Math.sin(seconds * 0.9 + 2)], share);
-      this.turn("armR", [0.05 * Math.sin(seconds * 2.3), 0, 0.03 * gasp], share);
-      this.turn("armL", [0.05 * Math.sin(seconds * 2.1 + 1), 0, -0.03 * gasp], share);
+      this.turn("armR", [0.05 * Math.sin(seconds * 2.3), 0, 0.03 * gasp], hangs);
+      this.turn("armL", [0.05 * Math.sin(seconds * 2.1 + 1), 0, -0.03 * gasp], hangs);
     }
     this.stabbed += delta;
     const jolt = (1 - Math.exp(-45 * this.stabbed)) * Math.exp(-6 * this.stabbed) * 1.3;
     if (jolt < 0.01) return;
+    if (stage === "pinned" || stage === "limp") {
+      // The floor and the hand of the ghost hold the rest of them.
+      for (const name of ["armR", "armL", "elbowR", "elbowL", "head"]) this.turn(name, JOLTS[name]!, jolt * 0.35);
+      return;
+    }
     for (const [name, turn] of Object.entries(JOLTS)) this.turn(name, turn, jolt);
     this.hips.position.x += THROWN[0] * jolt;
     this.hips.position.y += THROWN[1] * jolt;
@@ -199,12 +251,21 @@ export class Fall {
     this.bones.forEach((bone, i) => turns[i]!.copy(bone.quaternion));
   }
 
-  private take({ hips, turns, feet }: Pose): void {
+  private take({ hips, turns, feet, hands }: Pose): void {
     const { named } = this;
     this.hips.position.set(...hips);
     for (const bone of this.bones) bone.quaternion.setFromEuler(angles.set(...(turns[bone.name] ?? NO_TURN)));
-    if (!feet) return;
-    for (const side of SIDES) this.fold(side, feet, new Limb(named[`leg${side}`]!, named[`knee${side}`]!, named[`foot${side}`]!));
+    if (hands) for (const side of SIDES) this.grasp(side, hands);
+    if (feet) for (const side of SIDES) this.fold(side, feet, new Limb(named[`leg${side}`]!, named[`knee${side}`]!, named[`foot${side}`]!));
+  }
+
+  private grasp(side: Side, { wrist, elbow }: Required<Pose>["hands"]): void {
+    const { named } = this;
+    const out = side === "R" ? 1 : -1;
+    const { turn } = placeOf(named["chest"]!, newPlace());
+    const { at } = placeOf(named["neck"]!, newPlace());
+    const arm = new Limb(named[`arm${side}`]!, named[`elbow${side}`]!, named[`hand${side}`]!);
+    arm.reach(new Vector3(wrist[0] * out, wrist[1], wrist[2]).applyQuaternion(turn).add(at), new Vector3(elbow[0] * out, elbow[1], elbow[2]).applyQuaternion(turn));
   }
 
   private fold(side: Side, { ankle, knee, toes }: Required<Pose>["feet"], leg: Limb): void {

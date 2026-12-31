@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { DOING_MS } from "@night-shift/shared";
-import { type Bone, Group, Vector3 } from "three";
+import { Bone, Group, Vector3 } from "three";
 import { Hand } from "../src/game/figure/hand";
 import { InHand } from "../src/game/figure/in-hand";
 import { type Cue, listen } from "../src/game/sound/cues";
@@ -25,10 +25,14 @@ interface Seen {
 function have(meal: Meal, see: (seen: Seen) => void, gives = DOING_MS.eats / 1000): void {
   const { group, bones } = student();
   const hands = { L: new Hand(bones, "L"), R: new Hand(bones, "R") };
-  const { [meal]: thing, fork } = items().bones as Record<Meal | "fork", Bone>;
-  const view = { group: new Group().add(thing), fork, open: () => undefined, bite: () => undefined, shine: () => undefined };
-  thing.position.set(0, 0, 0);
-  const hand = new InHand(bones, hands, () => view as unknown as ThingView, undefined);
+  // The last one is what they eat out of. Before that they carry another one in their right hand.
+  let [thing, fork] = [new Bone(), new Bone()];
+  const make = () => {
+    ({ [meal]: thing, fork } = items().bones as Record<Meal | "fork", Bone>);
+    thing.position.set(0, 0, 0);
+    return { group: new Group().add(thing), fork, open: () => undefined, bite: () => undefined, shine: () => undefined } as unknown as ThingView;
+  };
+  const hand = new InHand(bones, hands, make, undefined);
   if (meal === "coffee") hand.use("coffee");
   for (let time = 0; time < 4; time += FRAME) {
     if (meal === "noodles") Object.assign(hand, { eats: time < gives, carries: time < DOING_MS.eats / 1000 ? "noodles" : "" });

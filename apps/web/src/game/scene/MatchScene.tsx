@@ -1,4 +1,4 @@
-import { ATTACK, FULL_HEALTH, type Item, PARTS } from "@night-shift/shared";
+import { ATTACK, FULL_HEALTH, isBarrier, type Item, PARTS } from "@night-shift/shared";
 import { IT_BUILDING, SCREENS } from "@night-shift/shared/map";
 import { useFrame, useThree } from "@react-three/fiber";
 import { type RefObject, Suspense, use, useCallback, useEffect, useRef, useState } from "react";
@@ -13,7 +13,7 @@ import type { Workable } from "../figure/at-work";
 import { type Actor, type Cast, loadCast } from "../figure/cast";
 import { LightAround } from "../figure/light-around";
 import { measureMotion, newMotion } from "../figure/motion";
-import type { Held } from "../figure/kill";
+import { type Held, killOf, strikeOf } from "../figure/kill";
 import type { NightShift } from "../figure/night-shift";
 import type { Person } from "../figure/person";
 import type { ActionHandle } from "../hud/ActionHint";
@@ -22,6 +22,7 @@ import type { LabelHandle } from "../hud/ThingLabel";
 import { useNumbers } from "../match/numbers";
 import { Controls } from "../match/controls";
 import { wrapAngle } from "../match/facing";
+import { GateWork } from "../match/gate-work";
 import { BURSTS_MS, CLOSETS, Hiding } from "../match/hiding";
 import { isOut, type MatchSession, type Pose, type RosterEntry } from "../match/match-session";
 import { OwnRepair } from "../match/own-repair";
@@ -36,6 +37,7 @@ import { useSharpness } from "../sharpness";
 import { cue } from "../sound/cues";
 import { MatchSounds } from "../sound/MatchSounds";
 import { Flames } from "../things/flames";
+import { GateViews } from "../things/gate-views";
 import { LooseThings } from "../things/loose-things";
 import { Torch } from "../Torch";
 import { Actions, type NextAction } from "./Actions";
@@ -104,6 +106,7 @@ interface Inside {
   servers: Servers;
   loose: LooseThings;
   flames: Flames;
+  gates: GateViews;
   particles: Particles;
 }
 const insides = new WeakMap<WebGLRenderer, Promise<Inside>>();
@@ -117,7 +120,7 @@ function loadInside(renderer: WebGLRenderer): Promise<Inside> {
       ghost.leave();
       building.air.carried.add(ghost.light);
       for (const box of boxes.values()) box.bursts = cast.bursts;
-      return { building, cast, ghost, boxes, servers, loose: new LooseThings(cast.make), flames: new Flames(cast.bursts), particles: new Particles(building, await LightAround.load(building.uniforms)) };
+      return { building, cast, ghost, boxes, servers, loose: new LooseThings(cast.make), flames: new Flames(cast.bursts), gates: new GateViews(), particles: new Particles(building, await LightAround.load(building.uniforms)) };
     });
     insides.set(renderer, inside);
   }
@@ -151,6 +154,8 @@ interface MatchSceneProps {
   /** The ways out are open. */
   finale: boolean;
   page: MatchPage;
+  /** All files are there, and the graphics card gets ready. */
+  onLoaded: () => void;
   /** The building can be seen now. */
   onReady: () => void;
 }
@@ -182,8 +187,8 @@ export function MatchScene(props: MatchSceneProps) {
   );
 }
 
-function Scene({ session, roster, waits, arrives, ending, finale, page, onReady }: MatchSceneProps) {
-  const { building, cast, ghost, boxes, servers, loose, flames, particles } = use(loadInside(useThree((state) => state.gl)));
+function Scene({ session, roster, waits, arrives, ending, finale, page, onLoaded, onReady }: MatchSceneProps) {
+  const { building, cast, ghost, boxes, servers, loose, flames, gates, particles } = use(loadInside(useThree((state) => state.gl)));
   const [sight] = useState<Sight>(() => ({ eyes: new Vector3(), tooClose: false, held: undefined }));
   const { racks } = servers;
   const [own] = useState(() => new OwnSearch(session, (id) => {
@@ -193,6 +198,7 @@ function Scene({ session, roster, waits, arrives, ending, finale, page, onReady 
   }));
   const [hiding] = useState(() => new Hiding(session));
   const [riding] = useState(() => new Riding(session));
+  const [gateWork] = useState(() => new GateWork(session));
   const [repair] = useState(() => new OwnRepair(session, loadEasy, (id) => racks.get(id)?.spark()));
   const controls = useRef<Controls>(null);
   const numbers = useNumbers(roster);
@@ -201,7 +207,7 @@ function Scene({ session, roster, waits, arrives, ending, finale, page, onReady 
   /** Nobody who survives gets to see the ghost before a match. */
   const hidden = waits && role !== "ghost" ? roster.find((player) => player.role === "ghost") : undefined;
   const isFilm = session.victim !== "" && (role === "ghost" || session.watched === session.victim);
-  const [next] = useState<NextAction>(() => ({ busy: false, offers: "" }));
+  const [next] = useState<NextAction>(() => ({ busy: false, offers: "", gate: "" }));
   /** Everybody who is not the ghost, by their ids. */
   const [people] = useState(() => new Map<string, Person>());
   const isBusy = useCallback(() => next.busy, [next]);
@@ -240,7 +246,7 @@ function Scene({ session, roster, waits, arrives, ending, finale, page, onReady 
         isBusy={isBusy}
         page={page}
       />
-      <Items session={session} survives={role === "survivor"} boxes={boxes} loose={loose} flames={flames} next={next} label={page.label} />
+      <Items session={session} survives={role === "survivor"} boxes={boxes} loose={loose} flames={flames} gates={gates} gateWork={gateWork} item={self?.life === "up" ? self.item : ""} next={next} label={page.label} />
       <Repairing session={session} roster={roster} servers={servers} own={repair} controls={controls} page={page} />
       {ending ? <EndScene key={ending.since} playing={ending} cast={cast} ghost={ghost} /> : waits
         ? <Heads session={session} roster={roster} names={page.names} />
@@ -263,23 +269,27 @@ function Scene({ session, roster, waits, arrives, ending, finale, page, onReady 
             controls={controls}
             named={role !== "ghost" && !waits && !arrives}
             workOf={workOf}
+            gateWork={gateWork}
             people={people}
             {...body}
           />
         );
       })}
       <MatchSounds session={session} roster={roster} waits={waits} ending={ending} own={own} repair={repair} racks={racks} ghost={ghost} eyes={sight.eyes} />
-      <Pictures onReady={onReady} />
+      <Pictures onLoaded={onLoaded} onReady={onReady} />
     </>
   );
 }
 
 /** Draws the scene as soon as all shaders are built. The browser builds them side by side as long as nothing needs them yet. */
-function Pictures({ onReady }: { onReady: () => void }) {
+function Pictures({ onLoaded, onReady }: Pick<MatchSceneProps, "onLoaded" | "onReady">) {
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
   const camera = useThree((state) => state.camera);
   const drawn = useRef(-1);
+  /** Tells when the graphics card is done with the first pictures. It gets them long before that. */
+  const last = useRef<WebGLSync | null>(null);
+  useEffect(onLoaded, [onLoaded]);
   useEffect(() => {
     let here = true;
     void gl.compileAsync(scene, camera).then(() => {
@@ -293,9 +303,20 @@ function Pictures({ onReady }: { onReady: () => void }) {
   // Whoever has a number above 0 here has to draw the scene, because the canvas then does not.
   useFrame(() => {
     if (drawn.current < 0) return;
+    const card = gl.getContext() as WebGL2RenderingContext;
+    if (last.current) {
+      if (card.getSyncParameter(last.current, card.SYNC_STATUS) === card.UNSIGNALED) return;
+      card.deleteSync(last.current);
+      last.current = null;
+      onReady();
+    }
     if (drawn.current === 0) drawAll(gl, scene, camera);
     gl.render(scene, camera);
-    if (drawn.current < UNSEEN && ++drawn.current === UNSEEN) onReady();
+    if (drawn.current < UNSEEN && ++drawn.current === UNSEEN) {
+      last.current = card.fenceSync(card.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      card.flush();
+      if (!last.current) onReady();
+    }
   }, 1);
   return null;
 }
@@ -433,7 +454,7 @@ function MatchLoop({ session, controls, role, waits, arrives, ending, isFilm, ow
     for (const [id, { index }] of CLOSETS) building.openCloset(index, hiding.openOf(id), hiding.openOf(id, 1));
     IT_BUILDING.data.exits.forEach(({ id }, i) => building.unlock(i, session.waysOut.has(id)));
     const { grip } = session;
-    sight.held = grip && { since: (now - grip.since) / 1000, kills: grip.killsSince ? (now - grip.killsSince) / 1000 : -1 };
+    sight.held = grip && { since: (now - grip.since) / 1000, kills: grip.killsSince ? (now - grip.killsSince) / 1000 : -1, way: killOf(grip.blows) };
     arrival.update(arrives, calm.matches, now, delta);
     if (ending) {
       const seconds = (now - ending.since) / 1000;
@@ -456,7 +477,8 @@ function MatchLoop({ session, controls, role, waits, arrives, ending, isFilm, ow
 
     // Whoever survives uses their item with the same button. Whoever is led to a victim, or is busy with them, cannot strike.
     if (role === "ghost" && active.takeStrike() && !active.guide && session.attack(performance.now())) {
-      ghost.strike();
+      // The server is about to count this blow.
+      ghost.strike(strikeOf((session.bodyOf(session.selfId)?.blows ?? 0) + 1));
       active.aimsUntil = performance.now() + AIMS;
     }
     const { screen, emerges } = session.haunting;
@@ -631,10 +653,11 @@ interface SurvivorProps extends BodyProps {
   controls: RefObject<Controls | null>;
   named: boolean;
   workOf: (player: RosterEntry) => Work;
+  gateWork: GateWork;
   people: Map<string, Person>;
 }
 
-function Survivor({ cast, ghost, controls, named, workOf, people, ...body }: SurvivorProps) {
+function Survivor({ cast, ghost, controls, named, workOf, gateWork, people, ...body }: SurvivorProps) {
   const [actor] = useState(() => cast.survivor(body.player.look, body.number));
   const [looks] = useState(() => ({ yaw: 0, pitch: 0 }));
   // Nothing is more or less than this, so that nothing happens in the first frame.
@@ -648,14 +671,15 @@ function Survivor({ cast, ghost, controls, named, workOf, people, ...body }: Sur
     };
   }, [people, player.id, actor]);
   const [uses] = useState(() => (item: Item) => {
-    actor.hand.use(item);
+    // Both hands tie a cable, see `GateWork`.
+    if (item !== "trap") actor.hand.use(item);
     cue(item, actor.group.position);
   });
-  // Their own player has seen it already.
-  useEffect(() => session.onItemUsed(({ by, item }) => by === player.id && !player.isSelf && uses(item)), [session, uses, player.id, player.isSelf]);
+  // Their own player has seen it already, unless they had to walk up to a gate for it.
+  useEffect(() => session.onItemUsed(({ by, item }) => by === player.id && (!player.isSelf || isBarrier(item)) && uses(item)), [session, uses, player.id, player.isSelf]);
   useFrame(() => {
     Object.assign(actor, workOf(player));
-    actor.standsAt ??= body.hiding.handsOf(player.id);
+    actor.standsAt ??= body.hiding.handsOf(player.id) ?? gateWork.handsOf(player.id);
     const state = session.bodyOf(player.id);
     if (state) {
       actor.lost = 1 - state.health / FULL_HEALTH.survivor;
@@ -668,7 +692,8 @@ function Survivor({ cast, ghost, controls, named, workOf, people, ...body }: Sur
       actor.life = state.life;
       actor.helps = people.get(state.helping);
       actor.pushes = state.doing === "escapes" ? ontoDoor : undefined;
-      Object.assign(actor.hand, { carries: state.item, eats: state.doing === "eats" });
+      actor.rides = state.doing === "boards" || state.doing === "alights";
+      Object.assign(actor.hand, { carries: state.doing === "ties" ? "" : state.item, eats: state.doing === "eats" });
       const plugs = session.rack(session.rackOf(player.id))?.needs;
       actor.parts = PARTS.filter((part) => player[part] && part !== plugs);
       actor.crouches = player.isSelf ? session.crouches : state.crouched;
@@ -681,7 +706,8 @@ function Survivor({ cast, ghost, controls, named, workOf, people, ...body }: Sur
     if (!view) return;
     looks.yaw = wrapAngle(view.yaw - view.facing.yaw);
     looks.pitch = view.pitch;
-    const item = view.takeStrike() && session.useItem();
+    // Whatever goes up at a gate makes them walk there first, see `Actions`.
+    const item = !(player.item && isBarrier(player.item)) && view.takeStrike() && session.useItem();
     if (!item) return;
     uses(item);
     view.aimsUntil = performance.now() + AIMS;
@@ -726,7 +752,7 @@ function Ghost({ ghost, people, ...body }: BodyProps & Pick<SurvivorProps, "ghos
       ghost.exposed = state.exposed && !body.player.isSelf;
     }
     // Its own player has seen the blow already. One that has begun is not begun again.
-    if (blows !== last.blows) ghost.strike();
+    if (blows !== last.blows) ghost.strike(strikeOf(blows));
     last.blows = blows;
     const line = body.session.lineOf(body.player.id);
     ghost.rears = line?.ready ?? false;

@@ -9,7 +9,7 @@ import { type ThingKind, THINGS, type ThingView } from "./thing-view";
 const COLORS = { hits: new Color("#a9deff"), waits: new Color("#b07bff"), helps: new Color("#63ff9f"), repairs: new Color("#ffb14a") } as const;
 export function colorOf(kind: ThingKind): Color {
   if (kind === "usb" || kind === "lan") return COLORS.repairs;
-  if (kind === "trap" || kind === "snare" || kind === "firewall") return COLORS.waits;
+  if (kind === "trap" || kind === "firewall") return COLORS.waits;
   return isWeapon(kind as Item) ? COLORS.hits : COLORS.helps;
 }
 

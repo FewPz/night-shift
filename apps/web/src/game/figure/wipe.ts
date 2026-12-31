@@ -16,7 +16,7 @@ const GIVES_UP = 0.3;
 export const TIPS = [new Vector3(0.034, -0.291, -0.487), new Vector3(0.022, -0.338, -0.454)] as const;
 /** Which way the blade runs to its tip and which way its edge looks, and where the fingers of the left hand point and its palm looks, as long as the arms hang. */
 export const BLADE = [TIPS[0], new Vector3(-0.012, -0.047, 0.033)] as const;
-const FINGERS = [new Vector3(-0.003, -0.088, -0.035), new Vector3(1, 0, 0)] as const;
+export const FINGERS = [new Vector3(-0.003, -0.088, -0.035), new Vector3(1, 0, 0)] as const;
 /** From the left wrist to the middle of what it closes around. */
 const GRASP = new Vector3(0.028, -0.095, -0.03);
 

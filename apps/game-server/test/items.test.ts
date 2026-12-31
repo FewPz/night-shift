@@ -1,4 +1,5 @@
-import { COFFEE, DOING_MS, FIREWALL, FULL_HEALTH, type Item, ITEMS, TRAP, type Weapon, WEAPONS } from "@night-shift/shared";
+import { type Barrier, COFFEE, DOING_MS, FIREWALL, FULL_HEALTH, type Item, ITEMS, isBarrier, TRAP, usesOf, type Weapon, WEAPONS } from "@night-shift/shared";
+import { type Gate, GATES } from "@night-shift/shared/map";
 import { type ItemUse, MatchState, PlayerState } from "@night-shift/shared/net";
 import { beforeEach, describe, expect, test } from "vitest";
 import { Doings } from "../src/rooms/doings";
@@ -12,10 +13,6 @@ let shown: ItemUse[];
 let strikes: { by: string; weapon: Weapon; yaw: number; delay: unknown; at: number }[];
 let hits: boolean;
 let hurt: [damage: number, stuns: number][];
-/** Metres that are free ahead of somebody, and then to their right and left. After that, there is room enough. */
-let room: number[];
-/** Metres down to the floor from the height of the chest. */
-let floor: number;
 let done: string[];
 
 function add(id: string, change: Partial<PlayerState>): PlayerState {
@@ -33,10 +30,14 @@ function pass(ms: number): void {
     items.update(now);
   }
 }
+/** Uses one that is fresh out of a box, after a good rest. */
 const use = (item: Item, yaw = 0) => {
-  self.item = item;
+  Object.assign(self, { item, left: usesOf(item), rest: 0 });
   items.use("self", { yaw, delay: 120 }, now);
 };
+
+/** So many metres away from a gate, on one side of it, and as far along the doorway. */
+const besides = ({ x, y, z, alongX }: Gate, off = 0.5, along = 0) => ({ x: x + (alongX ? along : off), y, z: z + (alongX ? off : along) });
 
 let self: PlayerState;
 let ghost: PlayerState;
@@ -44,7 +45,7 @@ let ghost: PlayerState;
 beforeEach(() => {
   state = new MatchState();
   state.phase = "playing";
-  [now, shown, strikes, hits, hurt, room, floor, done] = [1000, [], [], true, [], [], 1, []];
+  [now, shown, strikes, hits, hurt, done] = [1000, [], [], true, [], []];
   items = new Items(state, {
     show: (one) => shown.push(one),
     strike: (by, weapon, yaw, delay, at) => {
@@ -52,26 +53,27 @@ beforeEach(() => {
       return hits;
     },
     hurt: (damage, stuns) => hurt.push([damage, stuns]),
-    eat: (sessionId, at) => doings.begin(sessionId, "eats", at),
-    reach: (_from, way, most) => Math.min(most, way.y < 0 ? floor : (room.shift() ?? most)),
+    begin: (sessionId, what, at) => doings.begin(sessionId, what, at),
   });
   doings = new Doings(state, (sessionId, what) => {
     done.push(what);
     if (what === "eats") items.feed(sessionId);
+    if (what === "ties" || what === "lights") items.putUp(sessionId, what === "ties" ? "trap" : "firewall", now);
   });
   self = add("self", {});
   ghost = add("ghost", { role: "ghost", x: 20 });
 });
 
-test("everybody sees somebody use an item, and it is gone", () => {
-  for (const item of ITEMS) {
-    self.health = 50;
+test("everybody sees somebody use an item, and one use less is left of it", () => {
+  for (const [i, item] of ITEMS.entries()) {
+    Object.assign(self, { ...besides(GATES[i]!), health: 50 });
     use(item, 0.5);
     expect(shown.at(-1)).toEqual({ by: "self", item, yaw: 0.5 });
     pass(DOING_MS.eats + 50);
-    expect(self.item).toBe("");
+    expect([self.item, self.left]).toEqual(item in WEAPONS ? [item, 2] : ["", 0]);
   }
   // There is nothing left to use.
+  self.rest = 0;
   items.use("self", { yaw: 0 }, now);
   expect(shown.length).toBe(ITEMS.length);
 });
@@ -100,6 +102,78 @@ test("nobody uses anything who has nothing, is not there, cannot move or has the
   state.phase = "intro";
   items.use("self", { yaw: 0 }, now);
   expect([shown, self.item]).toEqual([[], "mouse"]);
+});
+
+/** Strikes with what they have as soon as they can, and waits until that has hit. */
+function again(): void {
+  pass(self.rest * 1000);
+  items.use("self", { yaw: 0, delay: 0 }, now);
+  pass(500);
+}
+
+describe("a weapon", () => {
+  test("is gone after it was sprayed or thrown three times, whether that hits or not", () => {
+    for (const item of ["duster", "keycaps"] as const) {
+      hits = item === "keycaps";
+      use(item);
+      expect([self.item, self.left]).toEqual([item, 2]);
+      pass(500);
+      again();
+      expect([self.item, self.left]).toEqual([item, 1]);
+      again();
+      expect([self.item, self.left]).toEqual(["", 0]);
+      // The last one hits as well.
+      pass(13_000);
+    }
+    expect(strikes.length).toBe(6);
+  });
+
+  test("that is swung only wears when it hits the ghost, and not before that", () => {
+    for (const item of ["keyboard", "mouse"] as const) {
+      hits = false;
+      use(item);
+      pass(500);
+      for (let i = 0; i < 4; i++) again();
+      expect([self.item, self.left]).toEqual([item, 3]);
+      hits = true;
+      pass(self.rest * 1000);
+      items.use("self", { yaw: 0, delay: 0 }, now);
+      expect(self.left).toBe(3);
+      pass(500);
+      expect(self.left).toBe(2);
+      again();
+      again();
+      expect([self.item, self.left]).toEqual(["", 0]);
+    }
+  });
+
+  test("does not hit, and does not wear, if they lay it down in the middle of a blow", () => {
+    use("keyboard");
+    Object.assign(self, { item: "mouse", left: 3 });
+    pass(500);
+    expect([strikes, self.left]).toEqual([[], 3]);
+  });
+
+  test("makes the arm rest, whatever they carry by then, but not from anything else", () => {
+    for (const [item, { rests }] of Object.entries(WEAPONS)) {
+      use(item as Item);
+      expect(self.rest).toBe(rests);
+      const before = shown.length;
+      Object.assign(self, { item: "keyboard", left: 3 });
+      pass(rests * 1000 - 40);
+      items.use("self", { yaw: 0 }, now);
+      expect([self.rest, shown.length]).toEqual([1, before]);
+      Object.assign(self, { item: "coffee", left: 1 });
+      items.use("self", { yaw: 0 }, now);
+      expect([self.item, shown.length]).toEqual(["", before + 1]);
+      Object.assign(self, { item: "keyboard", left: 3 });
+      pass(40);
+      expect(self.rest).toBe(0);
+      items.use("self", { yaw: 0 }, now);
+      expect(shown.length).toBe(before + 2);
+      pass(9000);
+    }
+  });
 });
 
 describe("what hits the ghost", () => {
@@ -149,78 +223,110 @@ describe("what hits the ghost", () => {
   });
 });
 
-describe("a trap", () => {
-  beforeEach(() => {
-    Object.assign(self, { x: 3, y: 1.2, z: 5 });
-    use("trap");
-  });
+describe("a gate", () => {
+  const [gate, other] = [GATES[0]!, GATES[1]!];
+  const DOES = { trap: "ties", firewall: "lights" } as const;
+  const BARRIERS = ITEMS.filter(isBarrier);
+  const isUp = ({ id }: Gate) => state.traps.has(id) || state.fires.has(id);
+  /** Puts something up from start to end. */
+  const putUp = (item: Barrier, at = gate) => {
+    Object.assign(self, besides(at));
+    use(item);
+    pass(DOING_MS[DOES[item]] + 40);
+  };
 
-  test("catches the ghost once, but not in the first moment", () => {
-    expect([...state.traps.values()].map(({ x, z }) => [x, z])).toEqual([[3, 4.5]]);
-    Object.assign(ghost, { x: 3.4, y: 1.2, z: 4.5 });
-    pass(TRAP.arms - 40);
-    expect(hurt).toEqual([]);
-    pass(80);
-    expect(hurt).toEqual([[TRAP.damage, TRAP.stuns]]);
-    expect([state.traps.size, ghost.exposed]).toEqual([0, true]);
-    pass(TRAP.shows * 1000 - 100);
-    expect(ghost.exposed).toBe(true);
-    pass(100);
-    expect([hurt.length, ghost.exposed]).toEqual([1, false]);
-  });
-
-  test("waits for as long as the ghost is not on it, and lets survivors pass", () => {
-    pass(TRAP.arms + 40);
-    for (const change of [{ x: 3 + TRAP.reach + 0.1, y: 1.2, z: 4.5 }, { x: 3, y: 6, z: 4.5 }]) {
-      Object.assign(ghost, change);
-      pass(200);
+  test("is the only place where a cable or a fire goes up, and nobody loses theirs anywhere else", () => {
+    for (const item of BARRIERS) {
+      for (const change of [besides(gate, 2), { ...besides(gate), y: gate.y + 3.6 }]) {
+        Object.assign(self, change);
+        use(item);
+        expect([self.doing, self.item, shown.length]).toEqual(["", item, 0]);
+      }
     }
-    // It is under the floor.
-    Object.assign(ghost, { x: 3, y: 1.2, z: 5 });
+  });
+
+  test("is closed after a while, by something that fills the doorway", () => {
+    for (const [item, at] of [["trap", gate], ["firewall", other]] as const) {
+      Object.assign(self, besides(at));
+      use(item);
+      expect([self.doing, self.item]).toEqual([DOES[item], item]);
+      pass(DOING_MS[DOES[item]] - 40);
+      expect(isUp(at)).toBe(false);
+      pass(40);
+      expect([isUp(at), self.doing, self.item]).toEqual([true, "", ""]);
+    }
+    const { x, y, z, half, alongX, alongZ } = state.fires.get(other.id)!;
+    expect([x, y, z, half].map((n) => n.toFixed(3))).toEqual([other.x, other.y, other.z, other.half].map((n) => n.toFixed(3)));
+    expect([alongX, alongZ]).toEqual(other.alongX ? [1, 0] : [0, 1]);
+  });
+
+  test("stays open, and the thing in the hand, if somebody lets go too early", () => {
+    for (const item of BARRIERS) {
+      Object.assign(self, besides(gate));
+      use(item);
+      pass(DOING_MS[DOES[item]] / 2);
+      doings.stop("self");
+      pass(DOING_MS[DOES[item]]);
+      expect([isUp(gate), self.item]).toEqual([false, item]);
+    }
+  });
+
+  test("only takes one at a time, also from two who begin at once", () => {
+    const friend = add("friend", { ...besides(gate, -0.5), item: "firewall", left: 1 });
+    Object.assign(self, besides(gate));
+    use("trap");
+    items.use("friend", { yaw: 0 }, now);
+    expect(friend.doing).toBe("");
+    pass(DOING_MS.ties + 40);
+    items.use("friend", { yaw: 0 }, now);
+    expect([friend.doing, friend.item, state.traps.size, state.fires.size]).toEqual(["", "firewall", 1, 0]);
+    pass(TRAP.lasts);
+    items.use("friend", { yaw: 0 }, now);
+    expect(friend.doing).toBe("lights");
+  });
+
+  test("opens again when the time of its fire or its cable is over", () => {
+    for (const [item, { lasts }] of [["trap", TRAP], ["firewall", FIREWALL]] as const) {
+      putUp(item);
+      pass(lasts - 100);
+      expect(isUp(gate)).toBe(true);
+      pass(100);
+      expect([isUp(gate), hurt]).toEqual([false, []]);
+    }
+  });
+
+  test("hurts the ghost once that walks into the cable from either side, and shows where it is", () => {
+    for (const side of [1, -1]) {
+      hurt = [];
+      putUp("trap");
+      Object.assign(ghost, besides(gate, side * (TRAP.reach + 0.05)));
+      pass(100);
+      expect(hurt).toEqual([]);
+      Object.assign(ghost, besides(gate, side * (TRAP.reach - 0.05), 0.3));
+      pass(40);
+      expect([hurt, isUp(gate), ghost.exposed]).toEqual([[[TRAP.damage, TRAP.stuns]], false, true]);
+      pass(TRAP.shows * 1000 - 100);
+      expect(ghost.exposed).toBe(true);
+      pass(100);
+      expect([hurt.length, ghost.exposed]).toEqual([1, false]);
+      Object.assign(ghost, { x: 90 });
+    }
+  });
+
+  test("does nothing to a ghost behind the wall beside it, on another floor or under the floor, or to survivors", () => {
+    putUp("trap");
+    Object.assign(self, besides(gate, 0));
+    for (const change of [besides(gate, 0, gate.half + 0.2), { ...besides(gate, 0), y: gate.y + 3.6 }]) {
+      Object.assign(ghost, change);
+      pass(100);
+    }
+    Object.assign(ghost, besides(gate, 0));
     state.screen = "lobby";
-    pass(200);
-    expect([hurt, state.traps.size]).toEqual([[], 1]);
+    pass(100);
+    expect([hurt, isUp(gate)]).toEqual([[], true]);
     state.screen = "";
     pass(40);
-    expect([hurt.length, state.traps.size]).toEqual([1, 0]);
-  });
-
-  test("lies on the next step of a flight of stairs, and never behind a wall", () => {
-    // They look towards -x, where a wall is a quarter of a metre away and the floor is lower.
-    [room, floor] = [[0.25], 1.3];
-    use("trap", Math.PI / 2);
-    const { x, y, z } = [...state.traps.values()].at(-1)!;
-    expect(x).toBeCloseTo(3 - 0.1);
-    expect(y).toBeCloseTo(0.9);
-    expect(z).toBeCloseTo(5);
-  });
-});
-
-describe("a wall of fire", () => {
-  test("stands across the way that somebody looks, for two seconds", () => {
-    Object.assign(self, { x: 3, y: 1.2, z: 5 });
-    use("firewall");
-    const [fire] = [...state.fires.values()];
-    expect([fire!.x, fire!.z, fire!.half, Math.abs(fire!.alongX), Math.abs(fire!.alongZ)]).toEqual([3, 4.5, FIREWALL.half, 1, 0]);
-    expect(fire!.y).toBeCloseTo(1.2);
-    pass(FIREWALL.lasts - 50);
-    expect(state.fires.size).toBe(1);
-    pass(50);
-    expect(state.fires.size).toBe(0);
-  });
-
-  test("reaches from wall to wall in a corridor", () => {
-    // One metre to the right, and half a metre to the left.
-    room = [9, 1, 0.5];
-    use("firewall", 0);
-    const [fire] = [...state.fires.values()];
-    expect([fire!.x, fire!.z, fire!.half]).toEqual([0.25, -0.5, 0.75]);
-    // A quarter turn to the left looks towards -x, and has -z on its right.
-    room = [9, 1, 0.5];
-    use("firewall", Math.PI / 2);
-    const turned = [...state.fires.values()].at(-1)!;
-    expect(turned.x).toBeCloseTo(-0.5);
-    expect(turned.z).toBeCloseTo(-0.25);
+    expect([hurt.length, isUp(gate)]).toEqual([1, false]);
   });
 });
 
@@ -255,12 +361,16 @@ describe("something to eat or drink", () => {
 test("nothing is left of it for the next match", () => {
   use("duster");
   pass(300);
-  use("trap");
-  use("firewall");
+  for (const [i, item] of (["trap", "firewall"] as const).entries()) {
+    Object.assign(self, besides(GATES[i]!));
+    use(item);
+    pass(DOING_MS.ties + 40);
+  }
+  expect([state.traps.size, state.fires.size]).toEqual([1, 1]);
   use("mouse");
   items.reset();
-  expect([state.traps.size, state.fires.size, ghost.blurred]).toEqual([0, 0, false]);
+  expect([state.traps.size, state.fires.size, ghost.blurred, self.rest]).toEqual([0, 0, false, 0]);
   strikes = [];
   pass(1000);
-  expect([strikes, ghost.blurred]).toEqual([[], false]);
+  expect([strikes, ghost.blurred, self.rest]).toEqual([[], false, 0]);
 });

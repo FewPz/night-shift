@@ -6,8 +6,8 @@ import type { LightAround } from "../figure/light-around";
 import type { Figure } from "../figure/load";
 import { Puppet } from "../figure/puppet";
 
-/** Everything that somebody can carry, and the trap once it waits on the floor. */
-export type ThingKind = Part | Item | "snare";
+/** Everything that somebody can carry. */
+export type ThingKind = Part | Item;
 
 interface Model {
   /** The figure that it is taken out of, and the bone that it hangs on there. */
@@ -26,7 +26,6 @@ export const THINGS: Readonly<Record<ThingKind, Model>> = {
   duster: { figure: "items", bone: "duster" },
   keycaps: { figure: "items", bone: "keycaps", shows: -60 },
   trap: { figure: "items", bone: "trap", shows: -90 },
-  snare: { figure: "items", bone: "snare" },
   firewall: { figure: "items", bone: "firewall" },
   noodles: { figure: "items", bone: "noodles" },
   coffee: { figure: "items", bone: "coffee" },

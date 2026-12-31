@@ -1,6 +1,6 @@
-import { COFFEE, FIREWALL, FULL_HEALTH, isWeapon, NOODLES, TRAP, type Weapon, WEAPONS } from "@night-shift/shared";
-import type { Vec3 } from "@night-shift/shared/movement";
-import { canUse, FireState, isHeld, type ItemUse, type MatchState, type PlayerState, TrapState, type UseWish } from "@night-shift/shared/net";
+import { type Barrier, COFFEE, type Doing, FIREWALL, FULL_HEALTH, isBarrier, isWeapon, NOODLES, type Thrown, TRAP, type Weapon, WEAPONS } from "@night-shift/shared";
+import { type Gate, gateAt, GATES } from "@night-shift/shared/map";
+import { canUse, FireState, isGateFree, isHeld, type ItemUse, type MatchState, type PlayerState, type UseWish } from "@night-shift/shared/net";
 
 /** What items need from the rest of the match. */
 interface Surroundings {
@@ -9,35 +9,29 @@ interface Surroundings {
   /** Strikes at the ghost, and returns whether that hit it. `delay` can be anything. */
   strike(sessionId: string, weapon: Weapon, yaw: number, delay: unknown, now: number): boolean;
   hurt(damage: number, stuns: number, now: number): void;
-  /** Somebody begins to eat. */
-  eat(sessionId: string, now: number): void;
-  /** How many metres are free from a point on, in this direction and at most so many. */
-  reach(from: Vec3, way: Vec3, most: number): number;
+  /** Somebody begins with something that takes a while. `feed` or `putUp` is called afterwards, unless something came in between. */
+  begin(sessionId: string, what: Extract<Doing, "eats" | "ties" | "lights">, now: number): void;
 }
 
 interface Blow {
   by: string;
-  weapon: Weapon;
+  weapon: Thrown;
   yaw: number;
   delay: unknown;
   hitsAt: number;
 }
 
-/** Metres over the floor where it is measured how much room there is. */
-const CHEST = 1;
-/** Metres in front of themselves where somebody puts something down. The ghost cannot be as near as that. */
-const AHEAD = 0.5;
 const EFFECTS = ["blurred", "blocked", "exposed"] as const;
 
 /** What comes of the items that somebody uses. `now` is always in milliseconds. */
 export class Items {
   private blows: Blow[] = [];
-  /** When each trap catches the ghost, and when each fire goes out. */
-  private readonly armedAt = new Map<string, number>();
-  private readonly outAt = new Map<string, number>();
+  /** When each cable falls down, and when each fire goes out, by the ids of their gates. */
+  private readonly endsAt = { traps: new Map<string, number>(), fires: new Map<string, number>() };
   /** Until when each effect on the ghost lasts. */
   private readonly until = { blurred: 0, blocked: 0, exposed: 0 };
-  private count = 0;
+  /** When everybody who has struck can do so again, by their session id. */
+  private readonly restsUntil = new Map<string, number>();
 
   constructor(
     private readonly state: MatchState,
@@ -50,37 +44,68 @@ export class Items {
     const { yaw, delay } = (wish ?? {}) as Partial<Record<keyof UseWish, unknown>>;
     if (!player || typeof yaw !== "number" || !Number.isFinite(yaw) || !canUse(this.state, player)) return;
     const { item } = player;
-    if (item === "") return;
+    if (item === "" || (isBarrier(item) && !this.gateFor(sessionId, player))) return;
     this.around.show({ by: sessionId, item, yaw });
-    // It is gone once somebody has eaten it.
-    if (item === "noodles") return this.around.eat(sessionId, now);
-    player.item = "";
-    if (isWeapon(item)) this.blows.push({ by: sessionId, weapon: WEAPONS[item], yaw, delay, hitsAt: now + WEAPONS[item].hits });
-    else if (item === "trap") this.layTrap(this.inFrontOf(player, yaw), now);
-    else if (item === "firewall") this.light(this.inFrontOf(player, yaw), yaw, now);
-    else {
-      player.stamina = Math.min(1, player.stamina + COFFEE.stamina);
-      player.haste = COFFEE.hastens;
-      player.slow = 0;
+    // It is gone once somebody has eaten it, or put it up.
+    if (item === "noodles" || isBarrier(item)) return this.around.begin(sessionId, item === "noodles" ? "eats" : item === "trap" ? "ties" : "lights", now);
+    if (isWeapon(item)) {
+      const { hits, rests, lasts } = WEAPONS[item];
+      this.blows.push({ by: sessionId, weapon: item, yaw, delay, hitsAt: now + hits });
+      this.restsUntil.set(sessionId, now + rests * 1000);
+      player.rest = rests;
+      if (!lasts) this.wear(player);
+      return;
     }
+    this.wear(player);
+    player.stamina = Math.min(1, player.stamina + COFFEE.stamina);
+    player.haste = COFFEE.hastens;
+    player.slow = 0;
   }
 
   /** Somebody has eaten. */
   feed(sessionId: string): void {
     const player = this.state.players.get(sessionId);
     if (player?.item !== "noodles") return;
-    player.item = "";
+    this.wear(player);
     player.health = Math.min(FULL_HEALTH[player.role], player.health + NOODLES.health);
+  }
+
+  /** Somebody has put a cable or a fire up at the gate where they stand. If somebody else was faster, they keep it. */
+  putUp(sessionId: string, item: Barrier, now: number): void {
+    const player = this.state.players.get(sessionId);
+    const gate = player?.item === item ? this.gateFor(sessionId, player) : undefined;
+    if (!player || !gate) return;
+    this.wear(player);
+    const { id, x, y, z, alongX, half } = gate;
+    const [kind, { lasts }] = item === "trap" ? (["traps", TRAP] as const) : (["fires", FIREWALL] as const);
+    this.state[kind].set(id, Object.assign(new FireState(), { x, y, z, alongX: Number(alongX), alongZ: Number(!alongX), half }));
+    this.endsAt[kind].set(id, now + lasts);
+  }
+
+  /** The gate that somebody stands at, if it is free. */
+  private gateFor(sessionId: string, player: PlayerState): Gate | undefined {
+    const gate = gateAt(GATES, player);
+    return gate && isGateFree(this.state, gate, sessionId) ? gate : undefined;
+  }
+
+  /** One use less is left of what somebody carries, and nothing after the last one. */
+  private wear(player: PlayerState): void {
+    player.left = Math.max(0, player.left - 1);
+    if (player.left === 0) player.item = "";
   }
 
   reset(): void {
     this.blows = [];
-    this.armedAt.clear();
-    this.outAt.clear();
-    this.state.traps.clear();
-    this.state.fires.clear();
+    this.restsUntil.clear();
+    for (const kind of ["traps", "fires"] as const) {
+      this.endsAt[kind].clear();
+      this.state[kind].clear();
+    }
     for (const effect of EFFECTS) this.until[effect] = 0;
-    for (const player of this.state.players.values()) for (const effect of EFFECTS) player[effect] = false;
+    for (const player of this.state.players.values()) {
+      player.rest = 0;
+      for (const effect of EFFECTS) player[effect] = false;
+    }
   }
 
   /** Called on every tick, after everybody has moved. */
@@ -88,20 +113,23 @@ export class Items {
     const due = this.blows.filter(({ hitsAt }) => now >= hitsAt);
     this.blows = this.blows.filter(({ hitsAt }) => now < hitsAt);
     for (const { by, weapon, yaw, delay } of due) this.land(by, weapon, yaw, delay, now);
-    for (const [id, at] of this.outAt) {
-      if (now < at) continue;
-      this.outAt.delete(id);
-      this.state.fires.delete(id);
+    for (const [id, at] of this.restsUntil) {
+      const player = this.state.players.get(id);
+      if (player) player.rest = Math.max(0, Math.ceil((at - now) / 1000));
+      if (now >= at) this.restsUntil.delete(id);
     }
+    for (const kind of ["traps", "fires"] as const) for (const [id, at] of this.endsAt[kind]) if (now >= at) this.takeDown(kind, id);
     const ghost = [...this.state.players.values()].find(({ role }) => role === "ghost");
     if (!ghost) return;
     this.spring(ghost, now);
     for (const effect of EFFECTS) ghost[effect] = now < this.until[effect];
   }
 
-  private land(by: string, weapon: Weapon, yaw: number, delay: unknown, now: number): void {
-    // Whoever was struck down in the meantime does not strike any more.
-    if (this.state.players.get(by)?.life !== "up" || !this.around.strike(by, weapon, yaw, delay, now)) return;
+  private land(by: string, thrown: Thrown, yaw: number, delay: unknown, now: number): void {
+    const [player, weapon]: [PlayerState | undefined, Weapon] = [this.state.players.get(by), WEAPONS[thrown]];
+    // Whoever was struck down in the meantime does not strike any more, and neither does who has laid down what they strike with.
+    if (player?.life !== "up" || (weapon.lasts && player.item !== thrown) || !this.around.strike(by, weapon, yaw, delay, now)) return;
+    if (weapon.lasts) this.wear(player);
     this.affect("blurred", weapon.blurs, now);
     this.affect("blocked", weapon.blocks, now);
   }
@@ -110,41 +138,20 @@ export class Items {
     this.until[effect] = Math.max(this.until[effect], now + seconds * 1000);
   }
 
-  /** A place on the floor right in front of somebody, or less far away if there is a wall. */
-  private inFrontOf({ x, y, z }: PlayerState, yaw: number): Vec3 {
-    const [chest, way, room] = [y + CHEST, { x: -Math.sin(yaw), y: 0, z: -Math.cos(yaw) }, FIREWALL.thick / 2];
-    const far = Math.max(0, this.around.reach({ x, y: chest, z }, way, AHEAD + room) - room);
-    const at = { x: x + way.x * far, y: chest, z: z + way.z * far };
-    // They can stand on stairs.
-    return { ...at, y: chest - this.around.reach(at, { x: 0, y: -1, z: 0 }, 2 * CHEST) };
+  private takeDown(kind: "traps" | "fires", id: string): void {
+    this.endsAt[kind].delete(id);
+    this.state[kind].delete(id);
   }
 
-  private layTrap({ x, y, z }: Vec3, now: number): void {
-    const id = `trap ${++this.count}`;
-    this.state.traps.set(id, Object.assign(new TrapState(), { x, y, z }));
-    this.armedAt.set(id, now + TRAP.arms);
-  }
-
-  /** Whether the ghost has stepped into a trap. */
+  /** Whether the ghost has walked into a cable. */
   private spring(ghost: PlayerState, now: number): void {
     if (isHeld(this.state, ghost)) return;
-    for (const [id, { x, y, z }] of [...this.state.traps]) {
-      if (now < this.armedAt.get(id)! || Math.hypot(ghost.x - x, ghost.z - z) > TRAP.reach || Math.abs(ghost.y - y) > TRAP.height) continue;
-      this.state.traps.delete(id);
-      this.armedAt.delete(id);
+    for (const [id, { x, y, z, alongX, alongZ, half }] of [...this.state.traps]) {
+      const [offX, offZ] = [ghost.x - x, ghost.z - z];
+      if (Math.abs(offZ * alongX - offX * alongZ) > TRAP.reach || Math.abs(offX * alongX + offZ * alongZ) > half || Math.abs(ghost.y - y) > 1) continue;
+      this.takeDown("traps", id);
       this.around.hurt(TRAP.damage, TRAP.stuns, now);
       this.affect("exposed", TRAP.shows, now);
     }
-  }
-
-  /** The fire reaches from wall to wall, if they are near enough. */
-  private light({ x, y, z }: Vec3, yaw: number, now: number): void {
-    const [alongX, alongZ] = [Math.cos(yaw), -Math.sin(yaw)];
-    const free = (side: number) => this.around.reach({ x, y: y + CHEST, z }, { x: alongX * side, y: 0, z: alongZ * side }, FIREWALL.half);
-    const [right, left] = [free(1), free(-1)];
-    const middle = (right - left) / 2;
-    const id = `fire ${++this.count}`;
-    this.state.fires.set(id, Object.assign(new FireState(), { x: x + alongX * middle, y, z: z + alongZ * middle, alongX, alongZ, half: (right + left) / 2 }));
-    this.outAt.set(id, now + FIREWALL.lasts);
   }
 }

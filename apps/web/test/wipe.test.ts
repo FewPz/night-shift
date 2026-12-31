@@ -6,6 +6,7 @@ import { measureMotion, newMotion } from "../src/game/figure/motion";
 import { Prowl, SWING } from "../src/game/figure/prowl";
 import { WIPE } from "../src/game/figure/wipe";
 import { type Cue, listen } from "../src/game/sound/cues";
+import type { Way } from "../src/game/figure/kill";
 import { bonesOf, FASTEST, FRAME, SIDES } from "./bones";
 
 /** The point of its blade, seen from its fist, and what its left hand closes around, seen from the wrist. */
@@ -21,7 +22,7 @@ const BODY: readonly (readonly [string, readonly [number, number, number], numbe
 const newGhost = await bonesOf("night-shift");
 
 /** The ghost strikes while it moves at a speed, hits or misses, and wipes its blade for some seconds. */
-function strike(speed: number, wipes = ATTACK.wipes / 1000, until = 4) {
+function strike(speed: number, wipes = ATTACK.wipes / 1000, way: Way = 0, until = 4) {
   const { group, bones } = newGhost();
   const prowl = new Prowl(bones);
   const motion = newMotion();
@@ -34,7 +35,7 @@ function strike(speed: number, wipes = ATTACK.wipes / 1000, until = 4) {
     const to = { x: 0, z: group.position.z - speed * FRAME, yaw: 0 };
     measureMotion(motion, to, group.position, 0, FRAME);
     group.position.z = to.z;
-    if (now >= -HITS && now < -HITS + FRAME) prowl.strike();
+    if (now >= -HITS && now < -HITS + FRAME) prowl.strike(way);
     prowl.wipes = now >= 0 && now < wipes;
     prowl.update(motion, group, now + 10, FRAME);
     group.updateMatrixWorld(true);
@@ -60,9 +61,9 @@ function strike(speed: number, wipes = ATTACK.wipes / 1000, until = 4) {
 const fastest = (seen: readonly { left: Vector3; right: Vector3 }[]) =>
   Math.max(...seen.slice(1).flatMap((now, i) => [now.left.distanceTo(seen[i]!.left), now.right.distanceTo(seen[i]!.right)]));
 
-for (const [name, speed] of [["stands", 0], ["runs", RUN_SPEED]] as const) {
-  test(`while it ${name} its left hand goes along the blade from the fist to the tip, and then it shakes it off`, () => {
-    const { seen, cues, at } = strike(speed);
+for (const [name, speed, way] of ([0, 1, 2] as const).flatMap((way) => [["stands", 0, way], ["runs", RUN_SPEED, way]] as const)) {
+  test(`after strike ${way}, while it ${name}, its left hand goes along the blade from the fist to the tip, and then it shakes it off`, () => {
+    const { seen, cues, at } = strike(speed, undefined, way);
     const strips = seen.filter(({ at }) => at > WIPE.grips && at < WIPE.stripped);
     expect(Math.max(...strips.map(({ gap }) => gap))).toBeLessThan(0.04);
     const fromFist = (time: number) => at(time).left.distanceTo(at(time).right);
@@ -76,8 +77,8 @@ for (const [name, speed] of [["stands", 0], ["runs", RUN_SPEED]] as const) {
     expect(cues.filter(({ cue }) => cue === "wipe" || cue === "flick").map(({ cue }) => cue)).toEqual(["wipe", "flick"]);
   });
 
-  test(`while it ${name} its legs know nothing of that, and its arms are free before it may strike again`, () => {
-    const [wiped, missed] = [strike(speed), strike(speed, 0)];
+  test(`after strike ${way}, while it ${name}, its legs know nothing of that, and its arms are free before it may strike again`, () => {
+    const [wiped, missed] = [strike(speed, undefined, way), strike(speed, 0, way)];
     for (const [i, { feet }] of wiped.seen.entries()) for (const k of [0, 1]) expect(feet[k]!.distanceTo(missed.seen[i]!.feet[k]!)).toBeLessThan(1e-6);
     const late = ATTACK.wipes / 1000;
     expect(wiped.at(late).left.distanceTo(missed.at(late).left)).toBeLessThan(0.01);
@@ -87,8 +88,8 @@ for (const [name, speed] of [["stands", 0], ["runs", RUN_SPEED]] as const) {
 }
 
 test("when something stops it, its arms sink without a jump and nothing more is heard", () => {
-  for (const stops of [0.4, 1.1, 1.65]) {
-    const [{ seen, cues, at }, missed] = [strike(0, stops), strike(0, 0)];
+  for (const [stops, way] of ([0, 1, 2] as const).flatMap((way) => [0.4, 1.1, 1.65].map((stops) => [stops, way] as const))) {
+    const [{ seen, cues, at }, missed] = [strike(0, stops, way), strike(0, 0, way)];
     expect(fastest(seen)).toBeLessThan(FASTEST);
     expect(at(stops + 0.6).left.distanceTo(missed.at(stops + 0.6).left)).toBeLessThan(0.01);
     expect(cues.filter(({ cue, at }) => at > stops && (cue === "wipe" || cue === "flick"))).toEqual([]);

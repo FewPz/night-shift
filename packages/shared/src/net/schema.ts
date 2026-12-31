@@ -62,6 +62,10 @@ export const PlayerState = schema(
     lan: t.boolean().default(false),
     /** What they carry apart from that, or nothing. */
     item: t.string<Item | "">().default(""),
+    /** How often they can still use it. */
+    left: t.uint8().default(0),
+    /** Seconds until they can strike with a weapon again. It stays with them, whatever they carry. */
+    rest: t.uint8().default(0),
     /** Nobody walks as long as they do that. */
     doing: t.string<Doing>().default(""),
     /** The id of the closet that they are in, get into or out of, or open as the ghost. Once they are `hidden`, nobody sees them any more. */
@@ -89,6 +93,8 @@ export type RackState = SchemaType<typeof RackState>;
 export const ThingState = schema(
   {
     kind: t.string<Part | Item>().default("usb"),
+    /** How often an item can still be used. */
+    left: t.uint8().default(1),
     x: t.float32().default(0),
     y: t.float32().default(0),
     z: t.float32().default(0),
@@ -96,10 +102,6 @@ export const ThingState = schema(
   "ThingState",
 );
 export type ThingState = SchemaType<typeof ThingState>;
-
-/** A cable trap that waits for the ghost. */
-export const TrapState = schema({ x: t.float32().default(0), y: t.float32().default(0), z: t.float32().default(0) }, "TrapState");
-export type TrapState = SchemaType<typeof TrapState>;
 
 /** See `Fire`. */
 export const FireState = schema(
@@ -134,7 +136,8 @@ export const MatchState = schema(
     racks: t.map(RackState),
     /** Those in a box have its id. What is in a box that is still shut, nobody gets to know. */
     things: t.map(ThingState),
-    traps: t.map(TrapState),
+    /** The cables and the fires at the gates, by the ids of those. */
+    traps: t.map(FireState),
     fires: t.map(FireState),
     phase: t.string<Phase>().default("waiting"),
     /** Seconds until a match begins, or 0 as long as somebody is not ready. */

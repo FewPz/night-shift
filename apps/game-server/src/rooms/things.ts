@@ -1,4 +1,4 @@
-import { canTake, type Item, ITEMS, PARTS, type Part, REFILL_MS } from "@night-shift/shared";
+import { canTake, type Item, ITEMS, PARTS, type Part, REFILL_MS, usesOf } from "@night-shift/shared";
 import { IT_BUILDING, toVec3 } from "@night-shift/shared/map";
 import type { Vec3 } from "@night-shift/shared/movement";
 import { isBusy, isHeld, type MatchState, type PlayerState, ThingState } from "@night-shift/shared/net";
@@ -38,6 +38,7 @@ export class Things {
     for (const player of this.state.players.values()) {
       player.usb = player.lan = false;
       player.item = "";
+      player.left = 0;
     }
     const blue = [...BOXES.values()].filter(({ kind }) => kind === "equipment");
     const parts = blue.map((_, i) => PARTS[i % PARTS.length]!);
@@ -49,7 +50,7 @@ export class Things {
     const [box, kind] = [BOXES.get(boxId), this.hidden.get(boxId)];
     if (!box || !kind) return;
     this.hidden.delete(boxId);
-    this.lay(boxId, kind, toVec3(box.at));
+    this.lay(boxId, kind, toVec3(box.at), isPart(kind) ? 1 : usesOf(kind));
   }
 
   /** `id` comes from a client and can be anything. */
@@ -57,10 +58,10 @@ export class Things {
     if (typeof id !== "string") return;
     const [player, thing] = [this.state.players.get(sessionId), this.state.things.get(id)];
     if (!player || !thing || player.role !== "survivor" || isHeld(this.state, player) || isBusy(player)) return;
-    const { kind } = thing;
+    const { kind, left } = thing;
     if ((isPart(kind) ? player[kind] : player.item !== "") || !canTake(player, thing)) return;
     if (isPart(kind)) player[kind] = true;
-    else player.item = kind;
+    else Object.assign(player, { item: kind, left });
     this.state.things.delete(id);
     if (BOXES.get(id)?.kind === "general") this.refills.set(id, now + REFILL_MS);
   }
@@ -93,13 +94,15 @@ export class Things {
   }
 
   private lose(player: PlayerState, kind: Kind, at: Vec3): void {
+    // Nothing gets better by lying around.
+    const left = isPart(kind) ? 1 : player.left;
     if (isPart(kind)) player[kind] = false;
-    else player.item = "";
-    this.lay(`${kind} ${++this.laid}`, kind, at);
+    else Object.assign(player, { item: "", left: 0 });
+    this.lay(`${kind} ${++this.laid}`, kind, at, left);
   }
 
-  private lay(id: string, kind: Kind, { x, y, z }: Vec3): void {
-    this.state.things.set(id, Object.assign(new ThingState(), { kind, x, y, z }));
+  private lay(id: string, kind: Kind, { x, y, z }: Vec3, left: number): void {
+    this.state.things.set(id, Object.assign(new ThingState(), { kind, left, x, y, z }));
   }
 
   private nextItem(): Item {

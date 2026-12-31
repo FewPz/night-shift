@@ -5,11 +5,13 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CustomToneMapping } from "three";
 import { NameDialog } from "../components/FormDialog";
+import { LiftRide } from "../components/LiftRide";
 import { Lobby } from "../components/Lobby";
 import { MatchEnding, useEnding } from "../components/MatchEnding";
 import { MatchMenu } from "../components/MatchMenu";
 import { MatchResults } from "../components/MatchResults";
 import { Phrases } from "../components/Phrases";
+import { further, type RideStep } from "../components/ride";
 import { type AlarmsHandle, BoxAlarms } from "../game/boxes/BoxAlarms";
 import { type BarHandle, OpeningBar } from "../game/boxes/OpeningBar";
 import { type PromptHandle, SearchPrompt } from "../game/boxes/SearchPrompt";
@@ -40,16 +42,30 @@ export const Route = createFileRoute("/play/$roomId")({
 /** `roomId` in the address is the short room code that players share. */
 function PlayPage() {
   const code = parseRoomCode(Route.useParams().roomId);
-  const { player, loadError, saveName } = usePlayer();
-
   if (!code) return <Notice text="ไม่พบห้องนี้ ตรวจสอบรหัสอีกครั้ง" />;
-  if (loadError) return <Notice text={loadError} retry />;
-  if (player === undefined) return <Notice text="กำลังโหลด…" waiting />;
-  if (player === null) return <NameDialog onSubmit={saveName} />;
-  return <Match key={code} code={code} />;
+  return <Entrance key={code} code={code} />;
 }
 
-function Match({ code }: { code: string }) {
+/** Says how far the page has got, or that there is nothing more to wait for because something went wrong. */
+type OnStep = (step: RideStep | "wrong") => void;
+
+/** Nobody sees how a room is loaded: until it can be seen they ride in a lift, which stays the same all the time. */
+function Entrance({ code }: { code: string }) {
+  const { player, loadError, saveName } = usePlayer();
+  const [step, setStep] = useState<RideStep | "wrong">("player");
+  const go = useCallback<OnStep>((next) => setStep((now) => (now === "wrong" || next === "wrong" ? "wrong" : further(now, next))), []);
+
+  if (loadError) return <Notice text={loadError} retry />;
+  return (
+    <>
+      {player && <Match code={code} onStep={go} />}
+      {step !== "wrong" && <LiftRide step={step} />}
+      {player === null && <NameDialog onSubmit={saveName} />}
+    </>
+  );
+}
+
+function Match({ code, onStep }: { code: string; onStep: OnStep }) {
   const [session, setSession] = useState<MatchSession>();
   const [error, setError] = useState<string>();
 
@@ -80,9 +96,10 @@ function Match({ code }: { code: string }) {
     };
   }, [code]);
 
+  useEffect(() => onStep(error ? "wrong" : session ? "files" : "room"), [error, session, onStep]);
+
   if (error) return <Notice text={error} retry />;
-  if (!session) return <Notice text="กำลังเข้าห้อง…" waiting />;
-  return <MatchView session={session} />;
+  return session && <MatchView session={session} onStep={onStep} />;
 }
 
 declare global {
@@ -97,7 +114,7 @@ const onCatch = (changed: () => void) => {
   return () => document.removeEventListener("pointerlockchange", changed);
 };
 
-function MatchView({ session }: { session: MatchSession }) {
+function MatchView({ session, onStep }: { session: MatchSession; onStep: OnStep }) {
   const { status, roster, phase, startsIn } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const waits = phase === "waiting";
   const ending = useEnding(session, phase);
@@ -106,7 +123,11 @@ function MatchView({ session }: { session: MatchSession }) {
   const faces = useNumbers(roster);
   const caught = useSyncExternalStore(onCatch, () => document.pointerLockElement !== null);
   const [drawn, setDrawn] = useState(false);
-  const show = useCallback(() => setDrawn(true), []);
+  const load = useCallback(() => onStep("graphics"), [onStep]);
+  const show = useCallback(() => {
+    setDrawn(true);
+    onStep("there");
+  }, [onStep]);
   const [prompt, ring] = [useRef<PromptHandle>(null), useRef<RingHandle>(null)];
   const [bar, alarms] = [useRef<BarHandle>(null), useRef<AlarmsHandle>(null)];
   const [hint, card, names] = [useRef<ActionHandle>(null), useRef<CardHandle>(null), useRef<NamesHandle>(null)];
@@ -123,6 +144,11 @@ function MatchView({ session }: { session: MatchSession }) {
     if (phase === "intro") play();
   }, [phase, play]);
 
+  const left = status === "ended" || status === "moved";
+  useEffect(() => {
+    if (left) onStep("wrong");
+  }, [left, onStep]);
+
   if (status === "ended") return <Notice text="การเชื่อมต่อกับห้องสิ้นสุดแล้ว" retry />;
   if (status === "moved") {
     return <Notice text="คุณเปิดห้องนี้ในแท็บหรือหน้าต่างอื่นอยู่" retry="เล่นในแท็บนี้แทน" />;
@@ -138,7 +164,7 @@ function MatchView({ session }: { session: MatchSession }) {
         className="scene"
         data-blurred={roster.some(({ isSelf, blurred }) => isSelf && blurred) || undefined}
       >
-        <MatchScene session={session} roster={roster} waits={waits} arrives={phase === "intro"} ending={ending?.stage === "scene" ? ending.scene : undefined} finale={session.finale} page={page} onReady={show} />
+        <MatchScene session={session} roster={roster} waits={waits} arrives={phase === "intro"} ending={ending?.stage === "scene" ? ending.scene : undefined} finale={session.finale} page={page} onLoaded={load} onReady={show} />
       </Canvas>
       <SearchPrompt ref={prompt} />
       <SkillRing ref={ring} />
@@ -150,11 +176,7 @@ function MatchView({ session }: { session: MatchSession }) {
       <Choice ref={choice} />
       {phase === "playing" && !covered && <CurrentRoom session={session} />}
       {drawn && !covered && <MatchHud session={session} faces={faces} />}
-      {!drawn ? (
-        <div className="absolute inset-0">
-          <Notice text="กำลังเข้าไปในตึก…" waiting />
-        </div>
-      ) : covered ? null : waits ? (
+      {!drawn || covered ? null : waits ? (
         <Lobby session={session} roster={roster} faces={faces} startsIn={startsIn} names={names} />
       ) : (
         <MatchMenu session={session} roster={roster} hidden={caught || phase === "intro"} onPlay={play} />
@@ -166,7 +188,7 @@ function MatchView({ session }: { session: MatchSession }) {
       {status === "reconnecting" && (
         <p
           role="status"
-          className="absolute inset-0 flex items-center justify-center bg-black/60 text-2xl"
+          className="absolute inset-0 z-30 flex items-center justify-center bg-black/60 text-2xl"
         >
           การเชื่อมต่อหลุด กำลังกลับเข้าห้อง…
         </p>
@@ -189,16 +211,14 @@ function CurrentRoom({ session }: { session: MatchSession }) {
   return name && <p key={name} className="room-name">{name}</p>;
 }
 
-/** Something to wait for, or that went wrong, in front of the picture of the launch page. */
+/** Something that went wrong, in front of the picture of the launch page. */
 function Notice({
   text,
   retry,
-  waiting,
 }: {
   text: string;
   /** Offers to load the page again, under this name if it is a text. */
   retry?: boolean | string;
-  waiting?: boolean;
 }): ReactNode {
   const role = loadPreferredRole();
   return (
@@ -206,19 +226,17 @@ function Notice({
       <Backdrop role={role} />
       <div className="notice">
         <div className="paper torn">
-          <p role={waiting ? "status" : "alert"}>
+          <p role="alert">
             <Phrases text={text} />
           </p>
-          {!waiting && (
-            <div className="notice-actions">
-              {retry && (
-                <button type="button" onClick={() => window.location.reload()}>
-                  {typeof retry === "string" ? retry : "ลองใหม่"}
-                </button>
-              )}
-              <Link to="/">กลับหน้าแรก</Link>
-            </div>
-          )}
+          <div className="notice-actions">
+            {retry && (
+              <button type="button" onClick={() => window.location.reload()}>
+                {typeof retry === "string" ? retry : "ลองใหม่"}
+              </button>
+            )}
+            <Link to="/">กลับหน้าแรก</Link>
+          </div>
         </div>
       </div>
     </main>

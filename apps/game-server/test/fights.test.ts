@@ -292,7 +292,7 @@ describe("a survivor who strikes at the ghost", () => {
       expect(throwAt()).toBe(true);
       return health - ghost.health;
     });
-    expect(lost).toEqual([1, 4, 20, 40, 40]);
+    expect(lost).toEqual([1, 2, 10, 20, 20]);
     expect(near.health).toBe(FULL_HEALTH.survivor);
   });
 

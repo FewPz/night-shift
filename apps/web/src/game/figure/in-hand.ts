@@ -1,5 +1,5 @@
-import type { Item } from "@night-shift/shared";
-import { type Bone, CubicInterpolant, type Group, MathUtils, Matrix4, Quaternion, Vector3 } from "three";
+import { isWeapon, type Item } from "@night-shift/shared";
+import { type Bone, CubicInterpolant, type Group, MathUtils, Matrix4, type Object3D, Quaternion, Vector3 } from "three";
 import { cue } from "../sound/cues";
 import type { ThingKind, ThingView } from "../things/thing-view";
 import type { BurstKind, Bursts } from "./bursts";
@@ -9,7 +9,7 @@ import { newPlace, placeOf } from "./limb";
 import { DRINKS, FLIES, HEARD, Meal } from "./meal";
 import { Ribbons } from "./ribbons";
 
-const { clamp, smoothstep } = MathUtils;
+const { clamp, lerp, smoothstep } = MathUtils;
 
 /** How a hand holds something: which place of it is where in the hand, and which way its front and its top look there, see `Hand.spot`. */
 interface Held {
@@ -59,7 +59,7 @@ const FOUND: Readonly<Partial<Record<ThingKind, Held>>> = {
   keycaps: { of: [0, 0.012, 0], at: [0.092, 0.01, 0.032], front: [0, 1, 0], up: [0, 0, 1], shape: "grips", closes: 0.58, size: 0.6 },
   noodles: { ...HELD.noodles, side: "R" },
 };
-/** Seconds until a hand has closed around such a thing, in which that is there, for which it stays in the hand of somebody who gets up, and in which it is gone then. */
+/** Seconds until a hand has closed around such a thing, in which that is there, for which it stays in the hand of somebody who gets up, and in which it is gone then if they do not carry it there. */
 const [CLOSES, COMES, STAYS, GOES] = [0.5, 0.12, 0.45, 0.2];
 
 /**
@@ -79,85 +79,111 @@ type Key = readonly [at: number, arm: Arm];
 const DOWN: Point = [0.4, -1, 0.4];
 /** The hand hangs beside them again. */
 const HANGS: Arm = { wrist: [0.1, -0.5, -0.04], fingers: [0.15, -1, -0.2], thumb: [0, 0.2, -1], elbow: [0.3, 0, 1] };
-/** Down to the floor. The chest looks there as well, so that it is ahead of them. */
-const LOW: Arm = { wrist: [0.05, 0.08, -0.5], fingers: [-0.1, 0.5, -0.85], thumb: [-1, 0.1, 0.1], elbow: [1, 0, 0.2], bow: 0.85 };
-/** The same with something that they hold by its side. */
-const SERVES: Arm = { ...LOW, wrist: [0.14, 0.04, -0.51], fingers: [-0.75, 0.1, -0.66], thumb: [0.05, 1, 0.1], bow: 1 };
+/** Down to the floor, with something that they hold by its side. The chest looks there as well, so that it is ahead of them. */
+const SERVES: Arm = { wrist: [0.14, 0.04, -0.51], fingers: [-0.75, 0.1, -0.66], thumb: [0.05, 1, 0.1], elbow: [1, 0, 0.2], bow: 1 };
 
-/** What somebody does to use an item: where the arm is when, after how many seconds it has left the hand, and until when they are down on the floor. */
+/**
+ * How the right arm carries an item. Unlike in `Arm` it hangs from the shoulder: it turns with the chest, but does not lean over
+ * with it. Cups stay `upright`. The hand can hold the item in another way than for its use.
+ */
+interface Carrying extends Pick<Arm, "wrist" | "fingers" | "thumb" | "elbow"> {
+  held?: Held;
+  upright?: boolean;
+}
+const CARRIED: Readonly<Record<Item, Carrying>> = {
+  duster: { wrist: [0.06, -0.37, -0.2], fingers: [-0.12, -0.25, -1], thumb: [0.1, 1, -0.2] },
+  keycaps: { wrist: [0.05, -0.33, -0.23], fingers: [-0.45, 0.12, -1], thumb: [0.85, 0.5, -0.35], held: { ...HELD.keycaps, at: [0.092, 0, 0.036], shape: "grips", closes: 0.5, size: 1 } },
+  keyboard: { wrist: [0.1, -0.27, -0.2], fingers: [0.05, 0.45, -0.9], thumb: [-0.45, 0.85, 0.4] },
+  mouse: { wrist: [0.1, -0.27, -0.24], fingers: [-0.2, 0.05, -1], thumb: [0.05, 1, 0.1] },
+  trap: { wrist: [0.11, -0.42, -0.15], fingers: [-0.05, -0.8, -0.6], thumb: [0, 0.5, -0.8] },
+  firewall: { wrist: [0.08, -0.36, -0.2], fingers: [-0.55, 0, -0.85], thumb: [0.75, 0.1, -0.6] },
+  noodles: { wrist: [0.04, -0.32, -0.25], fingers: [-0.6, 0, -0.8], thumb: [0, 1, 0], upright: true, held: FOUND.noodles! },
+  coffee: { wrist: [0.04, -0.32, -0.25], fingers: [-0.6, 0, -0.8], thumb: [0, 1, 0], upright: true },
+};
+/** Which way the elbow points then. */
+const BACK: Point = [0.2, -0.3, 1];
+/** How much an arm still swings that carries something, and how fast it forgets where it was, in shares a second. */
+const [SWINGS, FORGETS] = [0.3, 1.5];
+/** Whoever crouches has a knee there, and holds it so much further to the side and up. That begins when the hips are so many metres lower than usual, and ends there. */
+const [KNEES, LOWER]: [Point, readonly [number, number]] = [[0.075, 0.07, 0], [0.1, 0.3]];
+/** Seconds to lift it like that, and to let it hang again, and how fast it changes from one item to the next, in shares a second. */
+const [BEARS, FREES, CHANGES] = [0.35, 0.3, 9];
+/** Seconds in which an item gets into the hand, and out of it: when it is let go, when both hands have something else to do, and when nothing is left of it. */
+const [GETS, LEAVES] = [0.18, { thrown: 0.05, stowed: 0.14, spent: 0.3 }] as const;
+/** Seconds in which it goes from one hand into the other one, or is held in another way. */
+const PASSES = 0.32;
+
+/** What somebody does to use an item: where the arm is when, after how many seconds it has left the hand if it does, and until when they are down on the floor. */
 interface Use {
   arms: readonly [Key, ...Key[]];
-  gone: number;
+  gone?: number;
+  /** After how many seconds the next handful is there. */
+  again?: number;
   low?: number;
   /** What flies from where it is, after how many seconds, and how much of it. */
   flies?: readonly (readonly [at: number, kind: BurstKind, share: number])[];
 }
 const UPRIGHT: Arm = { wrist: [0.04, -0.29, -0.27], fingers: [-0.3, 0.08, -1], thumb: [0.08, 1, 0.06] };
 
-const USES: Readonly<Record<Exclude<Item, keyof typeof HEARD>, Use>> = {
+/** What the right hand uses. A cable needs both, see `GateWork`. */
+type Usable = Exclude<Item, "trap">;
+const USES: Readonly<Record<Exclude<Usable, keyof typeof HEARD>, Use>> = {
   duster: {
-    gone: 0.72, flies: Array.from({ length: 10 }, (_, i) => [0.17 + i * 0.04, "mist", 0.4] as const),
+    flies: Array.from({ length: 10 }, (_, i) => [0.17 + i * 0.04, "mist", 0.4] as const),
     arms: [
       [0, UPRIGHT],
       [0.15, { wrist: [-0.06, 0.03, -0.46], fingers: [0.02, 0.04, -1], thumb: [0.12, 1, 0.04], turn: 0.34, bow: 0.05 }],
       [0.56, { wrist: [-0.08, 0.03, -0.47], fingers: [-0.06, 0.04, -1], thumb: [0.12, 1, 0.04], turn: 0.4, bow: 0.05 }],
-      [0.95, HANGS],
     ],
   },
   keycaps: {
-    gone: 0.27, flies: [[0.27, "keys", 1]],
+    gone: 0.27, again: 0.8, flies: [[0.27, "keys", 1]],
     arms: [
       [0, { wrist: [0.03, -0.27, -0.25], fingers: [-0.35, 0.12, -1], thumb: [1, 0.05, -0.35] }],
       [0.08, { wrist: [0.13, -0.06, -0.08], fingers: [0, 0.6, -0.7], thumb: [0.5, 0.7, 0.5], turn: -0.2 }],
       [0.18, { wrist: [0.15, 0.2, 0.1], fingers: [0, 1, 0.45], thumb: [-1, 0, 0.2], elbow: [1, -0.4, -0.2], turn: -0.5, bow: -0.08 }],
       [0.3, { wrist: [-0.04, 0.16, -0.47], fingers: [0, 0.35, -1], thumb: [-1, 0.1, 0], elbow: [1, -0.5, 0], turn: 0.42, bow: 0.14 }],
       [0.44, { wrist: [-0.24, -0.16, -0.36], fingers: [-0.4, -0.7, -0.7], thumb: [-0.8, 0.6, -0.1], elbow: [1, -0.2, 0], turn: 0.5, bow: 0.18 }],
-      [0.95, HANGS],
     ],
   },
   keyboard: {
-    gone: 0.62, flies: [[0.31, "keys", 0.6]],
+    flies: [[0.31, "keys", 0.6]],
     arms: [
       [0, { wrist: [0.1, -0.2, -0.22], fingers: [0.1, 0.5, -1], thumb: [-0.6, 0.8, 0.35] }],
       [0.16, { wrist: [0.17, 0.19, 0.08], fingers: [0.3, 0.9, 0.55], thumb: [-1, 0.3, 0.05], elbow: [1, -0.4, -0.2], turn: -0.5, bow: -0.08 }],
       [0.3, { wrist: [-0.02, 0.09, -0.46], fingers: [-0.05, -0.05, -1], thumb: [-1, 0.35, 0], elbow: [1, -0.5, 0], turn: 0.36, bow: 0.16 }],
       [0.42, { wrist: [-0.2, -0.16, -0.38], fingers: [-0.45, -0.65, -0.65], thumb: [-0.8, 0.6, -0.05], elbow: [1, -0.3, 0], turn: 0.5, bow: 0.2 }],
-      [1, HANGS],
     ],
   },
   mouse: {
-    gone: 0.7,
     arms: [
       [0, { wrist: [0.06, -0.2, -0.27], fingers: [-0.3, 0.05, -1], thumb: [0.05, 1, 0.1] }],
       [0.13, { wrist: [0.2, 0.26, 0.02], fingers: [0.2, 0.9, 0.2], thumb: [-0.5, 0.2, 0.8], elbow: [1, -0.4, 0], turn: -0.45 }],
       [0.33, { wrist: [-0.08, 0.1, -0.44], fingers: [-0.1, 0.05, -1], thumb: [-0.6, 0.8, 0], elbow: [1, -0.5, 0], turn: 0.34, bow: 0.1 }],
       [0.48, { wrist: [-0.34, -0.06, -0.28], fingers: [-0.9, -0.2, -0.4], thumb: [-0.4, 0.9, 0], elbow: [0.5, -0.8, -0.2], turn: 0.55, bow: 0.12 }],
-      [1, HANGS],
-    ],
-  },
-  trap: {
-    gone: 0.36, low: 0.5,
-    arms: [
-      [0, { wrist: [0.09, -0.44, -0.14], fingers: [-0.05, -1, -0.35], thumb: [0, 0.35, -1], elbow: [0.4, -0.2, 1] }],
-      [0.18, { ...LOW, wrist: [0.1, -0.08, -0.45], bow: 0.55 }], [0.36, LOW], [0.46, LOW], [0.9, HANGS],
     ],
   },
   firewall: {
-    gone: 0.36, low: 0.5,
+    // It burns after a second, see `DOING_MS`.
+    gone: 0.92, low: 1,
     arms: [
       [0, { wrist: [0.12, -0.3, -0.24], fingers: [-1, 0.05, -0.5], thumb: [0.4, 0, -1] }],
-      [0.18, { ...SERVES, wrist: [0.17, -0.1, -0.42], bow: 0.55 }], [0.36, SERVES], [0.46, { ...SERVES, wrist: [0.23, 0.04, -0.47] }], [0.9, HANGS],
+      [0.35, { ...SERVES, wrist: [0.17, -0.1, -0.42], bow: 0.55 }], [0.7, SERVES], [1, { ...SERVES, wrist: [0.23, 0.04, -0.47] }], [1.5, HANGS],
     ],
   },
 };
-/** Seconds until they have used it up. Somebody who eats does so for as long as the server says. */
-const longOf = (item: Item) => (item === "noodles" ? Infinity : item === "coffee" ? DRINKS : USES[item].arms.at(-1)![0]);
+/** Seconds until they have used it. Somebody who eats does so for as long as the server says. */
+const longOf = (item: Usable) => (item === "noodles" ? Infinity : item === "coffee" ? DRINKS : USES[item].arms.at(-1)![0]);
 
-/** Where a mouse is that somebody swings on its cable, as their body sees it from the hand, in metres. It hangs at first. */
+/** Where a mouse is that somebody swings on its cable, as their body sees it from the hand, in metres. It hangs at first, and at last. */
 const LONG = 0.24;
 const SWUNG: readonly (readonly [at: number, ...Point])[] = [
-  [0, 0, -LONG, 0], [0.1, 0.28, -0.1, 0.3], [0.2, 0.68, 0.12, 0.3], [0.27, 0.62, 0.06, -0.5], [0.33, 0.02, -0.02, -0.98], [0.42, -0.72, -0.1, -0.42], [0.55, -0.62, -0.32, 0.2], [0.7, -0.2, -0.5, 0.1],
+  [0, 0, -LONG, 0], [0.1, 0.28, -0.1, 0.3], [0.2, 0.68, 0.12, 0.3], [0.27, 0.62, 0.06, -0.5], [0.33, 0.02, -0.02, -0.98], [0.42, -0.72, -0.1, -0.42], [0.55, -0.62, -0.32, 0.2], [0.7, -0.2, -0.5, 0.1], [0.85, -0.02, -0.36, 0.04], [1, 0, -LONG, 0],
 ];
+/** It hangs so far beside the middle of their body at least, or it would go through their leg. */
+const BESIDE = 0.27;
+/** What pulls it down, in metres a second every second. That is more than usual, or it would fly around the hand of whoever runs. */
+const HEAVY = 55;
 /** Seconds to lift a hand with something in it, or to strike with it, and to lower it again. */
 const [LIFTS, STRIKES, LOWERS] = [0.46, 0.2, 0.52];
 /** Where on an item something comes out, and which way it goes, as the body sees it. Whatever is not here flies ahead from its middle. */
@@ -172,7 +198,7 @@ const SOUP = 0.0865;
 const SIZE = 12;
 const [TURN, ELBOW] = [3, 7];
 
-/** What somebody uses or eats, which is in their hand for as long as that takes. It changes a body that already stands or walks. For looks only. */
+/** What somebody carries in their right hand, and uses or eats. It changes a body that already stands or walks. For looks only. */
 export class InHand {
   /** What they carry, as the server says. */
   carries: Item | "" = "";
@@ -184,12 +210,27 @@ export class InHand {
   /** How far each finger closes around each of them. */
   private readonly closes = new Map<Held, number | readonly number[]>();
   private readonly motions = new Map<Item, CubicInterpolant>();
-  private used: { item: Item; since: number } | undefined;
+  private used: { item: Usable; since: number } | undefined;
   /** When they began to eat. */
   private began = 0;
   /** What they used last, and for how long. The hand goes down slowly. */
-  private last: { readonly item: Item; readonly since: number } = { item: "coffee", since: 0 };
+  private last: { readonly item: Usable; since: number } = { item: "coffee", since: 0 };
   private there = 0;
+  /** What can be seen in their hand, how that holds it, and how much of it is there, from 0 to 1. */
+  private grip: { readonly kind: Item; held: Held } | undefined;
+  private full = 0;
+  /** How far the arm is lifted that carries it, how it does that, and where the hand would be on average if it did not. */
+  private bears = 0;
+  private readonly arm = { wrist: new Vector3(), over: new Vector3(), turn: new Quaternion(), elbow: new Vector3() };
+  private readonly calm = new Vector3();
+  /** How high the hips of somebody are who stands. */
+  private readonly stands: number;
+  private readonly turns = new Map<Item, Quaternion>();
+  /** Where every item is in the hand that holds it. */
+  private readonly homes = new Map<Held, { at: Vector3; turn: Quaternion }>();
+  /** Where the thing in their hand was seen last, as the figure sees it, and where it was when that began to hold it in another way, and how far it has come from there. */
+  private readonly seen = { at: new Vector3(), turn: new Quaternion(), size: 1 };
+  private readonly passed = { at: new Vector3(), turn: new Quaternion(), size: 1, share: 1, inHand: false };
   /** What they take out of a box, for how many seconds they have had it, and since when nobody says so any more. */
   private found: { readonly kind: ThingKind; since: number; left: number } | undefined;
   private readonly meal: Meal;
@@ -198,6 +239,8 @@ export class InHand {
   /** Where the mouse is in the world. */
   private readonly end = new Vector3();
   private readonly falls = new Vector3();
+  /** Where the hand was that holds it. */
+  private readonly from = new Vector3();
   private isLoose = true;
 
   constructor(
@@ -207,6 +250,7 @@ export class InHand {
     private readonly bursts: Bursts | undefined,
   ) {
     this.meal = new Meal(bones, hands);
+    this.stands = bones["hips"]!.position.y;
     this.cable = new Ribbons(1, {
       uniforms: {}, shines: false, wide: "0.0034",
       paint: /* glsl */ `void main() { gl_FragColor = vec4(vec3(0.3, 0.285, 0.24) * (0.35 + 0.65 * sqrt(max(0.0, 1.0 - vAt.y * vAt.y))), 1.0); }`,
@@ -215,13 +259,13 @@ export class InHand {
   }
 
   /** They use an item. It is still in their hand for a moment, whatever the server says. */
-  use(item: Item): void {
+  use(item: Usable): void {
     if (item !== "noodles") this.used = { item, since: 0 };
   }
 
-  /** What is in their hand right now. Until then they have it on their back, see `OnBack`. */
+  /** What is in their hand right now. If that is not what they carry, they have it on their back, see `OnBack`. */
   get held(): ThingKind | "" {
-    return this.found?.kind ?? (this.used || this.there > 0.3 ? this.last.item : "");
+    return this.found?.kind ?? this.grip?.kind ?? (this.used || this.there > 0.3 ? this.last.item : "");
   }
 
   /** They are down on the floor to lay something there. */
@@ -244,7 +288,7 @@ export class InHand {
     return this.last.item === "mouse" || !view ? to.copy(this.end) : view.group.getWorldPosition(to);
   }
 
-  /** `free` says whether both hands have nothing else to do. */
+  /** `free` says whether both hands have nothing else to do. Otherwise what they carry is on their back meanwhile. */
   update(free: boolean, group: Group, seconds: number, delta: number): void {
     const eats = this.eats && this.carries === "noodles";
     if (eats && free && this.used?.item !== "noodles") [this.used, this.began] = [{ item: "noodles", since: 0 }, seconds];
@@ -255,34 +299,142 @@ export class InHand {
       used.since = used.item === "noodles" ? seconds - this.began : used.since + delta;
       this.last = used;
       if (!free || used.since > longOf(used.item) || (used.item === "noodles" && !eats)) this.used = undefined;
-    }
+    } else if (isWeapon(this.last.item)) this.last.since += delta;
     this.there = clamp(this.there + (this.used ? delta / (this.last.item in HEARD ? LIFTS : STRIKES) : -delta / LOWERS), 0, 1);
     for (const view of this.views.values()) view.group.visible = false;
     this.cable.mesh.visible = false;
-    if (this.there === 0) {
-      this.isLoose = true;
-      return;
-    }
-    const { item, since } = this.last;
-    const held = HELD[item];
-    const [view, share] = [this.viewOf(item, held), smoothstep(this.there, 0, 1)];
-    if (item === "noodles") this.meal.eat(view, since, share);
-    else if (item === "coffee") this.meal.drink(view, since, share);
-    else this.pose(item, since, share);
-    group.updateMatrixWorld(true);
+    this.take(free, delta);
+    this.bear(free, delta);
 
-    const { side = "R", shape, size = 1 } = held;
-    const large = size * this.grown(item, since);
-    if (large > 0) this.hands[side].grasp(shape, this.closes.get(held));
-    else if (this.used) this.hands[side].grasp("open");
-    if (large > 0 && this.isShown) {
-      view.group.visible = true;
-      view.group.scale.setScalar(large);
-      if (item === "mouse") this.swing(view, group, delta);
-      if (item === "noodles") this.meal.serve(view, since, large, delta);
-      view.shine(group.position);
+    const { item, since } = this.last;
+    const share = smoothstep(this.there, 0, 1);
+    if (share > 0) {
+      const view = this.viewOf(item, HELD[item]);
+      if (item === "noodles") this.meal.eat(view, since, share);
+      else if (item === "coffee") this.meal.drink(view, since, share);
+      else this.pose(item, since, share);
     }
-    if (this.used) this.tell(item, before, since, view, group);
+    const { grip } = this;
+    if (!grip) {
+      this.isLoose = true;
+      if (this.used) this.hands.R.grasp("open");
+    }
+    if (grip || share > 0) group.updateMatrixWorld(true);
+    if (grip) this.hold(grip.kind, grip.held, group, delta);
+    if (this.used) this.tell(item, before, since, this.viewOf(item, HELD[item]), group);
+  }
+
+  /** Works out what is in the hand now. It is only there little by little, and nothing else is before it is gone. */
+  private take(free: boolean, delta: number): void {
+    const { used, last, found } = this;
+    const { gone = Infinity, again = Infinity } = last.item in HEARD ? {} : USES[last.item as keyof typeof USES];
+    const isThrown = last.since >= gone && last.since < again && last.item === (used?.item ?? this.carries);
+    const wanted = isThrown || !(used || free) ? "" : (used?.item ?? this.carries);
+    // What they have just taken out of a box is in their hand already.
+    if (found && found.since >= 0 && !this.grip && wanted === found.kind) {
+      const held = FOUND[found.kind] ?? HELD[wanted];
+      [this.grip, this.full, this.found] = [{ kind: wanted, held }, 1, undefined];
+    }
+    if (wanted && this.grip?.kind !== wanted && this.full === 0) this.grip = { kind: wanted, held: this.used ? HELD[wanted] : (CARRIED[wanted].held ?? HELD[wanted]) };
+    const { grip } = this;
+    if (!grip) return;
+    const leaves = isThrown ? LEAVES.thrown : free ? LEAVES.spent : LEAVES.stowed;
+    this.full = clamp(this.full + (grip.kind === wanted ? delta / GETS : -delta / leaves), 0, 1);
+    if (this.full === 0 && grip.kind !== wanted) return void (this.grip = undefined);
+    // Both hands of somebody who eats are up for a moment longer.
+    const held = used ? HELD[grip.kind] : wanted ? (CARRIED[grip.kind].held ?? HELD[grip.kind]) : grip.held;
+    const { passed } = this;
+    passed.share = Math.min(1, passed.share + delta / PASSES);
+    if (held === grip.held) return;
+    // It goes along with a hand that keeps it. The mouse hangs in the world.
+    passed.inHand = grip.held.side === held.side && held !== HELD.mouse;
+    const from = passed.inHand ? this.homes.get(grip.held)! : this.seen;
+    passed.at.copy(from.at);
+    passed.turn.copy(from.turn);
+    [passed.size, passed.share, grip.held] = [this.seen.size, 0, held];
+  }
+
+  /** Has to be called whenever something in their hand is where it is seen. */
+  private remember(thing: Object3D, group: Group): void {
+    const { seen } = this;
+    thing.updateWorldMatrix(true, false);
+    thing.matrixWorld.decompose(seen.at, seen.turn, goal);
+    group.worldToLocal(seen.at);
+    seen.turn.premultiply(whole.copy(group.quaternion).invert());
+    seen.size = goal.x;
+  }
+
+  /** Shows an item in the hand that holds it, which has to be in its place already. */
+  private hold(kind: Item, held: Held, group: Group, delta: number): void {
+    const { side = "R", shape, size = 1 } = held;
+    const { group: thing } = this.viewOf(kind, held);
+    const home = this.homes.get(held)!;
+    this.hands[side].grasp(shape, this.closes.get(held));
+    if (!this.isShown) return;
+    thing.visible = true;
+    const { passed } = this;
+    const share = smoothstep(passed.share, 0, 1);
+    const large = Math.max(0.001, smoothstep(this.full, 0, 1) * lerp(passed.size, size, share));
+    thing.scale.setScalar(large);
+    if (held === HELD.mouse) this.swing(thing, group, delta);
+    else {
+      thing.position.copy(home.at);
+      thing.quaternion.copy(home.turn);
+    }
+    if (share < 1) {
+      goal.copy(passed.at);
+      whole.copy(passed.turn);
+      if (!passed.inHand) {
+        const parent = thing.parent!;
+        parent.updateWorldMatrix(true, false);
+        parent.worldToLocal(group.localToWorld(goal));
+        whole.premultiply(group.quaternion).premultiply(ahead.setFromRotationMatrix(parent.matrixWorld).invert());
+      }
+      thing.position.lerp(goal, 1 - share);
+      thing.quaternion.slerp(whole, 1 - share);
+      if (held === HELD.mouse) this.cable.points[2]!.copy(thing.position);
+    }
+    this.remember(thing, group);
+    const view = this.views.get(held)!;
+    if (held === HELD.noodles) this.meal.serve(view, this.last.since, large, delta);
+    view.shine(group.position);
+  }
+
+  /** Lifts the arm that carries something. It swings less than the other one, and more slowly forgets how the body moves. */
+  private bear(free: boolean, delta: number): void {
+    const { bones, place, calm, carries, arm } = this;
+    const before = this.bears;
+    this.bears = clamp(before + (free && carries ? delta / BEARS : -delta / FREES), 0, 1);
+    if (this.bears === 0) return;
+    if (carries) {
+      const { wrist, elbow = BACK } = CARRIED[carries];
+      const goes = before === 0 ? 1 : 1 - Math.exp(-CHANGES * delta);
+      arm.wrist.lerp(goal.set(...wrist), goes);
+      arm.elbow.lerp(goal.set(...elbow), goes);
+      arm.turn.slerp(this.turnOf(carries), goes);
+    }
+    placeOf(bones["chest"]!, place);
+    const shoulder = goal.copy(bones["armR"]!.position).applyQuaternion(place.turn).add(place.at);
+    pole.set(0, 0, -1).applyQuaternion(place.turn);
+    ahead.setFromAxisAngle(UP, Math.atan2(-pole.x, -pole.z));
+    placeOf(bones["handR"]!, place);
+    const hangs = place.at.sub(shoulder).applyQuaternion(whole.copy(ahead).invert());
+    if (before === 0) calm.copy(hangs);
+    else calm.lerp(hangs, 1 - Math.exp(-FORGETS * delta));
+    arm.over.set(...KNEES).multiplyScalar(smoothstep(this.stands - bones["hips"]!.position.y, ...LOWER)).add(arm.wrist);
+    shoulder.add(hangs.sub(calm).multiplyScalar(SWINGS).add(arm.over).applyQuaternion(ahead));
+    this.hands.R.reach(shoulder, whole.copy(ahead).multiply(arm.turn), pole.copy(arm.elbow).applyQuaternion(ahead), smoothstep(this.bears, 0, 1));
+  }
+
+  /** How the hand is turned that carries an item, for somebody who looks ahead. */
+  private turnOf(item: Item): Quaternion {
+    let turn = this.turns.get(item);
+    if (turn) return turn;
+    const { fingers, thumb, upright, held = HELD[item] } = CARRIED[item];
+    turn = this.hands.R.turnOf(pointing(new Vector3(...fingers), new Vector3(...thumb), new Quaternion()), new Quaternion());
+    if (upright) turn.premultiply(new Quaternion().setFromUnitVectors(this.hands.R.spot(held.up, new Vector3()).normalize().applyQuaternion(turn), UP));
+    this.turns.set(item, turn);
+    return turn;
   }
 
   /** Puts what they find into their right hand, which has to be in its place already. It stays there for a moment when they get up. */
@@ -300,11 +452,12 @@ export class InHand {
     this.hands.R.grasp(held.shape, this.closes.get(held));
     thing.visible = this.isShown;
     thing.scale.setScalar(Math.max(0.001, (held.size ?? 1) * smoothstep(found.since, 0, COMES) * (1 - smoothstep(found.left, STAYS, STAYS + GOES))));
+    this.remember(thing, group);
     this.views.get(held)!.shine(group.position);
   }
 
   /** Lets everybody hear and see what has just happened. */
-  private tell(item: Item, before: number, since: number, view: ThingView, group: Group): void {
+  private tell(item: Usable, before: number, since: number, view: ThingView, group: Group): void {
     const comes = (at: number) => before <= at && at < since;
     const isMeal = item === "noodles" || item === "coffee";
     if (isMeal) for (const [at, what, strength] of HEARD[item]) if (comes(at)) cue(what, group.localToWorld(goal.copy(this.meal.lips)), strength);
@@ -318,14 +471,6 @@ export class InHand {
       // Drops fall back into the soup.
       this.bursts.burst(kind, goal, pole, kind === "drops" ? view.group.localToWorld(grip.set(0, SOUP, 0)).y : group.position.y, share);
     }
-  }
-
-  /** It comes out of nowhere, and goes there again, but that takes a moment. */
-  private grown(item: Item, since: number): number {
-    const comes = smoothstep(since, 0.02, 0.18);
-    if (item === "noodles" || item === "coffee") return this.used ? comes : comes * smoothstep(this.there, 0.15, 0.6);
-    const { gone } = USES[item];
-    return this.used ? comes * (1 - smoothstep(since, gone, gone + 0.05)) : 0;
   }
 
   /** Puts the arm where it belongs, as far as it has got. */
@@ -349,23 +494,32 @@ export class InHand {
   }
 
   /** The mouse hangs on its cable, or flies around them. */
-  private swing({ group: mouse }: ThingView, group: Group, delta: number): void {
+  private swing(mouse: Object3D, group: Group, delta: number): void {
     const { end, falls, cable } = this;
     const hand = this.bones["handR"]!.localToWorld(this.hands.R.spot(HELD.mouse.at, grip));
     const [from, over, to] = cable.points as [Vector3, Vector3, Vector3];
-    if (this.used) {
-      const [x, y, z] = this.swung.evaluate(this.used.since) as Float32Array;
+    if (this.last.item === "mouse" && this.there > 0 && this.last.since < SWUNG.at(-1)![0]) {
+      const [x, y, z] = this.swung.evaluate(this.last.since) as Float32Array;
       end.set(x!, y!, z!).applyQuaternion(group.quaternion).add(hand);
       falls.set(0, 0, 0);
     } else {
       // A weight on a string: it falls, and the string pulls it back.
-      if (this.isLoose || end.distanceTo(hand) > 1.5) end.copy(hand).y -= LONG;
+      if (this.isLoose || end.distanceTo(hand) > 1.5) {
+        end.copy(hand).y -= LONG;
+        this.from.copy(hand);
+        falls.set(0, 0, 0);
+      }
       const step = Math.min(delta, 0.05);
       goal.copy(end);
-      falls.multiplyScalar(Math.exp(-2.2 * step)).y -= 9.8 * step;
+      // It soon goes along with the hand, however fast that is.
+      if (step > 0) falls.lerp(spot.subVectors(hand, this.from).divideScalar(step).clampLength(0, 8), 1 - Math.exp(-7 * step)).y -= HEAVY * step;
       end.addScaledVector(falls, step).sub(hand).setLength(LONG).add(hand);
-      if (step > 0) falls.subVectors(end, goal).divideScalar(step).clampLength(0, 6);
+      // Their body is in its way.
+      const seen = group.worldToLocal(spot.copy(end));
+      if (seen.x < BESIDE) end.copy(group.localToWorld(seen.setX(BESIDE)));
+      if (step > 0) falls.subVectors(end, goal).divideScalar(step).clampLength(0, 8);
     }
+    this.from.copy(hand);
     this.isLoose = false;
     from.copy(hand);
     over.lerpVectors(hand, end, 0.5);
@@ -393,6 +547,7 @@ export class InHand {
       this.bones[`hand${side}`]!.add(group);
     }
     const undo = group.quaternion.clone().invert();
+    this.homes.set(held, { at: group.position.clone(), turn: group.quaternion.clone() });
     this.closes.set(held, typeof closes === "number" ? closes : hand.touches(shape, (spot) => closes(goal.copy(spot).sub(group.position).applyQuaternion(undo))).map(([, to]) => to));
     return view;
   }
@@ -421,5 +576,6 @@ export class InHand {
   }
 }
 
-const [goal, pole, grip] = [new Vector3(), new Vector3(), new Vector3()];
-const whole = new Quaternion();
+const [goal, spot, pole, grip] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+const [whole, ahead] = [new Quaternion(), new Quaternion()];
+const UP = new Vector3(0, 1, 0);

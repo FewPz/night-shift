@@ -161,10 +161,11 @@ test("nobody stays on their knees when the server does not want them there", () 
   unheard.server.answers = false;
   unheard.own.begin(BOX, 0);
   unheard.update(0);
-  unheard.update(1900);
+  // The question may still be on its way, however long that takes.
+  unheard.update(5000);
   expect(unheard.own.kneels).toBe(true);
-  unheard.update(2100);
-  // The question may still be on its way, so the server has to hear that they are up again.
+  unheard.server.answers = true;
+  unheard.update(5100);
   expect([unheard.own.kneels, unheard.own.box, unheard.sent.at(-1)]).toEqual([false, "", "stop"]);
 
   const { own, server, update } = jammed();

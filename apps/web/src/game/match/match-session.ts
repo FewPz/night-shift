@@ -1,8 +1,8 @@
 import { Callbacks } from "@colyseus/schema";
 import { CloseCode, type InputHandle } from "@colyseus/sdk";
 import { Predict, type Reconciler } from "@colyseus/sdk/predict";
-import { ATTACK, canReach, type Doing, GRIP, type Item, type Life, type Look, type Part, type RackNeed, type RepairCommand, type Role, type SearchCheck, type Trick } from "@night-shift/shared";
-import { IT_BUILDING, type Standing, yawOf } from "@night-shift/shared/map";
+import { ATTACK, canReach, type Doing, GRIP, isWeapon, type Item, type Life, type Look, type Part, type RackNeed, type RepairCommand, type Role, type SearchCheck, type Thrown, type Trick, WEAPONS } from "@night-shift/shared";
+import { type Gate, IT_BUILDING, type Standing, yawOf } from "@night-shift/shared/map";
 import { MovementWorld, seekSpeed } from "@night-shift/shared/movement";
 import {
   type AttackWish,
@@ -16,6 +16,7 @@ import {
   isFinale,
   isHeld,
   isOpenTo,
+  isGateFree,
   isPlaceFree,
   type ItemUse,
   type MatchResult,
@@ -68,6 +69,9 @@ export interface RosterEntry {
   usb: boolean;
   lan: boolean;
   item: Item | "";
+  /** How often they can still use it, and seconds until they can strike again. */
+  left: number;
+  rest: number;
   /** What they stand still for, and whether they are in a closet. */
   doing: Doing;
   hidden: boolean;
@@ -113,6 +117,8 @@ export interface Grip {
   wants: "" | "kill" | "let go";
   /** When it began to kill them, or 0. */
   killsSince: number;
+  /** How often it had struck until then. It cannot strike as long as it holds them. */
+  readonly blows: number;
 }
 
 /** Whether somebody only watches from now on. */
@@ -138,6 +144,8 @@ export class MatchSession {
   /** The number of the last question to the server, and of the last one that it has answered. */
   private readonly questions = { asked: 0, answered: 0 };
   private nextBlow = 0;
+  /** The weapon that the player has just used, and whether the server has heard of it. Until then their own page knows better what comes of that. */
+  private struck: { readonly item: Thrown; readonly heard: () => boolean } | undefined;
   private held: Grip | undefined;
   private readonly subscribers = new Set<() => void>();
   private readonly detachCallbacks: () => void;
@@ -165,8 +173,16 @@ export class MatchSession {
     this.pings = setInterval(measure, PING_MS);
     measure();
     room.onMessage(ServerMessage.Answer, (number: number) => void (this.questions.answered = number));
-    room.onDrop(() => this.publish({ status: "reconnecting" }));
-    room.onReconnect(() => this.publish({ status: "online" }));
+    // Questions get lost with the connection. The server ends everything that somebody was at when they are gone.
+    const settle = () => (this.questions.answered = this.questions.asked);
+    room.onDrop(() => {
+      settle();
+      this.publish({ status: "reconnecting" });
+    });
+    room.onReconnect(() => {
+      settle();
+      this.publish({ status: "online" });
+    });
     room.onLeave((code) => {
       // Colyseus closes the older connection like this when someone else reclaims its seat.
       const moved = code === CloseCode.WITH_ERROR;
@@ -176,7 +192,8 @@ export class MatchSession {
 
   /**
    * Asks the server whether it has heard everything that was sent so far. What it returns says whether that is so, and then the
-   * state is no older than that. Nobody can tell from the ping alone, because the next message may need much longer.
+   * state is no older than that. Nobody can tell from the ping alone, because the next message may need much longer. When the
+   * connection is lost there is nothing left to wait for.
    */
   readonly asks = (): (() => boolean) => {
     const { questions } = this;
@@ -194,6 +211,10 @@ export class MatchSession {
     if (this.disposed) return;
     this.followSelf();
     this.followGrip(now);
+    if (this.struck?.heard()) {
+      this.struck = undefined;
+      this.publish({ roster: this.readRoster() });
+    }
     this.world.lockOnly(this.room.state.lockedDoor);
     this.world.standOnly(this.room.state.racks);
     const player = this.self?.player;
@@ -276,7 +297,7 @@ export class MatchSession {
   private followGrip(now: number): void {
     const { ghost } = this;
     if (!ghost?.helping) return void (this.held = undefined);
-    if (this.held?.victim !== ghost.helping) this.held = { victim: ghost.helping, since: now, wants: "", killsSince: 0 };
+    if (this.held?.victim !== ghost.helping) this.held = { victim: ghost.helping, since: now, wants: "", killsSince: 0, blows: ghost.blows };
     if (!ghost.kills) return;
     this.held.wants = "kill";
     // The server waits for this as well.
@@ -357,9 +378,14 @@ export class MatchSession {
   /** Uses the item that the player carries. Returns which one it is if they can, as far as the page knows. */
   useItem(): Item | undefined {
     const player = this.self?.player;
-    if (!player || !player.item || !canUse(this.room.state, player)) return undefined;
+    if (!player || !player.item || this.struck || !canUse(this.room.state, player)) return undefined;
+    const { item } = player;
     this.room.send(ClientMessage.Use, { yaw: this.view, delay: this.lateness } satisfies UseWish);
-    return player.item;
+    if (isWeapon(item)) {
+      this.struck = { item, heard: this.asks() };
+      this.publish({ roster: this.readRoster() });
+    }
+    return item;
   }
 
   /** Somebody uses an item. */
@@ -507,6 +533,11 @@ export class MatchSession {
     return this.room.state.players.get(id)?.place ?? 0;
   }
 
+  /** Whether something can be put up at a gate. */
+  isGateFree(gate: Gate): boolean {
+    return isGateFree(this.room.state, gate, this.selfId);
+  }
+
   isPlaceFree(rackId: string, place: number): boolean {
     return isPlaceFree(this.room.state, rackId, place, this.selfId);
   }
@@ -516,7 +547,7 @@ export class MatchSession {
     return this.room.state.things;
   }
 
-  /** The cable traps and the walls of fire. */
+  /** The cables and the walls of fire at the gates, by the ids of those. */
   get set(): Pick<MatchState, "traps" | "fires"> {
     return this.room.state;
   }
@@ -601,7 +632,7 @@ export class MatchSession {
     const perPlayer = new Map<string, (() => void)[]>();
     const detachAdd = callbacks.onAdd("players", (player, id) => {
       perPlayer.set(id, [
-        ...(["name", "role", "connected", "ready", "signal", "health", "life", "helping", "kills", "helped", "usb", "lan", "item", "doing", "hidden", "blurred", "blocked", "wipes"] as const).map((field) => callbacks.listen(player, field, refresh, false)),
+        ...(["name", "role", "connected", "ready", "signal", "health", "life", "helping", "kills", "helped", "usb", "lan", "item", "left", "rest", "doing", "hidden", "blurred", "blocked", "wipes"] as const).map((field) => callbacks.listen(player, field, refresh, false)),
       ]);
       refresh();
     });
@@ -654,6 +685,16 @@ export class MatchSession {
     };
   }
 
+  /** What somebody carries. Only the server knows whether a blow hits, but that something was sprayed or thrown is certain. */
+  private carriedBy(id: string, player: PlayerState): Pick<RosterEntry, "item" | "left" | "rest"> {
+    const { item, left, rest } = player;
+    const { struck } = this;
+    if (id !== this.selfId || !struck || rest > 0) return { item, left, rest };
+    const { rests, lasts } = WEAPONS[struck.item];
+    if (lasts || item !== struck.item) return { item, left, rest: rests };
+    return { item: left > 1 ? item : "", left: left - 1, rest: rests };
+  }
+
   private readRoster(): RosterEntry[] {
     return [...this.room.state.players.entries()].map(([id, player]) => ({
       id,
@@ -670,7 +711,7 @@ export class MatchSession {
       helped: player.helped,
       usb: player.usb,
       lan: player.lan,
-      item: player.item,
+      ...this.carriedBy(id, player),
       doing: player.doing,
       hidden: player.hidden,
       blurred: player.blurred,

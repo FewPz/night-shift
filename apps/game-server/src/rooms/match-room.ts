@@ -2,6 +2,7 @@ import {
   COUNTDOWN_MS,
   FULL_HEALTH,
   INTRO_MS,
+  isBarrier,
   isLook,
   type Look,
   isRole,
@@ -40,6 +41,7 @@ import type { JoinGrant, JoinTokenVerifier } from "../auth/join-token";
 import { Closets } from "./closets";
 import { Doings } from "./doings";
 import { Fights } from "./fights";
+import { InTurn } from "./in-turn";
 import { InputBudget } from "./input-budget";
 import { Items } from "./items";
 import { Repairs } from "./repairs";
@@ -56,6 +58,8 @@ const EMPTY_ROOM_LIFETIME_MS = 60_000;
 interface Seat {
   playerId: string;
   budget: InputBudget;
+  /** What they want as soon as they are where they were when they wanted it. */
+  wishes: InTurn;
   /** Where they look, in radians. */
   view: number;
 }
@@ -89,7 +93,14 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
         this.searches.quit(client.sessionId, jammed === true, performance.now()),
       [ClientMessage.Take]: (client: Client, id: unknown) => this.things.take(client.sessionId, id, performance.now()),
       [ClientMessage.Drop]: (client: Client) => this.things.layDown(client.sessionId),
-      [ClientMessage.Use]: (client: Client, wish: unknown) => this.items.use(client.sessionId, wish, performance.now()),
+      [ClientMessage.Use]: (client: Client, wish: unknown) => {
+        const { sessionId } = client;
+        const { item = "" } = this.state.players.get(sessionId) ?? {};
+        const use = () => this.items.use(sessionId, wish, performance.now());
+        // They have just walked up to the gate.
+        if (item !== "" && isBarrier(item)) this.inTurn(sessionId, use);
+        else use();
+      },
       [ClientMessage.Escape]: (client: Client) => this.escape(client.sessionId),
       [ClientMessage.UseCloset]: (client: Client, id: unknown) => this.closets.use(client.sessionId, id, performance.now()),
       [ClientMessage.StopDoing]: (client: Client) => {
@@ -110,8 +121,10 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       },
       [ClientMessage.Attack]: (client: Client, wish: unknown) =>
         this.fights.attack(client.sessionId, (wish as { delay?: unknown } | null)?.delay, performance.now()),
-      [ClientMessage.Help]: (client: Client, targetId: unknown) => this.fights.help(client.sessionId, targetId),
-      [ClientMessage.StopHelp]: (client: Client) => this.fights.stopHelp(client.sessionId),
+      [ClientMessage.Help]: (client: Client, targetId: unknown) =>
+        this.inTurn(client.sessionId, () => this.fights.help(client.sessionId, targetId)),
+      [ClientMessage.StopHelp]: (client: Client) =>
+        this.inTurn(client.sessionId, () => this.fights.stopHelp(client.sessionId)),
       [ClientMessage.UseLift]: (client: Client) => this.tricks.useLift(client.sessionId, performance.now()),
       [ClientMessage.Trick]: (client: Client, wish: unknown) =>
         this.tricks.use(client.sessionId, wish, performance.now()),
@@ -120,7 +133,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
         if (player && typeof ping === "number") player.signal = signalOf(ping);
       },
       [ClientMessage.Ask]: (client: Client, number: unknown) => {
-        if (typeof number === "number") client.send(ServerMessage.Answer, number, { afterNextPatch: true });
+        if (typeof number !== "number") return;
+        this.inTurn(client.sessionId, () => client.send(ServerMessage.Answer, number, { afterNextPatch: true }));
       },
     };
 
@@ -154,11 +168,11 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       show: (use) => this.broadcast(ServerMessage.ItemUsed, use),
       strike: (sessionId, weapon, yaw, delay, now) => this.fights.strike(sessionId, weapon, yaw, delay, now),
       hurt: (damage, stuns, now) => this.fights.hurtGhost(damage, stuns, now),
-      eat: (sessionId, now) => this.doings.begin(sessionId, "eats", now),
-      reach: (from, way, most) => this.movement.raycast(from, way, most),
+      begin: (sessionId, what, now) => this.doings.begin(sessionId, what, now),
     });
     private readonly doings = new Doings(this.state, (sessionId, what) => {
       if (what === "eats") return this.items.feed(sessionId);
+      if (what === "ties" || what === "lights") return this.items.putUp(sessionId, what === "ties" ? "trap" : "firewall", performance.now());
       if (what === "boards" || what === "alights") return;
       if (what !== "escapes") return this.closets.done(sessionId, what, performance.now());
       const player = this.state.players.get(sessionId)!;
@@ -232,6 +246,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       this.seats.set(client.sessionId, {
         playerId: grant.playerId,
         budget: new InputBudget(),
+        wishes: new InTurn(),
         view: 0,
       });
       const player = new PlayerState();
@@ -251,6 +266,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       const player = this.state.players.get(client.sessionId);
       if (player) player.connected = false;
       this.letGo(client.sessionId);
+      this.seats.get(client.sessionId)?.wishes.forget();
       this.fights.stopHelp(client.sessionId);
       // onLeave follows when nobody comes back in time.
       this.allowReconnection(client, RECONNECT_WINDOW_SECONDS);
@@ -289,6 +305,15 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       this.searches.quit(sessionId, true, performance.now());
       this.repairs.quit(sessionId, true, performance.now());
       this.stopDoing(sessionId);
+    }
+
+    /** Does something as soon as the player is where they were when they wanted it. Whoever does not move anyway is there already. */
+    private inTurn(sessionId: string, does: () => void) {
+      const [seat, player] = [this.seats.get(sessionId), this.state.players.get(sessionId)];
+      if (!seat || !player) return;
+      const inputs = this.inputs.get(sessionId);
+      const stays = isHeld(this.state, player) || isBusy(player);
+      seat.wishes.add(inputs.consumedCount, stays ? 0 : inputs.size, does);
     }
 
     private stopDoing(sessionId: string) {
@@ -331,17 +356,19 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       for (const [sessionId, seat] of this.seats) {
         const player = this.state.players.get(sessionId);
         if (!player) continue;
-        const { budget } = seat;
+        const { budget, wishes } = seat;
         const inputs = this.inputs.get(sessionId);
         const others = inTheWayOf(this.state, player);
-        const stays = isHeld(this.state, player) || isBusy(player);
         budget.startTick();
+        wishes.goOn(inputs.consumedCount, inputs.size);
         while (inputs.size > 0 && budget.trySpend()) {
           const input = inputs.next();
           if (!input) break;
+          const stays = isHeld(this.state, player) || isBusy(player);
           this.movement.step(player, stays ? STAY : input, dt, others, gaitOf(this.state, player), firesFor(this.state, player));
           if (player.life === "up" && this.state.phase === "playing") player.yaw = input.yaw;
           seat.view = input.view;
+          wishes.goOn(inputs.consumedCount, inputs.size);
         }
       }
       this.fights.update(now);

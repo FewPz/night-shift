@@ -1,7 +1,7 @@
 import { FULL_HEALTH } from "./fight";
 
-// What comes out of the red boxes. Everybody can carry one of it at a time, apart from the parts for the servers, and it is gone once
-// it was used. The server judges what comes of it. The page only shows at once what it can know. Every number is a first guess.
+// What comes out of the red boxes. Everybody can carry one of it at a time, apart from the parts for the servers. A weapon can be used
+// three times, and everything else once. The server judges what comes of it. The page only shows at once what it can know. Every number is a first guess.
 
 /** The first four hit the ghost, the next two are left on the floor, and the last two are for whoever has them. */
 export const ITEMS = ["duster", "keycaps", "keyboard", "mouse", "trap", "firewall", "noodles", "coffee"] as const;
@@ -18,6 +18,10 @@ export interface Weapon {
   aside: number;
   /** Milliseconds from the click to the moment when it hits. */
   hits: number;
+  /** Seconds after which whoever has used it can strike again, with this weapon or any other one. */
+  rests: number;
+  /** Whether it is only used up a little by hitting the ghost, and not by missing it. */
+  lasts?: boolean;
   /** Seconds for which the ghost cannot move, sees everything blurred, and cannot use its tricks. */
   stuns?: number;
   blurs?: number;
@@ -25,32 +29,39 @@ export interface Weapon {
 }
 export type Thrown = "duster" | "keycaps" | "keyboard" | "mouse";
 export const WEAPONS: Readonly<Record<Thrown, Weapon>> = {
-  duster: { damage: 15, reach: 3, height: 1.2, aside: 0.6, hits: 200, blurs: 3 },
-  keycaps: { damage: 5, reach: 6.5, height: 1.8, aside: 0.35, hits: 330, blocks: 5 },
-  keyboard: { damage: 10, reach: 2.3, height: 1.2, aside: 0.95, hits: 300, stuns: 1.5 },
-  mouse: { damage: 40, reach: 3, height: 1.2, aside: 0.85, hits: 330 },
+  duster: { damage: 15, reach: 3, height: 1.2, aside: 0.6, hits: 200, rests: 10, blurs: 3 },
+  keycaps: { damage: 5, reach: 6.5, height: 1.8, aside: 0.35, hits: 330, rests: 12, blocks: 5 },
+  keyboard: { damage: 10, reach: 2.3, height: 1.2, aside: 0.95, hits: 300, rests: 8, lasts: true, stuns: 1.5 },
+  mouse: { damage: 20, reach: 3, height: 1.2, aside: 0.85, hits: 330, rests: 6, lasts: true },
 };
 export const isWeapon = (item: Item): item is Thrown => item in WEAPONS;
+/** How often a weapon can be used that comes out of a box. */
+export const WEAPON_USES = 3;
+/** The same of any item. */
+export const usesOf = (item: Item): number => (isWeapon(item) ? WEAPON_USES : 1);
 
-/** A cable on the floor that catches the ghost. It needs so many milliseconds until it does, or it would be one more thing to hit with. */
+/** What somebody puts up in a doorway against the ghost. It only goes up at a gate, see `Gate`, and survivors walk through it. */
+export type Barrier = "trap" | "firewall";
+export const isBarrier = (item: Item): item is Barrier => item === "trap" || item === "firewall";
+/** A cable with white thread around it, from post to post. The ghost breaks it when it walks into it. */
 export const TRAP = {
-  damage: 100, stuns: 2, arms: 1200,
-  /** Metres around it, and seconds for which everybody sees where the ghost is afterwards. */
-  reach: 0.75, height: 1, shows: 8,
+  damage: 100, stuns: 2,
+  /** Milliseconds for which it waits, metres from it at which it catches the ghost, and seconds for which everybody sees where that is afterwards. */
+  lasts: 120_000, reach: 0.35, shows: 8,
 } as const;
-/** A wall of fire where somebody stands, across the way that they look, for so many milliseconds. Only the ghost cannot pass. */
+/** A wall of fire that fills a doorway for so many milliseconds. Only the ghost cannot pass. */
 export const FIREWALL = {
-  lasts: 2000,
-  /** Metres that it goes to each side, if no other wall is nearer, and how thick and how high it is. */
-  half: 2, thick: 0.3, high: 2.4,
+  lasts: 8000,
+  /** Metres. */
+  thick: 0.3, high: 2.4,
 } as const;
 export const NOODLES = { health: 50 } as const;
 /** Breath for running, from 0 to 1, and seconds for which somebody runs faster. */
 export const COFFEE = { stamina: 0.8, hastens: 2 } as const;
 
-/** What somebody stands still for: they eat, push a way out of the building open, get into a closet or out of it, open one as the ghost, or get into a lift or out of it. */
-export type Doing = "" | "eats" | "escapes" | "hides" | "leaves" | "opens" | "boards" | "alights";
-export const DOING_MS: Readonly<Record<Exclude<Doing, "">, number>> = { eats: 3000, escapes: 3000, hides: 1000, leaves: 700, opens: 1200, boards: 1200, alights: 1000 };
+/** What somebody stands still for: they eat, tie a cable to the posts of a gate or light a fire there, push a way out of the building open, get into a closet or out of it, open one as the ghost, or get into a lift or out of it. */
+export type Doing = "" | "eats" | "ties" | "lights" | "escapes" | "hides" | "leaves" | "opens" | "boards" | "alights";
+export const DOING_MS: Readonly<Record<Exclude<Doing, "">, number>> = { eats: 3000, ties: 3000, lights: 1000, escapes: 3000, hides: 1000, leaves: 700, opens: 1200, boards: 1200, alights: 1000 };
 
 /** With none, one, two or three servers running, the ghost only takes so much of a damage. */
 export const DAMAGE_SHARE = [0.01, 0.1, 0.5, 1] as const;
@@ -62,7 +73,7 @@ export function damageTo(damage: number, running: number): number {
 /** Whether it would do anything for somebody with so much health. */
 export const isOfUse = (item: Item, health: number): boolean => item !== "noodles" || health < FULL_HEALTH.survivor;
 
-/** A wall of fire: its middle on the floor, which way it goes, as a vector of length 1, and how far it goes to each side. */
+/** What fills a doorway, such as a wall of fire: its middle on the floor, which way it goes, as a vector of length 1, and how far it goes to each side. */
 export interface Fire {
   x: number;
   y: number;

@@ -1,5 +1,5 @@
 import { ATTACK } from "@night-shift/shared";
-import { type Bone, CatmullRomCurve3, Euler, MathUtils, type Object3D, Quaternion, Vector3 } from "three";
+import { type Bone, MathUtils, type Object3D, Quaternion, Vector3 } from "three";
 import { Sway } from "../scene/sway";
 import { cue } from "../sound/cues";
 import { Defeat } from "./defeat";
@@ -7,9 +7,10 @@ import { Dive } from "./dive";
 import { Footing, type Side } from "./footing";
 import type { Motion } from "./motion";
 import { Hem } from "./hem";
-import { DROPS, type Held, STABS } from "./kill";
+import { DROPS, type Held, stabsOf, type Way } from "./kill";
 import { Limb, newPlace, type Place, placeOf } from "./limb";
 import { type Nature, Strand } from "./strand";
+import { GRASPS, PRESSED, SEIZED, STRIKES } from "./ways";
 import { ELBOWS, TIPS, Wipe, WIPE } from "./wipe";
 
 const { clamp, lerp, smootherstep, smoothstep } = MathUtils;
@@ -28,22 +29,12 @@ const REARS = 0.7;
 const [SEIZES, FREES, POINTS, SINKS] = [0.28, 0.3, 0.45, 0.6];
 /** A stab needs so many seconds to go in, and the blade stays there. It is drawn out just before the ghost lets go. */
 const STAB = { goes: 0.1, stays: 0.12, leaves: DROPS - 0.12, left: DROPS + 0.1 } as const;
-/**
- * Where the wrist goes during a strike, as the chest sees it from the right shoulder: out to the side, up over the
- * shoulder, in front, down across the body, and back. It comes from where the hand hangs, and goes there again.
- */
-const HAND = [[0.5, -0.16, 0.14], [0.24, 0.42, 0.06], [0.02, 0.16, -0.6], [-0.34, -0.44, -0.34], [0.24, -0.52, 0.04]] as const;
-/** On which side the elbow is at the same moments, and how far the wrist is bent and the forearm turned. */
-const ELBOW = [[0.1, -0.6, 1], [1, 0.1, -0.2], [1, -0.4, 0.1], [0.9, 0.5, -0.2], [0.5, -0.2, 1]] as const;
-const WRIST = [[-0.1, 0], [-0.3, 0.7], [0.1, 0.85], [-0.3, 1.6], [0, 0.6]] as const;
-/** The left wrist at the throat of somebody, seen from there, how that hand is turned, and on which side the elbow is. */
-const SEIZED = { at: new Vector3(-0.055, -0.03, 0.085), turn: new Quaternion().setFromEuler(new Euler(1.3, -0.3, 0)), elbow: new Vector3(-0.7, -0.7, 0.3) } as const;
-/** The point of the blade, seen from their throat, and how far it is turned up and to the left: before the ghost kills them, drawn back, and in their belly. */
-const [POINTED, DRAWN, SUNK] = ([[[0.05, -0.12, 0.2], 0.75, 0.3], [[0.1, -0.34, 0.42], 0.62, 0.32], [[0, -0.36, -0.06], 0.8, 0.2]] as const).map(([at, up, left]) => ({
-  at: new Vector3(...at), turn: new Quaternion().setFromEuler(new Euler(up, left, 0, "YXZ")),
-})) as [Place, Place, Place];
-/** On which side the right elbow is meanwhile. */
-const STABBING = new Vector3(0.6, -0.15, 1);
+/** Down to whom it presses onto the floor: metres that its hips go down and ahead, and radians that it bends, looks down and looks to its left. */
+const KNEELS = { down: 0.42, ahead: 0.12, bends: 0.62, looks: 0.35, turns: 0.3 } as const;
+/** Under whom it lifts: metres that its hips come up, and radians that it leans back and looks up. */
+const LIFTS = { up: 0.03, back: 0.2, looks: 0.5 } as const;
+/** Seconds in which it draws the blade back at most. If there is more time, it waits like that. */
+const DRAWS = 1.3;
 /** The way to the left thumb, around which the fingers of that hand close. */
 const LEFT_THUMB = new Vector3(0.014, 0.415, -0.91).normalize();
 /** What it holds somebody with, closed. */
@@ -67,18 +58,17 @@ const HANGING: readonly (Omit<Nature, "tail" | "on"> & { bones: readonly string[
 
 /** From 0 to 1 while `t` goes from one moment to another. */
 const between = (from: number, to: number, t: number) => clamp((t - from) / (to - from), 0, 1);
-const pathThrough = (points: readonly Point[]) => new CatmullRomCurve3([new Vector3(), ...points.map((at) => new Vector3(...at)), new Vector3()]);
 /** Looks random from 0 to 1, but is always the same for the same number. */
 export const chance = (n: number) => {
   const value = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return value - Math.floor(value);
 };
 /** How deep the blade is after so many seconds of a kill: 1 when it is in, -1 when it is drawn back, and 0 as it is before. */
-export function depthAt(kills: number): number {
+export function depthAt(kills: number, way: Way = 0): number {
   let [depth, since] = [0, 0];
-  for (const at of STABS) {
+  for (const at of stabsOf(way)) {
     const goes = at - STAB.goes;
-    if (kills < goes) return lerp(depth, -1, smoothstep(kills, since, goes - 0.03));
+    if (kills < goes) return lerp(depth, -1, smoothstep(kills, since, Math.min(goes - 0.03, since + DRAWS)));
     if (kills < at) return lerp(-1, 1, between(goes, at, kills) ** 1.7);
     if (kills < at + STAB.stays) return 1;
     [depth, since] = [1, at + STAB.stays];
@@ -122,6 +112,8 @@ export class Prowl {
   private sunk = 0;
   /** Seconds since the weapon began to swing. */
   private struck = WHOLE;
+  /** How it swings it. */
+  private blow: Way = 0;
   /** It holds the weapon up over its shoulder, and looks at whom it waits for. */
   rears = false;
   /** How far the weapon is up for that, from 0 to 1. */
@@ -134,8 +126,9 @@ export class Prowl {
   /** How far its left hand is there, and how far it points the blade at them, from 0 to 1. */
   private seized = 0;
   private pointed = 0;
-  /** For how many seconds it has been killing them. */
+  /** For how many seconds it has been killing them, and how. */
   private kills = -1;
+  private way: Way = 0;
   /** Seconds since it threw the cables. */
   private thrown = THROWN;
   private readonly pitch = new Sway(170, 11, -1.1, 0.5);
@@ -153,8 +146,6 @@ export class Prowl {
   private readonly undo = new Quaternion();
   private readonly fist = new Vector3();
   private readonly elbow = new Vector3();
-  /** The way of the wrist and of the elbow through a strike. The first and the last point are where the arm hangs. */
-  private readonly swings = { hand: pathThrough(HAND), elbow: pathThrough(ELBOW) };
 
   constructor(private readonly bones: Readonly<Record<string, Bone>>) {
     const bone = (name: string) => bones[name]!;
@@ -170,8 +161,10 @@ export class Prowl {
   }
 
   /** Swings the weapon once. A swing that has begun is finished first. */
-  strike(): void {
-    if (this.struck >= WHOLE) this.struck = 0;
+  strike(way: Way = 0): void {
+    if (this.struck < WHOLE) return;
+    this.struck = 0;
+    this.blow = way;
   }
 
   /** Stretches the left arm out at once, and holds it there for a moment. */
@@ -187,6 +180,11 @@ export class Prowl {
   /** Whether it has begun to shake off its blade with the last update. */
   get flicks(): boolean {
     return this.wipe.comes(WIPE.turns);
+  }
+
+  /** How far it goes down for whom it presses onto the floor, from 0 to 1. */
+  private get kneels(): number {
+    return smoothstep(0.95 - this.throat.y, 0, 0.7) * smootherstep(this.seized, 0, 1);
   }
 
   /** How far it is on its way under the floor, from 0 to 1. */
@@ -211,7 +209,7 @@ export class Prowl {
     this.seize(delta);
     this.wipe.update(this.wipes && !this.held, fast, delta);
     this.thrown = Math.min(this.thrown + delta, THROWN);
-    const lunge = (this.struck < PULLED + 0.12 ? 0.36 : this.held ? 0.16 : 0) * (1 - walking);
+    const lunge = (this.struck < PULLED + 0.12 ? 0.36 : this.held ? lerp(0.16, 0.36, this.kneels) : 0) * (1 - walking);
     const [left, right] = [this.footing.wayOf("L"), this.footing.wayOf("R")];
     this.footing.update(motion, fast, aims, this.swerve, lunge, delta);
     if (this.under === 0 && !this.falls) this.tell(group.position, left < 1 && this.footing.wayOf("L") === 1, right === 1 && this.footing.wayOf("R") < 1, delta);
@@ -239,6 +237,7 @@ export class Prowl {
   private lift(delta: number): void {
     const { rears } = this;
     const sinks = !rears && this.reared > 0;
+    if (rears) this.blow = 0;
     this.reared = clamp(this.reared + (rears ? delta : -delta) / REARS, 0, 1);
     // A weapon that has only sunk again does not swing after that.
     this.struck = this.reared > 0 ? this.reared * SWING.up : sinks ? WHOLE : Math.min(this.struck + delta, WHOLE);
@@ -248,6 +247,7 @@ export class Prowl {
   private seize(delta: number): void {
     const { held } = this;
     this.kills = held?.kills ?? -1;
+    this.way = held?.way ?? this.way;
     const holds = held !== undefined && this.kills < DROPS;
     this.seized = clamp(this.seized + (holds ? delta / SEIZES : -delta / FREES), 0, 1);
     // The last blow is finished first.
@@ -267,37 +267,39 @@ export class Prowl {
     if (this.flicks) cue("flick", at);
     const { kills } = this;
     if (kills >= 0 && kills - delta < 0) cue("growl", at);
-    if (STABS.some((moment) => kills >= moment - STAB.goes && kills - delta < moment - STAB.goes)) cue("swing", at);
+    if (stabsOf(this.way).some((moment) => kills >= moment - STAB.goes && kills - delta < moment - STAB.goes)) cue("swing", at);
   }
 
   /** Hips, back, neck and head. */
   private bend({ forward, turn }: Motion, seconds: number, { walking, still, fast, raised, fallen, jerk, pulls }: Mood, delta: number): void {
-    const { bones, swerve } = this;
+    const { bones, swerve, way, kneels } = this;
     const { beat } = this.footing;
+    const [blow, grasp] = [STRIKES[this.blow], GRASPS[way]];
     /** It bends over whom it holds, the lower they are the more, and puts its weight behind the blade. */
     const over = smootherstep(this.seized, 0, 1);
     const low = clamp((1.3 - this.throat.y) / 0.25, 0, 1);
-    const stabs = this.pointed * depthAt(this.kills);
+    const high = smoothstep(this.throat.y, 1.3, 1.65) * over;
+    const stabs = this.pointed * depthAt(this.kills, way);
     const wave = (at: number, times = 1) => Math.cos((beat - at) * times * 2 * Math.PI) * walking;
     // It hangs more than it stands, and drifts like something on a rope.
     const drift = Math.sin(seconds * 0.9) * 0.6 + Math.sin(seconds * 1.43 + 2) * 0.4;
     const circle = Math.sin(seconds * 0.77 + 1);
 
     // Rises over the left leg, and collapses on the right one. At a run it flies before it lands on the left.
-    const down = 0.07 + 0.035 * walking + 0.02 * fast - lerp(0.03 * wave(0.27) + 0.03 * wave(0.27, 2), -0.036 * wave(0.32) - 0.014 * wave(0.1, 2), fast) - 0.02 * raised + 0.15 * fallen;
+    const down = 0.07 + 0.035 * walking + 0.02 * fast - lerp(0.03 * wave(0.27) + 0.03 * wave(0.27, 2), -0.036 * wave(0.32) - 0.014 * wave(0.1, 2), fast) - 0.02 * raised + 0.15 * fallen + KNEELS.down * kneels - LIFTS.up * high;
     bones["hips"]!.position.set(
       -0.034 * wave(0.25) + still * (0.012 * drift - 0.02),
       this.hips.y - down,
-      this.hips.z + still * 0.01 * circle - 0.02 * walking - 0.03 * fast + 0.012 * wave(0.05, 2) + 0.03 * raised - 0.16 * fallen,
+      this.hips.z + still * 0.01 * circle - 0.02 * walking - 0.03 * fast + 0.012 * wave(0.05, 2) + 0.03 * raised - 0.16 * fallen - KNEELS.ahead * kneels,
     );
     const lean = -0.13 - 0.03 * walking - 0.4 * fast * clamp(forward / 4, 0, 1) - 0.05 * Math.min(Math.abs(pulls), 3);
     // At a run the head has to stay on whom it hunts.
     const steady = lerp(1, 0.5, fast);
-    const pitch = this.pitch.update(lean - (0.075 * wave(0.13) + 0.04 * wave(0.1, 2)) * steady + still * 0.02 * circle, delta) + 0.24 * raised - 0.72 * fallen - (0.06 + 0.3 * low) * over - 0.1 * stabs;
+    const pitch = this.pitch.update(lean - (0.075 * wave(0.13) + 0.04 * wave(0.1, 2)) * steady + still * 0.02 * circle, delta) + blow.pitch[0] * raised + blow.pitch[1] * fallen - (0.06 + 0.3 * low + KNEELS.bends * kneels) * over + LIFTS.back * high + grasp.pitch * stabs;
     const bank = clamp(turn * this.pace * 0.022, -0.22, 0.22);
-    const roll = this.roll.update(0.085 * wave(0.24) - 0.03 - 0.03 * still + bank + still * 0.03 * drift, delta) + 0.12 * raised - 0.14 * fallen;
+    const roll = this.roll.update(0.085 * wave(0.24) - 0.03 - 0.03 * still + bank + still * 0.03 * drift, delta) + blow.roll[0] * raised + blow.roll[1] * fallen;
     const yaw = -0.17 * wave(0) - 0.04 * wave(0.5, 2);
-    const twist = -0.5 * raised + 0.55 * fallen + 0.32 * stabs;
+    const twist = blow.twist[0] * raised + blow.twist[1] * fallen + grasp.twist * stabs;
     bones["hips"]!.rotation.set(pitch * 0.25, swerve + yaw + twist * 0.25, roll * 0.3 + 0.05 * wave(0.2));
     bones["spine"]!.rotation.set(pitch * 0.35, -swerve * 0.3 - yaw * 0.7 + twist * 0.35, roll * 0.3);
     bones["chest"]!.rotation.set(pitch * 0.4 + jerk * 0.02, -swerve * 0.3 - yaw * 0.8 + twist * 0.4 + jerk * 0.05, roll * 0.4 + jerk * 0.045);
@@ -315,8 +317,8 @@ export class Prowl {
     const level = -pitch * lerp(0.35, 1, hunting);
     const back = -twist * 0.85;
     // It looks into the face of whom it holds, and nowhere else.
-    const nods = lerp(level + up.value + nod, -0.2 - 0.4 * low - pitch, over);
-    const turns = aside.value * (1 - over);
+    const nods = lerp(level + up.value + nod, -0.2 - 0.4 * low - KNEELS.looks * kneels + LIFTS.looks * high - pitch, over);
+    const turns = lerp(aside.value, KNEELS.turns * kneels, over);
     bones["neck"]!.rotation.set(nods * 0.5, back * 0.5 + turns * 0.4 - jerk * 0.05, tilt.value * 0.4 - roll * 0.4);
     bones["head"]!.rotation.set(nods * 0.5, back * 0.5 + turns * 0.6 - jerk * 0.08, tilt.value * 0.6 - roll * 0.4 + jerk * 0.08);
   }
@@ -338,7 +340,7 @@ export class Prowl {
 
     const throws = this.thrown < THROWN;
     // The spring alone would be too slow for a throw.
-    const reach = Math.min(this.grab.update(throws ? 1.1 : fast, throws ? delta * 2 : delta) + raised * 0.75, 1.1) * (1 - 0.7 * fallen);
+    const reach = Math.min(this.grab.update(throws ? 1.1 : fast, throws ? delta * 2 : delta) + raised * STRIKES[this.blow].reaches, 1.1) * (1 - 0.7 * fallen);
     bones["armL"]!.rotation.set(lerp(left - pitch * 0.8 + drift - 0.1 * walking, 1.42 - pitch * 0.9 + 0.08 * wave(0.4), reach), lerp(0, -0.2, reach), -roll * 0.8 - 0.05 - flung + jerk * 0.06);
     arms.L.bend(lerp(0.1 + left * 0.6, 0.24 - 0.12 * wave(0.4), reach) + jerk * 0.08);
     bones["handL"]!.rotation.set(lerp(-0.12 + left * 0.5, 0.5, reach), lerp(0, -0.5, reach), 0.1 * closes);
@@ -351,26 +353,31 @@ export class Prowl {
 
   /** The left hand is at the throat of somebody, and the right one points the blade at them, or stabs. */
   private hold(seconds: number): void {
-    const { bones, throat, goal, pole, seized, pointed, kills, aim } = this;
+    const { bones, throat, goal, pole, seized, pointed, kills, way, aim } = this;
+    const { pointed: before, drawn, sunk, elbow } = GRASPS[way];
     if (seized > 0) {
       const share = smootherstep(seized, 0, 1);
       const wrist = this.readArm("L");
-      goal.copy(throat).add(SEIZED.at);
-      this.bring("L", goal.lerpVectors(wrist.at, goal, share), wrist.turn.slerp(SEIZED.turn, share), pole.lerp(SEIZED.elbow, share));
+      const presses = this.kneels;
+      aim.at.lerpVectors(SEIZED.at, PRESSED.at, presses).add(throat);
+      aim.turn.slerpQuaternions(SEIZED.turn, PRESSED.turn, presses);
+      goal.lerpVectors(SEIZED.elbow, PRESSED.elbow, presses);
+      pole.lerp(goal, share);
+      this.bring("L", goal.lerpVectors(wrist.at, aim.at, share), wrist.turn.slerp(aim.turn, share), pole);
       bones["fingersL"]!.quaternion.slerp(CLOSED, share);
     }
     if (pointed === 0) return;
     const share = smootherstep(pointed, 0, 1);
-    const depth = depthAt(kills);
-    const to = depth > 0 || kills >= STABS[0] ? SUNK : POINTED;
-    const back = kills < 0 ? 0 : to === SUNK ? (1 - depth) / 2 : -depth;
-    aim.at.lerpVectors(to.at, DRAWN.at, back);
-    aim.turn.slerpQuaternions(to.turn, DRAWN.turn, back);
+    const depth = depthAt(kills, way);
+    const to = depth > 0 || kills >= stabsOf(way)[0]! - STAB.goes ? sunk : before;
+    const back = kills < 0 ? 0 : to === sunk ? (1 - depth) / 2 : -depth;
+    aim.at.lerpVectors(to.at, drawn.at, back);
+    aim.turn.slerpQuaternions(to.turn, drawn.turn, back);
     // From the point of the blade back to the wrist.
     goal.copy(TIPS[0]).add(bones["weapon"]!.position).applyQuaternion(aim.turn);
     goal.subVectors(aim.at, goal).add(throat).y += 0.006 * Math.sin(seconds * 9);
     const wrist = this.readArm("R");
-    this.bring("R", goal.lerpVectors(wrist.at, goal, share), wrist.turn.slerp(aim.turn, share), pole.lerp(STABBING, share));
+    this.bring("R", goal.lerpVectors(wrist.at, goal, share), wrist.turn.slerp(aim.turn, share), pole.lerp(elbow, share));
   }
 
   /** Draws the blade through the left hand in front of the chest, whatever the legs do meanwhile. */
@@ -406,7 +413,8 @@ export class Prowl {
   /** The strike, with the whole arm, `t` seconds after it has begun. */
   private swing(t: number): void {
     if (t >= WHOLE) return;
-    const { bones, place, goal, pole, swings } = this;
+    const { bones, place, goal, pole } = this;
+    const { hand: way, elbow, wrist: bends } = STRIKES[this.blow];
     const [arm, hand] = [bones["armR"]!, bones["handR"]!];
     // It trembles while it is stuck.
     const tugs = between(HITS, HITS + 0.03, t) * (1 - between(PULLED, PULLED + 0.06, t)) * Math.sin(t * 75) * 0.008;
@@ -415,14 +423,14 @@ export class Prowl {
     const wrist = this.readArm("R");
     placeOf(bones["chest"]!, place);
     const undo = this.undo.copy(place.turn).invert();
-    for (const [path, hangs] of [[swings.hand, wrist.at.sub(place.at).applyQuaternion(undo).sub(arm.position)], [swings.elbow, pole.applyQuaternion(undo)]] as const) {
+    for (const [path, hangs] of [[way, wrist.at.sub(place.at).applyQuaternion(undo).sub(arm.position)], [elbow, pole.applyQuaternion(undo)]] as const) {
       path.points[0]!.copy(hangs);
       path.points.at(-1)!.copy(hangs);
     }
-    swings.hand.getPoint(along / 6, goal).add(arm.position).applyQuaternion(place.turn).add(place.at);
-    this.arms.R.reach(goal, swings.elbow.getPoint(along / 6, pole).applyQuaternion(place.turn));
+    way.getPoint(along / 6, goal).add(arm.position).applyQuaternion(place.turn).add(place.at);
+    this.arms.R.reach(goal, elbow.getPoint(along / 6, pole).applyQuaternion(place.turn));
     const key = Math.min(Math.floor(along), 5);
-    const [from, to] = [WRIST[key - 1] ?? [hand.rotation.x, 0], WRIST[key] ?? [hand.rotation.x, 0]];
+    const [from, to] = [bends[key - 1] ?? [hand.rotation.x, 0], bends[key] ?? [hand.rotation.x, 0]];
     // Half of it in the forearm, so that nothing is wrung out.
     const turned = lerp(from[1], to[1], along - key) / 2;
     bones["elbowR"]!.rotateOnAxis(goal.copy(hand.position).normalize(), turned);

@@ -788,6 +788,37 @@
     max-width: none;
     animation: hud-taken 0.35s ease-out;
   }
+  .hud-item > div {
+    position: relative;
+  }
+  /* After a blow the arm rests, and the frame fills again like that of a skill. */
+  .hud-item[data-rests] .ink {
+    filter: grayscale(1) brightness(0.42);
+  }
+  .hud-item .skill-pause {
+    transition: background-size 1s linear;
+  }
+  /* How often a weapon can still be used, as marks over the lower corner of its frame. */
+  .hud-left {
+    position: absolute;
+    bottom: -0.75em;
+    left: 0;
+    display: flex;
+    justify-content: center;
+    gap: 0.32em;
+    width: 100%;
+  }
+  .hud-left i {
+    width: 0.5em;
+    height: 1.35em;
+    border: 0.09em solid #0a0a0a;
+    background: var(--color-marker);
+    rotate: 14deg;
+  }
+  .hud-left i[data-spent] {
+    background: #191714;
+    border-color: #ece6d259;
+  }
   @keyframes hud-taken {
     0% {
       opacity: 0;
@@ -899,7 +930,8 @@
     mask: url("../assets/hud/frame.webp") center / 100% 100%;
     aspect-ratio: 1;
   }
-  .hud-skills b {
+  .hud-skills b,
+  .hud-item b {
     position: absolute;
     top: 0;
     display: grid;
@@ -1100,6 +1132,8 @@
   }
   .thing-label span {
     font-size: 0.85em;
+    text-align: center;
+    white-space: pre-line;
   }
   .match-news {
     position: absolute;

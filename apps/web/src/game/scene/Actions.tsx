@@ -1,5 +1,5 @@
-import { canTake, CLOSET, type Doing, DOING_MS, GRIP, type Item, type Part, RACKS_NEEDED } from "@night-shift/shared";
-import { exitAt, IT_BUILDING, liftAt } from "@night-shift/shared/map";
+import { type Barrier, canTake, CLOSET, type Doing, DOING_MS, GRIP, isBarrier, type Item, type Part, RACKS_NEEDED } from "@night-shift/shared";
+import { exitAt, gateAt, GATES, IT_BUILDING, liftAt } from "@night-shift/shared/map";
 import { useFrame } from "@react-three/fiber";
 import { type RefObject, useEffect, useState } from "react";
 import type { Vector3 } from "three";
@@ -11,6 +11,7 @@ import type { ActionHandle } from "../hud/ActionHint";
 import type { ChoiceHandle } from "../hud/Choice";
 import type { Controls } from "../match/controls";
 import { Errand } from "../match/errand";
+import { placeAtGate } from "../match/gate-work";
 import { CLOSETS, type ClosetSpot, type Hiding } from "../match/hiding";
 import type { Grip, MatchSession, Pose, RosterEntry } from "../match/match-session";
 import type { OwnRepair } from "../match/own-repair";
@@ -19,7 +20,11 @@ import type { RackView } from "../racks/rack-view";
 import { hasRoom } from "../things/loose-things";
 
 /** What the bar says while somebody stands still for something. Whoever gets into a closet or a lift, or out of it, sees that. */
-const DOING_TEXT: Readonly<Partial<Record<Doing, string>>> = { eats: "กำลังกินมาม่าคัพ", escapes: "กำลังผลักประตู", opens: "กำลังงัดตู้" };
+const DOING_TEXT: Readonly<Partial<Record<Doing, string>>> = { eats: "กำลังกินมาม่าคัพ", ties: "กำลังขึงสายสิญจน์", lights: "กำลังตั้ง Firewall", escapes: "กำลังผลักประตู", opens: "กำลังงัดตู้" };
+
+/** How the hint calls the button that uses an item, and milliseconds for which it says where that has to be done. */
+const [CLICK, SAYS] = ["คลิกซ้าย", 1800];
+const PUTS_UP: Readonly<Record<Barrier, string>> = { trap: "ขึงสายสิญจน์กั้นประตู", firewall: "ตั้ง Firewall กั้นประตู" };
 
 const isPart = (kind: Part | Item): kind is Part => kind === "usb" || kind === "lan";
 
@@ -32,6 +37,8 @@ export interface NextAction {
   busy: boolean;
   /** The thing that E would take. */
   offers: string;
+  /** The gate where a click would put up what they carry. */
+  gate: string;
 }
 
 interface ActionsProps {
@@ -54,7 +61,7 @@ interface ActionsProps {
 
 /**
  * Everything that E does apart from boxes: it helps others up or kills them, picks things up, begins with a server, gets into a closet
- * or opens it as the ghost, uses the lifts, and pushes a way out open. G lays things down. It has to run after the boxes, which let go
+ * or opens it as the ghost, uses the lifts, and pushes a way out open. G lays things down, and a click puts something up at a gate. It has to run after the boxes, which let go
  * of the player in every frame.
  */
 export function Actions({ session, hiding, roster, controls, next, searches, boxes, racks, repair, eyes, hint, bar, choice }: ActionsProps) {
@@ -64,10 +71,12 @@ export function Actions({ session, hiding, roster, controls, next, searches, box
     tends: undefined as { id: string; errand: Errand } | undefined,
     /** What they stand still for, since when, and which way they look meanwhile. */
     doing: "" as Doing, began: 0, facing: 0,
-    /** They walk up to a way out or a closet, and begin with it there. */
+    /** They walk up to a way out, a closet or a gate, and begin with it there. */
     goes: undefined as { errand: Errand; doing: Doing; begin: () => void } | undefined,
     /** Their closet has made a noise. */
     creaked: false,
+    /** Until when the page says that they have to be at a gate. */
+    saysUntil: 0,
   }));
 
   useEffect(() => {
@@ -95,7 +104,7 @@ export function Actions({ session, hiding, roster, controls, next, searches, box
   useFrame(({ camera }) => {
     const { self, other, pressed, drops, tends } = now;
     now.pressed = now.drops = false;
-    next.offers = "";
+    next.offers = next.gate = "";
     const time = performance.now();
     const me = roster.find(({ isSelf }) => isSelf);
     const doing = me?.doing ?? "";
@@ -152,6 +161,24 @@ export function Actions({ session, hiding, roster, controls, next, searches, box
     }
 
     if (drops && survives) session.drop();
+    const barrier = survives && me.item && isBarrier(me.item) ? me.item : undefined;
+    const gate = barrier && gateAt(GATES, self);
+    const isFree = gate !== undefined && session.isGateFree(gate);
+    if (gate && isFree) next.gate = gate.id;
+    // Everything else is used where they stand, see `Survivor`.
+    if (barrier && controls.current?.takeStrike()) {
+      if (gate && isFree) {
+        const { place, facing } = placeAtGate(gate, self);
+        now.goes = { errand: new Errand(place, facing, time, session.asks), doing: barrier === "trap" ? "ties" : "lights", begin: () => void session.useItem() };
+        next.busy = true;
+        return hint.current?.hide();
+      }
+      if (!gate) now.saysUntil = time + SAYS;
+    }
+    if (time < now.saysUntil && !gate && !pressed) {
+      next.busy = false;
+      return hint.current?.show("", "ต้องวางที่จุดกั้น มองหาประตูที่มีหลักสองข้าง");
+    }
     const fallen = roster.find(({ id }) => session.canTend(id));
     const exit = survives && session.finale ? exitAt(IT_BUILDING.data, self) : undefined;
     const isOpen = exit !== undefined && session.waysOut.has(exit.id);
@@ -206,7 +233,8 @@ export function Actions({ session, hiding, roster, controls, next, searches, box
         if (!pressed) return;
         session.drop();
         session.take(second[0]);
-      } else hint.current?.hide();
+      } else if (barrier && gate) hint.current?.show(isFree ? CLICK : "", isFree ? PUTS_UP[barrier] : "ประตูนี้ถูกกั้นอยู่แล้ว");
+      else hint.current?.hide();
     }
   });
 

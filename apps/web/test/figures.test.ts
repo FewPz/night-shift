@@ -177,13 +177,13 @@ test("a skirt covers the raised knee of whoever kneels at a box", async () => {
   }
 });
 
-test("tied hair does not fly over the head of whoever has laid a trap and gets up", async () => {
+test("tied hair does not fly over the head of whoever has put a firewall down and gets up", async () => {
   const { group, bones } = (await bonesOf("student"))();
   const [gait, ground, hair] = [new Gait(bones, 0), new Ground(), tiedHair(bones)];
   const hands = { L: new Hand(bones, "L"), R: new Hand(bones, "R") };
   const hand = new InHand(bones, hands, () => ({ group: new Group(), shine: () => {} }) as unknown as ThingView, undefined);
   for (let frame = 0; frame < 180; frame++) {
-    if (frame === 60) hand.use("trap");
+    if (frame === 60) hand.use("firewall");
     gait.crouches = hand.low;
     gait.update({ speed: 0, forward: 0, side: 0, turn: 0 }, group, undefined, frame / 60, 1 / 60);
     hand.update(true, group, frame / 60, 1 / 60);
