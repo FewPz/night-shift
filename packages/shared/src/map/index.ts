@@ -7,6 +7,7 @@ import type { MapData } from "./types";
 export * from "./compile";
 export * from "./doors";
 export * from "./fixtures";
+export * from "./footprints";
 export * from "./gates";
 export * from "./screens";
 export * from "./types";

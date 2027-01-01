@@ -270,5 +270,7 @@ door of the lobby and the right one of floor 3 never open: they are dark, and ti
 2. Run `bun run --filter @night-shift/shared test`. It walks through the whole building with the
    physics of the game and fails if a room, rack, box or exit cannot be reached, or if a large room
    has fewer than two ways out.
+   Tables with chairs, and a few other things, are in the way only where something of them stands.
+   `footprints.json` has their outlines, and `bun run footprints` makes it from their models.
 3. Run `bun run light`. The light is worked out in advance, and the app refuses to show a building
    that its light was not made for.

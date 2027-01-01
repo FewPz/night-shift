@@ -1,7 +1,8 @@
 import type { Box, RoomLayout, Vec3 } from "../movement/layout";
 import type { MovementWorld } from "../movement/movement-world";
 import { doorsOf } from "./doors";
-import { FIXTURES } from "./fixtures";
+import { FIXTURES, type FixtureKind } from "./fixtures";
+import { FOOTPRINTS, type Footprint } from "./footprints";
 import type {
   BoxKind,
   Closet,
@@ -87,7 +88,7 @@ export function compileMap(data: MapData): CompiledMap {
   const closets = data.closets.map(({ at, turn }) => turnedBox(at, [CLOSET_SIZE.width, CLOSET_SIZE.height, CLOSET_SIZE.depth], turn));
   const boxes: Box[] = [];
   const hulls: Vec3[][] = [];
-  for (const solid of [...data.fixtures.flatMap(fixtureSolids), ...searched, ...closets]) {
+  for (const solid of [...furnitureSolids(data.fixtures), ...searched, ...closets]) {
     if (Array.isArray(solid)) hulls.push(solid);
     else boxes.push(solid);
   }
@@ -228,9 +229,37 @@ function curtainCorners({ points, y, h }: CurtainWall): Vec3[][] {
   });
 }
 
-function fixtureSolids(fixture: Fixture): (Box | Vec3[])[] {
-  const { size, solid } = FIXTURES[fixture.kind];
-  return solid ? places(fixture).map((at) => turnedBox(at, size, fixture.turn ?? 0)) : [];
+/** Whether something is the one that `at` picks out from the others of its kind. */
+export const isSamePlace = (at: Point2, [x, , z]: Point3): boolean => Math.hypot(x - at[0], z - at[1]) < 0.05;
+
+function furnitureSolids(fixtures: readonly Fixture[]): (Box | Vec3[])[] {
+  const counts = new Map<FixtureKind, number>();
+  return fixtures.flatMap((fixture) => {
+    const { kind, turn = 0 } = fixture;
+    const { size, solid } = FIXTURES[kind];
+    if (!solid) return [];
+    const shape = FOOTPRINTS[kind];
+    return places(fixture).flatMap((at) => {
+      if (!shape) return [turnedBox(at, size, turn)];
+      // They take turns in the same order as what the web app draws.
+      const count = counts.get(kind) ?? 0;
+      counts.set(kind, count + 1);
+      const parts = shape.odd?.find((other) => isSamePlace(other.at, at))?.parts ?? shape.variants[count % shape.variants.length]!;
+      return parts.map((part) => turnedPrism(at, part, turn));
+    });
+  });
+}
+
+// Whole millimetres, because the last digits of a turned corner differ between JavaScript engines.
+const millimetres = (value: number) => Math.round(value * 1000) / 1000;
+
+/** The corners of something that goes straight up from its footprint. */
+function turnedPrism([x, y, z]: Point3, { top, corners }: Footprint, turn: number): Vec3[] {
+  const angle = (turn * Math.PI) / 180;
+  const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+  return corners.flatMap(([right, front]) =>
+    [y, y + top].map((height) => ({ x: millimetres(x + right * cos + front * sin), y: height, z: millimetres(z - right * sin + front * cos) })),
+  );
 }
 
 /** A box for quarter turns, which are the cheapest to collide with, and corners for the rest. */
@@ -240,8 +269,6 @@ function turnedBox([x, y, z]: Point3, [w, h, d]: readonly [number, number, numbe
     return { center: { x, y: y + h / 2, z }, size: { x: sizeX, y: h, z: sizeZ } };
   }
   const angle = (turn * Math.PI) / 180;
-  // Whole millimetres, because the last digits of these differ between JavaScript engines.
-  const millimetres = (value: number) => Math.round(value * 1000) / 1000;
   return [-w / 2, w / 2].flatMap((right) =>
     [-d / 2, d / 2].flatMap((front) =>
       [y, y + h].map((height) => ({
