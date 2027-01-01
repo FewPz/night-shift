@@ -223,6 +223,31 @@ describe("the map file", () => {
   });
 });
 
+describe("the furniture", () => {
+  test("lets people through between tables, chairs and what stands beside them", () => {
+    const ways: Record<string, readonly [Point3, readonly (readonly [number, number])[]]> = {
+      "lab 306, between desk and window": [[8.35, 8.7, 36.2], [[8, 37.4], [7.6, 38.3]]],
+      "316, past the ends of the desks": [[3.2, 8.7, 5.95], [[4.25, 6.1], [5.5, 5.95]]],
+      "pb1, past the box": [[29, 4.8, 36.7], [[30, 37.4], [31, 36.8]]],
+      "pb4, around the corner of the table": [[32, 8.7, 14.9], [[33, 15.5], [33.4, 16.6]]],
+      "m03, behind the desks": [[2.5, 1.2, 49.2], [[4.2, 49.2], [6, 49.2]]],
+      "m22, past the box": [[32.2, 1.2, 47.7], [[32.9, 47.1], [33.4, 46.4]]],
+      "inter, between table and shelf": [[0.6, 4.8, 11.9], [[1.5, 12.6], [3.9, 12.6]]],
+      "atrium, between the tables": [[18, 1.2, 37.4], [[19.6, 37.4], [21.2, 37.4]]],
+      "m04, behind the desk of the teacher": [[6.6, 1.2, 39.45], [[7.25, 39.6], [7.7, 40.3]]],
+      "common room, between the counters": [[3.15, 0, 1.2], [[3.15, 2], [3.15, 3]]],
+      "lobby, between the sofas": [[26.85, 0, 17.8], [[26.85, 18.6], [26.6, 19.4]]],
+    };
+    const slow = Object.entries(ways).filter(([, [from, to]]) => {
+      const there = run(from, to, 4).time;
+      const last = to.at(-1)!;
+      const back = run([last[0], from[1], last[1]], [...to.slice(0, -1).reverse(), [from[0], from[2]]], 4).time;
+      return Math.max(there, back) >= 4;
+    });
+    expect(slow.map(([name]) => name)).toEqual([]);
+  });
+});
+
 describe("the boxes that players search", () => {
   /** The ids of the boxes for which something is not as it should be. */
   const boxesWhere = (wrong: (box: SearchSpot, size: readonly [w: number, h: number, d: number]) => boolean) =>

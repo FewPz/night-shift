@@ -27,6 +27,7 @@
     "test": "bun run --parallel --no-exit-on-error --filter '*' test",
     "textures": "bun art/src/build.ts",
     "figures": "bun art/src/figures.ts",
+    "footprints": "bun art/src/footprints.ts",
     "light": "bun art/src/light.ts",
     "ink": "bun art/src/ink.ts",
     "sounds": "bun art/src/sounds.ts",

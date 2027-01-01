@@ -320,7 +320,7 @@
     { "at": [21.2, 40], "r": 0.4, "y": 1.2, "h": 7.2, "m": "orange" }
   ],
   "fixtures": [
-    { "kind": "displayCounter", "at": [1.9, 1.9], "y": 0 },
+    { "kind": "displayCounter", "at": [1.8, 1.9], "y": 0 },
     { "kind": "displayCounter", "at": [4, 2.6], "y": 0, "turn": 90 },
     { "kind": "posterStand", "at": [0.75, 3.6], "y": 0, "turn": 90 },
     { "kind": "posterStand", "at": [2.4, 4.3], "y": 0, "turn": 180 },
@@ -395,7 +395,7 @@
     { "kind": "linkedChairs", "at": [32.4, 25], "y": 0, "turn": -81 },
     { "kind": "closedFireDoor", "at": [33.4, 27.2], "y": 0, "turn": 270 },
     { "kind": "sofa", "at": [25.6, 18.5], "y": 0 },
-    { "kind": "sofa", "at": [27.6, 19.6], "y": 0, "turn": 270 },
+    { "kind": "sofa", "at": [27.7, 19.6], "y": 0, "turn": 270 },
     { "kind": "ottoman", "at": [25.1, 20.1], "y": 0, "turn": 12 },
     { "kind": "ottoman", "at": [26.2, 20.5], "y": 0, "turn": -20 },
     { "kind": "digitalBoard", "at": [30.5, 23.5], "y": 0, "turn": 270 },
@@ -423,7 +423,7 @@
     { "kind": "wallAc", "at": [0.1, 32], "y": 1.2, "turn": 90 },
 
     { "kind": "lectureDesk", "at": [2.3, 42.4], "y": 1.2, "repeat": { "nx": 2, "dx": 3.75, "nz": 3, "dz": 2.05 } },
-    { "kind": "teacherDesk", "at": [6.2, 40.3], "y": 1.2 },
+    { "kind": "teacherDesk", "at": [6.05, 40.3], "y": 1.2 },
     { "kind": "whiteboard", "at": [2.9, 39.1], "y": 1.2 },
     { "kind": "projectorScreen", "at": [5.4, 39.1], "y": 1.2 },
     { "kind": "projector", "at": [5.4, 42.6], "y": 4.46 },
@@ -455,7 +455,7 @@
     { "kind": "vent", "at": [3, 41.5], "y": 4.46, "repeat": { "nx": 2, "dx": 3.4, "nz": 4, "dz": 4.4 } },
     { "kind": "vent", "at": [28, 32.5], "y": 4.46, "repeat": { "nx": 2, "dx": 3.4, "nz": 6, "dz": 4.4 } },
 
-    { "kind": "darkTable", "at": [19.6, 35.9], "y": 1.2, "turn": 90, "repeat": { "nz": 2, "dz": 3 } },
+    { "kind": "darkTable", "at": [19.6, 35.7], "y": 1.2, "turn": 90, "repeat": { "nz": 2, "dz": 3.4 } },
     { "kind": "displayCase", "at": [16.3, 38.2], "y": 1.2, "turn": 90 },
     { "kind": "mailShelf", "at": [18.2, 42.7], "y": 1.2, "turn": 180 },
     { "kind": "noticeStand", "at": [19.8, 42.6], "y": 1.2, "turn": 180 },
@@ -1037,7 +1037,7 @@
     { "id": "atrium", "at": [16.6, 1.2, 42.25], "facing": "north" },
     { "id": "inter", "at": [0.7, 4.8, 13.25], "facing": "north" },
     { "id": "lab-203", "at": [0.8, 4.8, 57.25], "facing": "north" },
-    { "id": "room-209", "at": [7, 4.8, 19.25], "facing": "north" },
+    { "id": "room-209", "at": [7.4, 4.8, 19.25], "facing": "north" },
     { "id": "pb2", "at": [26.42, 4.8, 57.25], "facing": "north" },
 
     { "id": "lab-306", "at": [2.4, 8.7, 42.25], "facing": "north" },
@@ -1062,7 +1062,7 @@
     { "id": "north-corridor", "kind": "general", "at": [11.45, 0, 6], "turn": 266 },
     { "id": "lifts", "kind": "general", "at": [14, 0, 29.55], "turn": 176 },
     { "id": "m23", "kind": "general", "at": [33.46, 1.2, 37.5], "turn": 274 },
-    { "id": "m03", "kind": "general", "at": [4.25, 1.2, 49.05], "turn": 356 },
+    { "id": "m03", "kind": "general", "at": [3.2, 1.2, 57.45], "turn": 182 },
     { "id": "m22", "kind": "general", "at": [33.45, 1.2, 47.75], "turn": 271 },
     { "id": "m15", "kind": "general", "at": [12.75, 1.2, 45.95], "turn": 180 },
     { "id": "m05", "kind": "general", "at": [0.55, 1.2, 30.75], "turn": 93 },
@@ -1072,7 +1072,7 @@
     { "id": "pb1", "kind": "general", "at": [30, 4.8, 36.55], "turn": 2 },
     { "id": "lab-205", "kind": "general", "at": [0.55, 4.8, 42.25], "turn": 93 },
     { "id": "lab-308", "kind": "general", "at": [0.55, 8.7, 28.75], "turn": 93 },
-    { "id": "room-316", "kind": "general", "at": [4.25, 8.7, 5.75], "turn": 356 },
+    { "id": "room-316", "kind": "general", "at": [7.5, 8.7, 5.7], "turn": 2 },
     { "id": "room-322", "kind": "general", "at": [21.45, 8.7, 42.5], "turn": 273 },
     { "id": "room-332", "kind": "general", "at": [33.25, 8.7, 40.2], "turn": 182 },
     { "id": "pb4", "kind": "general", "at": [33.45, 8.7, 14.75], "turn": 271 },

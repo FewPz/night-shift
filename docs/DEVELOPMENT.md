@@ -32,8 +32,8 @@ Each app answers `GET /health`.
 - `bun run e2e`: plays the game with five browsers. Starts `bun run dev` if it is not running,
   and uses the installed Edge (`E2E_BROWSER=chrome` for Chrome). `E2E_URL` tests a game that runs
   somewhere else. Everybody in it is a guest, so a game that runs already needs `LOGIN_REQUIRED=false`
-- `bun run textures`, `bun run figures`, `bun run light`, `bun run ink`, `bun run sounds`: build
-  what the game shows and plays, see below
+- `bun run textures`, `bun run figures`, `bun run footprints`, `bun run light`, `bun run ink`,
+  `bun run sounds`: build what the game shows and plays, see below
 
 ## Playing with anybody
 
@@ -137,6 +137,7 @@ The results of these commands are in git, so nobody needs to run them just to st
 | --- | --- | --- |
 | `bun run textures [name …]` | `apps/web/src/assets/textures` | surfaces, stains and signs in `art/src` |
 | `bun run figures [name …] [quick]` | `apps/web/src/assets/figures` | people, boxes and items in `art/src/figure` |
+| `bun run footprints` | `packages/shared/src/map/footprints.json` | the models of tables and chairs, which players collide with as they are drawn |
 | `bun run light [quick]` | `apps/web/src/assets/light` | the map, or anything in `apps/web/src/game/building` that moves, adds or removes geometry or lamps |
 | `bun run ink [name …]` | `apps/web/src/assets/hud` and `intro` | the drawings of the HUD and of the comic before a match in `art/src/ink`, or the figures that they show |
 | `bun run sounds [name …]` | `apps/web/src/assets/sounds` | the cuts of the recordings in `art/src/sounds.ts` |

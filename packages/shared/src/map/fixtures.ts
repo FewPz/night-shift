@@ -9,7 +9,8 @@ const hanging = (width: number, height: number, depth: number) =>
 /**
  * Everything that furnishes the building, with the space it takes up when its front faces
  * south. Chairs are part of the table they belong to, so that rooms keep clear lanes to run
- * through. The web app has a model for each kind.
+ * through. The web app has a model for each kind. Where that leaves much of the space free,
+ * `footprints.json` tells what of it is in the way.
  */
 export const FIXTURES = {
   // Seating

@@ -1,4 +1,4 @@
-import { FIXTURES, type FixtureKind, type MapData, places, TURNS } from "@night-shift/shared/map";
+import { FIXTURES, type FixtureKind, isSamePlace, type MapData, places, TURNS } from "@night-shift/shared/map";
 import { type Finish, PARTS } from "../finishes";
 import type { Lamp } from "../lamps";
 import { LEAF } from "../leaves";
@@ -25,7 +25,7 @@ import { tables } from "./tables";
  * the wall, on the height of the floor, and what hangs from a ceiling starts there.
  */
 export type Models = Partial<Record<FixtureKind, Spec>>;
-interface Spec {
+export interface Spec {
   variants?: number;
   build: (mesh: MeshWriter, random: () => number, variant?: number) => void;
   /** What it lights up by itself, such as a screen. */
@@ -42,10 +42,13 @@ interface Glow {
 }
 type Shining = Omit<Glow, "zone"> & { zone: number };
 
-const MODELS: Models = {
+export const MODELS: Models = {
   ...seating, ...hall, ...fittings, ...outdoors, ...tables, ...storage, ...rooms, ...leisure, ...stage, ...heaps,
   openRack: { variants: 3, build: openRack },
 };
+
+/** What makes the numbers for one of the `variants`, the same every time. */
+export const luckOf = (kind: FixtureKind, variant: number): (() => number) => randomFrom(variant * 97 + kind.length * 13 + 7);
 
 /** Things whose `y` is the ceiling that they hang from. */
 const FROM_CEILING = new Set<FixtureKind>(["projector", "ceilingAc", "vent", "roundSpeaker", "exitSign", "spotRow", "timberSlats"]);
@@ -78,11 +81,11 @@ export function placeFurniture(data: MapData, mesh: MeshWriter): Lamp[] {
       const count = counts.get(kind) ?? 0;
       counts.set(kind, count + 1);
       const variant = count % variants;
-      const own = odd.findIndex(({ at: [x, z] }) => Math.hypot(at[0] - x, at[2] - z) < 0.05);
+      const own = odd.findIndex((other) => isSamePlace(other.at, at));
       const key = own < 0 ? `${kind} ${variant}` : `${kind} odd ${own}`;
       let model = made.get(key);
       if (!model) {
-        model = MeshWriter.model((part) => (odd[own]?.build ?? build)(part, randomFrom(variant * 97 + kind.length * 13 + 7), variant));
+        model = MeshWriter.model((part) => (odd[own]?.build ?? build)(part, luckOf(kind, variant), variant));
         made.set(key, model);
       }
       place(model, at, turn, lights.map((light) => ({ ...light, zone: zones[light.zone] })), FROM_CEILING.has(kind), FLAT.has(kind));
