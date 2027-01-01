@@ -31,6 +31,8 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
+      # Until then everybody only sees a countdown. Empty, the game is open.
+      OPENS_AT: ${OPENS_AT:-}
 
   api:
     <<: *service

@@ -52,6 +52,12 @@ The last line has to say `login: google, discord, and nobody plays without it`.
   Discord are down. The log says `login: google, discord` then, without the rest.
 - Caddy hands `/api/auth/` on with its whole path, because the companies send people back there.
 
+## Opening at a certain time
+
+`OPENS_AT=2027-01-05T18:00:00+07:00` in `deploy/.env` sends every page to a countdown at `/soon` until then, from the next `up -d web` on.
+Behind it runs the teaser, `apps/web/src/soon/teaser.mp4`, over and over. The game opens by itself. Empty or without the line, it is open. The api and the game server do not know about it, so a page that
+was open before goes on working until somebody loads it again.
+
 ## Afterwards
 
 ```sh
