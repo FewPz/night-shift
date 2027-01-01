@@ -1,4 +1,4 @@
-import { bloodOf, FULL_HEALTH, PARTS, type RackNeed, RACKS_NEEDED } from "@night-shift/shared";
+import { bloodOf, EXITS_FOR_THE_LAST, FULL_HEALTH, PARTS, type RackNeed, RACKS_NEEDED } from "@night-shift/shared";
 import { IT_BUILDING, roomAt, toVec3 } from "@night-shift/shared/map";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import frame from "../../assets/hud/frame.webp";
@@ -52,7 +52,7 @@ export function MatchHud({ session, faces }: { session: MatchSession; faces: Rea
         )}
         <Connection session={session} />
       </div>
-      <News role={self.role} running={running} />
+      <News self={self} running={running} isLast={session.waysOut.size > 0 && !session.finale} />
     </>
   );
 }
@@ -192,16 +192,18 @@ function Message({ children }: { children: ReactNode }) {
   );
 }
 
-/** Says that the match has begun, and which server runs again. `running` has the ids of their racks. */
-function News({ role, running }: { role: RosterEntry["role"]; running: readonly string[] }) {
-  const [old, setOld] = useState(false);
+/** Says that the match has begun, which server runs again, and that ways out have opened for the last survivor. `running` has the ids of their racks. */
+function News({ self: { role, life }, running, isLast }: { self: RosterEntry; running: readonly string[]; isLast: boolean }) {
+  const [news, setNews] = useState("");
+  useEffect(() => setNews(serverNews(running, role) ?? (role === "ghost" ? "คุณคือเวรดึก อย่าให้ใครออกไปได้" : "เกมเริ่มแล้ว ระวังเวรดึก")), [running.length]);
   useEffect(() => {
-    setOld(false);
-    const timer = setTimeout(() => setOld(true), NEWS_MS);
+    if (isLast) setNews(role === "ghost" ? "เหลือเหยื่อคนเดียว มีประตูหนีเปิดแล้ว" : life === "up" ? `เหลือคุณคนเดียว ประตูหนีเปิดให้ ${EXITS_FOR_THE_LAST} จุด` : "เหลือรอดคนเดียว ประตูหนีเปิดแล้ว");
+  }, [isLast]);
+  useEffect(() => {
+    const timer = setTimeout(() => setNews(""), NEWS_MS);
     return () => clearTimeout(timer);
-  }, [running.length]);
-  if (old) return null;
-  return <p role="status" className="match-news">{serverNews(running, role) ?? (role === "ghost" ? "คุณคือเวรดึก อย่าให้ใครออกไปได้" : "เกมเริ่มแล้ว ระวังเวรดึก")}</p>;
+  }, [news]);
+  return news && <p role="status" className="match-news">{news}</p>;
 }
 
 /** What everybody hears about the last server that was brought back, if there is one. */

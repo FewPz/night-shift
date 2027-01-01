@@ -168,7 +168,7 @@ export const MatchState = schema(
     emerges: t.boolean().default(false),
     /** By their ids on the map. */
     lifts: t.map(LiftState),
-    /** The ids of those ways out that can be opened. They are drawn when the finale begins, so that no page knows them before. */
+    /** The ids of those ways out that can be opened. They are drawn when they open, so that no page knows them before. */
     waysOut: t.map("boolean"),
   },
   "MatchState",

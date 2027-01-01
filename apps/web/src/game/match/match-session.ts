@@ -338,13 +338,13 @@ export class MatchSession {
     return this.self?.player.sees ?? false;
   }
 
-  /** Enough servers run: the lights are red, and whoever pushes one of the `waysOut` open is free. */
+  /** Enough servers run: the lights are red, and the last of the `waysOut` are open. */
   get finale(): boolean {
     return isFinale(this.room.state);
   }
 
-  /** The ids of those ways out that can be opened. There are none before the finale. */
-  get waysOut(): Pick<MatchState["waysOut"], "has"> {
+  /** The ids of those ways out that can be opened. Before the finale there are only some for the last survivor. */
+  get waysOut(): Pick<MatchState["waysOut"], "has" | "size"> {
     return this.room.state.waysOut;
   }
 
@@ -671,6 +671,8 @@ export class MatchSession {
       detachMatch,
       callbacks.onAdd("cards", refresh, false),
       callbacks.onRemove("cards", refresh),
+      callbacks.onAdd("waysOut", refresh, false),
+      callbacks.onRemove("waysOut", refresh),
       callbacks.listen("startsIn", (startsIn) => this.publish({ startsIn })),
       callbacks.onAdd("racks", watchRack),
       callbacks.onRemove("racks", forgetRack),

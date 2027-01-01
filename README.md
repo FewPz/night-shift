@@ -11,7 +11,7 @@ One player is the ghost, and the other four are students. A match lasts up to 15
 1. **Search.** Boxes all over the building hold what the students need. The red ones hold something to fight with, to flee with or to eat. The blue ones hold USB drives and LAN cables, but their lids jam: miss the key, and the ghost learns where you are.
 2. **Repair.** Bring a server back with a USB drive, then a LAN cable, then commands typed against the clock, alone or with up to two friends. Four servers stand at other places in every match, and three of them have to run again.
 3. **Bring back whoever has died.** Their body falls apart, and their student card is left for two minutes. A friend who takes it to one of the nine large screens can restore them there, once for everybody. The ghost hears that.
-4. **Get out, or fight back.** The lights turn red, three of the seven exits open and the ghost gets faster. Which ones they are is chance. Escaping is worth a little. Defeating the ghost is worth a lot, and the more servers run, the more it can be hurt.
+4. **Get out, or fight back.** The lights turn red, three of the seven exits open and the ghost gets faster. Which ones they are is chance. If only one student is left and nobody can be brought back, two exits open before that. Escaping is worth a little. Defeating the ghost is worth a lot, and the more servers run, the more it can be hurt.
 
 The ghost, **เวรดึก**, has a screen for a face, network cables growing out of it and the blade of a paper cutter in its hand. It hunts the students and turns the building against them. Whoever is struck runs faster for a moment, and can still get away. The fourth blow kills. They can hide from it in closets, or crawl through a hole that is too low for it.
 

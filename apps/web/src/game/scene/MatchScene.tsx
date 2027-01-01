@@ -161,7 +161,7 @@ interface MatchSceneProps {
   arrives: boolean;
   /** The scene that tells how the match has ended. As long as it is shown nobody else is there. */
   ending: Playing | undefined;
-  /** The ways out are open. */
+  /** Enough servers run. */
   finale: boolean;
   page: MatchPage;
   /** All files are there, and the graphics card gets ready. */
@@ -264,7 +264,7 @@ function Scene({ session, roster, waits, arrives, ending, finale, page, onLoaded
         ? <Heads session={session} roster={roster} names={page.names} />
         : <Actions session={session} hiding={hiding} roster={roster} controls={controls} next={next} searches={isSearching} boxes={boxes} racks={racks} repair={repair} eyes={sight.eyes} hint={page.hint} bar={page.bar} />}
       {role === "ghost" && !ending && <Alarms session={session} boxes={boxes} racks={racks} eyes={sight.eyes} alarms={page.alarms} />}
-      {role === "survivor" && !isOut(self?.life) && finale && !ending && <WaysOut session={session} eyes={sight.eyes} marks={page.alarms} />}
+      {role === "survivor" && !isOut(self?.life) && session.waysOut.size > 0 && !ending && <WaysOut session={session} eyes={sight.eyes} marks={page.alarms} />}
       {!waits && !arrives && !ending && !(role === "survivor" && isOut(self?.life)) && <CardMarks session={session} roster={roster} eyes={sight.eyes} marks={page.marks} />}
       <primitive object={ghost.group as Object3D} />
       <Shroud session={session} player={ending ? undefined : hidden} />

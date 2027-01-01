@@ -1,6 +1,6 @@
-import { DOING_MS, EXITS_PER_MATCH, ATTACK, GHOST_FALLS_MS, KILL, RACKS_NEEDED, SCORES } from "@night-shift/shared";
+import { DOING_MS, EXITS_FOR_THE_LAST, EXITS_PER_MATCH, ATTACK, GHOST_FALLS_MS, KILL, RACKS_NEEDED, SCORES } from "@night-shift/shared";
 import { IT_BUILDING } from "@night-shift/shared/map";
-import { ClientMessage, type MatchResult, type MatchState, type PlayerState, ServerMessage } from "@night-shift/shared/net";
+import { CardState, ClientMessage, type MatchResult, type MatchState, type PlayerState, ServerMessage } from "@night-shift/shared/net";
 import { matchMaker } from "colyseus";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { gather, getReady, startGameServer } from "./setup";
@@ -78,6 +78,43 @@ test("whoever stands at a way out for long enough is out, once enough servers ru
   await expect.poll(() => rooms[1]!.state.phase).toBe("waiting");
   expect(state.waysOut.size).toBe(0);
   expect(rooms[1]!.state.players.get(rooms[1]!.sessionId)!.life).toBe("up");
+});
+
+test("two ways out open for the last one of several as soon as nobody can be brought back, and a third one with the last server", async () => {
+  const { rooms, results, state, ghost, people: [first, second] } = await play(2);
+  repair(state, 1);
+  await wait(150);
+  expect(state.waysOut.size).toBe(0);
+  // As long as the ghost is busy with somebody, and as long as their card is there, they can still come back.
+  ghost.victim = rooms[2]!.sessionId;
+  second!.life = "dead";
+  await wait(150);
+  expect(state.waysOut.size).toBe(0);
+  state.cards.set(rooms[2]!.sessionId, new CardState());
+  ghost.victim = "";
+  await wait(150);
+  expect(state.waysOut.size).toBe(0);
+  state.cards.clear();
+  await expect.poll(() => rooms[1]!.state.waysOut.size).toBe(EXITS_FOR_THE_LAST);
+  const [early] = waysOut(state);
+  repair(state, RACKS_NEEDED);
+  await expect.poll(() => state.waysOut.size).toBe(EXITS_PER_MATCH);
+  const [open] = waysOut(state);
+  expect(open).toEqual(expect.arrayContaining(early));
+  expect(new Set(open.map(({ id, stair }) => stair ?? id)).size).toBe(EXITS_PER_MATCH);
+  // They are enough to get out, whatever the servers do.
+  repair(state, 1);
+  goTo(first!, early[0]!.at);
+  rooms[1]!.send(ClientMessage.Escape);
+  await expect.poll(() => outcome(results), { timeout: DOING_MS.escapes + 1000 }).toEqual([["escaped", [["up", SCORES.kill], ["escaped", SCORES.escape], ["dead", 0]]]]);
+  await expect.poll(() => state.waysOut.size).toBe(0);
+});
+
+test("no way out opens by itself for somebody who was alone from the beginning", async () => {
+  const { state } = await play(1);
+  repair(state, RACKS_NEEDED - 1);
+  await wait(300);
+  expect(state.waysOut.size).toBe(0);
 });
 
 test("nobody waits for the dead when the others are out", async () => {

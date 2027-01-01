@@ -20,7 +20,7 @@ const LABELLED = 0.29;
 /** How bright the light over a cable is for those whom it does not catch, and over a free gate for whoever carries something for it, up to so many metres away. */
 const [WARNS, INVITES, AFAR] = [0.4, 0.75, 16];
 /**
- * The light over the open ways out in the finale: its colour, how high it is and half its width, in metres. It leads people
+ * The light over the open ways out: its colour, how high it is and half its width, in metres. It leads people
  * there, and is not in front of their eyes any more when they stand at the door.
  */
 const WAY_OUT = { color: new Color("#4dff8e"), high: 3.4, wide: 0.55, from: 8, near: 3, left: 0.12 };
@@ -72,7 +72,8 @@ export function Items({ session, survives, boxes, loose, flames, gates, gateWork
       if (bright > 0) loose.beams.add(gate, colorOf("trap"), bright);
     }
     flames.update(fires, clock.elapsedTime, Math.min(delta, 0.1));
-    for (const { id, at: [x, y, z] } of IT_BUILDING.data.exits) {
+    // The ghost is not shown which ones are open for the last survivor.
+    if (survives || session.finale) for (const { id, at: [x, y, z] } of IT_BUILDING.data.exits) {
       if (!waysOut.has(id)) continue;
       const bright = MathUtils.lerp(WAY_OUT.left, 1, MathUtils.smoothstep(camera.position.distanceTo(spot.set(x, y + 1.2, z)), WAY_OUT.near, WAY_OUT.from));
       loose.beams.add({ x, y, z }, WAY_OUT.color, bright, WAY_OUT.high, WAY_OUT.wide);

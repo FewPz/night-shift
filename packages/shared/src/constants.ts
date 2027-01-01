@@ -19,6 +19,8 @@ export const MATCH_TIME_LIMIT_SECONDS = 15 * 60;
 
 /** So many of the ways out can be opened in a match. Chance picks them once enough servers run, and nobody knows them before. */
 export const EXITS_PER_MATCH = 3;
+/** So many of them open before that once only one survivor is left, and nobody can be brought back any more. */
+export const EXITS_FOR_THE_LAST = 2;
 
 export const SERVER_TICK_RATE = 30;
 export const STATE_PATCH_RATE = 20;

@@ -43,6 +43,15 @@ export const runningRacks = ({ racks }: MatchState): number => [...racks.values(
 /** Enough of them run: the lights are red, the ways out are open, and the ghost is faster. */
 export const isFinale = (state: MatchState): boolean => state.phase === "playing" && runningRacks(state) >= RACKS_NEEDED;
 
+/**
+ * Only one survivor is left of several, without a card that could bring somebody back, and too few servers run. Some of the ways out
+ * open for them. Whether there were several when the match began only the server knows.
+ */
+export const isLastStand = (state: MatchState): boolean => {
+  const people = [...state.players.values()];
+  return state.phase === "playing" && !isFinale(state) && state.cards.size === 0 && !people.some(({ victim }) => victim !== "") && people.filter(({ role, life }) => role === "survivor" && life === "up").length === 1;
+};
+
 /** Whether nobody is in a closet, or about to get into it or out of it, or opens it. */
 export const isClosetFree = ({ players }: MatchState, closetId: string): boolean => ![...players.values()].some(({ closet }) => closet === closetId);
 

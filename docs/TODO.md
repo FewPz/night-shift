@@ -179,6 +179,10 @@ After the items:
 - [x] Finale at 3 racks: red light, ghost 10 % faster, and three of the seven exits open. Chance says
       which ones, and their chains fall. Survivors see them through walls, and everybody sees how much is
       left of the ghost. Whoever pushes an exit for 3 s is out
+- [x] The last survivor still has a chance: if a match began with at least two of them, only one is alive, no card
+      is left that could bring somebody back, and fewer than three racks run, two exits open by chance. The
+      last one sees them through walls, and the ghost only gets to know that some are open. There is no red
+      light, and the ghost is not faster. If the third rack runs after that, one more opens
 - [x] Whoever has died can be brought back once in a match. Their body falls apart into pixels, and a glowing
       student card stays for 120 s. Survivors see through walls where it is, and the ghost only while nobody
       carries it. Whoever takes it with E has it in their hand, so that they cannot strike, lays it down

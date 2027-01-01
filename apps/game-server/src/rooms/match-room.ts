@@ -1,5 +1,7 @@
 import {
   COUNTDOWN_MS,
+  EXITS_FOR_THE_LAST,
+  EXITS_PER_MATCH,
   FULL_HEALTH,
   INTRO_MS,
   isBarrier,
@@ -27,6 +29,7 @@ import {
   isBusy,
   isFinale,
   isHeld,
+  isLastStand,
   JoinError,
   type JoinOptions,
   type MatchResult,
@@ -342,9 +345,17 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
     /** Somebody at a way out begins to push it open. */
     private escape(sessionId: string) {
       const player = this.state.players.get(sessionId);
-      if (player?.role !== "survivor" || this.fights.isBeaten || !isFinale(this.state) || isHeld(this.state, player) || isBusy(player)) return;
+      if (player?.role !== "survivor" || this.fights.isBeaten || isHeld(this.state, player) || isBusy(player)) return;
       const exit = exitAt(IT_BUILDING.data, player);
       if (exit && this.state.waysOut.has(exit.id)) this.doings.begin(sessionId, "escapes", performance.now());
+    }
+
+    /** Unchains the ways out, all of them in the finale, and some for the last survivor of several. */
+    private openWaysOut() {
+      const { waysOut } = this.state;
+      const isAlone = isLastStand(this.state) && !this.fights.isBeaten && [...this.cast.values()].filter(({ role }) => role === "survivor").length > 1;
+      const most = isFinale(this.state) ? EXITS_PER_MATCH : isAlone ? EXITS_FOR_THE_LAST : 0;
+      if (waysOut.size < most) for (const id of drawWaysOut(most - waysOut.size, [...waysOut.keys()])) waysOut.set(id, true);
     }
 
     /** Finds out whom the ghost sees. */
@@ -368,7 +379,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       this.cards.update(now);
       this.doings.update(now);
       this.closets.update(now);
-      if (this.state.waysOut.size === 0 && isFinale(this.state)) for (const id of drawWaysOut()) this.state.waysOut.set(id, true);
+      this.openWaysOut();
       this.movement.lockOnly(this.state.lockedDoor);
       this.movement.standOnly(this.state.racks);
       this.look();

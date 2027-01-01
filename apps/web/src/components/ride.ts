@@ -1,4 +1,4 @@
-import { CLOSET, EXITS_PER_MATCH, FRIGHT, PERKS, RECOVERY } from "@night-shift/shared";
+import { CLOSET, EXITS_FOR_THE_LAST, EXITS_PER_MATCH, FRIGHT, PERKS, RECOVERY } from "@night-shift/shared";
 import { IT_BUILDING } from "@night-shift/shared/map";
 import type { FileCount } from "../lib/files-loaded";
 
@@ -44,6 +44,7 @@ export const TIPS: readonly string[] = [
   "เซิร์ฟเวอร์ต้องเสียบ USB ก่อน แล้วจึงต่อสายแลน",
   "ช่องที่กำแพงต้องย่อตัวมุด เวรดึกมุดตามไม่ได้",
   `ทางออกมี ${IT_BUILDING.data.exits.length} จุด แต่ละเกมสุ่มเปิดแค่ ${EXITS_PER_MATCH} จุด`,
+  `เหลือรอดคนเดียวและกู้ใครไม่ได้แล้ว ประตูหนีจะเปิดเอง ${EXITS_FOR_THE_LAST} จุด`,
   "จอไหนกะพริบ เวรดึกกำลังจะออกมาจากจอนั้น",
   "ลิฟต์ขวาไปชั้น 1 กับ 2 ลิฟต์ซ้ายไปชั้น 2 กับ 3",
   "เลือดหมดคือตายทันที ไม่มีใครพยุงขึ้นมาได้",

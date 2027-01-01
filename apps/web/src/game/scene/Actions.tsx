@@ -164,7 +164,7 @@ export function Actions({ session, hiding, roster, controls, next, searches, box
       next.busy = false;
       return hint.current?.show("", "ต้องวางที่จุดกั้น มองหาประตูที่มีหลักสองข้าง");
     }
-    const exit = survives && session.finale ? exitAt(IT_BUILDING.data, self) : undefined;
+    const exit = survives && session.waysOut.size > 0 ? exitAt(IT_BUILDING.data, self) : undefined;
     const isOpen = exit !== undefined && session.waysOut.has(exit.id);
     // The nearest one first, so that they can choose between two that lie side by side.
     const farTo = ({ x, z }: Omit<Pose, "yaw">) => Math.hypot(x - self.x, z - self.z);
