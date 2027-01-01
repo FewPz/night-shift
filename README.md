@@ -73,7 +73,7 @@ bun install
 bun run dev
 ```
 
-Then open <http://localhost:3000>. To see several players on one computer, open the room in different browsers or in a private window. A match needs two of them, and begins five seconds after everybody in the room is ready. Everything else is in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) puts it on a server.
+Then open <http://localhost:3000>. The first file there, ปรับแต่ง, is a form for what you wear and what you are good at, and every room uses it. To see several players on one computer, open the room in different browsers or in a private window. A match needs two of them, and begins five seconds after everybody in the room is ready. Everything else is in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) puts it on a server.
 
 ## How it is built
 

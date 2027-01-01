@@ -34,6 +34,11 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 - [x] Building with textures, light, haze, signs and decay
 - [x] Models: student, ghost, both kinds of boxes
 - [x] Main menu, third-person view, torch
+- [x] One scene behind the launch page and the binder, which goes on while somebody turns the pages
+- [x] A form in the binder to choose clothes and what somebody is good at, before they are in a room. As the
+      ghost it lists what the ghost can do
+- [ ] Connect "เล่นเลย" with the quick match: `findMatch` in `apps/web/src/components/Menu.tsx`. Until then it
+      opens a new room
 - [x] Searching boxes with bar, checks and the alarm for the ghost (brought forward from phase 4)
 - [x] Drawn whiteboards and floor plan, finer decay, trees and grass outside
 - [x] What floats and falls: dust that only light shows, mist over the floor, drops of water and blood,
