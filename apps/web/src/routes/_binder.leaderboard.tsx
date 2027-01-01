@@ -21,7 +21,7 @@ function LeaderboardPage() {
   if (top.length === 0)
     return (
       <Sheet title={TITLE}>
-        <Remark text="ยังไม่มีใครเข้าเวรจบสักคืน อันดับ 1 ยังว่างอยู่" />
+        <Remark text="เริ่มนับคะแนนใหม่แล้ว อันดับ 1 ยังว่างอยู่" />
       </Sheet>
     );
   return (
@@ -30,7 +30,7 @@ function LeaderboardPage() {
         text={
           self
             ? `คุณอยู่อันดับ\u00a0${self.rank} คะแนนรวม\u00a0${self.score.toLocaleString("th")}`
-            : "คุณยังไม่มีอันดับ เข้าเวรให้จบสักคืนก่อน"
+            : "คุณยังไม่มีอันดับ เข้าเวรอีกสักคืนก่อน"
         }
       />
       <table aria-label={TITLE} className="filled-in">

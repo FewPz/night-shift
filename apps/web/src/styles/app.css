@@ -2239,6 +2239,10 @@
     width: min(34rem, 100vw - 1.5rem);
     /* Five players are more than a low window has room for. */
     overflow: auto;
+
+    @variant max-sm {
+      padding-right: 1rem;
+    }
   }
   /* A printed table that somebody has filled in with a pen. */
   .filled-in {
@@ -2293,8 +2297,55 @@
     }
   }
   .filled-in [data-role="ghost"] :is(th, td),
-  .filled-in [data-life="dead"] td:nth-child(2) {
+  .filled-in:not(.marks) [data-life="dead"] td:nth-child(2),
+  .marks [data-life="dead"] small {
     color: var(--color-red-pen);
+  }
+  /* The columns of both sides stand below each other. */
+  .marks {
+    table-layout: fixed;
+    margin-block: 0.4rem 0.7rem;
+  }
+  .marks th:first-child {
+    width: 30%;
+
+    @variant sm {
+      width: 33%;
+    }
+  }
+  .marks :is(th, td):not(:first-child, :last-child) {
+    padding-right: 0;
+    text-align: center;
+  }
+  .marks thead th:not(:first-child) {
+    font-size: 0.76em;
+    font-weight: 400;
+    white-space: nowrap;
+
+    @variant sm {
+      font-size: 0.85em;
+    }
+  }
+  .marks tbody td {
+    font-variant-numeric: tabular-nums;
+  }
+  /* Nobody gets more, so the pen has gone around it. */
+  .marks [data-full] {
+    position: relative;
+  }
+  .marks [data-full]::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 2.35em;
+    height: 1.7em;
+    background: currentColor;
+    mask: url("../assets/ui/circled.svg") center / 100% 100% no-repeat;
+    transform: translate(-50%, -50%);
+  }
+  .marks-note {
+    margin-bottom: 0.9rem;
+    font-size: 0.8em;
   }
 
   /* The files of the night shift: sheets like that in a binder, in front of the picture of the launch page. */

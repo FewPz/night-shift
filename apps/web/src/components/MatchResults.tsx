@@ -1,8 +1,9 @@
-import type { KeptLife, MatchEnd, Role } from "@night-shift/shared";
+import { hasWon, type KeptLife, KINDS, type MatchEnd, MOST_OF_A_KIND, type Role } from "@night-shift/shared";
 import type { MatchResult } from "@night-shift/shared/net";
 import { useId } from "react";
 import type { MatchSession } from "../game/match/match-session";
 import { ROLE_TEXT } from "../lib/role-text";
+import { KIND_TEXT } from "../lib/score-text";
 
 export const END_TEXT: Readonly<Record<MatchEnd, string>> = {
   "ghost-left": "เวรดึกหายไป เกมนี้ถูกยกเลิก",
@@ -11,16 +12,15 @@ export const END_TEXT: Readonly<Record<MatchEnd, string>> = {
   "all-dead": "ไม่มีใครรอด เวรดึกชนะ",
   "time-up": "หมดเวลา",
 };
-type Result = MatchResult["players"][number];
 /** What became of somebody, also in matches of earlier rules. */
 export const fateOf = ({ role, life }: { role: Role; life: KeptLife }, end: MatchEnd): string => {
   if (role === "ghost") return end === "ghost-beaten" ? "ถูกกำจัด" : end === "ghost-left" ? "หายไป" : "ยังเข้าเวรอยู่";
   return { up: "ยังอยู่ในตึก", down: "ล้มอยู่ในตึก", dead: "ตาย", escaped: "หนีออกไปได้" }[life];
 };
-/** The side that won comes first, and on it whoever has the most. */
-const inOrder = (players: readonly Result[]): Result[] => {
-  const best = (side: Role) => Math.max(0, ...players.filter(({ role }) => role === side).map(({ score }) => score));
-  return [...players].sort((a, b) => (a.role === b.role ? b.score - a.score : best(b.role) - best(a.role)));
+/** Both sides, with whoever has the most at the top of theirs. Survivors come first if anybody of them has won. */
+const sidesOf = ({ end, players }: MatchResult) => {
+  const sides = (["survivor", "ghost"] as const).map((role) => ({ role, cast: players.filter((player) => player.role === role).sort((a, b) => b.score - a.score) }));
+  return sides[0]!.cast.some((player) => hasWon(player, end)) ? sides : sides.reverse();
 };
 
 /** Closing it before it leaves the page gives the focus back. */
@@ -35,28 +35,35 @@ export function MatchResults({ session, result, onClose: close }: { session: Mat
   return (
     <dialog ref={showDialog} aria-labelledby={`${id}-title`} onCancel={close} className="form results paper">
       <h2 id={`${id}-title`} className="form-title">{END_TEXT[result.end]}</h2>
-      <table className="filled-in">
-        <thead>
-          <tr>
-            <th scope="col">ชื่อ</th>
-            <th scope="col">ผล</th>
-            <th scope="col">คะแนน</th>
-          </tr>
-        </thead>
-        <tbody>
-          {inOrder(result.players).map((player) => (
-            <tr key={player.id} data-role={player.role} data-life={player.life}>
-              <th scope="row">
-                {player.name}
-                {player.id === session.selfId && " (คุณ)"}
-                <small>{ROLE_TEXT[player.role]}</small>
-              </th>
-              <td>{fateOf(player, result.end)}</td>
-              <td>{player.score}</td>
+      {sidesOf(result).map(({ role, cast }) => (
+        <table key={role} className="filled-in marks">
+          <thead>
+            <tr>
+              <th scope="col">{ROLE_TEXT[role]}</th>
+              {KINDS[role].map((kind) => (
+                <th key={kind} scope="col">{KIND_TEXT[kind]}</th>
+              ))}
+              <th scope="col">รวม</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {cast.map((player) => (
+              <tr key={player.id} data-role={role} data-life={player.life}>
+                <th scope="row">
+                  {player.name}
+                  {player.id === session.selfId && " (คุณ)"}
+                  <small>{fateOf(player, result.end)}</small>
+                </th>
+                {player.parts.map((part, i) => (
+                  <td key={i} data-full={part === MOST_OF_A_KIND || undefined}>{part || "–"}</td>
+                ))}
+                <td>{player.score}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ))}
+      <p className="marks-note">ช่องละไม่เกิน {MOST_OF_A_KIND} คะแนน</p>
       <div className="form-actions">
         {/* A dialog gives the focus to whatever comes first. */}
         <button type="button" onClick={close} className="stamp order-1">

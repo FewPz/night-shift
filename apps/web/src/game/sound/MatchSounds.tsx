@@ -1,4 +1,4 @@
-import { type Item, isInSight, SIGHT } from "@night-shift/shared";
+import { hasWon, type Item, isInSight, SIGHT } from "@night-shift/shared";
 import { IT_BUILDING, toVec3 } from "@night-shift/shared/map";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
@@ -115,8 +115,8 @@ export function MatchSounds({ session, roster, waits, ending, own, repair, racks
         const { mixer } = speakers;
         if (!mixer || result.end === "ghost-left") return;
         now.happenings.end(mixer, session.getSnapshot().roster, result);
-        const score = result.players.find(({ id }) => id === session.selfId)?.score ?? 0;
-        now.verdict = { sound: score > 0 ? "won" : "lost", from: performance.now() / 1000 + (sceneOf(result) ? BEGINS : ENDS) };
+        const self = result.players.find(({ id }) => id === session.selfId);
+        now.verdict = { sound: self && hasWon(self, result.end) ? "won" : "lost", from: performance.now() / 1000 + (sceneOf(result) ? BEGINS : ENDS) };
       }),
     ];
     return () => {

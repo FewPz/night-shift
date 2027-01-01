@@ -194,9 +194,10 @@ After the items:
       nothing. The 120 s stand still meanwhile. The friend crawls out of the screen with 50 health and without
       anything. A card does not keep a match going in which nobody is left, and whoever leaves the room
       leaves none. All numbers are in `packages/shared/src/recovery.ts` and `DOING_MS`
-- [x] Escaping: small but certain score. Defeating the ghost: large score. 200 for an escape, 1000 for
-      everybody who is still in when the ghost is beaten, and 300 for the ghost for every time that it kills
-      a survivor, also if a friend brings them back
+- [x] Scores in four kinds for each side, at most 100 each: what somebody has done for the way out, how long
+      the ghost was after them, what they did with items and what they did for the others, and for the ghost
+      chasing, killing, tricks that find somebody and repairs that it has undone. Whoever loses keeps what
+      they have earned. `packages/shared/src/score.ts` has every number and what counts for it
 - [x] End when the ghost is dead, or when every survivor has escaped or died
 - [x] Results screen
 - [x] Tests: damage formula and every way to end a match
@@ -212,6 +213,9 @@ fall, but its doors do not swing open.
 - [x] `matchId` keeps a match from being counted twice. Pages can never send a score
 - [x] Statistics, match history and leaderboard in the api
 - [x] Pages for profile and leaderboard
+- [x] The four kinds of score and the kills are kept with every match. Matches from before have another
+      scale: they stay in the history and count as nights, but total, best night and leaderboard only know
+      matches with the four kinds
 - [x] Tests: counting once, cancelled matches, an api that is away, every number of the statistics
 - [ ] Look at it and approve the phase
 
