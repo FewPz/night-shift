@@ -12,6 +12,13 @@ Everything in this project is either our own work or free to use. A new source n
 
 The layout of the building follows a public virtual tour and its escape plans, see [MAP.md](MAP.md). No picture, logo or face from the tour is used.
 
+## Inspired by
+
+- The building of the School of Information Technology at King Mongkut's Institute of Technology Ladkrabang (KMITL).
+- 4v1 horror games, above all Home Sweet Home : Online and Dead by Daylight.
+
+Night Shift is an independent work. It is not made, sponsored or endorsed by the school or by the owners of these games. All names and trademarks belong to their owners.
+
 ## Textures
 
 The files in `apps/web/src/assets/textures` and on the figures are made by our own tools from these scans. They are changed and mixed, and the scans themselves are not in this repository. `art/poly-haven.json` and `art/src/sources.ts` hold the addresses, `art/sources.lock.json` the checksums.

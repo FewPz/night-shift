@@ -93,3 +93,9 @@ Browsers only send what a player wants to do. The game server decides what reall
 The models, signs and stains are our own. The textures are made from CC0 scans by Poly Haven and ambientCG. The music and most sounds are made in code, and the rest is cut from CC0 recordings by Nox Sound. The typefaces are under the Open Font License. [CREDITS.md](CREDITS.md) lists all of them, and [MAP.md](MAP.md) describes the building.
 
 The ghost, the people, the notices and the events in the game are made up.
+
+### Inspired by
+
+The building of the School of Information Technology at KMITL, and 4v1 horror games such as Home Sweet Home : Online and Dead by Daylight. Night Shift is an independent work. It is not made, sponsored or endorsed by the school or by the owners of these games, and all names and trademarks belong to their owners.
+
+> **ภาษาไทย:** เวรดึกได้แรงบันดาลใจจากตึกคณะเทคโนโลยีสารสนเทศ สจล. และเกมแนว 4 ต่อ 1 อย่าง Home Sweet Home : Online และ Dead by Daylight เกมนี้เป็นผลงานอิสระ ไม่ได้จัดทำ สนับสนุน หรือรับรองโดยคณะหรือเจ้าของเกมดังกล่าว ชื่อและเครื่องหมายการค้าเป็นของเจ้าของแต่ละราย
