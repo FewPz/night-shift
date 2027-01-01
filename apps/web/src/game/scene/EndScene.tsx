@@ -1,4 +1,4 @@
-import { GRIP, type Look } from "@night-shift/shared";
+import { KILL, type Look } from "@night-shift/shared";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useState } from "react";
 import { type Object3D, Vector3 } from "three";
@@ -76,9 +76,9 @@ function Last({ playing, cast, ghost }: { playing: Playing; cast: Cast; ghost: N
   const [person] = useState(() => cast.survivor(playing.look, LAST));
   const [motion] = useState(newMotion);
   useEffect(() => {
-    toSet("caught", [0, 0, -GRIP.far], person.group.position);
+    toSet("caught", [0, 0, -KILL.far], person.group.position);
     person.group.rotation.y = SETS.caught.yaw + Math.PI;
-    person.life = "down";
+    person.life = "dead";
     return () => {
       ghost.neck = undefined;
       person.leave();
@@ -89,7 +89,6 @@ function Last({ playing, cast, ghost }: { playing: Playing; cast: Cast; ghost: N
     person.lost = 1;
     person.held = held;
     ghost.neck = person.neck;
-    if (!held) person.life = "dead";
     person.update(motion, clock.elapsedTime, Math.min(delta, 0.1));
   });
   return (

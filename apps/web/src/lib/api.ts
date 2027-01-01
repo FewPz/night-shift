@@ -61,5 +61,8 @@ export const fetchLeaderboard = () => unwrap(api.leaderboard.get());
 
 export const createRoom = () => unwrap(api.rooms.post());
 
+/** A room with others who want to play with anybody. A place is kept there for a moment. */
+export const quickMatch = () => unwrap(api["quick-match"].post());
+
 export const requestJoinToken = (code: string) =>
   unwrap(api.rooms({ code })["join-token"].post());

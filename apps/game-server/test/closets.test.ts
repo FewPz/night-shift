@@ -1,4 +1,4 @@
-import { ATTACK, CLOSET, DOING_MS, FULL_HEALTH, GRIP } from "@night-shift/shared";
+import { ATTACK, CLOSET, DOING_MS, FULL_HEALTH, KILL } from "@night-shift/shared";
 import { IT_BUILDING, placeAtCloset } from "@night-shift/shared/map";
 import { isBusy, isHeld, MatchState, PlayerState } from "@night-shift/shared/net";
 import { beforeEach, describe, expect, test } from "vitest";
@@ -46,7 +46,7 @@ beforeEach(() => {
     closets.stop(id);
   };
   doings = new Doings(state, (id, what) => what !== "eats" && what !== "escapes" && closets.done(id, what, now));
-  fights = new Fights(state, { isOpen: () => true, isVisible: () => true, interrupt, bury: () => {} });
+  fights = new Fights(state, { isOpen: () => true, isVisible: () => true, interrupt, bury: () => {}, earn: () => {} });
   closets = new Closets(state, {
     begin: (id, what, at) => doings.begin(id, what, at),
     pullOut: (by, id, at) => fights.pullOut(by, id, at),
@@ -117,7 +117,7 @@ describe("somebody who hides in a closet", () => {
   test("has to stand in front of it, on their feet, and with their hands free", () => {
     for (const wrong of [undefined, null, 3, "nowhere", other.id]) closets.use("first", wrong, now);
     expect(first.closet).toBe("");
-    for (const change of [{ stun: 1 }, { searching: "lobby" }, { life: "down" }] as const) {
+    for (const change of [{ stun: 1 }, { searching: "lobby" }, { life: "dead" }] as const) {
       const before = { stun: first.stun, searching: first.searching, life: first.life };
       Object.assign(first, change);
       use("first");
@@ -184,14 +184,14 @@ describe("the ghost at a closet", () => {
     expect([ghost.closet, ghost.doing]).toEqual(["", ""]);
   });
 
-  test("gets hold of whoever cannot take any more", () => {
+  test("kills whoever cannot take any more", () => {
     first.health = CLOSET.damage;
     hide("first");
     use("ghost");
     pass(DOING_MS.opens);
-    expect([first.life, ghost.helping]).toEqual(["down", "first"]);
-    pass(GRIP.lasts + 50);
-    expect(ghost.helping).toBe("");
+    expect([first.life, ghost.victim]).toEqual(["dead", "first"]);
+    pass(KILL.ms + 50);
+    expect(ghost.victim).toBe("");
   });
 
   test("finds nobody in an empty one, or in another one", () => {

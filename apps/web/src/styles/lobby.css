@@ -1,0 +1,346 @@
+@reference "./app.css";
+
+@layer components {
+  /* Before a match: everybody stands in the scene, and beside them is the list on which they say that they are ready. */
+  .lobby {
+    --list-left: clamp(0.75rem, 2.6vw, 4rem);
+    --list-wide: clamp(23rem, 30vw, 31rem);
+    position: absolute;
+    inset: 0;
+    /* Names may go beyond the page, which must not scroll to them. */
+    overflow: clip;
+    background:
+      linear-gradient(90deg, #050708d0, #05070880 28%, #05070800 42%),
+      linear-gradient(0deg, #050708e0 2%, #05070800 18%),
+      linear-gradient(180deg, #050708b0, #05070800 20%);
+    color: #ece6d2;
+  }
+  .lobby > :not(.duty-list, .role-switch, .lobby-settings) {
+    text-shadow: 0 0 0.6em #000, 0 1px 2px #000;
+  }
+  .lobby .hud-connection {
+    right: var(--edge);
+    left: auto;
+    font-size: 0.8em;
+  }
+  /* Only who is who. All else about them is on the list. */
+  .lobby-names li {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: grid;
+    justify-content: center;
+    width: 0;
+  }
+  .lobby-names span {
+    font-weight: 700;
+    white-space: nowrap;
+    translate: 0 -100%;
+  }
+  /* Between five people there is not more room. The list has the whole name. */
+  @media (max-width: 64rem) {
+    .lobby-names span {
+      overflow: hidden;
+      width: max-content;
+      max-width: 7em;
+      line-height: 1.75;
+      text-overflow: ellipsis;
+    }
+  }
+  @media (max-width: 40rem) {
+    .lobby-names span {
+      max-width: 5.5em;
+      font-size: 0.85em;
+    }
+  }
+  .lobby-names li[data-self] {
+    color: var(--color-marker);
+  }
+  .lobby-names li[data-away] {
+    opacity: 0.55;
+  }
+  /* In the middle of what the sheet leaves free. It is as high without the time, so that nobody moves when that begins. */
+  .lobby-top {
+    position: absolute;
+    top: 1rem;
+    left: calc(50% + (var(--list-left) + var(--list-wide)) / 2);
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    min-height: 7em;
+    translate: -50% 0;
+    font-size: 1.2em;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .lobby-count {
+    font-size: 3.4em;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+    line-height: 1.2;
+  }
+  .lobby-more {
+    position: absolute;
+    top: 0.6rem;
+    right: 1.5rem;
+    min-height: 2.75rem;
+    color: #d9d6c6;
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+  }
+  .lobby-settings {
+    position: absolute;
+    z-index: 2;
+    top: 3.6rem;
+    right: var(--edge);
+    display: grid;
+    gap: 1.2em;
+    width: min(34em, 100vw - 2 * var(--edge));
+    max-height: calc(100dvh - 4.4rem);
+    padding: 1.3em;
+    overflow-y: auto;
+    box-shadow: 0 0.6em 1.6em #000a;
+  }
+  .lobby-settings .keys {
+    position: static;
+    display: grid;
+    gap: 0;
+    color: inherit;
+    text-shadow: none;
+  }
+  .lobby-settings .keys div {
+    padding-block: 0.12em;
+    border-bottom: 1px solid #1a1a1a40;
+  }
+  .lobby .role-switch {
+    right: var(--edge);
+    left: auto;
+    translate: none;
+  }
+
+  .duty-list {
+    position: absolute;
+    top: clamp(0.9rem, 4vh, 3rem);
+    left: var(--list-left);
+    width: var(--list-wide);
+    max-height: calc(100dvh - 1.5rem);
+    min-height: 0;
+    padding: 1.1rem 1.4rem 1.1rem 3rem;
+    overflow: auto;
+    font-size: 1rem;
+    transform: rotate(-0.5deg);
+  }
+  .duty-list .form-title {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    font-size: 1.45rem;
+  }
+  .duty-list .form-title small {
+    font-size: 0.9rem;
+    font-weight: 400;
+  }
+  .duty-room {
+    display: flex;
+    align-items: baseline;
+    gap: 0.7rem;
+    padding-top: 0.35rem;
+    border-bottom: 1px solid #1a1a1a66;
+  }
+  .duty-room b {
+    flex: 1;
+    color: var(--color-pen);
+    font-family: var(--font-pen);
+    font-size: 1.35rem;
+    font-weight: 400;
+    letter-spacing: 0.1em;
+    line-height: 1.5;
+  }
+  .duty-room button {
+    min-height: 2.75rem;
+    margin-block: -0.6rem;
+    font-size: 0.9rem;
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+  }
+  .duty-list li {
+    display: grid;
+    grid-template-columns: 1.35rem 1fr auto;
+    gap: 0.7rem;
+    align-items: center;
+    min-height: 2.35rem;
+    margin-inline: -0.35rem;
+    padding-inline: 0.35rem;
+    border-bottom: 1px solid #1a1a1a66;
+  }
+  .duty-list li b {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-pen);
+    font-family: var(--font-pen);
+    font-size: 1.25rem;
+    font-weight: 400;
+    line-height: 1.75;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .duty-list li small {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.86rem;
+    white-space: nowrap;
+  }
+  .duty-list li .perk-icon {
+    width: 1.25rem;
+    stroke-width: 3.4;
+  }
+  .duty-list li[data-self] {
+    background: linear-gradient(#0000 6%, #f3dc5a99 6% 92%, #0000 92%);
+  }
+  .duty-list li[data-role="ghost"] :is(b, small) {
+    color: var(--color-red-pen);
+  }
+  .duty-list li[data-role="ghost"] svg {
+    stroke: var(--color-red-pen);
+  }
+  .duty-list li[data-away] :is(b, small) {
+    opacity: 0.6;
+  }
+  .duty-list li[data-empty] {
+    color: #1a1a1a99;
+  }
+  .duty-list li[data-empty] .tick-box {
+    border-color: #1a1a1a55;
+  }
+  /* The pen goes over the box at that moment. */
+  .duty-list .tick-box svg {
+    animation: pen-tick 0.3s ease-out;
+  }
+  @keyframes pen-tick {
+    from {
+      clip-path: inset(-20% 100% -20% 0);
+    }
+  }
+  .duty-list .form-actions {
+    margin-top: 0.7rem;
+  }
+
+  /* A low window has no room for the headline. */
+  @media (max-height: 36rem) {
+    .lobby {
+      --list-wide: 22.5rem;
+    }
+    .duty-list {
+      top: 0.75rem;
+      padding-block: 0.5rem 0.7rem;
+    }
+    .duty-list .form-title {
+      @apply sr-only;
+    }
+    .duty-list li {
+      min-height: 2.1rem;
+    }
+    .duty-list .perks {
+      margin-top: 0.5rem;
+    }
+    .duty-list .form-actions {
+      margin-top: 0.4rem;
+    }
+    .lobby-top {
+      min-height: 6em;
+    }
+  }
+  /* Telephones on their side: what a perk does can be read under ปรับแต่ง. */
+  @media (max-height: 27rem) {
+    .duty-list li {
+      min-height: 1.75rem;
+    }
+    .duty-list li b {
+      font-size: 1.1rem;
+      line-height: 1.6;
+    }
+    .duty-list :is(.perks legend, .perk-does) {
+      @apply sr-only;
+    }
+  }
+  /* And the smallest of them have only a little room beside it. */
+  @media (max-width: 46rem) and (max-height: 27rem) and (min-aspect-ratio: 6/5) {
+    .lobby .role-switch {
+      width: 20em;
+      font-size: 0.85em;
+    }
+    .lobby-top {
+      font-size: 1em;
+    }
+    .lobby .slide-caption {
+      @apply sr-only;
+    }
+    .lobby .slide {
+      margin-left: 0.42em;
+    }
+  }
+  /* Upright windows have room above the sheet instead of beside it, and the sign is between the two. */
+  @media (max-aspect-ratio: 6/5) {
+    .lobby {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.7rem;
+      padding: 0 0.75rem 0.75rem;
+      background:
+        linear-gradient(0deg, #050708e0 22%, #05070800 45%),
+        linear-gradient(180deg, #050708b0, #05070800 16%);
+    }
+    .lobby-top {
+      left: 50%;
+      min-height: 6em;
+    }
+    .duty-list {
+      position: relative;
+      top: auto;
+      left: auto;
+      flex: 0 1 auto;
+      order: 1;
+      width: min(31rem, 100%);
+      padding-left: 2.8rem;
+    }
+    .lobby .role-switch {
+      position: static;
+      flex: none;
+    }
+    .lobby .hud-connection {
+      inset: 0.9rem auto auto 0.75rem;
+    }
+  }
+  /* On a telephone the scene needs every line that says nothing. */
+  @media (max-aspect-ratio: 6/5) and (max-height: 60rem) {
+    .lobby-top {
+      top: 0.7rem;
+      min-height: 4.8em;
+    }
+    .lobby-count {
+      font-size: 2.6em;
+    }
+    .duty-list {
+      padding-block: 0.6rem 0.7rem;
+    }
+    .duty-list .form-title {
+      padding-bottom: 0.1rem;
+      font-size: 1.2rem;
+    }
+    .duty-list li {
+      min-height: 2.1rem;
+    }
+    .duty-list li[data-empty] {
+      display: none;
+    }
+    .duty-list .perks {
+      margin-top: 0.5rem;
+    }
+    .duty-list .form-actions {
+      margin-top: 0.4rem;
+    }
+  }
+}

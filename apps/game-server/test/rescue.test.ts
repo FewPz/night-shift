@@ -1,6 +1,6 @@
 import { RACKS_PER_MATCH, type RepairCommand } from "@night-shift/shared";
-import { IT_BUILDING, placeAtBox, placesAtRack } from "@night-shift/shared/map";
-import { ClientMessage, type MatchState, MoveInput, type RackSpark, type RepairPress, ServerMessage } from "@night-shift/shared/net";
+import { IT_BUILDING, placeAtBox, placesAtRack, SCREENS } from "@night-shift/shared/map";
+import { CardState, ClientMessage, type MatchState, MoveInput, type RackSpark, type RepairPress, ServerMessage } from "@night-shift/shared/net";
 import { matchMaker } from "colyseus";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { gather, getReady, startGameServer } from "./setup";
@@ -79,40 +79,41 @@ test("somebody finds a part, brings a rack back with commands that everybody can
   await watcher.leave();
 }, 30_000);
 
-test("a friend is helped up by whoever gets to them and begins at once, again and again, although their steps come late", async () => {
+test("a friend is brought back by whoever gets to a screen and begins at once, again and again, although their steps come late", async () => {
   const { rooms, roomId } = await gather(server.url, 2);
-  const [ghost, room, lying] = rooms;
+  const [ghost, room, friend] = rooms;
   getReady(rooms);
   await expect.poll(() => room!.state.phase).toBe("playing");
-  const { players } = matchMaker.getLocalRoomById(roomId).state as MatchState;
-  const [helper, friend] = [players.get(room!.sessionId)!, players.get(lying!.sessionId)!];
-  // Nothing stands in the way there. At some of the places where a match begins it would.
-  const [x, y, z] = IT_BUILDING.data.spawns[0]!.at;
-  Object.assign(friend, { life: "down", health: 0, x, y, z });
+  const { players, cards } = matchMaker.getLocalRoomById(roomId).state as MatchState;
+  const carrier = players.get(room!.sessionId)!;
+  cards.set(friend!.sessionId, new CardState());
+  Object.assign(players.get(friend!.sessionId)!, { life: "dead", health: 0 });
+  carrier.card = friend!.sessionId;
+  const { aid } = SCREENS[0]!;
   players.get(ghost!.sessionId)!.x += 1000;
   const input = room!.input({ type: MoveInput });
   let answered = 0;
   room!.onMessage(ServerMessage.Answer, (number: number) => void (answered = number));
-  const isOn = () => room!.state.players.get(room!.sessionId)!.helping;
+  const isOn = () => room!.state.players.get(room!.sessionId)!.doing;
   const asks = async (number: number) => {
     room!.send(ClientMessage.Ask, number);
     await expect.poll(() => answered, { timeout: 3000, interval: 10 }).toBe(number);
   };
   const seen: string[] = [];
   for (let time = 1; time <= 6; time++) {
-    Object.assign(helper, { x: friend.x - 2.4, y: friend.y, z: friend.z, vx: 0, vz: 0 });
+    Object.assign(carrier, { x: aid.x, y: aid.y, z: aid.z + 2.4, vx: 0, vz: 0 });
     // The net held back a second of walking, and all of it comes together with what they do then.
-    Object.assign(input.data, { moveX: 127 });
+    Object.assign(input.data, { moveZ: -127 });
     for (let step = 0; step < 24; step++) input.send();
-    Object.assign(input.data, { moveX: 0 });
+    Object.assign(input.data, { moveZ: 0 });
     for (let step = 0; step < 6; step++) input.send();
-    room!.send(ClientMessage.Help, lying!.sessionId);
+    room!.send(ClientMessage.Recover);
     await asks(time * 2);
     seen.push(isOn());
     // The other way round, they are not held by what is over.
-    room!.send(ClientMessage.StopHelp);
+    room!.send(ClientMessage.StopDoing);
     await asks(time * 2 + 1);
     seen.push(isOn());
   }
-  expect(seen).toEqual(Array.from({ length: 6 }, () => [lying!.sessionId, ""]).flat());
+  expect(seen).toEqual(Array.from({ length: 6 }, () => ["recovers", ""]).flat());
 }, 30_000);

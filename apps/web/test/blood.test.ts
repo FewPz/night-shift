@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { Bone, Group, Vector3 } from "three";
 import { Bleeding, Blood } from "../src/game/figure/blood";
 
-test("the third blow draws blood, which leaves stains where the floor is level, and a pool below whoever lies there", () => {
+test("the third blow draws blood, which leaves stains where the floor is level, and a pool where the last stab lets somebody fall", () => {
   const [blood, group, chest] = [new Blood(), new Group(), new Bone()];
   chest.position.y = 1.2;
   group.add(chest);
@@ -39,8 +39,14 @@ test("the third blow draws blood, which leaves stains where the floor is level, 
   expect(walk(0.5, 0.75)).toHaveLength(0);
 
   walk(0, 0);
-  bleeding.update(1, "down", 1 / 60);
-  bleeding.update(1, "down", 1 / 60);
-  expect(stains()).toHaveLength(1);
-  expect(stains()[0]!.size).toBeGreaterThan(0.3);
+  const pools = () => stains().filter(({ size }) => size > 0.3).length;
+  bleeding.update(1, "dead", 1 / 60, true);
+  bleeding.stab(false);
+  expect(pools()).toBe(0);
+  bleeding.stab(true);
+  expect(pools()).toBe(1);
+  // Nothing more comes out of them once the ghost has let go.
+  const all = stains().length;
+  for (let i = 0; i < 120; i++) bleeding.update(1, "dead", 1 / 60);
+  expect(stains()).toHaveLength(all);
 });

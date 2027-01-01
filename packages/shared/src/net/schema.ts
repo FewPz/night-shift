@@ -54,12 +54,8 @@ export const PlayerState = schema(
     blurred: t.boolean().default(false),
     blocked: t.boolean().default(false),
     exposed: t.boolean().default(false),
-    /** The session id of whom they help up, or hold as the ghost. */
-    helping: t.string().default(""),
-    /** As the ghost, they have decided to kill whom they hold. That begins once they have them, see `GRIP`. */
-    kills: t.boolean().default(false),
-    /** How far somebody on the floor has been helped up, in percent. */
-    helped: t.uint8().default(0),
+    /** As the ghost, the session id of whom they kill, see `KILL`. */
+    victim: t.string().default(""),
     /** The parts that they carry. */
     usb: t.boolean().default(false),
     lan: t.boolean().default(false),
@@ -89,6 +85,8 @@ export const RackState = schema(
     needs: t.string<RackNeed>().default("usb"),
     /** How far it is repaired, in percent. */
     done: t.uint8().default(0),
+    /** The ghost has undone some of that, and nobody has gone on since. */
+    spoiled: t.boolean().default(false),
   },
   "RackState",
 );
@@ -160,7 +158,9 @@ export const MatchState = schema(
     traps: t.map(FireState),
     fires: t.map(FireState),
     phase: t.string<Phase>().default("waiting"),
-    /** Seconds until a match begins, or 0 as long as somebody is not ready. */
+    /** "เล่นเลย" sends strangers here, see `PUBLIC_ROOM`. */
+    isPublic: t.boolean().default(false),
+    /** Seconds until a match begins, or 0 as long as somebody is not ready. In a public room, until whoever is not ready has to go. */
     startsIn: t.uint8().default(0),
     /** Until the match is over, whatever has happened by then. */
     secondsLeft: t.uint16().default(0),
@@ -172,8 +172,10 @@ export const MatchState = schema(
     emerges: t.boolean().default(false),
     /** By their ids on the map. */
     lifts: t.map(LiftState),
-    /** The ids of those ways out that can be opened. They are drawn when the finale begins, so that no page knows them before. */
+    /** The ids of those ways out that can be opened. They are drawn when they open, so that no page knows them before. */
     waysOut: t.map("boolean"),
+    /** Some of them are open for the last survivor. Which ones only survivors are told, see `ServerMessage.WaysOut`. */
+    lastStand: t.boolean().default(false),
   },
   "MatchState",
 );

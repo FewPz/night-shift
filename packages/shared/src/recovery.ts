@@ -4,7 +4,7 @@
 
 export const RECOVERY = {
   /** Milliseconds after which a card goes out, and they are dead for good. They stand still while somebody brings them back. */
-  lasts: 90_000,
+  lasts: 120_000,
   /** What they have of their health then. They carry nothing. */
   health: 50,
 } as const;

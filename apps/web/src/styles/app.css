@@ -73,7 +73,6 @@
     position: relative;
     overflow: hidden;
     height: 100dvh;
-    background: var(--color-night);
     font-size: min(clamp(0.875rem, 0.5rem + 0.55vw, 2rem), 3.1dvh);
     transition:
       --near 1.6s,
@@ -223,13 +222,6 @@
   .sign-large .sign-name {
     padding: 0.42em 0.3em 0.42em 0.35em;
     font-size: 2.4em;
-  }
-  /* The ghost cannot change its clothes, so that sign is missing. The glue is still there. */
-  .empty-slot {
-    background:
-      linear-gradient(94deg, #0000 5%, #4d4a3c66 5.4% 11%, #0000 11.6% 87%, #4d4a3c55 87.4% 93%, #0000 93.5%),
-      #171a1a;
-    box-shadow: inset 0 0.35em 0.6em -0.2em #000;
   }
 
   .slide-caption {
@@ -530,7 +522,6 @@
 
   /* What a player has to know during a match. The pictures are drawn by `bun run ink`. */
   .hud,
-  .choice,
   .action-hint,
   .thing-label,
   .match-news {
@@ -550,13 +541,12 @@
     font-size: clamp(0.65rem, 0.875vw, 1.25rem);
   }
   /* The menu needs the same places. */
-  main:has(> .over-match:not([data-hidden])) > :is(.hud, .choice, .action-hint, .thing-label) {
+  main:has(> .over-match:not([data-hidden])) > :is(.hud, .action-hint, .thing-label) {
     opacity: 0;
   }
   /* Keys are typed on scraps of paper. */
   .hud kbd,
   .opening kbd,
-  .choice kbd,
   .action-hint kbd:not(:empty) {
     display: inline-block;
     min-width: 1.9em;
@@ -1040,9 +1030,6 @@
     line-height: 1.65;
     text-overflow: ellipsis;
   }
-  .hud-team li[data-life="down"] {
-    color: #ff6b5e;
-  }
   .hud-team li[data-life="dead"] .ink {
     filter: grayscale(1) brightness(0.35);
   }
@@ -1109,6 +1096,19 @@
   }
   .hud-servers li[data-needs="nothing"] {
     background-color: #a9ffcb;
+  }
+  /* The ghost has undone some of its repair. It blinks once a second. */
+  .hud-servers li[data-spoiled] {
+    animation: hud-spoiled 1s steps(1) 4;
+    transition: none;
+  }
+  @keyframes hud-spoiled {
+    0% {
+      background-color: #f2403a;
+    }
+    50% {
+      background-color: #ffe9c9;
+    }
   }
   /* The last one is not needed any more. */
   .hud-servers[data-over] li:not([data-needs="nothing"]) {
@@ -1184,234 +1184,6 @@
     text-align: center;
   }
 
-  /* Before a match: everybody stands in the scene, and at the edges is what they need until it begins. */
-  .lobby {
-    position: absolute;
-    inset: 0;
-    /* Names and paint may go beyond the page, which must not scroll to them. */
-    overflow: clip;
-    background:
-      radial-gradient(ellipse 75% 85% at 46% 50%, #0000 50%, #000b 118%),
-      linear-gradient(0deg, #000c, #0000 24%);
-    color: #ece6d2;
-    text-shadow: 0 0 0.6em #000, 0 1px 2px #000;
-  }
-  .lobby .hud-connection {
-    top: 0.6em;
-    bottom: auto;
-    left: var(--edge);
-    font-size: 0.85em;
-  }
-  /* Whoever is ready has a mark over their name, and both are over their head. */
-  .lobby-names {
-    position: absolute;
-    top: 0;
-    left: 0;
-  }
-  .lobby-names li {
-    position: absolute;
-    bottom: 0;
-    display: flex;
-    flex-direction: column-reverse;
-    align-items: center;
-    width: 0;
-    white-space: nowrap;
-  }
-  .lobby-names li[data-self] {
-    color: var(--color-marker);
-  }
-  .lobby-names li[data-away] {
-    opacity: 0.55;
-  }
-  .lobby-name {
-    font-size: 1.15em;
-    font-weight: 700;
-  }
-  .lobby-check {
-    width: 3.2em;
-    aspect-ratio: 8 / 7;
-    background: url("../assets/hud/check.webp") center / 100% 100%;
-    filter: drop-shadow(0 0 0.5em #0009);
-    animation: lobby-check 0.3s ease-out;
-  }
-  @keyframes lobby-check {
-    from {
-      clip-path: inset(0 100% 0 0);
-    }
-  }
-  .lobby-top {
-    position: absolute;
-    top: 1.1em;
-    left: 50%;
-    display: grid;
-    justify-items: center;
-    translate: -50% 0;
-    font-size: 1.1em;
-    font-weight: 700;
-    white-space: nowrap;
-  }
-  .lobby-count {
-    color: #e0202c;
-    font-size: 3.6em;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.04em;
-    line-height: 1.15;
-  }
-  .lobby-role {
-    position: absolute;
-    top: 50%;
-    left: calc(var(--edge) + 1em);
-    display: grid;
-    justify-items: center;
-    width: 8em;
-    text-align: center;
-  }
-  .lobby-role .portrait {
-    width: 5.4em;
-    margin-bottom: 1.6em;
-  }
-  .lobby-role p {
-    font-size: 1.35em;
-    font-weight: 700;
-    white-space: nowrap;
-  }
-  .lobby-role button,
-  .lobby-leave {
-    min-height: 2.75rem;
-    text-decoration: underline;
-    text-decoration-color: #ece6d266;
-    text-underline-offset: 0.35em;
-  }
-  .lobby-role button:disabled {
-    opacity: 0.7;
-    text-decoration: none;
-  }
-  .lobby-leave {
-    position: absolute;
-    bottom: 1.2em;
-    left: var(--edge);
-    display: grid;
-    align-items: center;
-  }
-  /* One stroke of black paint, and a red one between what is on it. */
-  .lobby-strip {
-    position: absolute;
-    bottom: 1em;
-    left: 50%;
-    display: flex;
-    align-items: center;
-    padding: 0.45em 5.5em 0.5em;
-    translate: -50% 0;
-    background: url("../assets/hud/strip.webp") center / 100% 100%;
-    font-weight: 700;
-    white-space: nowrap;
-  }
-  .lobby-strip button {
-    display: flex;
-    align-items: center;
-    gap: 0.9em;
-    min-height: 2.75rem;
-  }
-  .lobby-strip button + button {
-    margin-left: 3.4em;
-  }
-  .lobby-strip button + button::before {
-    content: "";
-    width: 0.28em;
-    height: 2.2em;
-    margin-inline: -2.2em 1em;
-    rotate: 16deg;
-    background: var(--color-blood);
-  }
-  .lobby-strip .room-hint {
-    padding: 0.2em 0.8em;
-    background: #ece6d22b;
-    font-size: 0.9em;
-  }
-  .lobby-settings {
-    position: absolute;
-    bottom: 5.4em;
-    left: 50%;
-    display: grid;
-    gap: 1.2em;
-    width: min(34em, 100vw - 2 * var(--edge));
-    max-height: calc(100dvh - 11em);
-    padding: 1.3em;
-    overflow-y: auto;
-    translate: -50% 0;
-    background: #06090af2;
-  }
-  .lobby-settings .keys {
-    position: static;
-    display: grid;
-  }
-  .lobby-go {
-    position: absolute;
-    right: 0;
-    bottom: 0.4em;
-    display: grid;
-    justify-items: center;
-    font-weight: 700;
-  }
-  /* A blot of paint that goes beyond the page. */
-  .lobby-ready {
-    position: relative;
-    isolation: isolate;
-    padding: 0.55em 1.1em 0.6em 1.5em;
-    font-size: 2.6em;
-    font-weight: 700;
-    line-height: 1.5;
-  }
-  .lobby-ready::before,
-  .intro-stage::before {
-    content: "";
-    position: absolute;
-    inset: 0 -0.6em 0 0;
-    z-index: -1;
-    background: url("../assets/ui/wear.webp") 30% 40% / 34rem, var(--color-blood);
-    background-blend-mode: multiply;
-    mask: url("../assets/hud/strip.webp") center / 100% 100%;
-    transition: background-color 0.2s;
-  }
-  /* The brush was dry before it got to the end. */
-  .intro-stage::before {
-    inset: 0 0 0 -1.2em;
-    mask:
-      url("../assets/hud/strip.webp") center / 100% 100%,
-      linear-gradient(90deg, #000 50%, #0000 96%);
-    mask-composite: intersect;
-  }
-  .lobby-ready[data-ready] {
-    color: #2b2625;
-    text-shadow: none;
-  }
-  .lobby-ready[data-ready]::before {
-    background-color: #d9cfc4;
-  }
-  @media (hover: hover) {
-    .lobby :is(button, a):hover:not(:disabled) {
-      filter: brightness(1.2);
-    }
-  }
-  /* Upright windows have room below everybody instead of beside them. */
-  @media (max-aspect-ratio: 5/4) {
-    .lobby-role {
-      top: auto;
-      bottom: 7em;
-    }
-  }
-  @media (max-width: 44rem) {
-    .lobby-names {
-      font-size: 0.7em;
-    }
-    .lobby-strip {
-      bottom: 9em;
-    }
-    .lobby-role {
-      bottom: 14em;
-    }
-  }
-
   /* The marks for E and Q, while a box is searched. Sprayed like the icon above the box. */
   /*
    * The comic before a match, in front of everything. Each panel is a picture whose edges are cut here, and in front of it the
@@ -1432,23 +1204,29 @@
     background: #000;
     animation: intro-over 0.7s var(--comic) both;
   }
+  /* The sign at the door of the building, in the corner that whoever plays does not stand in front of. */
   .intro-stage {
     position: absolute;
-    bottom: 17vh;
-    left: 0;
-    isolation: isolate;
-    padding: 0.5em 7em 0.55em 1.6em;
-    color: #f4eee0;
-    font-size: clamp(1.4rem, 0.9rem + 1.9vw, 3.4rem);
-    font-weight: 700;
-    line-height: 1.5;
-    white-space: nowrap;
-    text-shadow: 0 0 0.6em #0009, 0 1px 2px #0009;
+    bottom: 1.2em;
+    left: 1.2em;
+    font-size: clamp(0.6rem, 0.977vw, 1.5rem);
     animation: intro-stage 0.9s calc(var(--comic) + 5s) cubic-bezier(0.1, 0.8, 0.2, 1) both;
+  }
+  .intro-stage .sign-field {
+    width: 4.4em;
+  }
+  .intro-stage .sign-name {
+    padding-right: 0.5em;
+    line-height: 1.35;
+  }
+  .intro-stage small {
+    display: block;
+    font-size: 0.5em;
+    font-weight: 400;
   }
   @keyframes intro-stage {
     from {
-      translate: -100% 0;
+      translate: calc(-100% - 1.2em) 0;
     }
   }
   .intro:not([data-phase="intro"]) {
@@ -1892,42 +1670,6 @@
     visibility: hidden;
   }
 
-  /* Everything gets darker while the ghost decides what becomes of whom it holds. The bar is the time that it has for that. */
-  .choice {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    grid-template-columns: auto auto;
-    place-content: end center;
-    place-items: center;
-    gap: 0.8em 1.6em;
-    padding-bottom: 15vh;
-    background: radial-gradient(ellipse 75% 90% at 50% 55%, #04060a40, #04060ac7);
-    font-weight: 700;
-    opacity: 0;
-    transition: opacity 0.2s;
-  }
-  .choice[data-shown] {
-    opacity: 1;
-  }
-  .choice > p {
-    display: flex;
-    align-items: center;
-    gap: 0.6em;
-  }
-  .choice-left {
-    grid-column: 1 / -1;
-    width: min(23em, 70vw);
-    padding: 0.2em 0.55em;
-    background: #060807d9;
-    box-shadow: 0 0 0.5em 0.2em #060807d9;
-  }
-  .choice-left > div {
-    height: 0.32em;
-    background: url("../assets/ui/wear.webp") 30% 40% / 34em, currentColor;
-    background-blend-mode: multiply;
-    transform-origin: left;
-  }
 
   /* A command that has to be typed at a server, a scrap of paper for every key. */
   .command {
@@ -2267,6 +2009,10 @@
     width: min(34rem, 100vw - 1.5rem);
     /* Five players are more than a low window has room for. */
     overflow: auto;
+
+    @variant max-sm {
+      padding-right: 1rem;
+    }
   }
   /* A printed table that somebody has filled in with a pen. */
   .filled-in {
@@ -2321,31 +2067,109 @@
     }
   }
   .filled-in [data-role="ghost"] :is(th, td),
-  .filled-in [data-life="dead"] td:nth-child(2) {
+  .filled-in:not(.marks) [data-life="dead"] td:nth-child(2),
+  .marks [data-life="dead"] small {
     color: var(--color-red-pen);
   }
+  /* The columns of both sides stand below each other. */
+  .marks {
+    table-layout: fixed;
+    margin-block: 0.4rem 0.7rem;
+  }
+  .marks th:first-child {
+    width: 30%;
 
-  /* The files of the night shift: sheets like that in a binder, in front of the picture of the launch page. */
+    @variant sm {
+      width: 33%;
+    }
+  }
+  .marks :is(th, td):not(:first-child, :last-child) {
+    padding-right: 0;
+    text-align: center;
+  }
+  .marks thead th:not(:first-child) {
+    font-size: 0.76em;
+    font-weight: 400;
+    white-space: nowrap;
+
+    @variant sm {
+      font-size: 0.85em;
+    }
+  }
+  .marks tbody td {
+    font-variant-numeric: tabular-nums;
+  }
+  /* Nobody gets more, so the pen has gone around it. */
+  .marks [data-full] {
+    position: relative;
+  }
+  .marks [data-full]::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 2.35em;
+    height: 1.7em;
+    background: currentColor;
+    mask: url("../assets/ui/circled.svg") center / 100% 100% no-repeat;
+    transform: translate(-50%, -50%);
+  }
+  .marks-note {
+    margin-bottom: 0.9rem;
+    font-size: 0.8em;
+  }
+
+  /* The scene behind the launch page and the binder. It is as wide as the window even if a long sheet has a scrollbar. */
+  .night {
+    position: fixed;
+    z-index: -1;
+    inset: 0;
+    width: 100vw;
+  }
+  .night::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, #050708d9 30%, #05070800 62%);
+    opacity: 0;
+    transition: opacity 1s;
+  }
+  .night[data-beside]::after {
+    opacity: 1;
+  }
+  /* The still picture has more on both sides than a page shows. */
+  .night[data-beside] img {
+    object-position: 0 50%;
+  }
+  @media (max-aspect-ratio: 6/5) {
+    .night::after {
+      background: linear-gradient(0deg, #050708d9 45%, #05070800 62%);
+    }
+    .night[data-beside] img {
+      object-position: 50% 50%;
+      translate: 0 -19%;
+    }
+  }
+
+  /* The files of the night shift: sheets like that in a binder, with the scene beside them. */
   .binder {
     display: grid;
     align-content: start;
-    justify-items: center;
+    justify-items: start;
     min-height: 100dvh;
-    padding: 1rem 0.75rem 3rem;
+    padding: 1rem 0.75rem 3rem clamp(0.75rem, 5vw, 7rem);
   }
-  .binder-desk {
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    filter: brightness(0.5) blur(3px);
+  .binder > .sheet {
+    max-width: 42rem;
+
+    @variant lg {
+      width: max(21rem, min(36rem, 46vw));
+    }
   }
   .binder-tabs {
     display: flex;
     gap: 0.35rem;
-    width: 100%;
-    max-width: 42rem;
   }
-  .binder-tabs a {
+  .binder-tabs a:not(.binder-close) {
     display: grid;
     align-items: center;
     min-height: 2.75rem;
@@ -2354,21 +2178,46 @@
     background: #a89c78;
     color: var(--color-print);
   }
-  .binder-tabs a:first-child {
-    margin-right: auto;
-    padding-inline: 0.2rem;
-    background: none;
+  .binder-close {
+    position: absolute;
+    top: 1rem;
+    right: 1.5rem;
+    display: grid;
+    align-items: center;
+    min-height: 2.75rem;
     color: #d9d6c6;
     text-decoration: underline;
+    text-shadow: 0 1px 3px #000;
     text-underline-offset: 0.3em;
-
-    /* In the corner of the window, because the sheets are not equally wide on both pages. */
-    @variant lg {
-      position: absolute;
-      left: 1.5rem;
+  }
+  /* There is no room for the way back beside the tabs, and the screen of the lift shines in the other corner. */
+  @media (max-width: 40rem) {
+    .binder {
+      padding-top: 4.25rem;
+      padding-left: 0.75rem;
+    }
+    .binder-close {
+      right: auto;
+      left: 0.75rem;
     }
   }
-  .binder-tabs a[aria-current] {
+  /* The form is about whoever stands there, so it leaves them in view: beside it, or above it. */
+  .binder:has(> .sheet > .signed) > .sheet {
+    width: max(21rem, min(36rem, 46vw));
+    min-height: 0;
+    padding-bottom: 1.3rem;
+  }
+  @media (max-aspect-ratio: 6/5) {
+    .binder:has(> .sheet > .signed) {
+      justify-items: center;
+      padding-top: 42dvh;
+      padding-left: 0.75rem;
+    }
+    .binder:has(> .sheet > .signed) > :is(.sheet, .binder-tabs) {
+      width: min(36rem, 100%);
+    }
+  }
+  .binder-tabs a:not(.binder-close)[aria-current] {
     background: var(--color-paper);
     font-weight: 700;
   }

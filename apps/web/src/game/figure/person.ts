@@ -15,7 +15,7 @@ import type { LightAround } from "./light-around";
 import type { Figure } from "./load";
 import type { Motion } from "./motion";
 import { OnBack } from "./on-back";
-import { OnDoor, OnFriend } from "./palms";
+import { OnDoor } from "./palms";
 import { Puppet } from "./puppet";
 import { type Line, Stance } from "./stance";
 import { cue } from "../sound/cues";
@@ -35,8 +35,6 @@ export class Person {
   /** What they have both hands on, on one knee or on their feet. */
   kneelsAt: Workable | undefined;
   standsAt: Workable | undefined;
-  /** The friend on the floor whom they help up. */
-  helps: Person | undefined;
   /** They push something open that is right in front of them. This moves a place in the world onto it. */
   pushes: ((at: Vector3) => void) | undefined;
   life: Life = "up";
@@ -73,7 +71,6 @@ export class Person {
   readonly cardInHand: CardInHand;
   private readonly hurt: Hurt;
   private readonly bleeding: Bleeding | undefined;
-  private readonly friend: OnFriend;
   private readonly door: OnDoor;
   private readonly stance: Stance;
   private readonly hands: Hands;
@@ -99,7 +96,7 @@ export class Person {
   ) {
     this.puppet = new Puppet(figure, building, light, REACH);
     this.group = this.puppet.group;
-    [this.friend, this.door] = [new OnFriend(this.group), new OnDoor(this.group)];
+    this.door = new OnDoor(this.group);
     this.gait = new Gait(this.puppet.bones as never, number);
     const hands = (this.hands = { L: new Hand(this.puppet.bones, "L"), R: new Hand(this.puppet.bones, "R") });
     this.kneel = new AtWork(this.puppet.bones, hands, KNEELING);
@@ -148,11 +145,10 @@ export class Person {
 
   update(motion: Motion, seconds: number, delta: number): void {
     this.shown = true;
-    const { friend, door, helps, pushes } = this;
-    friend.seconds = door.seconds = seconds;
-    if (helps) friend.kneelAt(helps);
+    const { door, pushes } = this;
+    door.seconds = seconds;
     if (pushes) door.onto = pushes;
-    const kneelsAt: Workable | undefined = this.kneelsAt ?? (helps && friend);
+    const { kneelsAt } = this;
     const standsAt = this.standsAt ?? (pushes && door);
     this.gait.crouches = this.crouches || this.hand.low;
     this.gait.update(motion, this.group, this.looks, seconds, delta);
@@ -183,7 +179,7 @@ export class Person {
     if (this.knelt > 0.5) this.gait.settle(this.group);
     const { lost } = this.hurt;
     this.bleeding?.update(lost, this.life, delta, this.held !== undefined);
-    // It takes a moment until the cloth is soaked, and it stays so after a friend has helped them up.
+    // It takes a moment until the cloth is soaked, and it stays so after a friend has brought them back.
     const soaked = lost > 0 ? Math.max(this.wounds, bloodOf(lost)) : 0;
     this.wounds += (soaked - this.wounds) * (1 - Math.exp(-3 * delta));
     this.puppet.wounds = this.wounds < 0.01 ? 0 : this.wounds;

@@ -37,5 +37,9 @@ docker compose -f deploy/compose.yml logs -f caddy game-server
 docker compose -f deploy/compose.yml exec -T postgres pg_dump -U nightshift nightshift > backup.sql
 ```
 
-The game server keeps its rooms in memory and has to stay one process. More processors do not make
+Caddy answers 404 for everything under `/game/internal/` and `/api/internal/`: what the api and the game server ask each
+other stays between them, and needs their secret as well.
+
+The game server keeps its rooms in memory, also which of them are open for strangers, and has to stay one process. So does
+the api, which counts in memory how often somebody presses "เล่นเลย". More processors do not make
 room for more matches, faster ones do.

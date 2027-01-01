@@ -1,16 +1,21 @@
-import { COMMAND_LOSS, COMMAND_MS, PERK, PLUG_MS, RACKS_PER_MATCH, REPAIR_MS, type RepairCommand } from "@night-shift/shared";
+import { COMMAND_LOSS, COMMAND_MS, DOING_MS, PERK, PLUG_MS, RACKS_PER_MATCH, REPAIR_MS, type RepairCommand, SPOIL_LOSS } from "@night-shift/shared";
 import { IT_BUILDING, placesAtRack, type RackSpot, storeyOf } from "@night-shift/shared/map";
 import type { Vec3 } from "@night-shift/shared/movement";
 import { MatchState, PlayerState, type RackSpark, type RackState } from "@night-shift/shared/net";
 import { beforeEach, describe, expect, test } from "vitest";
+import { Doings } from "../src/rooms/doings";
 import { Repairs } from "../src/rooms/repairs";
 
 /** The racks that stand. They are the same ones for every test. */
 let first: RackSpot, second: RackSpot, third: RackSpot, fourth: RackSpot;
 let state: MatchState;
 let repairs: Repairs;
+let doings: Doings;
 let commands: RepairCommand[];
 let sparks: string[];
+let earned: string[];
+/** How much everybody has done on each rack, in milliseconds. */
+let worked: Map<string, number>;
 let now: number;
 /** When the last command was sent. */
 let sent: number;
@@ -35,6 +40,7 @@ function pass(ms: number, until: () => boolean = () => false): void {
   while (now < end && !until()) {
     now += 33;
     repairs.update(now);
+    doings.update(now);
   }
 }
 
@@ -76,7 +82,7 @@ function repairing(spot = first): PlayerState {
 beforeEach(() => {
   state = new MatchState();
   state.phase = "playing";
-  [commands, sparks] = [[], []];
+  [commands, sparks, earned, worked] = [[], [], [], new Map()];
   now = sent = 1000;
   chance = () => 0;
   blocked = undefined;
@@ -87,7 +93,11 @@ beforeEach(() => {
     },
     spark: ({ rack }: RackSpark) => sparks.push(rack),
     isClear: ({ x, z }: Vec3) => x !== blocked?.x || z !== blocked.z,
+    begin: (id: string, what: "spoils") => doings.begin(id, what, now),
+    earn: (id: string, deed: string) => earned.push(`${id} ${deed}`),
+    worked: (id: string, rackId: string, ms: number) => worked.set(`${id} ${rackId}`, (worked.get(`${id} ${rackId}`) ?? 0) + ms),
   };
+  doings = new Doings(state, (id) => repairs.spoiled(id));
   repairs = new Repairs(state, around, () => chance());
   [first, second, third, fourth] = standing() as [RackSpot, RackSpot, RackSpot, RackSpot];
   chance = Math.random;
@@ -183,6 +193,8 @@ describe("a rack", () => {
     expect(rackOf(first).done).toBe(5);
     finish(first);
     expect(player.repairing).toBe("");
+    // All of it was their work, also what fast commands have won.
+    expect([earned, [...worked]]).toEqual([["a plugs", "a plugs"], [[`a ${first.id}`, expect.closeTo(REPAIR_MS)]]]);
     // Nothing is left to do.
     begin("a", first);
     expect(player.repairing).toBe("");
@@ -386,9 +398,8 @@ test("only a survivor in front of a rack can begin, at a place that nobody else 
     far: { z: z - 2 },
     behind: { z: 2 * first.at[2] - z },
     storey: { y: y + 4.8 },
-    down: { life: "down" as const },
     searching: { searching: "lobby" },
-    helping: { helping: "far" },
+    killing: { victim: "far" },
   };
   for (const [id, change] of Object.entries(refused)) {
     const player = addPlayer(id, first, change);
@@ -469,6 +480,103 @@ describe("three people at one rack", () => {
   });
 });
 
+describe("the ghost at a rack", () => {
+  let ghost: PlayerState;
+  const spoil = (rack: unknown = first.id) => {
+    repairs.spoil("ghost", rack, now);
+    return ghost.doing;
+  };
+  /** Somebody has repaired so many percent and is gone. */
+  const leave = (percent: number) => {
+    repairing();
+    pass(1e6, () => {
+      if (commands.length) type();
+      commands = [];
+      return rackOf(first).done >= percent;
+    });
+    repairs.stop("a");
+    return rackOf(first).done;
+  };
+  beforeEach(() => void (ghost = addPlayer("ghost", first, { role: "ghost" })));
+
+  test("undoes a share of the whole repair after two seconds, and everybody hears it", () => {
+    const done = leave(30);
+    sparks = [];
+    expect(spoil()).toBe("spoils");
+    pass(DOING_MS.spoils - 100);
+    expect([rackOf(first).done, sparks]).toEqual([done, []]);
+    pass(200);
+    expect(ghost.doing).toBe("");
+    expect(Math.abs(done - 100 * SPOIL_LOSS - rackOf(first).done)).toBeLessThanOrEqual(1);
+    expect([rackOf(first).needs, rackOf(first).spoiled, sparks]).toEqual(["repair", true, [first.id]]);
+    // That takes nothing from whoever has done it.
+    expect([earned, Math.floor(worked.get(`a ${first.id}`)! / REPAIR_MS * 100)]).toEqual([["ghost spoils"], done]);
+  });
+
+  test("never undoes more than there is, and what is plugged in stays", () => {
+    leave(3);
+    spoil();
+    pass(DOING_MS.spoils + 100);
+    expect(rackOf(first)).toMatchObject({ needs: "repair", done: 0 });
+  });
+
+  test("can do that once, until somebody goes on there", () => {
+    leave(40);
+    spoil();
+    pass(DOING_MS.spoils + 100);
+    expect(spoil()).toBe("");
+    // Whoever only touches it has not gone on.
+    begin("a", first);
+    pass(500);
+    repairs.stop("a");
+    expect(spoil()).toBe("");
+    begin("a", first);
+    pass(1500);
+    repairs.stop("a");
+    expect(spoil()).toBe("spoils");
+  });
+
+  test("does nothing while somebody works there, also if they came after it", () => {
+    const done = leave(20);
+    begin("a", first);
+    expect(spoil()).toBe("");
+    repairs.stop("a");
+    sparks = [];
+    expect(spoil()).toBe("spoils");
+    pass(DOING_MS.spoils - 500);
+    begin("a", first);
+    pass(600);
+    expect([ghost.doing, rackOf(first).done, sparks]).toEqual(["", done, []]);
+  });
+
+  test("does nothing at a rack that has no progress or runs, from far away, or when it is not able to", () => {
+    expect(spoil()).toBe("");
+    rackOf(first).needs = "repair";
+    expect(spoil()).toBe("");
+    Object.assign(rackOf(first), { needs: "nothing", done: 100 });
+    expect(spoil()).toBe("");
+    Object.assign(rackOf(first), { needs: "repair", done: 50 });
+    for (const nonsense of [null, 3, "nowhere", { id: first.id }]) expect(spoil(nonsense)).toBe("");
+    for (const change of [{ stun: 1 }, { wipes: true }, { victim: "a" }, { z: ghost.z - 3 }, { role: "survivor" as const }]) {
+      const before = Object.fromEntries(Object.keys(change).map((key) => [key, ghost[key as keyof PlayerState]]));
+      Object.assign(ghost, change);
+      expect([change, spoil()]).toEqual([change, ""]);
+      Object.assign(ghost, before);
+    }
+    expect(spoil()).toBe("spoils");
+  });
+
+  test("is stopped by whatever stuns it", () => {
+    const done = leave(20);
+    sparks = [];
+    spoil();
+    pass(DOING_MS.spoils / 2);
+    doings.stop("ghost");
+    pass(DOING_MS.spoils);
+    expect([rackOf(first).done, rackOf(first).spoiled, sparks]).toEqual([done, false, []]);
+  });
+});
+
 test("nobody can claim to have typed at another time than they did", () => {
   const player = repairing();
   untilCommand();
@@ -514,8 +622,9 @@ test("nonsense is ignored", () => {
 test("a new match begins with all racks down", () => {
   const player = repairing();
   pass(5000);
+  rackOf(first).spoiled = true;
   rackOf(second).needs = "nothing";
   repairs.reset();
-  expect([...state.racks.values()].map(({ needs, done }) => [needs, done])).toEqual(Array(4).fill(["usb", 0]));
+  expect([...state.racks.values()].map(({ needs, done, spoiled }) => [needs, done, spoiled])).toEqual(Array(4).fill(["usb", 0, false]));
   expect(player.repairing).toBe("");
 });

@@ -9,7 +9,7 @@ import { ROLE_TEXT } from "../lib/role-text";
 
 const TITLE = "แฟ้มประวัติการเข้าเวร";
 
-export const Route = createFileRoute("/_binder/profile")({
+export const Route = createFileRoute("/_night/_binder/profile")({
   // The browser has the session.
   ssr: false,
   // Whoever comes back after a match or with a name wants to see that at once.

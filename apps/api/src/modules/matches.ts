@@ -1,5 +1,5 @@
-import { type MatchRecord, SCORES } from "@night-shift/shared";
-import { and, count, desc, eq, inArray, lte, ne, or, type SQL, sql } from "drizzle-orm";
+import type { MatchRecord } from "@night-shift/shared";
+import { and, count, desc, eq, inArray, lte, isNotNull, ne, or, type SQL, sql } from "drizzle-orm";
 import type { Database } from "../db/client";
 import { matches, matchPlayers, players } from "../db/schema";
 
@@ -11,11 +11,19 @@ const PLACES = 50;
 const isItsMatch = eq(matches.id, matchPlayers.matchId);
 /** Matches that were cancelled stay in the history, and count nowhere. */
 const isCounted = ne(matches.end, "ghost-left");
+/** Matches from before there were four kinds of score have another scale, so only newer ones count where scores are compared or added up. */
+const hasParts = isNotNull(matchPlayers.part1);
+/** What a kill was worth in those matches, when nothing else told how many there were. */
+const KILL_BEFORE = 300;
+
+type Cast = MatchRecord["players"][number];
+/** What comes from the game-server. One from before sends no parts and no kills for the minute in which everything is replaced. */
+export type SavedMatch = Omit<MatchRecord, "players"> & { players: readonly (Omit<Cast, "parts"> & Partial<Pick<Cast, "parts">>)[] };
 
 /** Does nothing if the match is there already. Returns false, and keeps nothing, if somebody in it is unknown or in it twice. */
 export async function saveMatch(
   db: Database,
-  { matchId, end, beganAt, endedAt, players: cast }: MatchRecord,
+  { matchId, end, beganAt, endedAt, players: cast }: SavedMatch,
 ): Promise<boolean> {
   const known = await db.$count(players, inArray(players.id, cast.map(({ playerId }) => playerId)));
   if (known < cast.length) return false;
@@ -25,12 +33,15 @@ export async function saveMatch(
       .values({ id: matchId, end, beganAt: new Date(beganAt), endedAt: new Date(endedAt) })
       .onConflictDoNothing()
       .returning({ id: matches.id });
-    if (saved) await tx.insert(matchPlayers).values(cast.map((player) => ({ ...player, matchId })));
+    if (!saved) return;
+    await tx.insert(matchPlayers).values(
+      cast.map(({ parts, ...player }) => ({ ...player, matchId, part1: parts?.[0], part2: parts?.[1], part3: parts?.[2], part4: parts?.[3] })),
+    );
   });
   return true;
 }
 
-/** What somebody has done in all of their matches. */
+/** What somebody has done in all of their matches, and what they have earned in those with parts. */
 export async function statisticsOf(db: Database, playerId: string) {
   const [asSurvivor, asGhost] = [eq(matchPlayers.role, "survivor"), eq(matchPlayers.role, "ghost")];
   const matchesWhere = (...conditions: SQL[]) =>
@@ -38,19 +49,19 @@ export async function statisticsOf(db: Database, playerId: string) {
   const [statistics] = await db
     .select({
       matches: count(),
-      score: sql`coalesce(sum(${matchPlayers.score}), 0)`.mapWith(Number),
-      best: sql`coalesce(max(${matchPlayers.score}), 0)`.mapWith(Number),
+      score: sql`coalesce(sum(${matchPlayers.score}) filter (where ${hasParts}), 0)`.mapWith(Number),
+      best: sql`coalesce(max(${matchPlayers.score}) filter (where ${hasParts}), 0)`.mapWith(Number),
       asSurvivor: {
         matches: matchesWhere(asSurvivor),
         escaped: matchesWhere(asSurvivor, eq(matchPlayers.life, "escaped")),
         died: matchesWhere(asSurvivor, eq(matchPlayers.life, "dead")),
-        // Whoever fled or died before had no part in it, as in `scoreOf`.
+        // Whoever fled or died before had no part in it. Nobody lies on the floor any more, but matches from before tell it.
         beatGhost: matchesWhere(asSurvivor, eq(matches.end, "ghost-beaten"), inArray(matchPlayers.life, ["up", "down"])),
       },
       asGhost: {
         matches: matchesWhere(asGhost),
-        // Its score tells of all of them. Whoever was brought back lives at the end.
-        victims: sql`coalesce(sum(${matchPlayers.score}) filter (where ${asGhost}), 0) / ${SCORES.kill}`.mapWith(Number),
+        // Whoever was brought back lives at the end, but is one of them. An api from before keeps no kills.
+        victims: sql`coalesce(sum(coalesce(${matchPlayers.kills}, ${matchPlayers.score} / ${KILL_BEFORE})) filter (where ${asGhost}), 0)`.mapWith(Number),
       },
     })
     .from(matchPlayers)
@@ -91,7 +102,7 @@ export async function historyOf(db: Database, playerId: string, before?: string)
   };
 }
 
-/** Everybody by their total score, down to the last place, and the rank of whoever asks, even if it is below that. */
+/** Everybody who has a match with parts, by their total score, down to the last place, and the rank of whoever asks, even if it is below that. */
 export async function leaderboardFor(db: Database, playerId?: string) {
   const total = sql`sum(${matchPlayers.score})`;
   // shortcut: adds up all matches of everybody for every visitor. That takes 0.2 s for 250,000 matches. Keep the totals in a
@@ -109,7 +120,7 @@ export async function leaderboardFor(db: Database, playerId?: string) {
     .from(matchPlayers)
     .innerJoin(matches, isItsMatch)
     .innerJoin(players, eq(players.id, matchPlayers.playerId))
-    .where(isCounted)
+    .where(and(isCounted, hasParts))
     .groupBy(players.id)
     .as("ranked");
   const found = await db

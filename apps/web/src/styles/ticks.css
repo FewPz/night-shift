@@ -1,0 +1,142 @@
+@layer components {
+  /* Questions on a form that are answered with a tick of the pen, and a marker over what counts. */
+  .ticks {
+    margin-top: 1rem;
+  }
+  .ticks legend {
+    font-weight: 700;
+  }
+  .ticks legend small {
+    font-weight: 400;
+    font-size: 0.9em;
+  }
+  .tick {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1.35rem 2rem 1fr;
+    column-gap: 0.75rem;
+    align-items: center;
+    min-height: 2.75rem;
+    margin-inline: -0.3rem -0.5rem;
+    padding: 0.38rem 0.5rem 0.38rem 0.3rem;
+    border-bottom: 1px solid #1a1a1a66;
+  }
+  .ticks-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 1.9rem;
+  }
+  .ticks-row .tick {
+    grid-template-columns: 1.35rem auto;
+    margin-inline-end: 0;
+    padding-right: 0.8rem;
+    border-bottom: 0;
+    font-size: 1.1rem;
+  }
+  .ticks-row .tick b {
+    font-weight: 400;
+  }
+  /* It covers the whole line, so that keys, fingers and readers find it there. */
+  .tick input {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .tick-box {
+    position: relative;
+    width: 1.35rem;
+    height: 1.35rem;
+    border: 2px solid var(--color-print);
+  }
+  .tick-box svg {
+    position: absolute;
+    bottom: -0.05rem;
+    left: -0.15rem;
+    width: 2.1rem;
+    max-width: none;
+    overflow: visible;
+    fill: none;
+    stroke: var(--color-pen);
+    stroke-width: 3.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .tick .perk-icon {
+    width: 2rem;
+    stroke-width: 3;
+  }
+  .tick :is(b, small) {
+    display: block;
+    line-height: 1.35;
+  }
+  .tick small {
+    font-size: 0.86rem;
+    line-height: 1.45;
+  }
+  .tick:has(:checked) {
+    background: linear-gradient(#0000 6%, #f3dc5a99 6% 92%, #0000 92%);
+  }
+  .tick:has(:focus-visible) {
+    outline: 3px solid var(--color-pen);
+  }
+  @media (hover: hover) {
+    .tick:hover:not(:has(:checked)) {
+      background: linear-gradient(#0000 6%, #f3dc5a40 6% 92%, #0000 92%);
+    }
+  }
+
+  /* Who fills in the form. */
+  .signed {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.8rem;
+    margin-top: 0.7rem;
+    border-bottom: 2px dotted;
+  }
+  .signed b {
+    flex: 1;
+    min-height: 1.5em;
+    color: var(--color-pen);
+    font-family: var(--font-pen);
+    font-size: 1.5rem;
+    font-weight: 400;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  /* The line is as high before anybody has a name. */
+  .signed b:empty::before {
+    content: "\200b";
+  }
+  .signed button {
+    min-height: 2.75rem;
+    margin-block: -0.5rem;
+    font-size: 0.9rem;
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+  }
+  .signed[data-role="ghost"] b,
+  .duties dd {
+    color: var(--color-red-pen);
+  }
+  /* What the ghost can do: its keys are printed, and the rest it has written itself. */
+  .duties div {
+    display: grid;
+    grid-template-columns: 5rem 1fr;
+    align-items: baseline;
+    gap: 0.75rem;
+    padding-top: 0.35rem;
+    border-bottom: 1px solid #1a1a1a66;
+  }
+  .duties dt {
+    font-weight: 700;
+  }
+  .duties dd {
+    font-family: var(--font-pen);
+    font-size: 1.1rem;
+    line-height: 1.7;
+  }
+}

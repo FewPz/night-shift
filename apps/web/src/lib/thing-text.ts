@@ -35,7 +35,7 @@ export function tellOf(kind: Part | Item, running: number, left: number): string
   if (kind === "lan") return "เสียบเซิร์ฟเวอร์ต่อจาก USB";
   if (kind === "firewall") return `กั้นเวรดึก ${FIREWALL.lasts / 1000} วินาที\nวางได้เฉพาะที่จุดกั้น`;
   if (kind === "noodles") return `เลือด +${NOODLES.health} · ยืนกิน ${DOING_MS.eats / 1000} วินาที`;
-  if (kind === "coffee") return `หายเหนื่อย · วิ่งเร็วขึ้น ${COFFEE.hastens} วินาที`;
+  if (kind === "coffee") return `หายเหนื่อย · วิ่งเร็วขึ้นและไม่เหนื่อย ${COFFEE.hastens} วินาที`;
   const { damage, stuns, blurs, blocks }: Pick<Weapon, "damage" | "stuns" | "blurs" | "blocks"> = isWeapon(kind) ? WEAPONS[kind] : TRAP;
   const does = [
     `ความเสียหาย ${damageTo(damage, running)}`,

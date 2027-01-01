@@ -1,4 +1,4 @@
-import { GRIP, type Role } from "@night-shift/shared";
+import type { Role } from "@night-shift/shared";
 import type { MovementWorld, Vec3 } from "@night-shift/shared/movement";
 import { MathUtils, PerspectiveCamera, type SpotLight, Vector3 } from "three";
 import type { Point } from "../figure/hand";
@@ -16,8 +16,8 @@ export interface Shot {
 /** It moves slowly from the first one to the second. */
 type Take = readonly [Shot, Shot];
 
-/** As long as the ghost has not decided: through its own eyes, down into their face, nearer and nearer. */
-const DECIDES: Take = [
+/** Until the ghost has them in front of it: through its own eyes, down into their face, nearer and nearer. */
+const LOOKS_DOWN: Take = [
   { eye: [0.12, 1.52, -0.12], aim: [0.02, 1.08, -0.66], fov: 48 },
   { eye: [0.08, 1.44, -0.26], aim: [0.02, 1.08, -0.68], fov: 40 },
 ];
@@ -52,8 +52,8 @@ const LEAVES_THEM: Take = [
   { eye: [-1.8, 1.15, -2.05], aim: [0.02, 0.6, -0.45], fov: 50 },
 ];
 const fallsOf = (way: Way): Take => (way === 2 ? LEAVES_THEM : FALLS);
-/** Seconds from the eyes of the ghost to its side, and until somebody who falls is on the floor. */
-const [SWINGS, DOWN] = [0.35, 0.9];
+/** Seconds in which it would get all the way there before the first stab, from the eyes of the ghost to its side, and until somebody who falls is on the floor. */
+const [NEARS, SWINGS, DOWN] = [3.5, 0.35, 0.9];
 
 const mix = (from: Shot, to: Shot, share: number): Shot => {
   const between = (part: "eye" | "aim") => from[part].map((at, i) => lerp(at, to[part][i]!, share)) as unknown as Point;
@@ -66,7 +66,7 @@ const mix = (from: Shot, to: Shot, share: number): Shot => {
  */
 export function shotOf({ since, kills, way = 0 }: Held, isHeld: boolean, isCalm: boolean): Shot {
   const during = ([from, to]: Take, share: number) => mix(from, to, isCalm ? 1 : clamp(share, 0, 1));
-  const holds = during(isHeld ? LOOKS_UP : DECIDES, (since * 1000) / GRIP.lasts);
+  const holds = during(isHeld ? LOOKS_UP : LOOKS_DOWN, since / NEARS);
   if (kills < 0) return holds;
   if (kills >= DROPS) return during(fallsOf(way), smoothstep(kills - DROPS, 0.1, DOWN));
   const stabs = during(KILLS[way], kills / DROPS);

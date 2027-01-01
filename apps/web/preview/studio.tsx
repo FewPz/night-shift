@@ -146,7 +146,7 @@ const MODELS: Record<string, (figure: Figure, uniforms: BuildingUniforms, light:
         isUsed ||= uses;
         Object.assign(one.hand, { carries: uses && !isWeapon(kind!) ? "" : (kind ?? ""), eats: eats > 0 && now >= waits });
         one.parts = PARTS.filter((_, i) => parts & (i + 1));
-        one.life = down > 0 && now >= seconds - down ? "down" : "up";
+        one.life = down > 0 && now >= seconds - down ? "dead" : "up";
         if (comes) {
           const way = group.rotation.y + (from * Math.PI) / 180;
           one.hit(new Vector3(-Math.sin(way), 0, -Math.cos(way)).add(group.position));

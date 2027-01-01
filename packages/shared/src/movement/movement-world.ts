@@ -1,6 +1,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { type Fire, FIREWALL } from "../items";
 import { PERK } from "../perks";
+import { REST_SECONDS, RUN_SECONDS } from "./breath";
 import type { RoomLayout, Vec3 } from "./layout";
 
 export const PLAYER_RADIUS = 0.35;
@@ -26,8 +27,6 @@ export interface Gait {
   /** Can crouch, and crawls through holes that way. */
   crouches: boolean;
 }
-/** Seconds that somebody can run at a stretch, and that they need to get their breath back. */
-export const [RUN_SECONDS, REST_SECONDS] = [8, 5.3];
 export const SURVIVOR_GAIT: Gait = { walk: WALK_SPEED, run: RUN_SPEED, alwaysRuns: false, breath: RUN_SECONDS, seeks: false, passesDoors: false, crouches: true };
 /** With `lungs`, see `PERK`. They get their breath back in the same time. */
 export const LUNGS_GAIT: Gait = { ...SURVIVOR_GAIT, breath: PERK.lungs.runs };
@@ -35,7 +34,7 @@ export const LUNGS_GAIT: Gait = { ...SURVIVOR_GAIT, breath: PERK.lungs.runs };
 export const GHOST_GAIT: Gait = { walk: 3.5, run: 4.5, alwaysRuns: true, breath: Number.POSITIVE_INFINITY, seeks: true, passesDoors: true, crouches: false };
 /** The same ghost once enough servers run again. */
 export const FINALE_GAIT: Gait = { ...GHOST_GAIT, walk: GHOST_GAIT.walk * 1.1, run: GHOST_GAIT.run * 1.1 };
-/** How much faster somebody runs who has just had a coffee. */
+/** How much faster somebody runs who has just had a coffee, or was struck. They do not get tired meanwhile. */
 export const HASTE = 1.25;
 /**
  * Blood seek comes in so many steps, and each makes the ghost faster by so many metres a second. While it sees a survivor the
@@ -335,8 +334,8 @@ function chooseSpeed(state: MoveState, command: MoveCommand, wants: boolean, dt:
   state.haste = Math.max(0, state.haste - dt);
   const runs = (command.run || gait.alwaysRuns) && !state.crouched && wants && state.slow === 0 && state.stun === 0;
   if (runs && gait.breath < Number.POSITIVE_INFINITY) {
-    state.stamina = Math.max(0, state.stamina - dt / gait.breath);
-    if (state.stamina === 0) state.slow = BREATHLESS_SECONDS;
+    if (state.haste === 0) state.stamina = Math.max(0, state.stamina - dt / gait.breath);
+    if (state.stamina === 0 && state.haste === 0) state.slow = BREATHLESS_SECONDS;
   } else state.stamina = Math.min(1, state.stamina + dt / (state.chased ? REST_SECONDS * CHASED_REST : REST_SECONDS));
   changeSeek(state, dt, gait);
   if (state.stun > 0) return 0;

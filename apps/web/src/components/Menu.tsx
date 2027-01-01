@@ -1,59 +1,58 @@
-import { type Look, parseRoomCode, type Role, ROOM_CODE_LENGTH } from "@night-shift/shared";
-import { CatchBoundary, ClientOnly } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useState } from "react";
-import { Backdrop } from "../game/menu/Backdrop";
-import { ApiError, createRoom } from "../lib/api";
+import { parseRoomCode, ROOM_CODE_LENGTH } from "@night-shift/shared";
+import { Link } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { ApiError, createRoom, quickMatch } from "../lib/api";
 import { errorText } from "../lib/error-text";
-import { LOOK_TEXT, ROLE_TEXT } from "../lib/role-text";
-import { loadLook, loadPreferredRole, saveLook, savePreferredRole } from "../lib/storage";
+import { ROLE_TEXT } from "../lib/role-text";
 import { usePlayer } from "../lib/use-player";
+import { SHEETS } from "./Binder";
 import { DutySlip } from "./DutySlip";
 import { FormDialog, NameDialog } from "./FormDialog";
+import { useTonight } from "./Night";
 import { Phrases } from "./Phrases";
 import { DoorSign, SlideSign } from "./signs";
 import { Volumes } from "./Volumes";
 
-const MenuScene = lazy(() => import("../game/scene/MenuScene"));
-
 type OpenDialog = { kind: "name"; then?: () => void } | { kind: "code" } | null;
 
-/** The launch page. `enterRoom` opens the room with this code. */
-export function Menu({ enterRoom }: { enterRoom: (code: string) => Promise<void> }) {
+interface MenuProps {
+  /** Opens the room with this code. `isQuick` says that any other public room would do as well. */
+  enterRoom: (code: string, isQuick?: boolean) => Promise<void>;
+  /** Why somebody is here again who was in a room. */
+  note?: string;
+}
+
+/** The launch page. */
+export function Menu({ enterRoom, note }: MenuProps) {
   const { player, loadError, saveName } = usePlayer();
-  const [role, setRole] = useState<Role>("survivor");
-  const [look, setLook] = useState<Look>("trousers");
+  const { role, choose, cameFrom } = useTonight();
   const [dialog, setDialog] = useState<OpenDialog>(null);
   const [error, setError] = useState<string>();
-  const [creating, setCreating] = useState(false);
+  /** What the page waits for before it goes to a room. */
+  const [busy, setBusy] = useState<"creates" | "searches">();
+  const files = useRef<HTMLElement>(null);
 
-  // Storage is not available while the server renders the page.
+  // Whoever closes the binder is where they have opened it.
   useEffect(() => {
-    setRole(loadPreferredRole());
-    setLook(loadLook());
-  }, []);
+    const sheet = cameFrom.current;
+    cameFrom.current = undefined;
+    if (sheet) files.current?.querySelector<HTMLElement>(`[href="${sheet}"]`)?.focus({ preventScroll: true });
+  }, [cameFrom]);
 
-  async function openNewRoom() {
-    setCreating(true);
+  // The server does not know it when it renders the page.
+  useEffect(() => setError(note), [note]);
+
+  async function goToRoom(how: "creates" | "searches") {
+    setBusy(how);
     setError(undefined);
     try {
-      await enterRoom((await createRoom()).code);
+      const isQuick = how === "searches";
+      await enterRoom((await (isQuick ? quickMatch() : createRoom())).code, isQuick);
     } catch (cause) {
       setError(errorText(cause));
     } finally {
-      setCreating(false);
+      setBusy(undefined);
     }
-  }
-
-  function switchRole() {
-    const next = role === "ghost" ? "survivor" : "ghost";
-    setRole(next);
-    savePreferredRole(next);
-  }
-
-  function switchLook() {
-    const next = look === "skirt" ? "trousers" : "skirt";
-    setLook(next);
-    saveLook(next);
   }
 
   /** Asks for a name first when this browser has no player yet. */
@@ -64,16 +63,6 @@ export function Menu({ enterRoom }: { enterRoom: (code: string) => Promise<void>
 
   return (
     <main data-role={role} className="menu">
-      <Backdrop role={role} />
-      <ClientOnly>
-        {/* The still picture stays when the scene cannot be loaded. */}
-        <CatchBoundary getResetKey={() => "scene"} errorComponent={() => null}>
-          <Suspense>
-            <MenuScene role={role} look={look} />
-          </Suspense>
-        </CatchBoundary>
-      </ClientOnly>
-
       <h1 className="title">
         <span className="sr-only">เวรดึก</span>
       </h1>
@@ -88,12 +77,19 @@ export function Menu({ enterRoom }: { enterRoom: (code: string) => Promise<void>
         </div>
         <div className="frame">
           <DoorSign
-            picture="door"
+            picture="people"
             className="sign-large"
-            disabled={player === undefined || creating}
-            onClick={withPlayer(openNewRoom)}
+            disabled={player === undefined || busy !== undefined}
+            onClick={withPlayer(() => goToRoom("searches"))}
           >
-            {creating ? "กำลังสร้างห้อง…" : "สร้างห้อง"}
+            {busy === "searches" ? "กำลังหาห้อง…" : "เล่นเลย"}
+          </DoorSign>
+          <DoorSign
+            picture="door"
+            disabled={player === undefined || busy !== undefined}
+            onClick={withPlayer(() => goToRoom("creates"))}
+          >
+            {busy === "creates" ? "กำลังสร้างห้อง…" : "สร้างห้อง"}
           </DoorSign>
           <DoorSign
             picture="keypad"
@@ -102,18 +98,6 @@ export function Menu({ enterRoom }: { enterRoom: (code: string) => Promise<void>
           >
             เข้าห้องด้วยรหัส
           </DoorSign>
-          {role === "survivor" ? (
-            <SlideSign
-              picture="uniform"
-              caption="ชุดนักศึกษา"
-              words={[LOOK_TEXT.trousers, LOOK_TEXT.skirt]}
-              shown={look === "trousers" ? 0 : 1}
-              action="เปลี่ยน"
-              onSlide={switchLook}
-            />
-          ) : (
-            <div className="empty-slot" />
-          )}
           <Volumes />
         </div>
       </nav>
@@ -125,7 +109,7 @@ export function Menu({ enterRoom }: { enterRoom: (code: string) => Promise<void>
           shown={role === "survivor" ? 0 : 1}
           action="สลับบท"
           className="role-sign"
-          onSlide={switchRole}
+          onSlide={() => choose({ role: role === "ghost" ? "survivor" : "ghost" })}
         />
       </div>
 
@@ -135,9 +119,12 @@ export function Menu({ enterRoom }: { enterRoom: (code: string) => Promise<void>
           loading={player === undefined && !loadError}
           onClick={() => setDialog({ kind: "name" })}
         />
-        <nav aria-label="แฟ้ม" className="slip-files">
-          <a href="/profile" className="lit paper">ประวัติของคุณ</a>
-          <a href="/leaderboard" className="lit paper">ตารางอันดับ</a>
+        <nav ref={files} aria-label="แฟ้ม" className="slip-files">
+          {SHEETS.map(({ to, name }) => (
+            <Link key={to} to={to} state={{ away: 1 }} className="lit paper">
+              {name}
+            </Link>
+          ))}
         </nav>
       </div>
 

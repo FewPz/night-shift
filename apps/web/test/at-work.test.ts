@@ -5,7 +5,6 @@ import { Group, Quaternion, Vector3 } from "three";
 import { AtWork, KNEELING, newHold, STANDING, type Workable } from "../src/game/figure/at-work";
 import type { Side } from "../src/game/figure/feet";
 import { Hand, TOUCHES } from "../src/game/figure/hand";
-import { OnFriend } from "../src/game/figure/palms";
 import { AtDrives } from "../src/game/racks/at-drives";
 import { AtKeys } from "../src/game/racks/at-keys";
 import { bonesOf, FASTEST, FRAME, SIDES, watchTips } from "./bones";
@@ -64,29 +63,5 @@ test("whoever helps at a rack has their hands on it, on both sides", () => {
     work(drives, places[side < 0 ? 1 : 2]!, true, 4, 3, (_, works) => drives.update(works, FRAME), (off, time) => {
       if (time > 0.6) for (const hand of SIDES) expect(off(hand)).toBeLessThan(0.02);
     });
-  }
-});
-
-test("a friend on the floor is helped with flat hands on their back, from wherever somebody comes", () => {
-  const lies = student();
-  // As flat as they lie, with the head to -z.
-  lies.group.position.set(2, 0, 3);
-  lies.group.rotation.y = 0.7;
-  lies.group.updateMatrixWorld(true);
-  for (const far of [0.35, 0.8, 1.35]) {
-    for (let way = 0; way < Math.PI * 2; way += Math.PI / 4) {
-      const { group } = student();
-      const place = { x: 2 + Math.sin(way) * far, z: 3 + Math.cos(way) * far, turn: way };
-      group.position.set(place.x, 0, place.z);
-      group.quaternion.setFromAxisAngle(new Vector3(0, 1, 0), way);
-      group.updateMatrixWorld(true);
-      const friend = new OnFriend(group);
-      friend.kneelAt({ group: lies.group, head: lies.bones["head"]! });
-      for (const side of SIDES) {
-        const hold = { ...newHold(), at: new Vector3(), turn: new Quaternion() };
-        friend.hold(side, hold);
-        expect(friend.outside(hold.at)).toBeCloseTo(0, 3);
-      }
-    }
   }
 });

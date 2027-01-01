@@ -20,8 +20,8 @@ export const firesFor = ({ fires }: MatchState, { role }: PlayerState): Iterable
 export const isHeld = (state: MatchState, { role, life, hidden, health }: PlayerState): boolean =>
   state.phase !== "playing" || life !== "up" || hidden || (role === "ghost" && (state.screen !== "" || health === 0));
 
-/** Whether somebody has their hands full with a box, a rack, a friend, a meal, a door or a closet, or as the ghost with a victim. They cannot walk or do anything else then. */
-export const isBusy = ({ searching, helping, repairing, doing }: PlayerState): boolean => searching !== "" || helping !== "" || repairing !== "" || doing !== "";
+/** Whether somebody has their hands full with a box, a rack, a meal, a door or a closet, or as the ghost with a victim. They cannot walk or do anything else then. */
+export const isBusy = ({ searching, victim, repairing, doing }: PlayerState): boolean => searching !== "" || victim !== "" || repairing !== "" || doing !== "";
 
 /** Whether nothing solid is between a player and somebody who is there. The ghost does not reach through a fire either. */
 export const isOpenTo = ({ fires }: MatchState, world: Pick<MovementWorld, "isOpen">, from: Vec3 & Pick<PlayerState, "role">, at: Vec3): boolean =>
@@ -33,7 +33,7 @@ export const canUse = (state: MatchState, player: PlayerState): boolean =>
   player.role === "survivor" && player.item !== "" && player.card === "" && !isHeld(state, player) && !isBusy(player) && player.stun === 0 && isOfUse(player.item, player.health) &&
   (player.rest === 0 || !isWeapon(player.item));
 
-/** Everybody who pushes a player aside. Those who lie on the floor, are under it or in a closet neither push nor are pushed, and nobody is pushed away from what they work on. */
+/** Everybody who pushes a player aside. Those who are dead, under the floor or in a closet neither push nor are pushed, and nobody is pushed away from what they work on. */
 export const inTheWayOf = (state: MatchState, player: PlayerState): PlayerState[] =>
   isBusy(player) || isHeld(state, player) ? [] : [...state.players.values()].filter((other) => other !== player && !isHeld(state, other));
 
@@ -42,6 +42,15 @@ export const runningRacks = ({ racks }: MatchState): number => [...racks.values(
 
 /** Enough of them run: the lights are red, the ways out are open, and the ghost is faster. */
 export const isFinale = (state: MatchState): boolean => state.phase === "playing" && runningRacks(state) >= RACKS_NEEDED;
+
+/**
+ * Only one survivor is left of several, without a card that could bring somebody back, and too few servers run. Some of the ways out
+ * open for them. Whether there were several when the match began only the server knows.
+ */
+export const isLastStand = (state: MatchState): boolean => {
+  const people = [...state.players.values()];
+  return state.phase === "playing" && !isFinale(state) && state.cards.size === 0 && !people.some(({ victim }) => victim !== "") && people.filter(({ role, life }) => role === "survivor" && life === "up").length === 1;
+};
 
 /** Whether nobody is in a closet, or about to get into it or out of it, or opens it. */
 export const isClosetFree = ({ players }: MatchState, closetId: string): boolean => ![...players.values()].some(({ closet }) => closet === closetId);
@@ -60,6 +69,12 @@ export const isScreenFree = ({ players }: MatchState, screen: Screen, asks: stri
 /** Whether nobody else has this place at a rack, see `placesAtRack`, than whoever asks. Parts only go in from the first one. */
 export const isPlaceFree = ({ players, racks }: MatchState, rackId: string, place: number, asks: string): boolean =>
   (place === 0 || racks.get(rackId)?.needs === "repair") && ![...players].some(([id, other]) => id !== asks && other.repairing === rackId && other.place === place);
+
+/** Whether the ghost can undo some of the repair at a rack: it has begun, nobody is there, and somebody has gone on with it since the last time. */
+export const canSpoil = (state: MatchState, rackId: string): boolean => {
+  const rack = state.racks.get(rackId);
+  return rack?.needs === "repair" && rack.done > 0 && !rack.spoiled && runningRacks(state) < RACKS_NEEDED && ![...state.players.values()].some(({ repairing }) => repairing === rackId);
+};
 
 /** The part that somebody has to bring before they can go on with a rack, or nothing. */
 export const missingPart = ({ needs }: RackState, player: PlayerState): Part | undefined =>

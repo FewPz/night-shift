@@ -1,26 +1,23 @@
 import {
   ATTACK,
-  BLEED_OUT_MS,
   CABLES,
-  canReach,
   CLOSET,
   damageTo,
+  FRIGHT,
   FULL_HEALTH,
   GHOST_FALLS_MS,
-  GRIP,
   isInBlow,
   isInCables,
   isInSight,
   KILL,
-  LAST_BREATH_MS,
   MOST_ATTACK_DELAY_MS,
-  reviveOf,
   type Role,
   STUN_REST_MS,
   type Weapon,
 } from "@night-shift/shared";
 import { throwSpeed, type Vec3 } from "@night-shift/shared/movement";
 import { CHEST, isBusy, isHeld, isOpenTo, type MatchState, type PlayerState, runningRacks } from "@night-shift/shared/net";
+import { move } from "./tricks";
 
 /** What a fight needs from the rest of the match. */
 interface Surroundings {
@@ -30,8 +27,10 @@ interface Surroundings {
   isVisible(from: Vec3, to: Vec3): boolean;
   /** Somebody was hit, and lets go of whatever they were doing. */
   interrupt(sessionId: string): void;
-  /** Nobody can save them any more. */
+  /** They are dead, and leave behind what they had. */
   bury(sessionId: string): void;
+  /** Somebody has done something that is worth a score, see `SCORES`. */
+  earn(sessionId: string, deed: "blows" | "kills"): void;
 }
 
 /** Where the ghost has its eyes, in metres above the feet. */
@@ -45,14 +44,15 @@ interface Moment {
   places: Map<string, Vec3>;
 }
 
-interface Help {
-  target: string;
-  /** Milliseconds, and for how many of them the ghost has been killing them. */
+/** The ghost kills somebody: since how many milliseconds, and whether the last stab was seen. */
+interface Scene {
+  ghost: string;
+  victim: string;
   done: number;
-  kills: number;
+  isStabbed: boolean;
 }
 
-/** Blows, health, and everybody who lies on the floor, with those who help, hold or kill them. `now` is always in milliseconds. */
+/** Blows, health, and how the ghost kills somebody. `now` is always in milliseconds. */
 export class Fights {
   /** The blow that is on its way, and when the next one may begin. */
   private blow: { by: string; hitsAt: number; delay: number } | undefined;
@@ -64,9 +64,7 @@ export class Fights {
   private fallenAt: number | undefined;
   /** The last moments, oldest first, to judge a blow by what the ghost saw. */
   private moments: Moment[] = [];
-  private readonly helps = new Map<string, Help>();
-  /** How many milliseconds everybody on the floor has left. */
-  private readonly bleeding = new Map<string, number>();
+  private scene: Scene | undefined;
   private last = 0;
 
   constructor(
@@ -80,14 +78,11 @@ export class Fights {
     this.nextBlow = this.stunRestsUntil = 0;
     this.fallenAt = undefined;
     this.moments = [];
-    this.helps.clear();
-    this.bleeding.clear();
+    this.scene = undefined;
     for (const player of this.state.players.values()) {
       player.life = "up";
       player.health = FULL_HEALTH[player.role];
-      player.helping = "";
-      player.kills = false;
-      player.helped = 0;
+      player.victim = "";
       player.stamina = 1;
       player.slow = player.stun = player.haste = player.seek = player.lingers = 0;
       player.sees = player.chased = player.wipes = false;
@@ -110,7 +105,7 @@ export class Fights {
     const hit = this.firstHit(ghost, "survivor", now - believed(delay), (at) => isInCables(from, at));
     if (!hit) return undefined;
     const player = this.state.players.get(hit.id)!;
-    this.letGo(hit.id);
+    this.around.interrupt(hit.id);
     const far = Math.hypot(ghost.x - player.x, ghost.z - player.z);
     slide(player, wayFrom(player, ghost), Math.max(0, Math.min(CABLES.pulls, far - CABLES.leaves)));
     player.stun = CABLES.holds;
@@ -127,6 +122,13 @@ export class Fights {
         other.role === "survivor" && other.life === "up" && !other.hidden && isInSight({ x, y, z, yaw: view }, other) &&
         this.around.isVisible({ x, y: y + EYES, z }, { x: other.x, y: other.y + CHEST, z: other.z }),
     );
+  }
+
+  /** Where somebody saw the ghost who presses a key now, unless it is under the floor or defeated. `delay` comes from a client and can be anything. */
+  ghostSeen(delay: unknown, now: number): Vec3 | undefined {
+    const [id, ghost] = [...this.state.players].find(([, { role }]) => role === "ghost") ?? [];
+    if (!id || !ghost || ghost.health === 0 || (this.state.screen !== "" && !this.state.emerges)) return undefined;
+    return this.placesAt(now - believed(delay)).get(id);
   }
 
   /** A survivor strikes at the ghost. Returns whether it was hit. `delay` comes from a client and can be anything. */
@@ -148,13 +150,14 @@ export class Fights {
     else if (stuns > 0) this.stun(id, stuns, now);
   }
 
-  /** The ghost falls. Whom it holds is free, and nobody gets out any more, because everybody has won. */
+  /** The ghost falls. Whom it kills is dead all the same, and nobody gets out any more, because everybody has won. */
   private beat(sessionId: string, ghost: PlayerState, now: number): void {
     this.fallenAt = now + GHOST_FALLS_MS;
     this.blow = undefined;
     ghost.wipes = false;
     ghost.stun = 0;
-    this.letGo(sessionId);
+    this.cut();
+    this.around.interrupt(sessionId);
     halt(ghost);
     for (const [id, { doing }] of this.state.players) if (doing === "escapes") this.around.interrupt(id);
   }
@@ -169,64 +172,46 @@ export class Fights {
     return this.fallenAt !== undefined && now >= this.fallenAt;
   }
 
-  /** Returns whether it worked. The ghost cannot be stunned again until it had time to recover. */
+  /** Returns whether it worked. The ghost cannot be stunned again until it had time to recover, or while it kills somebody. */
   stun(sessionId: string, seconds: number, now: number): boolean {
     const ghost = this.state.players.get(sessionId);
-    if (ghost?.role !== "ghost" || this.state.phase !== "playing" || now < this.stunRestsUntil) return false;
+    if (ghost?.role !== "ghost" || this.state.phase !== "playing" || now < this.stunRestsUntil || ghost.victim) return false;
     ghost.stun = seconds;
     ghost.wipes = false;
     this.blow = undefined;
-    this.letGo(sessionId);
+    this.around.interrupt(sessionId);
     this.stunRestsUntil = now + seconds * 1000 + STUN_REST_MS;
     return true;
   }
 
-  /** Somebody begins to help a friend up who lies on the floor. The ghost kills them, whether it holds them already or has to lift them first. */
-  help(sessionId: string, targetId: unknown): void {
-    const helper = this.state.players.get(sessionId);
-    const target = typeof targetId === "string" ? this.state.players.get(targetId) : undefined;
-    if (!helper || !target || typeof targetId !== "string") return;
-    if (helper.role === "ghost" && helper.helping === targetId) helper.kills = true;
-    if (isHeld(this.state, helper) || isBusy(helper) || helper.stun > 0 || helper.wipes) return;
-    if (target.life !== "down" || !canReach(helper, target) || !isOpenTo(this.state, this.around, helper, target)) return;
-    if ([...this.helps.values()].some((help) => help.target === targetId)) return;
-    if (helper.role === "ghost") {
-      this.grip(sessionId, helper, targetId, target);
-      helper.kills = true;
-    } else this.begin(sessionId, helper, targetId);
-  }
-
-  stopHelp(sessionId: string): void {
-    const help = this.helps.get(sessionId);
-    if (!help) return;
-    this.helps.delete(sessionId);
-    const helper = this.state.players.get(sessionId);
-    if (helper) [helper.helping, helper.kills] = ["", false];
-    const target = this.state.players.get(help.target);
-    if (!target) return;
-    target.helped = 0;
-    // Nobody lies on the feet of the ghost.
-    if (helper?.role === "ghost" && target.life === "down") slide(target, wayFrom(helper, target), GRIP.falls);
-  }
-
-  private begin(sessionId: string, helper: PlayerState, targetId: string): void {
-    helper.helping = targetId;
-    this.helps.set(sessionId, { target: targetId, done: 0, kills: 0 });
-  }
-
-  /** The ghost gets hold of somebody, who cannot do anything against it. They face each other. */
-  private grip(sessionId: string, ghost: PlayerState, targetId: string, target: PlayerState): void {
+  /** The ghost has struck somebody for the last time, and kills them in front of everybody. Nothing stops that any more. */
+  private kill(ghostId: string, ghost: PlayerState, victimId: string, victim: PlayerState): void {
     this.blow = undefined;
-    this.face(ghost, target);
-    this.begin(sessionId, ghost, targetId);
+    this.around.earn(ghostId, "kills");
+    // It can only have begun something else since the blow. Under the floor it has no hands for anybody.
+    if (!isHeld(this.state, ghost)) this.around.interrupt(ghostId);
+    if (isHeld(this.state, ghost) || isBusy(ghost)) return this.around.bury(victimId);
+    this.face(ghost, victim);
+    ghost.victim = victimId;
+    this.scene = { ghost: ghostId, victim: victimId, done: 0, isStabbed: false };
+  }
+
+  /** The ghost has its hands free. If that is too early, its victim is dead all the same. */
+  private cut(): void {
+    const { scene } = this;
+    this.scene = undefined;
+    if (!scene) return;
+    const ghost = this.state.players.get(scene.ghost);
+    if (ghost) ghost.victim = "";
+    if (!scene.isStabbed) this.around.bury(scene.victim);
   }
 
   /** Whom the ghost has got hold of looks at it, and is right in front of it. */
   private face(ghost: PlayerState, target: PlayerState): void {
     const way = wayFrom(ghost, target);
-    const far = Math.hypot(target.x - ghost.x, target.z - ghost.z) - GRIP.far;
+    const far = Math.hypot(target.x - ghost.x, target.z - ghost.z) - KILL.far;
     target.yaw = Math.atan2(way.x, way.z);
-    // It pulls them nearer, or steps back from somebody who lies between its feet, because a wall may be behind them.
+    // It pulls them nearer, or steps back from somebody who is too close, because a wall may be behind them.
     slide(far > 0 ? target : ghost, way, -Math.abs(far));
   }
 
@@ -237,7 +222,7 @@ export class Fights {
     this.nextBlow = now + ATTACK.pause;
     ghost.slow = ATTACK.slowAfterHit;
     this.hurt(sessionId, CLOSET.damage);
-    if (player.life === "down") return this.grip(ghostId, ghost, sessionId, player);
+    if (player.life !== "up") return this.kill(ghostId, ghost, sessionId, player);
     player.stun = CLOSET.stuns;
     player.slow = CLOSET.stuns + CLOSET.slow;
     this.face(ghost, player);
@@ -245,9 +230,7 @@ export class Fights {
 
   /** To be called when somebody is gone for good. */
   forget(sessionId: string): void {
-    this.stopHelp(sessionId);
-    for (const [helper, { target }] of [...this.helps]) if (target === sessionId) this.stopHelp(helper);
-    this.bleeding.delete(sessionId);
+    if (this.scene?.ghost === sessionId || this.scene?.victim === sessionId) this.cut();
     if (this.blow?.by === sessionId) this.blow = undefined;
   }
 
@@ -263,15 +246,7 @@ export class Fights {
     while (this.moments[1] && this.moments[1].at <= now - MOST_ATTACK_DELAY_MS) this.moments.shift();
 
     if (this.blow && now >= this.blow.hitsAt) this.land(now);
-    for (const [helper, help] of [...this.helps]) this.goOn(helper, help, passed);
-    const helped = new Set([...this.helps.values()].map(({ target }) => target));
-    const most = [...this.state.players.values()].some(({ role, life }) => role === "survivor" && life === "up") ? BLEED_OUT_MS : LAST_BREATH_MS;
-    for (const [id, { life }] of [...this.state.players]) {
-      if (life !== "down" || helped.has(id)) continue;
-      const left = Math.min(this.bleeding.get(id) ?? most, most) - passed;
-      this.bleeding.set(id, left);
-      if (left <= 0) this.die(id);
-    }
+    if (this.scene) this.goOn(this.scene, passed);
   }
 
   private land(now: number): void {
@@ -283,9 +258,15 @@ export class Fights {
     ghost.slow = hit ? ATTACK.slowAfterHit : ATTACK.slowAfterMiss;
     if (!hit) return;
     this.hurt(hit.id, ATTACK.damage);
+    this.around.earn(by, "blows");
     const player = this.state.players.get(hit.id)!;
+    if (player.life === "up") {
+      player.stamina = Math.min(1, player.stamina + FRIGHT.stamina);
+      player.haste = FRIGHT.hastens;
+      player.slow = 0;
+    }
+    if (player.life !== "up") return this.kill(by, ghost, hit.id, player);
     if (isHeld(this.state, ghost) || isBusy(ghost)) return;
-    if (player.life === "down") return this.grip(by, ghost, hit.id, player);
     ghost.wipes = true;
     this.wipesUntil = now + ATTACK.wipes;
   }
@@ -323,48 +304,30 @@ export class Fights {
   private hurt(sessionId: string, damage: number): void {
     const player = this.state.players.get(sessionId)!;
     player.health = Math.max(0, player.health - damage);
-    this.letGo(sessionId);
+    this.around.interrupt(sessionId);
     if (player.health > 0) return;
-    player.life = "down";
-    player.helped = 0;
+    player.life = "dead";
     halt(player);
   }
 
-  /** Somebody cannot go on with what they were doing. */
-  private letGo(sessionId: string): void {
-    this.stopHelp(sessionId);
-    this.around.interrupt(sessionId);
-  }
-
-  private goOn(helperId: string, help: Help, passed: number): void {
-    const helper = this.state.players.get(helperId);
-    const target = this.state.players.get(help.target);
-    if (!helper || !target) return this.stopHelp(helperId);
-    help.done += passed;
-    // Whom it has struck from far away is still on their way to it.
-    if (helper.role === "ghost" && help.done < GRIP.takes) return;
-    if (!canReach(helper, target)) return this.stopHelp(helperId);
-    if (helper.role === "ghost") {
-      if (helper.kills) help.kills += passed;
-      if (help.kills >= KILL.hits && target.life === "down") this.die(help.target);
-      if (helper.kills ? help.kills >= KILL.ms : help.done >= GRIP.lasts) this.stopHelp(helperId);
-      return;
+  private goOn(scene: Scene, passed: number): void {
+    const [ghost, victim] = [this.state.players.get(scene.ghost), this.state.players.get(scene.victim)];
+    if (!ghost || !victim) return this.cut();
+    const before = scene.done;
+    scene.done += passed;
+    if (before < KILL.takes && scene.done >= KILL.takes) this.take(ghost, victim);
+    if (!scene.isStabbed && scene.done >= KILL.takes + KILL.hits) {
+      scene.isStabbed = true;
+      this.around.bury(scene.victim);
     }
-    if (target.life !== "down") return this.stopHelp(helperId);
-    const { ms, health } = reviveOf(helper.perk);
-    target.helped = Math.min(100, Math.floor((help.done / ms) * 100));
-    if (help.done < ms) return;
-    this.stopHelp(helperId);
-    this.bleeding.delete(help.target);
-    target.life = "up";
-    target.health = health;
+    if (scene.done >= KILL.ms) this.cut();
   }
 
-  private die(sessionId: string): void {
-    this.bleeding.delete(sessionId);
-    const player = this.state.players.get(sessionId);
-    if (player) player.life = "dead";
-    this.around.bury(sessionId);
+  /** Something on the way has held them up, or they had run on before the blow was seen. The ghost has them in front of it all the same. */
+  private take(ghost: PlayerState, victim: PlayerState): void {
+    const way = wayFrom(ghost, victim);
+    const at = { x: ghost.x + way.x * KILL.far, y: Math.max(ghost.y, victim.y), z: ghost.z + way.z * KILL.far };
+    if (Math.hypot(at.x - victim.x, at.z - victim.z) > SAME_PLACE && isOpenTo(this.state, this.around, ghost, at)) move(victim, at);
   }
 }
 

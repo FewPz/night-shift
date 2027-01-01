@@ -20,7 +20,7 @@ const LABELLED = 0.29;
 /** How bright the light over a cable is for those whom it does not catch, and over a free gate for whoever carries something for it, up to so many metres away. */
 const [WARNS, INVITES, AFAR] = [0.4, 0.75, 16];
 /**
- * The light over the open ways out in the finale: its colour, how high it is and half its width, in metres. It leads people
+ * The light over the open ways out: its colour, how high it is and half its width, in metres. It leads people
  * there, and is not in front of their eyes any more when they stand at the door.
  */
 const WAY_OUT = { color: new Color("#4dff8e"), high: 3.4, wide: 0.55, from: 8, near: 3, left: 0.12 };

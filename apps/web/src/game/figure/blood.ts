@@ -143,7 +143,7 @@ export class Blood {
     }
   }
 
-  /** Blood spreads below somebody who lies on the floor. */
+  /** Blood spreads where somebody falls. */
   spread(at: Vector3, floor: number): void {
     this.write(this.way.copy(at).setY(floor), new Vector3(), floor, [0, POOL, FILLS, POOL_STAYS]);
   }
@@ -161,8 +161,6 @@ export class Blood {
 /** Where the wound is that they hold, seen from the chest, and how long it takes until the next drop falls when nothing is left of them, in seconds. */
 const WOUND = new Vector3(0, -0.16, -0.17);
 const DRIPS = [0.06, 0.22] as const;
-/** Below the belly of somebody who lies on the floor. */
-const BELOW = new Vector3(0.04, 0, -0.16);
 /** Where somebody falls whom the ghost has stabbed. */
 const LAST = new Vector3(0.22, 0, 0.02);
 /** Blood comes out of a stab along the blade, and up. */
@@ -171,7 +169,7 @@ const [OUT_OF, UPWARDS] = [0.55, 0.6];
 const JUMP = 0.5;
 
 /**
- * How one person bleeds: a splash with every blow, drops from the wound as long as they are hurt, and a pool once they lie there.
+ * How one person bleeds: a splash with every blow, drops from the wound as long as they are hurt, and a pool where they fall with the last stab.
  * `lost` is how much of their health is gone, from 0 to 1. Nothing comes out of them before `bloodOf` says so.
  */
 export class Bleeding {
@@ -181,7 +179,6 @@ export class Bleeding {
   /** Stains would float over the steps of a flight of stairs. */
   private isLevel = true;
   private waits = 0;
-  private life: Life = "up";
 
   constructor(
     private readonly blood: Blood,
@@ -220,8 +217,6 @@ export class Bleeding {
     const walks = far < JUMP;
     if (far > 0.001) this.isLevel = !walks || Math.abs(way.y) < far * 0.1;
     way.multiplyScalar(walks ? 1 / Math.max(delta, 0.001) : 0);
-    if (life === "down" && this.life === "up" && this.isLevel) this.blood.spread(group.localToWorld(at.copy(BELOW)), position.y);
-    this.life = life;
     if ((life !== "up" && !isHeld) || !bloodOf(lost)) return;
     this.waits -= delta * lost;
     if (this.waits > 0) return;

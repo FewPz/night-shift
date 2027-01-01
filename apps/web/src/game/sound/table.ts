@@ -37,7 +37,7 @@ export const SOUNDS = {
   /** Only for a survivor who has the ghost in front of them all of a sudden. */
   meets: { loud: -3, steady: true },
 
-  /** What is left of whom the ghost was: it hums and moans while it sees nobody, cries out when it does, and laughs when somebody falls. */
+  /** What is left of whom the ghost was: it hums and moans while it sees nobody, cries out when it does, and laughs when it has killed somebody. */
   hums: { reach: 24, loud: -8, own: -10 },
   moans: { reach: 22, loud: -8, own: -10 },
   shrieks: { reach: 34, loud: 0, own: -9 },
@@ -150,6 +150,8 @@ export const SOUNDS = {
 
   won: { loud: -7, steady: true },
   lost: { loud: -7, steady: true },
+  /** Somebody has pinned something for everybody who survives. */
+  pin: { loud: -16, steady: true },
   button: { loud: -20 },
   paper: { loud: -21 },
 } satisfies Record<string, Heard>;

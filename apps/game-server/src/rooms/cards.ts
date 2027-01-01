@@ -1,4 +1,4 @@
-import { canTake, type Doing, RECOVERY } from "@night-shift/shared";
+import { canTake, type Doing, RECOVERY, recoveryOf } from "@night-shift/shared";
 import { screenAt, SCREENS } from "@night-shift/shared/map";
 import type { Vec3 } from "@night-shift/shared/movement";
 import { CardState, carrierOf, isBusy, isHeld, isScreenFree, type MatchState, type PlayerState } from "@night-shift/shared/net";
@@ -7,10 +7,12 @@ import { move } from "./tricks";
 /** What cards need from the rest of the match. */
 interface Surroundings {
   /** Somebody stands still for something. `recovered` is called when they have brought a friend back. */
-  begin(sessionId: string, what: Extract<Doing, "recovers" | "returns">, now: number): void;
+  begin(sessionId: string, what: Extract<Doing, "recovers" | "returns">, now: number, ms?: number): void;
   /** Everybody hears that somebody begins at the screen with this id. */
   tell(screenId: string): void;
   isOpen(from: Vec3, to: Vec3): boolean;
+  /** Somebody has done something that is worth a score, see `SCORES`. */
+  earn(sessionId: string, deed: "cards" | "recovers"): void;
 }
 
 /** Metres in front of themselves where somebody lays a card down, and above the floor where nothing may be in the way to a screen. */
@@ -20,9 +22,9 @@ const [AHEAD, CHEST] = [0.3, 1];
 export class Cards {
   /** How many milliseconds every card has left. */
   private readonly left = new Map<string, number>();
-  /** Who has left a card in this match, and who has come back. */
+  /** Who has left a card in this match, and whose card somebody has picked up. */
   private readonly had = new Set<string>();
-  private readonly returned = new Set<string>();
+  private readonly found = new Set<string>();
   private last = 0;
 
   constructor(
@@ -35,12 +37,7 @@ export class Cards {
     for (const player of this.state.players.values()) player.card = "";
     this.left.clear();
     this.had.clear();
-    this.returned.clear();
-  }
-
-  /** Whether somebody has died in this match, and was brought back. */
-  hasReturned(sessionId: string): boolean {
-    return this.returned.has(sessionId);
+    this.found.clear();
   }
 
   /** Somebody has died. What they held themselves falls down. */
@@ -61,6 +58,9 @@ export class Cards {
     if (!player || !card || player.role !== "survivor" || player.card || isHeld(this.state, player) || isBusy(player)) return;
     if (carrierOf(this.state, ownerId) || !canTake(player, card)) return;
     player.card = ownerId;
+    if (this.found.has(ownerId)) return;
+    this.found.add(ownerId);
+    this.around.earn(sessionId, "cards");
   }
 
   /** Somebody lays down the card that they carry. Returns whether they had one. */
@@ -72,7 +72,7 @@ export class Cards {
     return true;
   }
 
-  /** The card that somebody carries falls to the floor, because they fall as well or are out of the match. */
+  /** The card that somebody carries falls to the floor, because they die as well or are out of the match. */
   drop(sessionId: string): void {
     const player = this.state.players.get(sessionId);
     if (player?.card) this.putDown(player, player);
@@ -91,7 +91,7 @@ export class Cards {
     const screen = screenAt(SCREENS, player);
     const high = (at: Vec3) => ({ ...at, y: at.y + CHEST });
     if (!screen || !isScreenFree(this.state, screen, sessionId) || !this.around.isOpen(high({ x: player.x, y: player.y, z: player.z }), high(screen.aid))) return;
-    this.around.begin(sessionId, "recovers", now);
+    this.around.begin(sessionId, "recovers", now, recoveryOf(player.perk).ms);
     this.around.tell(screen.id);
   }
 
@@ -100,13 +100,13 @@ export class Cards {
     const player = this.state.players.get(sessionId);
     const [ownerId = "", screen] = [player?.card, player && screenAt(SCREENS, player)];
     const friend = this.state.players.get(ownerId);
-    if (!friend || !screen || !this.state.cards.has(ownerId)) return;
+    if (!player || !friend || !screen || !this.state.cards.has(ownerId)) return;
     this.goOut(ownerId);
-    this.returned.add(ownerId);
+    this.around.earn(sessionId, "recovers");
     move(friend, screen.place);
     Object.assign(friend, {
-      life: "up", health: RECOVERY.health, yaw: (screen.turn * Math.PI) / 180 + Math.PI,
-      stamina: 1, slow: 0, stun: 0, haste: 0, helped: 0, crouched: false,
+      life: "up", health: recoveryOf(player.perk).health, yaw: (screen.turn * Math.PI) / 180 + Math.PI,
+      stamina: 1, slow: 0, stun: 0, haste: 0, crouched: false,
     });
     this.around.begin(ownerId, "returns", now);
   }

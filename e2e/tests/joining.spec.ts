@@ -20,7 +20,7 @@ test("five players join through a link, get ready and see each other move", asyn
   }
 
   // One ghost slot: once taken, nobody else is offered it.
-  await host.page.getByRole("button", { name: "เล่นเป็นเวรดึก" }).click();
+  await host.page.getByRole("button", { name: /^เล่นเป็น/ }).click();
   await expect(guests[0]!.page.getByRole("button", { name: "มีคนเป็นเวรดึกแล้ว" })).toBeDisabled();
 
   const late = await Player.open(browser, "หก");
@@ -79,7 +79,7 @@ test("moving feels immediate and smooth at 100 ms ping", async ({ browser }) => 
   const [walker, ghost] = await Promise.all([Player.open(browser, "ไกล", { latency: 100 }), Player.open(browser, "ก้อง")]);
   await ghost.joinByLink(await walker.createRoom());
   await Promise.all([walker, ghost].map((player) => player.waitUntilInside()));
-  await ghost.page.getByRole("button", { name: "เล่นเป็นเวรดึก" }).click();
+  await ghost.page.getByRole("button", { name: /^เล่นเป็น/ }).click();
   for (const player of [walker, ghost]) await player.getReady();
   await walker.waitUntilPlaying();
   // The room keeps their place for 30 seconds, and nobody draws a second building while this one is measured.

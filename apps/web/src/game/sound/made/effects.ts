@@ -343,6 +343,8 @@ export const EFFECTS = {
   progress: () => [finish(add(4.5, [felt(pitchOf(50)), 0.9], [felt(pitchOf(57)), 0.7, 0.16], [felt(pitchOf(64)), 0.55, 0.32], [thump(49, 0.14), 0.5]), { to: 1.5 })],
   hurries: () => takes(2, (n) => finish(add(0.5, [knock(1750 - 420 * n, 0.012, [1, 1.62, 2.4])], [thump(92 - 8 * n, 0.035), 0.8], [burst("low", 1400, 0.006), 0.6]))),
   ready: () => [finish(add(1.6, [felt(pitchOf(62)), 0.8], [felt(pitchOf(69)), 0.7, 0.11]), { to: 0.6 })],
+  // The point of a pin goes into a board, and the board answers.
+  pin: () => [finish(add(0.35, [knock(1320, 0.008, [1, 1.48]), 0.7], [thump(210, 0.03), 0.8, 0.012], [felt(pitchOf(67)), 0.5, 0.02]), { to: 0.2 })],
 
   // Two birds in front of the building, who do not know of anything.
   birds: () => {

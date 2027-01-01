@@ -13,7 +13,7 @@ const EXITS = IT_BUILDING.data.exits.map(({ id, name, at: [x, y, z] }) => ({ id,
 /** Metres from a way out where nobody has to be told any more. */
 const THERE = 3;
 
-/** Shows survivors in the finale which ways out are open, also through walls, and how far it is. */
+/** Shows survivors which ways out are open, also through walls, and how far it is. */
 export function WaysOut({ session, eyes, marks }: { session: MatchSession; eyes: Vector3; marks: RefObject<AlarmsHandle | null> }) {
   useEffect(() => {
     const page = marks.current;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { COMMAND_LOSS, isPerk, lossOf, PERK, PERKS, repairPace, REVIVE, reviveOf, searchPace } from "../src";
+import { COMMAND_LOSS, DOING_MS, isPerk, lossOf, msOf, PERK, PERKS, RECOVERY, recoveryOf, repairPace, searchPace } from "../src";
 import { FINALE_GAIT, GHOST_GAIT, LUNGS_GAIT, SURVIVOR_GAIT } from "../src/movement";
 import { gaitOf, MatchState, PlayerState } from "../src/net";
 
@@ -10,13 +10,17 @@ describe("what survivors are good at", () => {
   });
 
   test("each helps with one thing, and with nothing else", () => {
-    const does = (perk: (typeof PERKS)[number] | "") => [searchPace(perk), repairPace(perk), lossOf(perk), reviveOf(perk).ms, reviveOf(perk).health];
-    const usual = [1, 1, COMMAND_LOSS, REVIVE.ms, REVIVE.health];
+    const does = (perk: (typeof PERKS)[number] | "") => [searchPace(perk), repairPace(perk), lossOf(perk), recoveryOf(perk).ms, recoveryOf(perk).health];
+    const usual = [1, 1, COMMAND_LOSS, DOING_MS.recovers, RECOVERY.health];
     expect(does("")).toEqual(usual);
     expect(does("lungs")).toEqual(usual);
     expect(does("hands")).toEqual([1.2, ...usual.slice(1)]);
-    expect(does("aid")).toEqual([...usual.slice(0, 3), 3500, 65]);
+    expect(does("aid")).toEqual([...usual.slice(0, 3), 6000, 65]);
     expect(does("admin")).toEqual([1, 1.15, COMMAND_LOSS / 2, ...usual.slice(3)]);
+  });
+
+  test("first aid only makes one thing quicker that somebody stands still for", () => {
+    expect([msOf("recovers", "aid"), msOf("recovers", "hands"), msOf("escapes", "aid")]).toEqual([PERK.aid.ms, DOING_MS.recovers, DOING_MS.escapes]);
   });
 
   test("lungs only change the breath of survivors", () => {

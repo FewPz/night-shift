@@ -50,6 +50,8 @@ const TIMED = 50;
 interface StageProps {
   role: Role;
   look: Look;
+  /** The camera comes closer, and leaves room for a sheet. */
+  beside: boolean;
   /** Nothing moves, for people whom that makes ill. */
   calm: boolean;
   /** Called once, when the first pictures have been drawn. */
@@ -58,8 +60,8 @@ interface StageProps {
   onSlow: () => void;
 }
 
-/** The launch page's scene, drawn by itself instead of by the canvas, so that nothing is drawn before everything is ready. */
-export function Stage({ role, look, calm, onLive, onSlow }: StageProps) {
+/** The scene of the launch page and the binder, drawn by itself instead of by the canvas, so that nothing is drawn before everything is ready. */
+export function Stage({ role, look, beside, calm, onLive, onSlow }: StageProps) {
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
   const camera = useThree((state) => state.camera) as PerspectiveCamera;
@@ -92,7 +94,7 @@ export function Stage({ role, look, calm, onLive, onSlow }: StageProps) {
   }, [gl, scene, camera, stage]);
 
   // When nothing moves, only something new is drawn.
-  useEffect(() => invalidate(), [role, look, invalidate]);
+  useEffect(() => invalidate(), [role, look, beside, invalidate]);
 
   useFrame((_, passed) => {
     if (stage.drawn < 0) return;
@@ -105,7 +107,7 @@ export function Stage({ role, look, calm, onLive, onSlow }: StageProps) {
     // It does not jump after the page was hidden.
     const delta = moves ? Math.min(waited, 0.1) : 0;
     night.update(delta, { role, look }, !moves);
-    hand.update(night.seconds, delta, moves ? pointer.current : { x: 0, y: 0 });
+    hand.update(night.seconds, delta, moves ? pointer.current : { x: 0, y: 0 }, beside, !moves);
     film.seconds = night.seconds;
     dust.update(night.seconds);
     gl.getDrawingBufferSize(pixels);

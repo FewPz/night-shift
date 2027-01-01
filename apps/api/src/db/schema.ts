@@ -1,4 +1,4 @@
-import { LIVES, MATCH_ENDS, ROLES } from "@night-shift/shared";
+import { KEPT_LIVES, MATCH_ENDS, ROLES } from "@night-shift/shared";
 import { index, integer, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
@@ -54,8 +54,16 @@ export const matchPlayers = pgTable(
       .notNull()
       .references(() => players.id, { onDelete: "cascade" }),
     role: text({ enum: ROLES }).notNull(),
-    life: text({ enum: LIVES }).notNull(),
+    life: text({ enum: KEPT_LIVES }).notNull(),
+    /** The sum of the parts. Matches from before there were any have another scale, so nothing may add both up. */
     score: integer().notNull(),
+    // How much somebody has of each of the `KINDS` of their side, in that order. Matches from before have none.
+    part1: integer(),
+    part2: integer(),
+    part3: integer(),
+    part4: integer(),
+    /** Only a ghost has them. */
+    kills: integer(),
   },
   // The key finds everybody in a match, and the index all matches of somebody.
   (table) => [primaryKey({ columns: [table.matchId, table.playerId] }), index().on(table.playerId)],

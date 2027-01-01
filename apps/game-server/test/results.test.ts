@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { type MatchRecord, SCORES } from "@night-shift/shared";
+import { type MatchRecord, SCORES, sumOf } from "@night-shift/shared";
 import type { MatchState } from "@night-shift/shared/net";
 import { matchMaker } from "colyseus";
 import { afterAll, expect, onTestFinished, test, vi } from "vitest";
@@ -48,7 +48,8 @@ async function gather(names: string[]) {
   };
   return { roomId, rooms, state, start };
 }
-const fates = ({ players }: MatchRecord) => players.map(({ playerId, role, life, score }) => [playerId, role, life, score]);
+/** With what everybody has of the kind that tells of an escape or of kills. Chance may have put them where the ghost chases them. */
+const fates = ({ players }: MatchRecord) => players.map(({ playerId, role, life, parts, kills }) => [playerId, role, life, parts[role === "ghost" ? 1 : 0], kills]);
 
 test("the api gets every match once, with everybody who was in it", async () => {
   const before = Date.now();
@@ -66,11 +67,13 @@ test("the api gets every match once, with everybody who was in it", async () => 
   expect([path, authorization]).toEqual(["POST /internal/matches", `Bearer ${SERVER_SECRET}`]);
   expect(record.end).toBe("escaped");
   expect(fates(record)).toEqual([
-    ["ghost", "ghost", "up", 2 * SCORES.kill],
-    ["a", "survivor", "escaped", SCORES.escape],
-    ["b", "survivor", "dead", 0],
-    ["c", "survivor", "dead", 0],
+    // Whoever has left is one of those whom it has killed.
+    ["ghost", "ghost", "up", SCORES.kills.points, 1],
+    ["a", "survivor", "escaped", 0, undefined],
+    ["b", "survivor", "dead", 0, undefined],
+    ["c", "survivor", "dead", 0, undefined],
   ]);
+  expect(record.players.map(({ score }) => score)).toEqual(record.players.map(({ parts }) => sumOf(parts)));
   expect(record.matchId).toMatch(/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/);
   expect(record.beganAt).toBeGreaterThanOrEqual(before);
   expect(record.endedAt).toBeGreaterThanOrEqual(record.beganAt + 100);
@@ -109,7 +112,7 @@ test("a match is cancelled when the server stops", async () => {
   const sent = () => api.got.map(({ record }) => [record.end, fates(record)] as const).filter(([, [ghost]]) => ghost![0] === "last ghost");
   await expect.poll(() => sent().length).toBe(1);
   await wait(200);
-  expect(sent()).toEqual([["ghost-left", [["last ghost", "ghost", "up", 0], ["z", "survivor", "up", 0]]]]);
+  expect(sent()).toEqual([["ghost-left", [["last ghost", "ghost", "up", 0, 0], ["z", "survivor", "up", 0, undefined]]]]);
 });
 
 const record: MatchRecord = {
@@ -117,7 +120,7 @@ const record: MatchRecord = {
   end: "all-dead",
   beganAt: 1,
   endedAt: 2,
-  players: [{ playerId: "a", role: "ghost", life: "up", score: 300 }],
+  players: [{ playerId: "a", role: "ghost", life: "up", score: 75, parts: [0, 75, 0, 0], kills: 3 }],
 };
 /** Sends it with four tries that follow each other quickly. */
 async function send(...answers: Answer[]) {

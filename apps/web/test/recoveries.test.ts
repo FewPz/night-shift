@@ -91,7 +91,7 @@ describe("what a screen shows", () => {
 });
 
 describe("falling apart into pixels", () => {
-  const run = (dissolve: Dissolve, life: "up" | "down" | "dead", held: boolean, seconds: number) => {
+  const run = (dissolve: Dissolve, life: "up" | "dead", held: boolean, seconds: number) => {
     let begun = 0;
     for (let t = 0; t < seconds; t += 0.02) begun += Number(dissolve.update(life, held, 0.02));
     return begun;
@@ -100,7 +100,7 @@ describe("falling apart into pixels", () => {
   test("begins once, a moment after the ghost has let go, and ends with nothing left", () => {
     const dissolve = new Dissolve();
     run(dissolve, "up", false, 1);
-    run(dissolve, "down", true, 2);
+    run(dissolve, "dead", true, 2);
     expect(run(dissolve, "dead", true, 2)).toBe(0);
     expect(dissolve.gone).toBe(0);
     expect(run(dissolve, "dead", false, 1.8)).toBe(1);

@@ -1,3 +1,4 @@
+import { COMMAND_LOSS, SPOIL_LOSS } from "@night-shift/shared";
 import { useFrame } from "@react-three/fiber";
 import { type RefObject, useEffect, useState } from "react";
 import type { Object3D } from "three";
@@ -46,7 +47,7 @@ export function Repairing({ session, roster, servers, own, controls, page: { car
     window.addEventListener("keydown", press, { capture: true });
     const detach = [
       session.onRepairCommand((command) => own.ask(command, performance.now())),
-      session.onRackSparked((spark) => own.hear(spark, performance.now()) || racks.get(spark.rack)?.spark()),
+      session.onRackSparked((spark) => own.hear(spark, performance.now()) || racks.get(spark.rack)?.spark(session.isGhost(spark.by) ? SPOIL_LOSS : COMMAND_LOSS)),
       () => window.removeEventListener("keydown", press, { capture: true }),
     ];
     return () => {

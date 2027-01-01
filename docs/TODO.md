@@ -34,6 +34,11 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 - [x] Building with textures, light, haze, signs and decay
 - [x] Models: student, ghost, both kinds of boxes
 - [x] Main menu, third-person view, torch
+- [x] One scene behind the launch page and the binder, which goes on while somebody turns the pages
+- [x] A form in the binder to choose clothes and what somebody is good at, before they are in a room. As the
+      ghost it lists what the ghost can do
+- [x] The same paper on the way into the map: a list of who is there tonight, on which they get ready, beside
+      the line-up, and a sign of the building with the name of the map
 - [x] Searching boxes with bar, checks and the alarm for the ghost (brought forward from phase 4)
 - [x] Drawn whiteboards and floor plan, finer decay, trees and grass outside
 - [x] What floats and falls: dust that only light shows, mist over the floor, drops of water and blood,
@@ -63,14 +68,13 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 - [x] The ghost always runs, without a key for it. It is slower than survivors who run, and slightly faster
       with all of its blood seek. After an attack or a skill it is 1 m/s slower for a moment
 - [x] Attack of the ghost: reach, pause, hits judged by the server with allowance for delay
+- [x] Whoever is struck and lives runs 25 % faster for 2 s, as after a coffee, gets 40 % of their breath back, and
+      is not out of breath any more. Neither a blow nor a coffee costs breath for as long as that lasts
 - [x] After a blow that hits the ghost wipes its blade for 2.5 s. It can run meanwhile, but neither strike nor
       use a skill
-- [x] Four blows bring a survivor down, and teammates can revive them
-- [x] The last blow brings a survivor to their knees, and the ghost holds them there while the camera goes
-      close. It has 3.5 s: E kills, and walking away or waiting lets them fall. Whoever lies there already
-      it kills with one press of E. Only a stun stops that before the last stab, and the ghost has its
-      hands free after 3.8 s. Alone they bleed out after 45 s, or after 10 s once nobody is left who could
-      help
+- [x] The fourth blow kills at once. Nobody lies on the floor first, and nobody can be helped up. The ghost pulls
+      them in front of it and kills them while the camera goes close. Nothing stops that, not even a stun,
+      and the ghost has its hands free after 3.8 s. Their card lies there from the last stab on
 - [x] Whoever is hurt bends over and holds their belly. From the third blow on they bleed, and the
       drops stay on the floor for a while, so the ghost can follow them
 - [x] A match lasts 15 minutes at most, and everybody sees how much is left (brought forward from
@@ -90,12 +94,12 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 - [x] After a stun, the ghost cannot be stunned for 8 seconds
 - [x] Ghost gone for more than 30 s: the match is cancelled. Survivor gone as long: counts as dead
 - [x] Nobody took the ghost: it is drawn by chance when the match starts
-- [x] Motions for attack, hit, down and revive
+- [x] Motions for attack, hit and death
 - [x] The ghost falls when it is beaten, and the match ends 2.6 s after the last hit. Nobody escapes meanwhile
-- [x] Tests: hits, being down, reviving, pause between stuns
+- [x] Tests: hits, the last blow, pause between stuns
 
 It was played and approved. All numbers are first guesses until enough matches were played: attacks,
-how far the ghost sees, bleeding out, reviving and stuns in `packages/shared/src/fight.ts`, tricks,
+how far the ghost sees, the last blow and stuns in `packages/shared/src/fight.ts`, tricks,
 cables and the lifts in `tricks.ts`, speeds, stamina and blood seek in `movement/movement-world.ts`.
 
 The lifts can be used by everybody since then: each takes along whoever stands in front of its door. The
@@ -118,6 +122,9 @@ after that a key to walk, a blow or a power cut keeps them out of it. Whoever is
       them, four on each. The twelve blue boxes have two drives and two cables more than the racks need
 - [x] While repairing, a command appears every 6 to 10 s and has to be typed within 3 s
 - [x] Very fast: +5 %. Wrong or too late: −10 %, sparks, a noise, and the ghost sees the place
+- [x] The ghost can undo some of it with E: 2 s at a rack whose repair has begun and where nobody is cost 15 % of the
+      whole repair. That works once until somebody goes on there. What is plugged in stays. Sparks fly, and its
+      picture on the HUD of survivors blinks
 - [x] First rack: short commands. Second: longer ones. Third: two letters are covered after 0.9 s
 - [x] No walking while typing, W A S D stops at any other time, and it works with a Thai keyboard
       (`event.code`)
@@ -144,9 +151,9 @@ parts for the servers:
 | Keyboard | คีย์บอร์ด | 10 damage, stun of 1.5 s. Rest of 8 s |
 | Swinging mouse | เมาส์เหวี่ยงสาย | 20 damage, no stun. Rest of 6 s |
 | Cable with holy thread | สายสิญจน์ | Tied across a gate in 3 s, and waits there for 120 s. The ghost that walks into it takes 100 damage and a stun of 2 s, and it can be seen where it is for 8 s |
-| Firewall | Firewall | Set up in a gate in 1 s. A wall of fire that the ghost cannot pass for 8 s |
+| Firewall | Firewall | Set up in a gate in 1 s. A wall of fire that the ghost cannot pass for 3 s |
 | Cup noodles | มาม่าคัพ | 50 health back, after standing and eating for 3 s |
-| Iced coffee | กาแฟเย็น | 80 stamina back, and running faster for 2 s |
+| Iced coffee | กาแฟเย็น | 80 stamina back, and running faster for 2 s without getting tired |
 
 The four weapons are good for three uses, and everything else for one. Duster and keycaps wear with every
 use, keyboard and mouse only when they hit the ghost. What is left belongs to the weapon, wherever it is
@@ -180,17 +187,22 @@ After the items:
 - [x] Finale at 3 racks: red light, ghost 10 % faster, and three of the seven exits open. Chance says
       which ones, and their chains fall. Survivors see them through walls, and everybody sees how much is
       left of the ghost. Whoever pushes an exit for 3 s is out
+- [x] The last survivor still has a chance: if a match began with at least two of them, only one is alive, no card
+      is left that could bring somebody back, and fewer than three racks run, two exits open by chance. The
+      last one sees them through walls. The ghost only gets to know that some are open, and its page is never told which. There is no red
+      light, and the ghost is not faster. If the third rack runs after that, one more opens
 - [x] Whoever has died can be brought back once in a match. Their body falls apart into pixels, and a glowing
-      student card stays for 90 s. Survivors see through walls where it is, and the ghost only while nobody
+      student card stays for 120 s. Survivors see through walls where it is, and the ghost only while nobody
       carries it. Whoever takes it with E has it in their hand, so that they cannot strike, lays it down
-      with G, and loses it when they fall. At one of the nine screens that the ghost comes out of they stand
+      with G, and loses it when they die. At one of the nine screens that the ghost comes out of they stand
       for 8 s, and the ghost gets to know where. A blow or a step away ends that, and it begins again from
-      nothing. The 90 s stand still meanwhile. The friend crawls out of the screen with 50 health and without
+      nothing. The 120 s stand still meanwhile. The friend crawls out of the screen with 50 health and without
       anything. A card does not keep a match going in which nobody is left, and whoever leaves the room
       leaves none. All numbers are in `packages/shared/src/recovery.ts` and `DOING_MS`
-- [x] Escaping: small but certain score. Defeating the ghost: large score. 200 for an escape, 1000 for
-      everybody who is still in when the ghost is beaten, and 300 for the ghost for every time that it kills
-      a survivor, also if a friend brings them back
+- [x] Scores in four kinds for each side, at most 100 each: what somebody has done for the way out, how long
+      the ghost was after them, what they did with items and what they did for the others, and for the ghost
+      chasing, killing, tricks that find somebody and repairs that it has undone. Whoever loses keeps what
+      they have earned. `packages/shared/src/score.ts` has every number and what counts for it
 - [x] End when the ghost is dead, or when every survivor has escaped or died
 - [x] Results screen
 - [x] Tests: damage formula and every way to end a match
@@ -206,6 +218,9 @@ fall, but its doors do not swing open.
 - [x] `matchId` keeps a match from being counted twice. Pages can never send a score
 - [x] Statistics, match history and leaderboard in the api
 - [x] Pages for profile and leaderboard
+- [x] The four kinds of score and the kills are kept with every match. Matches from before have another
+      scale: they stay in the history and count as nights, but total, best night and leaderboard only know
+      matches with the four kinds
 - [x] Tests: counting once, cancelled matches, an api that is away, every number of the statistics
 - [ ] Look at it and approve the phase
 
@@ -229,11 +244,17 @@ while the api is away.
       | --- | --- | --- |
       | Quick hands | มือไว | Opens boxes 20 % faster. The checks of a blue box stay as they are |
       | Lungs of iron | ปอดเหล็ก | Runs for 10 s instead of 8 |
-      | First aid | ปฐมพยาบาล | Helps a friend up in 3.5 s instead of 5, who then has 65 health instead of 50 |
+      | First aid | ปฐมพยาบาล | Brings a friend back at a screen in 6 s instead of 8, who then has 65 health instead of 50 |
       | Administrator | แอดมินระบบ | Repairs 15 % faster, and a missed command costs 5 % instead of 10 |
+- [x] Survivors pin what they look at for their friends, with X or the middle mouse button: the ghost, an item, a
+      box, a server, a closet, a card, a screen, an exit or a place on the floor. Everybody has one pin, which is
+      seen through walls for 6 s, at the edge of the screen too. A pin on a server says what it needs
+      next. The game server works out what was pinned, and sends pins to survivors only. The ghost is pinned
+      only while it can be seen, and its pin stays where it was. All numbers are in `packages/shared/src/pins.ts`
+- [ ] Draw more icons for pins if they are wanted. There are four so far: server, ghost, item and meeting point.
+      A box and a card have the one of an item, a screen the one of a server, and a closet and an exit the meeting point
 - [ ] Listen to all of it. So far nobody has: the levels were only measured. They are in
       `apps/web/src/game/sound/table.ts`
-- [ ] Keep the arm of whoever is helped up from going through the skirt of the second student
 - [ ] Look at it and approve it
 - [ ] Balance after real matches: speeds, times, damage, places of boxes and closets
 
@@ -244,6 +265,21 @@ while the api is away.
 - [ ] Choose a licence for the repository
 - [ ] Update the README: [first version](../README.md) is written
 - [ ] Play with five people over the internet
+
+## Phase 9: Playing with anybody · built, not approved yet
+
+- [x] "เล่นเลย" on the launch page sends everybody to the public room with the most people, or opens another one.
+      Rooms that were made for friends stay private
+- [x] A place is kept for 15 s, so that two people never get the last one
+- [x] The match begins at once when everybody is ready and three are there. From three people on there are 45 s to
+      get ready, and 15 s once the room is full. Whoever is not ready then is back on the launch page. With fewer
+      than three left the room waits on
+- [x] Whoever comes late has 15 s at least, from when their page shows the line-up. For a page that still loads the
+      clock stops at 15 s, and for no longer than 60 s
+- [x] Three new tries by itself if a room was filled meanwhile, and no more than 12 requests in a minute
+- [x] Tests: ten at once, places that nobody takes, somebody who is not ready, private rooms, a lost connection
+- [ ] Play it with strangers, and approve the phase. All numbers are in `packages/shared/src/public-room.ts`
+- [ ] Let a room of friends take in strangers as well, if they want to
 
 ## Still to decide
 
@@ -256,5 +292,6 @@ while the api is away.
 - [ ] Is a closet safe for long enough? It creaks after 40 s, and again every 8 s. All of it is in
       `packages/shared/src/closet.ts`
 - [ ] Should the front door always be one of the exits that open? For now chance can leave it shut
-- [ ] Should a match also begin if one person does not get ready? For now everybody in the room has to
-- [ ] Exact numbers for phase 3: damage and pause of an attack, time to revive, length of stamina
+- [ ] Should a match of friends also begin if one person does not get ready? For now everybody in the room has to. In a
+      public room it does
+- [ ] Exact numbers for phase 3: damage and pause of an attack, length of stamina
