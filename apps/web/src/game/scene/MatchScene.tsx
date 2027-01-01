@@ -53,6 +53,7 @@ import { CAMERA, CAMERA_LOW, type CameraPlace, FOV, KNEELS, PEEKS, STANDS } from
 import { EndScene, type Playing } from "./EndScene";
 import { ENDING_HAZE, ENDING_LAMP, film as filmEnding, shareAt, tonightAt } from "./ending";
 import { Film, FILM_LAMP } from "./film";
+import { waitForCard } from "./first-pictures";
 import { Haunted } from "./Haunted";
 import { Items } from "./Items";
 import { LINE_UP_HAZE, LINE_UP_LAMP, LineUpView, type Room, WHOLE_PAGE } from "./line-up";
@@ -307,8 +308,8 @@ function Pictures({ onLoaded, onReady }: Pick<MatchSceneProps, "onLoaded" | "onR
   const scene = useThree((state) => state.scene);
   const camera = useThree((state) => state.camera);
   const drawn = useRef(-1);
-  /** Tells when the graphics card is done with the first pictures. It gets them long before that. */
-  const last = useRef<WebGLSync | null>(null);
+  /** Tells whether the graphics card is done with the first pictures. It gets them long before that. */
+  const isDone = useRef<() => boolean>(undefined);
   useEffect(onLoaded, [onLoaded]);
   useEffect(() => {
     let here = true;
@@ -318,25 +319,20 @@ function Pictures({ onLoaded, onReady }: Pick<MatchSceneProps, "onLoaded" | "onR
     return () => {
       here = false;
       drawn.current = -1;
+      isDone.current = undefined;
     };
   }, [gl, scene, camera]);
   // Whoever has a number above 0 here has to draw the scene, because the canvas then does not.
   useFrame(() => {
     if (drawn.current < 0) return;
-    const card = gl.getContext() as WebGL2RenderingContext;
-    if (last.current) {
-      if (card.getSyncParameter(last.current, card.SYNC_STATUS) === card.UNSIGNALED) return;
-      card.deleteSync(last.current);
-      last.current = null;
+    if (isDone.current) {
+      if (!isDone.current()) return;
+      isDone.current = undefined;
       onReady();
     }
     if (drawn.current === 0) drawAll(gl, scene, camera);
     gl.render(scene, camera);
-    if (drawn.current < UNSEEN && ++drawn.current === UNSEEN) {
-      last.current = card.fenceSync(card.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      card.flush();
-      if (!last.current) onReady();
-    }
+    if (drawn.current < UNSEEN && ++drawn.current === UNSEEN) isDone.current = waitForCard(gl.getContext() as WebGL2RenderingContext);
   }, 1);
   return null;
 }
