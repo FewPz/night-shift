@@ -20,5 +20,7 @@ GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 DISCORD_CLIENT_ID=
 DISCORD_CLIENT_SECRET=
+# "true" lets nobody play without a login.
+LOGIN_REQUIRED=
 END
 echo "wrote $file"

@@ -67,7 +67,7 @@ Both sides show `SERVER_TO_SERVER_SECRET`, so no page can send a score. `bun run
 
 ## Login
 
-Everybody plays as a guest, and can log in with Google or Discord to have the same player on every computer. There are no
+Everybody can play as a guest, and log in with Google or Discord to have the same player on every computer. There are no
 passwords, and the game sends no mail. [Better Auth](https://www.better-auth.com) does the login inside the api.
 
 | Variable | |
@@ -75,6 +75,11 @@ passwords, and the game sends no mail. [Better Auth](https://www.better-auth.com
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From Google, see below. Without both the button of Google is not there |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | The same for Discord |
 | `BETTER_AUTH_SECRET` | Signs the cookies, at least 32 characters. `bun run dev` makes one up. Another one logs everybody out and, for whoever logs in at a second company later, no longer notices that it is the same person |
+| `LOGIN_REQUIRED` | `true` lets nobody play without a login. Empty, everybody can be a guest |
+
+With `LOGIN_REQUIRED=true` the api lets nobody into a room who has not logged in, and makes no new guests. Who was a guest before keeps
+everything when they log in, and can look at it before that. Whoever comes with the link of a room logs in and is back in front of that
+room. If nobody can log in because keys are missing, the api ignores it and says so in its log, so that the game does not stand still.
 
 Without any of them everything starts, and nobody sees that there is a login. The api says at its start who can log in, and what is
 missing. It needs a new start to notice another `.env`.

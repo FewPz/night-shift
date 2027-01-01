@@ -286,6 +286,7 @@ while the api is away.
 - [x] Login with Google and Discord. It is optional, and without keys nobody sees it
 - [x] A guest who logs in for the first time stays the same player. On a second computer the page asks whether both shall be joined
 - [x] A match that runs meanwhile is saved for everybody, and for whoever was joined as well
+- [x] `LOGIN_REQUIRED=true` lets nobody play without a login. It is off until somebody decides that
 - [x] Logging out, deleting everything, and a page that tells what is kept
 - [x] Tests: all of that with stand-ins for both companies, missing keys, and other pages that try to log somebody in or out
 - [ ] Log in once with a real account of each company, on the development computer and on the live page

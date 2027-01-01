@@ -48,6 +48,8 @@ The last line has to say `login: google, discord`.
 - If something is missing, everything starts all the same. A company without both of its keys has no button. Without
   `BETTER_AUTH_SECRET` nobody can log in, and the log of the api says so.
 - `BETTER_AUTH_SECRET` has to stay the same. Another one logs everybody out. They find their player again when they log in.
+- `LOGIN_REQUIRED=true` in `deploy/.env` lets nobody play without a login, from the next `up -d` on. The log says
+  `login: google, discord, and nobody plays without it` then. Take the line away, and everybody can be a guest again.
 - Caddy hands `/api/auth/` on with its whole path, because the companies send people back there.
 
 ## Afterwards

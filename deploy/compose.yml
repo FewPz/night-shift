@@ -51,6 +51,7 @@ services:
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+      LOGIN_REQUIRED: ${LOGIN_REQUIRED:-}
     depends_on:
       migrate: { condition: service_completed_successfully }
 
