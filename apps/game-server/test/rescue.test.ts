@@ -86,7 +86,9 @@ test("a friend is helped up by whoever gets to them and begins at once, again an
   await expect.poll(() => room!.state.phase).toBe("playing");
   const { players } = matchMaker.getLocalRoomById(roomId).state as MatchState;
   const [helper, friend] = [players.get(room!.sessionId)!, players.get(lying!.sessionId)!];
-  Object.assign(friend, { life: "down", health: 0 });
+  // Nothing stands in the way there. At some of the places where a match begins it would.
+  const [x, y, z] = IT_BUILDING.data.spawns[0]!.at;
+  Object.assign(friend, { life: "down", health: 0, x, y, z });
   players.get(ghost!.sessionId)!.x += 1000;
   const input = room!.input({ type: MoveInput });
   let answered = 0;
