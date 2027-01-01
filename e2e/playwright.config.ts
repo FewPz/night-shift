@@ -16,7 +16,8 @@ export default defineConfig({
     // An installed browser, so nothing has to be downloaded. Set E2E_BROWSER=chrome for Chrome.
     channel: process.env.E2E_BROWSER ?? "msedge",
     viewport: { width: 960, height: 540 },
-    launchOptions: { args: ["--use-angle=default", "--ignore-gpu-blocklist"] },
+    // A laptop may have two graphics cards, and the weak one never gets through five scenes at once.
+    launchOptions: { args: ["--use-angle=default", "--ignore-gpu-blocklist", "--force_high_performance_gpu"] },
     // A trace of five 3D scenes needs more memory than the game itself.
     trace: "off",
     screenshot: "only-on-failure",
