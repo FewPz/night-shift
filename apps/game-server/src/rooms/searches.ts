@@ -44,7 +44,7 @@ interface Voice {
   check(sessionId: string, check: SearchCheck): void;
   /** The lid of a box has slipped out of somebody's hands. */
   slam(boxId: string): void;
-  open(boxId: string): void;
+  open(boxId: string, sessionId: string): void;
   /** Whoever has opened a box has seen what is in it, and stands up. */
   found(sessionId: string, boxId: string): void;
 }
@@ -142,7 +142,7 @@ export class Searches {
     this.state.boxes.set(spot.id, isOpen ? 100 : Math.min(99, Math.floor((work.done / all) * 100)));
     if (!isOpen) return;
     search.openedAt = now;
-    this.voice.open(spot.id);
+    this.voice.open(spot.id, sessionId);
   }
 
   private finish(sessionId: string, { spot }: Search): void {

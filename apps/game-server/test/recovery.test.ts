@@ -58,9 +58,10 @@ test("somebody who has died is brought back at a screen, the ghost keeps what it
   // The next one leaves a card as well, but nobody is there who could take it.
   await kill(dead);
   await kill(carrier);
+  // All three of them count, and so does what the carrier had done for a friend.
   // Everybody sees the last one die before it is over.
   await wait(KILL.takes);
   expect(results).toEqual([]);
-  await expect.poll(() => results.map(({ end, players }) => [end, players.map(({ life, score }) => [life, score])]), { timeout: KILL.ms + 1000 }).toEqual([["all-dead", [["up", 3 * SCORES.kill], ["dead", 0], ["dead", 0]]]]);
+  await expect.poll(() => results.map(({ end, players }) => [end, players.map(({ life, parts }) => [life, parts[1], parts[3]])]), { timeout: KILL.ms + 1000 }).toEqual([["all-dead", [["up", 3 * SCORES.kills.points, 0], ["dead", expect.any(Number), 0], ["dead", expect.any(Number), SCORES.cards.points + SCORES.recovers.points]]]]);
   await expect.poll(() => [room.state.phase, room.state.cards.size]).toEqual(["waiting", 0]);
 }, 25_000);

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { damageTo, type Fire, FULL_HEALTH, isBehindFire, isInBlow, isOfUse, isWeapon, ITEMS, scoreOf, SCORES, usesOf, WEAPONS } from "../src";
+import { damageTo, type Fire, FULL_HEALTH, isBehindFire, isInBlow, isOfUse, isWeapon, ITEMS, usesOf, WEAPONS } from "../src";
 
 test("the ghost takes one, ten, fifty or a hundred percent, but always something", () => {
   expect([0, 1, 2, 3, 4].map((running) => damageTo(100, running))).toEqual([1, 10, 50, 100, 100]);
@@ -44,21 +44,4 @@ test("a fire is between two places on its two sides, as far as it goes and on it
   const turned: Fire = { ...fire, alongX: 0, alongZ: 1 };
   expect(isBehindFire(turned, at(-1, 0), at(1, 0))).toBe(true);
   expect(isBehindFire(turned, at(0.5, -1), at(1, 1))).toBe(false);
-});
-
-test("getting out is worth a little, beating the ghost a lot, and the ghost gets something for everybody who died", () => {
-  const all = (["up", "dead", "escaped"] as const).map((life) => ({ role: "survivor" as const, life }));
-  const ghost = { role: "ghost" as const, life: "up" as const };
-  const everybody = [...all, ghost];
-  expect(all.map((one) => scoreOf(one, "ghost-beaten", everybody))).toEqual([SCORES.victory, 0, SCORES.escape]);
-  expect(all.map((one) => scoreOf(one, "escaped", everybody))).toEqual([0, 0, SCORES.escape]);
-  expect(all.map((one) => scoreOf(one, "time-up", everybody))).toEqual([0, 0, SCORES.escape]);
-  expect(scoreOf(ghost, "all-dead", everybody)).toBe(SCORES.kill);
-  expect(scoreOf(ghost, "ghost-left", everybody)).toBe(0);
-  // Whoever was brought back has died all the same, and can still win.
-  const back = { ...all[0]!, returned: true };
-  expect(scoreOf(ghost, "all-dead", [...everybody, back])).toBe(2 * SCORES.kill);
-  expect(scoreOf(ghost, "all-dead", [{ ...back, life: "dead" }, ghost])).toBe(2 * SCORES.kill);
-  expect(scoreOf(back, "ghost-beaten", [...everybody, back])).toBe(SCORES.victory);
-  expect(SCORES.victory).toBeGreaterThan(SCORES.escape * 3);
 });

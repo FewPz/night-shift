@@ -11,6 +11,8 @@ interface Surroundings {
   /** Everybody hears that somebody begins at the screen with this id. */
   tell(screenId: string): void;
   isOpen(from: Vec3, to: Vec3): boolean;
+  /** Somebody has done something that is worth a score, see `SCORES`. */
+  earn(sessionId: string, deed: "cards" | "recovers"): void;
 }
 
 /** Metres in front of themselves where somebody lays a card down, and above the floor where nothing may be in the way to a screen. */
@@ -20,9 +22,9 @@ const [AHEAD, CHEST] = [0.3, 1];
 export class Cards {
   /** How many milliseconds every card has left. */
   private readonly left = new Map<string, number>();
-  /** Who has left a card in this match, and who has come back. */
+  /** Who has left a card in this match, and whose card somebody has picked up. */
   private readonly had = new Set<string>();
-  private readonly returned = new Set<string>();
+  private readonly found = new Set<string>();
   private last = 0;
 
   constructor(
@@ -35,12 +37,7 @@ export class Cards {
     for (const player of this.state.players.values()) player.card = "";
     this.left.clear();
     this.had.clear();
-    this.returned.clear();
-  }
-
-  /** Whether somebody has died in this match, and was brought back. */
-  hasReturned(sessionId: string): boolean {
-    return this.returned.has(sessionId);
+    this.found.clear();
   }
 
   /** Somebody has died. What they held themselves falls down. */
@@ -61,6 +58,9 @@ export class Cards {
     if (!player || !card || player.role !== "survivor" || player.card || isHeld(this.state, player) || isBusy(player)) return;
     if (carrierOf(this.state, ownerId) || !canTake(player, card)) return;
     player.card = ownerId;
+    if (this.found.has(ownerId)) return;
+    this.found.add(ownerId);
+    this.around.earn(sessionId, "cards");
   }
 
   /** Somebody lays down the card that they carry. Returns whether they had one. */
@@ -102,7 +102,7 @@ export class Cards {
     const friend = this.state.players.get(ownerId);
     if (!player || !friend || !screen || !this.state.cards.has(ownerId)) return;
     this.goOut(ownerId);
-    this.returned.add(ownerId);
+    this.around.earn(sessionId, "recovers");
     move(friend, screen.place);
     Object.assign(friend, {
       life: "up", health: recoveryOf(player.perk).health, yaw: (screen.turn * Math.PI) / 180 + Math.PI,

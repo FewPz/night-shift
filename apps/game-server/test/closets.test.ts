@@ -46,7 +46,7 @@ beforeEach(() => {
     closets.stop(id);
   };
   doings = new Doings(state, (id, what) => what !== "eats" && what !== "escapes" && closets.done(id, what, now));
-  fights = new Fights(state, { isOpen: () => true, isVisible: () => true, interrupt, bury: () => {} });
+  fights = new Fights(state, { isOpen: () => true, isVisible: () => true, interrupt, bury: () => {}, earn: () => {} });
   closets = new Closets(state, {
     begin: (id, what, at) => doings.begin(id, what, at),
     pullOut: (by, id, at) => fights.pullOut(by, id, at),

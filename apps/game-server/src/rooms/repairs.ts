@@ -57,6 +57,10 @@ interface Surroundings {
   isClear(feet: Vec3): boolean;
   /** The ghost stands still at a rack. `spoiled` is called afterwards, unless something came in between. */
   begin(sessionId: string, what: "spoils", now: number): void;
+  /** Somebody has done something that is worth a score, see `SCORES`. */
+  earn(sessionId: string, deed: "plugs" | "spoils"): void;
+  /** Somebody has brought a repair so many milliseconds further, or back if they are below 0. */
+  worked(sessionId: string, rackId: string, milliseconds: number): void;
 }
 
 /** Everybody who works on a rack. `now` is always in milliseconds. */
@@ -112,7 +116,7 @@ export class Repairs {
     if (run.press(key, believedTime(at, now - since)) === "miss") this.miss(sessionId, repair);
     if (!run.done) return;
     repair.command = undefined;
-    if (run.fast) this.count(repair, COMMAND_GAIN * REPAIR_MS);
+    if (run.fast) this.work(sessionId, repair, COMMAND_GAIN * REPAIR_MS);
   }
 
   /**
@@ -140,6 +144,7 @@ export class Repairs {
     const [rack, work] = [this.state.racks.get(rackId), this.works.get(rackId)];
     if (!rack || !work || !canSpoil(this.state, rackId)) return;
     this.count({ rack, work }, -SPOIL_LOSS * REPAIR_MS);
+    this.around.earn(sessionId, "spoils");
     rack.spoiled = true;
     this.around.spark({ rack: rackId, by: sessionId });
   }
@@ -176,6 +181,7 @@ export class Repairs {
         if (repair.plugs < PLUG_MS[rack.needs]) continue;
         // On the next tick they go on with what it needs then, or let go if they do not have that.
         player[rack.needs] = false;
+        this.around.earn(sessionId, "plugs");
         rack.needs = rack.needs === "usb" ? "lan" : "repair";
         repair.plugs = 0;
       }
@@ -184,7 +190,7 @@ export class Repairs {
 
   private goOn(sessionId: string, repair: Repair, passed: number, now: number): void {
     const { rack, work, place, easy } = repair;
-    this.count(repair, passed * repairPace(repair.player.perk));
+    this.work(sessionId, repair, passed * repairPace(repair.player.perk));
     if (passed > 0) rack.spoiled = false;
     // A command that is on the screen has to be finished as well.
     if (repair.command) return;
@@ -203,9 +209,16 @@ export class Repairs {
 
   /** Sparks fly, which can be heard, and they have to let go. Whoever else is there goes on. */
   private miss(sessionId: string, repair: Repair): void {
-    this.count(repair, -lossOf(repair.player.perk) * REPAIR_MS);
+    this.work(sessionId, repair, -lossOf(repair.player.perk) * REPAIR_MS);
     this.around.spark({ rack: repair.rackId, by: sessionId });
     this.stop(sessionId);
+  }
+
+  /** What somebody does themselves. Nobody can do more than is left, or lose more than there is. */
+  private work(sessionId: string, repair: Repair, milliseconds: number): void {
+    const before = Math.min(REPAIR_MS, repair.work.done);
+    this.count(repair, milliseconds);
+    this.around.worked(sessionId, repair.rackId, Math.min(REPAIR_MS, repair.work.done) - before);
   }
 
   private count({ rack, work }: Pick<Repair, "rack" | "work">, milliseconds: number): void {

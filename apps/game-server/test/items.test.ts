@@ -1,4 +1,4 @@
-import { type Barrier, COFFEE, DOING_MS, FIREWALL, FULL_HEALTH, type Item, ITEMS, isBarrier, TRAP, usesOf, type Weapon, WEAPONS } from "@night-shift/shared";
+import { type Barrier, COFFEE, DOING_MS, FIRE_STOPS, FIREWALL, FULL_HEALTH, type Item, ITEMS, isBarrier, TRAP, usesOf, type Weapon, WEAPONS } from "@night-shift/shared";
 import { type Gate, GATES } from "@night-shift/shared/map";
 import { type ItemUse, MatchState, PlayerState } from "@night-shift/shared/net";
 import { beforeEach, describe, expect, test } from "vitest";
@@ -14,6 +14,7 @@ let strikes: { by: string; weapon: Weapon; yaw: number; delay: unknown; at: numb
 let hits: boolean;
 let hurt: [damage: number, stuns: number][];
 let done: string[];
+let earned: string[];
 
 function add(id: string, change: Partial<PlayerState>): PlayerState {
   const player = Object.assign(new PlayerState(), change);
@@ -45,7 +46,7 @@ let ghost: PlayerState;
 beforeEach(() => {
   state = new MatchState();
   state.phase = "playing";
-  [now, shown, strikes, hits, hurt, done] = [1000, [], [], true, [], []];
+  [now, shown, strikes, hits, hurt, done, earned] = [1000, [], [], true, [], [], []];
   items = new Items(state, {
     show: (one) => shown.push(one),
     strike: (by, weapon, yaw, delay, at) => {
@@ -54,6 +55,7 @@ beforeEach(() => {
     },
     hurt: (damage, stuns) => hurt.push([damage, stuns]),
     begin: (sessionId, what, at) => doings.begin(sessionId, what, at),
+    earn: (id, deed) => earned.push(`${id} ${deed}`),
   });
   doings = new Doings(state, (sessionId, what) => {
     done.push(what);
@@ -290,26 +292,38 @@ describe("a gate", () => {
       pass(lasts - 100);
       expect(isUp(gate)).toBe(true);
       pass(100);
-      expect([isUp(gate), hurt]).toEqual([false, []]);
+      expect([isUp(gate), hurt, earned]).toEqual([false, [], []]);
     }
   });
 
   test("hurts the ghost once that walks into the cable from either side, and shows where it is", () => {
     for (const side of [1, -1]) {
-      hurt = [];
+      [hurt, earned] = [[], []];
       putUp("trap");
       Object.assign(ghost, besides(gate, side * (TRAP.reach + 0.05)));
       pass(100);
       expect(hurt).toEqual([]);
       Object.assign(ghost, besides(gate, side * (TRAP.reach - 0.05), 0.3));
       pass(40);
-      expect([hurt, isUp(gate), ghost.exposed]).toEqual([[[TRAP.damage, TRAP.stuns]], false, true]);
+      expect([hurt, isUp(gate), ghost.exposed, earned]).toEqual([[[TRAP.damage, TRAP.stuns]], false, true, ["self traps"]]);
       pass(TRAP.shows * 1000 - 100);
       expect(ghost.exposed).toBe(true);
       pass(100);
       expect([hurt.length, ghost.exposed]).toEqual([1, false]);
       Object.assign(ghost, { x: 90 });
     }
+  });
+
+  test("earns whoever has lit a fire there something, once, when the ghost stands before it", () => {
+    putUp("firewall");
+    Object.assign(ghost, besides(gate, FIRE_STOPS + 0.1));
+    pass(200);
+    expect(earned).toEqual([]);
+    for (const off of [FIRE_STOPS - 0.1, 5, 0.1 - FIRE_STOPS]) {
+      Object.assign(ghost, besides(gate, off));
+      pass(200);
+    }
+    expect([earned, isUp(gate)]).toEqual([["self fires"], true]);
   });
 
   test("does nothing to a ghost behind the wall beside it, on another floor or under the floor, or to survivors", () => {

@@ -1,4 +1,4 @@
-import { type Barrier, COFFEE, type Doing, FIREWALL, FULL_HEALTH, isBarrier, isWeapon, NOODLES, type Thrown, TRAP, type Weapon, WEAPONS } from "@night-shift/shared";
+import { type Barrier, COFFEE, type Doing, type Fire, FIRE_STOPS, FIREWALL, FULL_HEALTH, isBarrier, isWeapon, NOODLES, type Thrown, TRAP, type Weapon, WEAPONS } from "@night-shift/shared";
 import { type Gate, gateAt, GATES } from "@night-shift/shared/map";
 import { canUse, FireState, isGateFree, isHeld, type ItemUse, type MatchState, type PlayerState, type UseWish } from "@night-shift/shared/net";
 
@@ -11,6 +11,8 @@ interface Surroundings {
   hurt(damage: number, stuns: number, now: number): void;
   /** Somebody begins with something that takes a while. `feed` or `putUp` is called afterwards, unless something came in between. */
   begin(sessionId: string, what: Extract<Doing, "eats" | "ties" | "lights">, now: number): void;
+  /** Somebody has done something that is worth a score, see `SCORES`. */
+  earn(sessionId: string, deed: "traps" | "fires"): void;
 }
 
 interface Blow {
@@ -28,6 +30,8 @@ export class Items {
   private blows: Blow[] = [];
   /** When each cable falls down, and when each fire goes out, by the ids of their gates. */
   private readonly endsAt = { traps: new Map<string, number>(), fires: new Map<string, number>() };
+  /** Who has put them up, as long as that has not earned them anything. */
+  private readonly owners = { traps: new Map<string, string>(), fires: new Map<string, string>() };
   /** Until when each effect on the ghost lasts. */
   private readonly until = { blurred: 0, blocked: 0, exposed: 0 };
   /** When everybody who has struck can do so again, by their session id. */
@@ -80,6 +84,7 @@ export class Items {
     const [kind, { lasts }] = item === "trap" ? (["traps", TRAP] as const) : (["fires", FIREWALL] as const);
     this.state[kind].set(id, Object.assign(new FireState(), { x, y, z, alongX: Number(alongX), alongZ: Number(!alongX), half }));
     this.endsAt[kind].set(id, now + lasts);
+    this.owners[kind].set(id, sessionId);
   }
 
   /** The gate that somebody stands at, if it is free. */
@@ -99,6 +104,7 @@ export class Items {
     this.restsUntil.clear();
     for (const kind of ["traps", "fires"] as const) {
       this.endsAt[kind].clear();
+      this.owners[kind].clear();
       this.state[kind].clear();
     }
     for (const effect of EFFECTS) this.until[effect] = 0;
@@ -140,18 +146,33 @@ export class Items {
 
   private takeDown(kind: "traps" | "fires", id: string): void {
     this.endsAt[kind].delete(id);
+    this.owners[kind].delete(id);
     this.state[kind].delete(id);
   }
 
-  /** Whether the ghost has walked into a cable. */
+  /** Whoever has put that up gets something for it, once. */
+  private pay(kind: "traps" | "fires", id: string): void {
+    const owner = this.owners[kind].get(id);
+    if (owner) this.around.earn(owner, kind);
+    this.owners[kind].delete(id);
+  }
+
+  /** Whether the ghost has walked into a cable, or stands before a fire. */
   private spring(ghost: PlayerState, now: number): void {
     if (isHeld(this.state, ghost)) return;
-    for (const [id, { x, y, z, alongX, alongZ, half }] of [...this.state.traps]) {
-      const [offX, offZ] = [ghost.x - x, ghost.z - z];
-      if (Math.abs(offZ * alongX - offX * alongZ) > TRAP.reach || Math.abs(offX * alongX + offZ * alongZ) > half || Math.abs(ghost.y - y) > 1) continue;
+    for (const [id, fire] of this.state.fires) if (isWithin(FIRE_STOPS, fire, ghost)) this.pay("fires", id);
+    for (const [id, trap] of [...this.state.traps]) {
+      if (!isWithin(TRAP.reach, trap, ghost)) continue;
+      this.pay("traps", id);
       this.takeDown("traps", id);
       this.around.hurt(TRAP.damage, TRAP.stuns, now);
       this.affect("exposed", TRAP.shows, now);
     }
   }
+}
+
+/** Whether somebody is so many metres from what fills a doorway, on either side of it. */
+function isWithin(reach: number, { x, y, z, alongX, alongZ, half }: Fire, at: PlayerState): boolean {
+  const [offX, offZ] = [at.x - x, at.z - z];
+  return Math.abs(offZ * alongX - offX * alongZ) <= reach && Math.abs(offX * alongX + offZ * alongZ) <= half && Math.abs(at.y - y) <= 1;
 }

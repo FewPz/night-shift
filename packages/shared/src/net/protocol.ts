@@ -3,7 +3,7 @@ import type { Item } from "../items";
 import type { Look } from "../look";
 import type { Perk } from "../perks";
 import type { Role } from "../role";
-import type { MatchEnd } from "../score";
+import type { MatchEnd, Parts } from "../score";
 import type { SearchKey } from "../search";
 import type { Trick } from "../tricks";
 
@@ -118,7 +118,8 @@ export interface ItemUse {
 /** How a match was for everybody who was in it until the end. */
 export interface MatchResult {
   end: MatchEnd;
-  players: readonly { id: string; name: string; role: Role; life: Life; score: number }[];
+  /** `score` is the sum of the `parts`. */
+  players: readonly { id: string; name: string; role: Role; life: Life; score: number; parts: Parts }[];
   /** The clothes of whoever got out last, or of whom the ghost killed last if nobody did. The scene after the match shows them. */
   last?: Look;
 }

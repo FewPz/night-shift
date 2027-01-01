@@ -18,6 +18,7 @@ let shown: CableThrow[];
 /** Whom the cables hit. */
 let hit: { id: string; at: Place } | undefined;
 let now: number;
+let hits: string[];
 let isOpen: boolean;
 let ghost: PlayerState;
 let survivor: PlayerState;
@@ -37,7 +38,7 @@ const use = (trick: string, more: object = {}) => tricks.use("ghost", { trick, .
 beforeEach(() => {
   state = new MatchState();
   state.phase = "playing";
-  [told, shown, hit, now, isOpen] = [[], [], undefined, 1000, true];
+  [told, shown, hit, now, isOpen, hits] = [[], [], undefined, 1000, true, []];
   tricks = new Tricks(state, {
     tell: (_, pause) => told.push(pause),
     catch: () => hit,
@@ -46,6 +47,7 @@ beforeEach(() => {
     isOpen: () => isOpen,
     begin: (id, what, at) => doings.begin(id, what, at),
     stop: (id) => doings.stop(id),
+    hits: (deed) => hits.push(deed),
   });
   doings = new Doings(state, () => {});
   // In lab 207, which has its door to the east.
@@ -150,6 +152,29 @@ describe("the tricks of the ghost", () => {
     pass(SCREEN_RISES_MS);
     expect([state.screen, state.emerges]).toEqual(["", false]);
     expect(ghost.slow).toBeGreaterThan(SLOW_AFTER_SCREEN);
+  });
+
+  test("they only count as hits when somebody has to do with them", () => {
+    const { id, place } = SCREENS[0]!;
+    /** One of each, and then enough time for all of them. */
+    const all = () => {
+      [hits, hit] = [[], survivor.life === "up" ? { id: "survivor", at: place } : undefined];
+      use("power");
+      Object.assign(ghost, { x: 6, y: 4.8 });
+      use("cables", { yaw: -Math.PI / 2 });
+      use("screen", { screen: id });
+      pass(SCREEN_WARNS_MS - SCREEN_RISES_MS);
+      pass(SCREEN_RISES_MS);
+      pass(Math.max(...Object.values(TRICK_PAUSE_MS)));
+      Object.assign(ghost, { x: 6, y: 4.8, z: door.box.center.z });
+      return hits;
+    };
+    Object.assign(survivor, { x: ghost.x, y: ghost.y, z: ghost.z });
+    expect(all()).toEqual(["darkens", "catches"]);
+    Object.assign(survivor, { ...place, x: place.x + 2 });
+    expect(all()).toEqual(["catches", "dives"]);
+    survivor.life = "dead";
+    expect(all()).toEqual([]);
   });
 
   test("survivors cannot do any of it, nor the ghost before the match or with nonsense", () => {

@@ -13,6 +13,7 @@ let checks: SearchCheck[];
 let slams: string[];
 /** Which boxes were opened, and who has seen what is in them. */
 let opened: string[];
+let openers: string[];
 let found: string[];
 let now: number;
 /** When the last check was sent. */
@@ -59,7 +60,7 @@ function passCheck(): void {
 beforeEach(() => {
   state = new MatchState();
   state.phase = "playing";
-  [checks, slams, opened, found] = [[], [], [], []];
+  [checks, slams, opened, openers, found] = [[], [], [], [], []];
   now = sent = 1000;
   const voice = {
     check: (_: string, check: SearchCheck) => {
@@ -67,7 +68,7 @@ beforeEach(() => {
       sent = now;
     },
     slam: (id: string) => slams.push(id),
-    open: (id: string) => opened.push(id),
+    open: (id: string, by: string) => (opened.push(id), openers.push(by)),
     found: (player: string, id: string) => found.push(`${player} ${id}`),
   };
   searches = new Searches(state, voice);
@@ -151,7 +152,7 @@ describe("a red box", () => {
     searches.begin("b", red.id, now);
     pass(OPENING_MS.general - 3000 + 100);
     expect(state.boxes.get(red.id)).toBe(100);
-    expect(other.searching).toBe(red.id);
+    expect([other.searching, openers]).toEqual([red.id, ["b"]]);
   });
 });
 

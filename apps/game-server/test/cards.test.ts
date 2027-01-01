@@ -10,6 +10,7 @@ let cards: Cards;
 let doings: Doings;
 let now: number;
 let heard: string[];
+let earned: string[];
 let isOpen: boolean;
 const [screen, another] = SCREENS as [(typeof SCREENS)[number], (typeof SCREENS)[number]];
 
@@ -41,8 +42,8 @@ let dead: PlayerState;
 beforeEach(() => {
   state = new MatchState();
   state.phase = "playing";
-  [now, heard, isOpen] = [1000, [], true];
-  cards = new Cards(state, { begin: (id, what, at, ms) => doings.begin(id, what, at, ms), tell: (id) => heard.push(id), isOpen: () => isOpen });
+  [now, heard, earned, isOpen] = [1000, [], [], true];
+  cards = new Cards(state, { begin: (id, what, at, ms) => doings.begin(id, what, at, ms), tell: (id) => heard.push(id), isOpen: () => isOpen, earn: (id, deed) => earned.push(`${id} ${deed}`) });
   doings = new Doings(state, (id, what) => what === "recovers" && cards.recovered(id, now));
   cards.update(now);
   add("ghost", { role: "ghost" });
@@ -103,7 +104,7 @@ test("a friend comes back at a screen after eight seconds, with half of their he
   pass(140);
   expect([dead.life, dead.health, dead.stun, dead.crouched, dead.doing]).toEqual(["up", RECOVERY.health, 0, false, "returns"]);
   expect(Math.hypot(dead.x - screen.place.x, dead.z - screen.place.z)).toBeLessThan(0.001);
-  expect([carrier.card, carrier.doing, state.cards.size, cards.hasReturned("dead"), cards.hasReturned("carrier")]).toEqual(["", "", 0, true, false]);
+  expect([carrier.card, carrier.doing, state.cards.size, earned]).toEqual(["", "", 0, ["carrier cards", "carrier recovers"]]);
   pass(DOING_MS.returns + 40);
   expect(dead.doing).toBe("");
   // The second time is for good.
@@ -111,7 +112,6 @@ test("a friend comes back at a screen after eight seconds, with half of their he
   expect([state.cards.size, dead.life]).toEqual([0, "dead"]);
   // Another match is another life.
   cards.reset();
-  expect(cards.hasReturned("dead")).toBe(false);
   cards.leave("dead");
   expect(state.cards.size).toBe(1);
 });

@@ -47,7 +47,8 @@ function bytesTo({ connection: { events } }: Awaited<ReturnType<typeof play>>["r
   };
   return all;
 }
-const outcome = (results: MatchResult[]) => results.map(({ end, players }) => [end, players.map(({ life, score }) => [life, score])]);
+/** What everybody has of the kind that the end decides about. They may also have been chased a little, depending on where chance has put them. */
+const outcome = (results: MatchResult[]) => results.map(({ end, players }) => [end, players.map(({ life, role, parts }) => [life, parts[role === "ghost" ? 1 : 0]])]);
 
 test("whoever stands at a way out for long enough is out, once enough servers run", async () => {
   const { rooms, results, state, people: [first, second] } = await play(2);
@@ -82,7 +83,7 @@ test("whoever stands at a way out for long enough is out, once enough servers ru
   goTo(second!, other!.at);
   second!.look = "skirt";
   rooms[2]!.send(ClientMessage.Escape);
-  await expect.poll(() => outcome(results), { timeout: DOING_MS.escapes + 1000 }).toEqual([["escaped", [["up", 0], ["escaped", SCORES.escape], ["escaped", SCORES.escape]]]]);
+  await expect.poll(() => outcome(results), { timeout: DOING_MS.escapes + 1000 }).toEqual([["escaped", [["up", 0], ["escaped", SCORES.escapes.points], ["escaped", SCORES.escapes.points]]]]);
   // The scene after the match shows whoever got out last.
   expect(results[0]!.last).toBe("skirt");
   await expect.poll(() => rooms[1]!.state.phase).toBe("waiting");
@@ -130,7 +131,7 @@ test("two ways out open for the last one of several as soon as nobody can be bro
   await expect.poll(() => toGhost.some((bytes) => bytes.includes(early[0]!.id))).toBe(true);
   goTo(first!, early[0]!.at);
   rooms[1]!.send(ClientMessage.Escape);
-  await expect.poll(() => outcome(results), { timeout: DOING_MS.escapes + 1000 }).toEqual([["escaped", [["up", SCORES.kill], ["escaped", SCORES.escape], ["dead", 0]]]]);
+  await expect.poll(() => outcome(results), { timeout: DOING_MS.escapes + 1000 }).toEqual([["escaped", [["up", 0], ["escaped", SCORES.escapes.points], ["dead", 0]]]]);
   await expect.poll(() => state.waysOut.size).toBe(0);
   await expect.poll(() => told[1]!.at(-1)).toEqual([]);
 });
@@ -151,7 +152,7 @@ test("nobody waits for the dead when the others are out", async () => {
   await expect.poll(() => state.waysOut.size).toBe(EXITS_PER_MATCH);
   goTo(first!, waysOut(state)[0][0]!.at);
   rooms[1]!.send(ClientMessage.Escape);
-  await expect.poll(() => outcome(results), { timeout: DOING_MS.escapes + 1000 }).toEqual([["escaped", [["up", 2 * SCORES.kill], ["escaped", SCORES.escape], ["dead", 0], ["dead", 0]]]]);
+  await expect.poll(() => outcome(results), { timeout: DOING_MS.escapes + 1000 }).toEqual([["escaped", [["up", SCORES.kills.points], ["escaped", SCORES.escapes.points], ["dead", 0], ["dead", 0]]]]);
 });
 
 test("the result tells what the last one wore whom the ghost has killed, and not who only left", async () => {
@@ -218,7 +219,7 @@ test("survivors who defeat the ghost with what they carry win the match", async 
   await wait(100);
   expect([second!.doing, state.phase]).toEqual(["", "playing"]);
   second!.life = "escaped";
-  await expect.poll(() => outcome(results), { timeout: GHOST_FALLS_MS + 1000 }).toEqual([["ghost-beaten", [["up", 0], ["up", SCORES.victory], ["escaped", SCORES.escape], ["up", SCORES.victory], ["up", SCORES.victory]]]]);
+  await expect.poll(() => outcome(results), { timeout: GHOST_FALLS_MS + 1000 }).toEqual([["ghost-beaten", [["up", 0], ["up", SCORES.wins.points], ["escaped", 0], ["up", SCORES.wins.points], ["up", SCORES.wins.points]]]]);
   expect(ghost.health).toBe(300);
 });
 
@@ -235,5 +236,5 @@ test("a ghost that leaves while it falls is beaten all the same", async () => {
   rooms[1]!.send(ClientMessage.Use, { yaw: 0, delay: 50 });
   await expect.poll(() => ghost.health).toBe(0);
   await rooms[0]!.leave();
-  await expect.poll(() => outcome(results)).toEqual([["ghost-beaten", [["dead", 0], ["up", SCORES.victory]]]]);
+  await expect.poll(() => outcome(results)).toEqual([["ghost-beaten", [["dead", 0], ["up", SCORES.wins.points]]]]);
 });

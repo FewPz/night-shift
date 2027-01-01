@@ -29,6 +29,8 @@ interface Surroundings {
   interrupt(sessionId: string): void;
   /** They are dead, and leave behind what they had. */
   bury(sessionId: string): void;
+  /** Somebody has done something that is worth a score, see `SCORES`. */
+  earn(sessionId: string, deed: "blows" | "kills"): void;
 }
 
 /** Where the ghost has its eyes, in metres above the feet. */
@@ -178,6 +180,7 @@ export class Fights {
   /** The ghost has struck somebody for the last time, and kills them in front of everybody. Nothing stops that any more. */
   private kill(ghostId: string, ghost: PlayerState, victimId: string, victim: PlayerState): void {
     this.blow = undefined;
+    this.around.earn(ghostId, "kills");
     // It can only have begun something else since the blow. Under the floor it has no hands for anybody.
     if (!isHeld(this.state, ghost)) this.around.interrupt(ghostId);
     if (isHeld(this.state, ghost) || isBusy(ghost)) return this.around.bury(victimId);
@@ -248,6 +251,7 @@ export class Fights {
     ghost.slow = hit ? ATTACK.slowAfterHit : ATTACK.slowAfterMiss;
     if (!hit) return;
     this.hurt(hit.id, ATTACK.damage);
+    this.around.earn(by, "blows");
     const player = this.state.players.get(hit.id)!;
     if (player.life === "up") {
       player.stamina = Math.min(1, player.stamina + FRIGHT.stamina);

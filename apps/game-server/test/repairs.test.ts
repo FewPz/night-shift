@@ -13,6 +13,9 @@ let repairs: Repairs;
 let doings: Doings;
 let commands: RepairCommand[];
 let sparks: string[];
+let earned: string[];
+/** How much everybody has done on each rack, in milliseconds. */
+let worked: Map<string, number>;
 let now: number;
 /** When the last command was sent. */
 let sent: number;
@@ -79,7 +82,7 @@ function repairing(spot = first): PlayerState {
 beforeEach(() => {
   state = new MatchState();
   state.phase = "playing";
-  [commands, sparks] = [[], []];
+  [commands, sparks, earned, worked] = [[], [], [], new Map()];
   now = sent = 1000;
   chance = () => 0;
   blocked = undefined;
@@ -91,6 +94,8 @@ beforeEach(() => {
     spark: ({ rack }: RackSpark) => sparks.push(rack),
     isClear: ({ x, z }: Vec3) => x !== blocked?.x || z !== blocked.z,
     begin: (id: string, what: "spoils") => doings.begin(id, what, now),
+    earn: (id: string, deed: string) => earned.push(`${id} ${deed}`),
+    worked: (id: string, rackId: string, ms: number) => worked.set(`${id} ${rackId}`, (worked.get(`${id} ${rackId}`) ?? 0) + ms),
   };
   doings = new Doings(state, (id) => repairs.spoiled(id));
   repairs = new Repairs(state, around, () => chance());
@@ -188,6 +193,8 @@ describe("a rack", () => {
     expect(rackOf(first).done).toBe(5);
     finish(first);
     expect(player.repairing).toBe("");
+    // All of it was their work, also what fast commands have won.
+    expect([earned, [...worked]]).toEqual([["a plugs", "a plugs"], [[`a ${first.id}`, expect.closeTo(REPAIR_MS)]]]);
     // Nothing is left to do.
     begin("a", first);
     expect(player.repairing).toBe("");
@@ -502,6 +509,8 @@ describe("the ghost at a rack", () => {
     expect(ghost.doing).toBe("");
     expect(Math.abs(done - 100 * SPOIL_LOSS - rackOf(first).done)).toBeLessThanOrEqual(1);
     expect([rackOf(first).needs, rackOf(first).spoiled, sparks]).toEqual(["repair", true, [first.id]]);
+    // That takes nothing from whoever has done it.
+    expect([earned, Math.floor(worked.get(`a ${first.id}`)! / REPAIR_MS * 100)]).toEqual([["ghost spoils"], done]);
   });
 
   test("never undoes more than there is, and what is plugged in stays", () => {

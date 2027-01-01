@@ -1,5 +1,6 @@
 import {
   CABLES,
+  DIVE_FINDS,
   DOOR_ASIDE,
   DOING_MS,
   DOOR_REACH,
@@ -42,6 +43,8 @@ interface Surroundings {
   begin(sessionId: string, what: "boards" | "alights", now: number): void;
   /** They do not get into it after all. */
   stop(sessionId: string): void;
+  /** A trick of the ghost has found somebody, which is worth a score. */
+  hits(deed: "catches" | "darkens" | "dives"): void;
 }
 
 /** What only the ghost can do, and the lifts, which everybody can use. `now` is always in milliseconds. */
@@ -128,6 +131,7 @@ export class Tricks {
     ghost.slow = Math.max(ghost.slow, CABLES.slowsGhost);
     const hit = this.around.catch(ghost, yaw, delay, now);
     if (hit) {
+      this.around.hits("catches");
       this.around.show({ x: hit.at.x, y: hit.at.y + FLIGHT, z: hit.at.z, caught: hit.id });
       return TRICK_PAUSE_MS.cables;
     }
@@ -145,6 +149,7 @@ export class Tricks {
     if (!room) return 0;
     this.state.darkRoom = room.id;
     this.powerBackAt = now + TRICK_LASTS_MS.power;
+    if (this.isSomebody((player) => roomAt(IT_BUILDING.data, player)?.id === room.id)) this.around.hits("darkens");
     for (const [id, lift] of this.state.lifts) {
       lift.does = "dead";
       this.trips.set(id, { at: this.powerBackAt, boarded: false });
@@ -201,6 +206,13 @@ export class Tricks {
     if (!screen || !ghost) return;
     move(ghost, screen.place);
     ghost.slow = SCREEN_RISES_MS / 1000 + SLOW_AFTER_SCREEN;
+    const { x, y, z } = screen.place;
+    if (this.isSomebody((player) => Math.hypot(player.x - x, player.z - z) < DIVE_FINDS && Math.abs(player.y - y) < SAME_FLOOR)) this.around.hits("dives");
+  }
+
+  /** Whether that is true of a survivor who lives. */
+  private isSomebody(isIt: (player: PlayerState) => boolean): boolean {
+    return [...this.state.players.values()].some((player) => player.role === "survivor" && player.life === "up" && isIt(player));
   }
 
   /** Everybody who stands in front of a lift gets into it. Whoever has something else to do, or cannot move, stays there. */

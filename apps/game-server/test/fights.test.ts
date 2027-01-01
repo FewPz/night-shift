@@ -11,6 +11,7 @@ let isOpen: boolean;
 let isVisible: boolean;
 let interrupted: string[];
 let buried: string[];
+let earned: string[];
 
 function add(id: string, change: Partial<PlayerState>): PlayerState {
   const player = Object.assign(new PlayerState(), change);
@@ -48,8 +49,8 @@ let near: PlayerState;
 beforeEach(() => {
   state = new MatchState();
   state.phase = "playing";
-  [now, isOpen, isVisible, interrupted, buried] = [1000, true, true, [], []];
-  fights = new Fights(state, { isOpen: () => isOpen, isVisible: () => isVisible, interrupt: (id) => interrupted.push(id), bury: (id) => buried.push(id) });
+  [now, isOpen, isVisible, interrupted, buried, earned] = [1000, true, true, [], [], []];
+  fights = new Fights(state, { isOpen: () => isOpen, isVisible: () => isVisible, interrupt: (id) => interrupted.push(id), bury: (id) => buried.push(id), earn: (id, deed) => earned.push(`${id} ${deed}`) });
   ghost = add("ghost", { role: "ghost" });
   near = add("near", { z: -1.5 });
 });
@@ -132,7 +133,7 @@ describe("a blow", () => {
     // Runs away at 5 m/s, and is out of reach 0.1 s before the blade is down.
     const flee = (delay: unknown) => {
       Object.assign(near, { z: -1.5, health: 100, life: "up" });
-      fights = new Fights(state, { isOpen: () => true, isVisible: () => true, interrupt: () => {}, bury: () => {} });
+      fights = new Fights(state, { isOpen: () => true, isVisible: () => true, interrupt: () => {}, bury: () => {}, earn: () => {} });
       pass(400);
       const begin = now;
       fights.attack("ghost", delay, now);
@@ -143,7 +144,7 @@ describe("a blow", () => {
     expect(flee(200)).toBe(75);
     for (const nonsense of ["200", Number.NaN, -500, null, undefined]) expect(flee(nonsense)).toBe(100);
     // Whoever left long ago is not hit, whatever a page says.
-    fights = new Fights(state, { isOpen: () => true, isVisible: () => true, interrupt: () => {}, bury: () => {} });
+    fights = new Fights(state, { isOpen: () => true, isVisible: () => true, interrupt: () => {}, bury: () => {}, earn: () => {} });
     Object.assign(near, { z: -1.5, health: 100 });
     pass(200);
     near.z = -9;
@@ -369,6 +370,7 @@ describe("the last blow", () => {
     fights.attack("ghost", 0, now);
     pass(ATTACK.hits + 40);
     expect([near.health, near.life, ghost.victim, ghost.wipes]).toEqual([0, "dead", "near", false]);
+    expect(earned).toEqual([...Array(4).fill("ghost blows"), "ghost kills"]);
   });
 
   test("has them right in front of the ghost, which is busy until the end, and leaves everything there with the last stab", () => {
