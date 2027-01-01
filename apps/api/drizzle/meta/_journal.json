@@ -15,6 +15,13 @@
       "when": 1798481794308,
       "tag": "0001_matches",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798788755109,
+      "tag": "0002_scores_in_parts",
+      "breakpoints": true
     }
   ]
 }

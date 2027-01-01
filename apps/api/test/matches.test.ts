@@ -2,6 +2,7 @@ import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import type { MatchEnd, MatchRecord } from "@night-shift/shared";
 import { eq } from "drizzle-orm";
 import { matches, matchPlayers, players } from "../src/db/schema";
+import type { SavedMatch } from "../src/modules/matches";
 import { createTestApp, createTestDatabase, SERVER_SECRET } from "./setup";
 
 type Fate = Omit<MatchRecord["players"][number], "playerId">;
@@ -30,7 +31,7 @@ async function report(record: unknown, authorization: string | null = `Bearer ${
 
 let minutes = 0;
 /** Every match ends a minute after the one before. */
-function matchOf(end: MatchEnd, cast: [player: { id: string }, fate: Fate][]): MatchRecord {
+function matchOf(end: MatchEnd, cast: [player: { id: string }, fate: Omit<Fate, "parts"> & Partial<Fate>][]): SavedMatch {
   const endedAt = Date.UTC(2026, 11, 1) + ++minutes * 60_000;
   return {
     matchId: crypto.randomUUID(),
@@ -40,8 +41,14 @@ function matchOf(end: MatchEnd, cast: [player: { id: string }, fate: Fate][]): M
     players: cast.map(([{ id }, fate]) => ({ playerId: id, ...fate })),
   };
 }
-const ghost = (score = 0): Fate => ({ role: "ghost", life: "up", score });
-const survivor = (life: Fate["life"], score = 0): Fate => ({ role: "survivor", life, score });
+const ghost = (kills = 0): Fate => ({ role: "ghost", life: "up", score: 25 * kills, parts: [0, 25 * kills, 0, 0], kills });
+/** The score can come from any kind, but no kind has more than 100. */
+const survivor = (life: Fate["life"], score = 0): Fate => {
+  const part = (i: number) => Math.max(0, Math.min(100, score - i * 100));
+  return { role: "survivor", life, score, parts: [part(0), part(1), part(2), part(3)] };
+};
+/** From a game-server that knows nothing of four kinds. */
+const old = ({ role, life }: Fate, score: number) => ({ role, life, score });
 
 describe("results from the game-server", () => {
   test("a match counts once, however often it comes, and with the same answer every time", async () => {
@@ -60,7 +67,7 @@ describe("results from the game-server", () => {
     ["only the word before it", "Bearer "],
   ])("refuses a match with %s", async (_, authorization) => {
     const [a, b] = [await signIn(), await signIn()];
-    const match = matchOf("all-dead", [[a.player, ghost(300)], [b.player, survivor("dead")]]);
+    const match = matchOf("all-dead", [[a.player, ghost(1)], [b.player, survivor("dead")]]);
     expect((await report(match, authorization)).status).toBe(401);
     // Somebody who is signed in has no more rights than others.
     expect((await a.send("POST", "/internal/matches", match)).status).toBe(401);
@@ -91,6 +98,12 @@ describe("results from the game-server", () => {
       withFate({ score: 0.5 }),
       withFate({ score: "200" }),
       withFate({ score: 1e12 }),
+      withFate({ parts: [100, 100, 0] }),
+      withFate({ parts: [101, 99, 0, 0] }),
+      withFate({ parts: [-1, 100, 100, 1] }),
+      withFate({ parts: [0.5, 100, 99.5, 0] }),
+      withFate({ kills: -1 }),
+      withFate({ kills: 1.5 }),
     ]) {
       expect([bad, (await report(bad)).status]).toEqual([bad, 422]);
     }
@@ -102,7 +115,7 @@ describe("results from the game-server", () => {
     const { player } = await signIn();
     const unknown = { id: crypto.randomUUID() };
     for (const other of [unknown, player]) {
-      const match = matchOf("all-dead", [[player, ghost(300)], [other, survivor("dead")]]);
+      const match = matchOf("all-dead", [[player, ghost(1)], [other, survivor("dead")]]);
       expect(await report(match)).toEqual({ status: 422, body: { error: "unknown-player" } });
     }
     expect([await db.$count(matches), await db.$count(matchPlayers)]).toEqual([0, 0]);
@@ -115,22 +128,22 @@ describe("statistics", () => {
     for (const [end, mine, others] of [
       ["escaped", survivor("escaped", 200), survivor("dead")],
       // Whoever had fled before had no part in it, and whoever had died neither.
-      ["ghost-beaten", survivor("escaped", 200), survivor("up", 1000)],
-      ["ghost-beaten", survivor("dead"), survivor("up", 1000)],
-      ["ghost-beaten", survivor("up", 1000), survivor("up", 1000)],
+      ["ghost-beaten", survivor("escaped", 200), survivor("up", 300)],
+      ["ghost-beaten", survivor("dead"), survivor("up", 300)],
+      ["ghost-beaten", survivor("up", 300), survivor("up", 300)],
       ["all-dead", survivor("dead"), survivor("dead")],
       ["time-up", survivor("up"), survivor("up")],
     ] as const) {
-      await report(matchOf(end, [[me.player, mine], [other.player, others], [third.player, ghost(300)]]));
+      await report(matchOf(end, [[me.player, mine], [other.player, others], [third.player, ghost(1)]]));
     }
-    await report(matchOf("all-dead", [[me.player, ghost(600)], [other.player, survivor("dead")], [third.player, survivor("dead")]]));
+    await report(matchOf("all-dead", [[me.player, ghost(2)], [other.player, survivor("dead")], [third.player, survivor("dead")]]));
     // Somebody brought the third one back before they got out.
-    await report(matchOf("escaped", [[me.player, ghost(600)], [other.player, survivor("dead")], [third.player, survivor("escaped", 200)]]));
+    await report(matchOf("escaped", [[me.player, ghost(2)], [other.player, survivor("dead")], [third.player, survivor("escaped", 200)]]));
 
     expect((await me.send("GET", "/me/statistics")).body).toEqual({
       matches: 8,
-      score: 2600,
-      best: 1000,
+      score: 800,
+      best: 300,
       asSurvivor: { matches: 6, escaped: 2, died: 2, beatGhost: 1 },
       asGhost: { matches: 2, victims: 4 },
     });
@@ -151,7 +164,7 @@ describe("statistics", () => {
   test("leave out a match that was cancelled, which only the history has", async () => {
     const [a, b] = [await signIn(), await signIn()];
     // The game-server gives nothing for it. Even if it did, it would not count.
-    const match = matchOf("ghost-left", [[a.player, ghost(300)], [b.player, survivor("dead", 200)]]);
+    const match = matchOf("ghost-left", [[a.player, ghost(1)], [b.player, survivor("dead", 200)]]);
     await report(match);
     for (const { send } of [a, b]) {
       expect((await send("GET", "/me/statistics")).body).toMatchObject({
@@ -169,12 +182,34 @@ describe("statistics", () => {
   });
 });
 
+test("matches from before there were four kinds count as nights, but what they were worth does not", async () => {
+  const [me, other] = [await signIn(), await signIn()];
+  // An api from before keeps no kills either. The game-server and the api are not replaced in the same moment.
+  for (const [mine, theirs] of [
+    [old(survivor("escaped"), 200), old(ghost(), 600)],
+    [old(ghost(), 900), old(survivor("dead"), 0)],
+  ] as const) expect((await report(matchOf("escaped", [[me.player, mine], [other.player, theirs]]))).status).toBe(200);
+  expect((await me.send("GET", "/leaderboard")).body).toEqual({ top: [], self: null });
+  expect((await me.send("GET", "/me/statistics")).body).toEqual({
+    matches: 2,
+    score: 0,
+    best: 0,
+    asSurvivor: { matches: 1, escaped: 1, died: 0, beatGhost: 0 },
+    asGhost: { matches: 1, victims: 3 },
+  });
+  await report(matchOf("all-dead", [[me.player, ghost(1)], [other.player, survivor("dead", 40)]]));
+  expect((await me.send("GET", "/me/statistics")).body).toMatchObject({ matches: 3, score: 25, best: 25, asGhost: { matches: 2, victims: 4 } });
+  expect((await me.send("GET", "/leaderboard")).body).toMatchObject({ top: [{ rank: 1, score: 40 }, { rank: 2, score: 25 }], self: { rank: 2, score: 25 } });
+  // The history has all of them, with what they were worth then.
+  expect((await me.send("GET", "/me/matches")).body.matches.map(({ score }: { score: number }) => score)).toEqual([25, 900, 200]);
+});
+
 test("matches from when somebody could still lie on the floor are there as they were, and count as before", async () => {
   const [me, other] = [await signIn(), await signIn()];
-  const match = matchOf("ghost-beaten", [[me.player, survivor("up", 1000)], [other.player, ghost()]]);
+  const match = matchOf("ghost-beaten", [[me.player, survivor("up", 300)], [other.player, ghost()]]);
   await report(match);
   await db.update(matchPlayers).set({ life: "down" }).where(eq(matchPlayers.playerId, me.player.id));
-  expect((await me.send("GET", "/me/matches")).body.matches).toMatchObject([{ end: "ghost-beaten", life: "down", score: 1000 }]);
+  expect((await me.send("GET", "/me/matches")).body.matches).toMatchObject([{ end: "ghost-beaten", life: "down", score: 300 }]);
   expect((await me.send("GET", "/me/statistics")).body.asSurvivor).toMatchObject({ matches: 1, died: 0, beatGhost: 1 });
 });
 
@@ -213,8 +248,8 @@ describe("history", () => {
 describe("leaderboard", () => {
   test("adds up everything that somebody has earned, and equal scores share a rank", async () => {
     const [a, b, c, d] = [await signIn("ก"), await signIn("ข"), await signIn("ค"), await signIn("ง")];
-    await report(matchOf("all-dead", [[a.player, ghost(600)], [c.player, survivor("dead")], [d.player, survivor("dead")]]));
-    await report(matchOf("escaped", [[a.player, ghost()], [b.player, survivor("escaped", 200)]]));
+    await report(matchOf("all-dead", [[a.player, survivor("up", 400)], [c.player, survivor("dead")], [d.player, survivor("dead")]]));
+    await report(matchOf("escaped", [[a.player, survivor("up", 200)], [b.player, survivor("escaped", 200)]]));
     await report(matchOf("escaped", [[b.player, survivor("escaped", 200)], [c.player, ghost()]]));
     await report(matchOf("escaped", [[d.player, survivor("escaped", 200)], [b.player, survivor("escaped", 200)], [c.player, ghost(0)]]));
 
@@ -240,15 +275,16 @@ describe("leaderboard", () => {
       .returning();
     const { matchId, end, beganAt, endedAt } = matchOf("escaped", []);
     await db.insert(matches).values({ id: matchId, end, beganAt: new Date(beganAt), endedAt: new Date(endedAt) });
+    const row = (score: number) => ({ role: "survivor" as const, life: "up" as const, score, part1: score });
     // The last twenty of them have the same score.
-    const rows = others.map(({ id }, i) => ({ matchId, playerId: id, ...survivor("up", Math.max(1000, 5000 - i * 100)) }));
-    await db.insert(matchPlayers).values([...rows, { matchId, playerId: last.player.id, ...survivor("up", 100) }]);
+    const rows = others.map(({ id }, i) => ({ matchId, playerId: id, ...row(Math.max(10, 50 - i)) }));
+    await db.insert(matchPlayers).values([...rows, { matchId, playerId: last.player.id, ...row(1) }]);
 
     const { top, self } = (await last.send("GET", "/leaderboard")).body;
     expect(top).toHaveLength(50);
     expect(top.map(({ rank }: { rank: number }) => rank)).toEqual([...Array.from({ length: 40 }, (_, i) => i + 1), ...Array(10).fill(41)]);
     expect(top.some(({ isSelf }: { isSelf: boolean }) => isSelf)).toBe(false);
-    expect(self).toEqual({ rank: 61, score: 100 });
+    expect(self).toEqual({ rank: 61, score: 1 });
     // Somebody who has not played yet has no rank.
     expect((await spectator.send("GET", "/leaderboard")).body.self).toBeNull();
   });

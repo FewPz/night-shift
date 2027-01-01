@@ -5,6 +5,7 @@ import {
   LIVES,
   MATCH_ENDS,
   MATCH_PLAYER_COUNT,
+  MOST_OF_A_KIND,
   normalizePlayerName,
   parseRoomCode,
   ROLES,
@@ -41,7 +42,8 @@ const sessionCookie = t.Cookie({ nightShiftSession: t.Optional(t.String({ maxLen
 const uuid = t.String({ format: "uuid", maxLength: 36 });
 // `t.Integer` also takes texts, and makes a 0 of an empty one.
 const wholeNumber = (maximum: number) => t.Number({ minimum: 0, maximum, multipleOf: 1 });
-/** A `MatchRecord`. */
+const part = wholeNumber(MOST_OF_A_KIND);
+/** A `SavedMatch`. */
 const matchBody = t.Object({
   matchId: uuid,
   end: t.UnionEnum(MATCH_ENDS),
@@ -54,6 +56,8 @@ const matchBody = t.Object({
       life: t.UnionEnum(LIVES),
       // Generous on purpose: the game-server decides what a match is worth.
       score: wholeNumber(1_000_000),
+      parts: t.Optional(t.Tuple([part, part, part, part])),
+      kills: t.Optional(wholeNumber(1000)),
     }),
     { minItems: LEAST_PLAYERS, maxItems: MATCH_PLAYER_COUNT },
   ),
