@@ -23,6 +23,8 @@ export interface LoginSettings {
   providers: Partial<Record<Provider, { clientId: string; clientSecret: string }>>;
   /** Whether everybody comes through Caddy, which tells their address. Without it nobody is believed who says where they are. */
   isBehindProxy: boolean;
+  /** Whether nobody can play as a guest. */
+  isRequired: boolean;
 }
 
 /** Tells Better Auth whom it counts. */
@@ -68,7 +70,7 @@ const proofForDiscord = {
  * The login with accounts of other companies. Nothing else of Better Auth can be reached: a page only tells with which company, and
  * where all of it ends is written here.
  */
-export function createLogin(db: Database, webOrigin: string, { secret, origin, providers, isBehindProxy }: LoginSettings) {
+export function createLogin(db: Database, webOrigin: string, { secret, origin, providers, isBehindProxy, isRequired }: LoginSettings) {
   /**
    * An address would be there for anybody who gets to see the database. This is enough to notice that it is the same one at both
    * companies. Only for those that the company has checked: others could be anybody's.
@@ -185,10 +187,11 @@ export function createLogin(db: Database, webOrigin: string, { secret, origin, p
 
   return {
     providers: PROVIDERS.filter((provider) => providers[provider]),
+    isRequired,
 
-    /** Where the browser has to go to log in, and the cookie with which it has to come back. */
-    async begin(provider: Provider, page: keyof typeof LOGIN_PAGES, request: Request, socketAddress?: string) {
-      const back = webOrigin + LOGIN_PAGES[page];
+    /** Where the browser has to go to log in, and the cookie with which it has to come back. Ends at `path` of our page. */
+    async begin(provider: Provider, path: string, request: Request, socketAddress?: string) {
+      const back = webOrigin + path;
       const headers = headersFor(request, socketAddress);
       headers.set("content-type", "application/json");
       const answer = await ask("/sign-in/social", {

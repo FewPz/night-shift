@@ -7,7 +7,7 @@ import type { LoginSettings } from "../src/modules/login";
 import { KEYS, openCompanies, type Person, PRIVATE } from "./companies";
 import { createTestApp, createTestDatabase, SERVER_SECRET, WEB_ORIGIN } from "./setup";
 
-const LOGIN: LoginSettings = { secret: "test-login-secret-0123456789abcdef", origin: "http://localhost:3001", providers: KEYS, isBehindProxy: true };
+const LOGIN: LoginSettings = { secret: "test-login-secret-0123456789abcdef", origin: "http://localhost:3001", providers: KEYS, isBehindProxy: true, isRequired: false };
 const LIVE: LoginSettings = { ...LOGIN, origin: "https://ns.example.test" };
 
 let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
@@ -66,7 +66,7 @@ describe("the first login", () => {
     expect(history).toEqual([[match, 70]]);
 
     expect(await logIn(send, "google", somebody(), "profile")).toBe(`${WEB_ORIGIN}/profile`);
-    expect((await send("GET", "/account")).body).toEqual({ providers: ["google", "discord"], loggedInWith: ["google"], guest: null });
+    expect((await send("GET", "/account")).body).toEqual({ providers: ["google", "discord"], isRequired: false, loggedInWith: ["google"], guest: null });
     expect((await send("GET", "/me")).body).toEqual(player);
     expect([await historyOf(send), (await send("GET", "/me/statistics")).body, (await send("GET", "/leaderboard")).body]).toEqual([history, statistics, board]);
     expect((await send("PATCH", "/me", { name: "สมหญิง" })).body).toEqual({ id: player.id, name: "สมหญิง" });
@@ -76,7 +76,7 @@ describe("the first login", () => {
   test("lets somebody new choose a name like everybody else", async () => {
     const [send, person] = [createBrowser(), somebody()];
     await logIn(send, "discord", person);
-    expect((await send("GET", "/account")).body).toEqual({ providers: ["google", "discord"], loggedInWith: ["discord"], guest: null });
+    expect((await send("GET", "/account")).body).toEqual({ providers: ["google", "discord"], isRequired: false, loggedInWith: ["discord"], guest: null });
     expect((await send("GET", "/me")).status).toBe(401);
     const created = await send("POST", "/guests", { name: "ใหม่" });
     expect([created.status, created.body.name, [...send.cookies.keys()]]).toEqual([200, "ใหม่", ["night-shift.session_token"]]);
@@ -247,7 +247,7 @@ describe("the logout", () => {
     expect(send.cookies.has("night-shift.session_token")).toBe(false);
     for (const browser of [send, createBrowser(guestCookie), createBrowser(accountCookie)]) {
       expect((await browser("GET", "/me")).status).toBe(401);
-      expect((await browser("GET", "/account")).body).toEqual({ providers: ["google", "discord"], loggedInWith: null, guest: null });
+      expect((await browser("GET", "/account")).body).toEqual({ providers: ["google", "discord"], isRequired: false, loggedInWith: null, guest: null });
     }
     // They can go on as somebody new, and get everything back with the account.
     const next = (await send("POST", "/guests", { name: "คนใหม่" })).body;
@@ -325,7 +325,7 @@ describe("keys", () => {
   test("of no company leave the game as it was", async () => {
     const without = createTestApp(db);
     const { send, player } = await without.signIn();
-    expect((await send("GET", "/account")).body).toEqual({ providers: [], loggedInWith: null, guest: null });
+    expect((await send("GET", "/account")).body).toEqual({ providers: [], isRequired: false, loggedInWith: null, guest: null });
     expect((await send("POST", "/account/login", { provider: "google", page: "home" })).status).toBe(404);
     expect((await send("GET", "/api/auth/callback/google")).status).toBe(404);
     expect((await send("POST", "/account/logout")).status).toBe(200);
@@ -339,7 +339,7 @@ describe("keys", () => {
     expect(readLogin({ GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "", DISCORD_CLIENT_ID: "", DISCORD_CLIENT_SECRET: "", BETTER_AUTH_SECRET: "" }, place)).toEqual({ problems: [] });
     const both = { GOOGLE_CLIENT_ID: "a", GOOGLE_CLIENT_SECRET: "b" };
     expect(readLogin({ ...both, BETTER_AUTH_SECRET: secret }, place)).toEqual({
-      login: { ...place, secret, providers: { google: { clientId: "a", clientSecret: "b" } } },
+      login: { ...place, secret, providers: { google: { clientId: "a", clientSecret: "b" } }, isRequired: false },
       problems: [],
     });
     expect(readLogin({ ...both, DISCORD_CLIENT_ID: "c", BETTER_AUTH_SECRET: secret }, place)).toMatchObject({
@@ -350,6 +350,61 @@ describe("keys", () => {
       const { login, problems } = readLogin({ ...both, BETTER_AUTH_SECRET }, place);
       expect([login, problems]).toEqual([undefined, [expect.stringContaining("BETTER_AUTH_SECRET")]]);
     }
+  });
+
+  test("can make the login a must, but never without one that works", () => {
+    const both = { GOOGLE_CLIENT_ID: "a", GOOGLE_CLIENT_SECRET: "b", BETTER_AUTH_SECRET: secret };
+    for (const [LOGIN_REQUIRED, isRequired] of [["true", true], [" TRUE ", true], ["false", false], ["", false], [undefined, false]] as const) {
+      expect(readLogin({ ...both, LOGIN_REQUIRED }, place)).toMatchObject({ login: { isRequired }, problems: [] });
+    }
+    for (const broken of [{}, { ...both, BETTER_AUTH_SECRET: "" }]) {
+      const { login, problems } = readLogin({ ...broken, LOGIN_REQUIRED: "true" }, place);
+      expect(login).toBeUndefined();
+      expect(problems.at(-1)).toContain("LOGIN_REQUIRED is ignored");
+    }
+  });
+});
+
+describe("where nobody plays without a login", () => {
+  const strict = () => createTestApp(db, {}, { ...LOGIN, isRequired: true });
+  const WAYS = ["/rooms", "/quick-match"];
+
+  test("a guest from before sees what is theirs, but gets into no room until they have logged in", async () => {
+    const [{ send, player }, friend] = [await signIn("แขกเก่า"), await signIn()];
+    const { code } = (await friend.send("POST", "/rooms")).body;
+    await play([player.id, 70], [friend.player.id, 10]);
+    const again = strict().createBrowser(`nightShiftSession=${send.cookies.get("nightShiftSession")}`);
+    expect((await again("GET", "/account")).body).toMatchObject({ isRequired: true, loggedInWith: null });
+    expect((await again("GET", "/me")).body).toEqual(player);
+    for (const way of [...WAYS, `/rooms/${code}/join-token`]) {
+      expect(await again("POST", way)).toMatchObject({ status: 401, body: { error: "login-required" } });
+    }
+    await logIn(again, "google", somebody());
+    expect((await again("GET", "/me")).body).toEqual(player);
+    expect((await again("GET", "/me/statistics")).body.matches).toBe(1);
+    for (const way of [...WAYS, `/rooms/${code}/join-token`]) expect((await again("POST", way)).status).toBe(200);
+  });
+
+  test("nobody becomes a guest, and somebody new gets a name after the login", async () => {
+    const send = strict().createBrowser();
+    expect(await send("POST", "/guests", { name: "แขกใหม่" })).toMatchObject({ status: 401, body: { error: "login-required" } });
+    expect(send.cookies.size).toBe(0);
+    await logIn(send, "discord", somebody());
+    expect((await send("POST", "/guests", { name: "คนใหม่" })).status).toBe(200);
+    expect((await send("POST", "/rooms")).status).toBe(200);
+  });
+
+  test("the login leads back to the room of a link, and nowhere else", async () => {
+    const send = strict().createBrowser();
+    const { code } = (await (await signIn()).send("POST", "/rooms")).body;
+    for (const room of ["x", "//evil.test", "../profile", "", code + "/"]) {
+      const { status } = await send("POST", "/account/login", { provider: "google", page: "home", room });
+      expect(room === "" ? status === 200 : status >= 400).toBe(true);
+    }
+    const begun = await send("POST", "/account/login", { provider: "google", page: "home", room: code.toLowerCase() });
+    const state = new URL(begun.body.url).searchParams.get("state");
+    const answer = await send("GET", `/api/auth/callback/google?error=access_denied&state=${state}`);
+    expect(answer.headers.get("location")).toBe(`${WEB_ORIGIN}/play/${code}?login=failed&error=access_denied`);
   });
 });
 

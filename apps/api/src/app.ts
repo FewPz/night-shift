@@ -101,13 +101,16 @@ export function createApp(deps: AppDependencies) {
     return account?.userId;
   }
   /** An account comes before the guest of this browser, who stays out of it even if the account has no player yet. */
-  async function findPlayer(asking: Asking): Promise<Player | null> {
+  async function findPlayer(asking: Asking): Promise<(Player & { isGuest: boolean }) | null> {
     const userId = await findAccount(asking);
-    if (userId) return playerOf(db, userId);
+    if (userId) {
+      const player = await playerOf(db, userId);
+      return player && { ...player, isGuest: false };
+    }
     const session = asking.cookie.nightShiftSession;
     const found = session.value ? await findPlayerBySession(db, session.value) : null;
     if (found?.renewed) giveCookie(session, session.value!);
-    return found?.player ?? null;
+    return found && { ...found.player, isGuest: true };
   }
 
   return (
@@ -143,6 +146,7 @@ export function createApp(deps: AppDependencies) {
 
           const userId = await findAccount({ cookie, headers, set });
           if (userId) return (await createPlayerFor(db, userId, name)) ?? status(401, { error: "not-signed-in" });
+          if (login?.isRequired) return status(401, { error: "login-required" });
           const { player, sessionToken } = await createGuest(db, name);
           giveCookie(cookie.nightShiftSession, sessionToken);
           return player;
@@ -182,6 +186,8 @@ export function createApp(deps: AppDependencies) {
           const token = cookie.nightShiftSession.value;
           return {
             providers: login?.providers ?? [],
+            /** Guests can look at everything, but not play. */
+            isRequired: login?.isRequired ?? false,
             /** With which companies, or null for a guest. */
             loggedInWith: userId ? await providersOf(db, userId) : null,
             /** Somebody who has played in this browser, and does not belong to the account. */
@@ -194,13 +200,15 @@ export function createApp(deps: AppDependencies) {
         "/account/login",
         async ({ body, request, server, set, status }) => {
           if (!login?.providers.includes(body.provider)) return status(404, { error: "no-such-login" });
-          const begun = await login.begin(body.provider, body.page, request, server?.requestIP(request)?.address);
+          const room = body.room && parseRoomCode(body.room);
+          if (room === null) return status(404, { error: "room-not-found" });
+          const begun = await login.begin(body.provider, room ? `/play/${room}` : LOGIN_PAGES[body.page], request, server?.requestIP(request)?.address);
           if (begun === "too-often") return status(429, { error: begun });
           if (begun === "login-failed") return status(502, { error: begun });
           set.headers["set-cookie"] = begun.cookies;
           return { url: begun.url };
         },
-        { body: t.Object({ provider: t.UnionEnum(PROVIDERS), page: t.UnionEnum(Object.keys(LOGIN_PAGES) as [LoginPage, ...LoginPage[]]) }) },
+        { body: t.Object({ provider: t.UnionEnum(PROVIDERS), page: t.UnionEnum(Object.keys(LOGIN_PAGES) as [LoginPage, ...LoginPage[]]), room: t.Optional(t.String({ maxLength: 20 })) }) },
       )
       .post("/account/logout", async ({ headers, set }) => {
         if (login && headers.cookie) set.headers["set-cookie"] = await login.logOut(headers.cookie);
@@ -230,9 +238,10 @@ export function createApp(deps: AppDependencies) {
       // Every route below needs a signed-in player.
       .guard({ cookie: sessionCookie })
       .resolve(async ({ cookie, headers, set, status }) => {
-        const player = await findPlayer({ cookie, headers, set });
-        if (!player) return status(401, { error: "not-signed-in" });
-        return { player };
+        const found = await findPlayer({ cookie, headers, set });
+        if (!found) return status(401, { error: "not-signed-in" });
+        const { isGuest, ...player } = found;
+        return { player, isGuest };
       })
       .get("/me", ({ player }) => player)
       .patch(
@@ -247,6 +256,10 @@ export function createApp(deps: AppDependencies) {
       .get("/me/statistics", ({ player }) => statisticsOf(db, player.id))
       .get("/me/matches", ({ player, query }) => historyOf(db, player.id, query.before), {
         query: t.Object({ before: t.Optional(uuid) }),
+      })
+      // Every route below leads into a room.
+      .onBeforeHandle(({ isGuest, status }) => {
+        if (login?.isRequired && isGuest) return status(401, { error: "login-required" });
       })
       .post("/rooms", async ({ player, status }) => {
         let gameRoomId: string;

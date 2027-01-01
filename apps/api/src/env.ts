@@ -28,7 +28,13 @@ export function readLogin(
   env: Record<string, string | undefined>,
   place: Pick<LoginSettings, "origin" | "isBehindProxy">,
 ): { login?: LoginSettings; problems: string[] } {
+  const isWanted = env.LOGIN_REQUIRED?.trim().toLowerCase() === "true";
   const problems: string[] = [];
+  /** Otherwise nobody could play until somebody notices that a key is missing. */
+  const withoutLogin = () => {
+    if (isWanted) problems.push("LOGIN_REQUIRED is ignored, because nobody can log in: everybody plays as a guest");
+    return { problems };
+  };
   const providers: LoginSettings["providers"] = {};
   for (const provider of PROVIDERS) {
     const name = provider.toUpperCase();
@@ -38,13 +44,13 @@ export function readLogin(
       problems.push(`nobody can log in with ${provider}: ${name}_CLIENT_${clientId ? "SECRET" : "ID"} is missing`);
     }
   }
-  if (Object.keys(providers).length === 0) return { problems };
+  if (Object.keys(providers).length === 0) return withoutLogin();
   const secret = env.BETTER_AUTH_SECRET ?? "";
   if (secret.length < 32) {
     problems.push("nobody can log in at all: BETTER_AUTH_SECRET is missing or has less than 32 characters");
-    return { problems };
+    return withoutLogin();
   }
-  return { login: { secret, providers, ...place }, problems };
+  return { login: { secret, providers, isRequired: isWanted, ...place }, problems };
 }
 
 export function loadEnv() {

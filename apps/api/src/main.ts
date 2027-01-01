@@ -17,4 +17,4 @@ createApp({
 }).listen(env.port);
 
 console.log(`[api] listening on http://localhost:${env.port}`);
-console.log(`[api] login: ${env.login ? Object.keys(env.login.providers).join(", ") : "off"}`);
+console.log(`[api] login: ${env.login ? Object.keys(env.login.providers).join(", ") + (env.login.isRequired ? ", and nobody plays without it" : "") : "off"}`);
