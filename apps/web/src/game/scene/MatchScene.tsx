@@ -1,4 +1,4 @@
-import { ATTACK, FULL_HEALTH, isBarrier, type Item, PARTS } from "@night-shift/shared";
+import { ATTACK, FULL_HEALTH, isBarrier, type Item, KILL, PARTS } from "@night-shift/shared";
 import { IT_BUILDING, SCREENS } from "@night-shift/shared/map";
 import { useFrame, useThree } from "@react-three/fiber";
 import { type RefObject, Suspense, use, useCallback, useEffect, useRef, useState } from "react";
@@ -18,7 +18,6 @@ import type { NightShift } from "../figure/night-shift";
 import { Dissolve } from "../figure/dissolve";
 import type { Person } from "../figure/person";
 import type { ActionHandle } from "../hud/ActionHint";
-import type { ChoiceHandle } from "../hud/Choice";
 import type { LabelHandle } from "../hud/ThingLabel";
 import { useNumbers } from "../match/numbers";
 import { Controls } from "../match/controls";
@@ -149,7 +148,6 @@ export interface MatchPage extends SearchPage, RepairPage {
   /** Of the cards of those who have died. */
   marks: RefObject<AlarmsHandle | null>;
   hint: RefObject<ActionHandle | null>;
-  choice: RefObject<ChoiceHandle | null>;
   label: RefObject<LabelHandle | null>;
   names: RefObject<NamesHandle | null>;
 }
@@ -264,7 +262,7 @@ function Scene({ session, roster, waits, arrives, ending, finale, page, onLoaded
       <Repairing session={session} roster={roster} servers={servers} own={repair} controls={controls} page={page} />
       {ending ? <EndScene key={ending.since} playing={ending} cast={cast} ghost={ghost} /> : waits
         ? <Heads session={session} roster={roster} names={page.names} />
-        : <Actions session={session} hiding={hiding} roster={roster} controls={controls} next={next} searches={isSearching} boxes={boxes} racks={racks} repair={repair} eyes={sight.eyes} hint={page.hint} bar={page.bar} choice={page.choice} />}
+        : <Actions session={session} hiding={hiding} roster={roster} controls={controls} next={next} searches={isSearching} boxes={boxes} racks={racks} repair={repair} eyes={sight.eyes} hint={page.hint} bar={page.bar} />}
       {role === "ghost" && !ending && <Alarms session={session} boxes={boxes} racks={racks} eyes={sight.eyes} alarms={page.alarms} />}
       {role === "survivor" && !isOut(self?.life) && finale && !ending && <WaysOut session={session} eyes={sight.eyes} marks={page.alarms} />}
       {!waits && !arrives && !ending && !(role === "survivor" && isOut(self?.life)) && <CardMarks session={session} roster={roster} eyes={sight.eyes} marks={page.marks} />}
@@ -474,7 +472,7 @@ function MatchLoop({ session, controls, role, waits, arrives, ending, isFilm, ow
     for (const [id, { index }] of CLOSETS) building.openCloset(index, hiding.openOf(id), hiding.openOf(id, 1));
     IT_BUILDING.data.exits.forEach(({ id }, i) => building.unlock(i, session.waysOut.has(id)));
     const { grip } = session;
-    sight.held = grip && { since: (now - grip.since) / 1000, kills: grip.killsSince ? (now - grip.killsSince) / 1000 : -1, way: killOf(grip.blows) };
+    sight.held = grip && { since: (now - grip.since) / 1000, kills: (now - grip.since - KILL.takes) / 1000, way: killOf(grip.blows) };
     arrival.update(arrives, calm.matches, now, delta);
     if (ending) {
       const seconds = (now - ending.since) / 1000;
@@ -495,7 +493,7 @@ function MatchLoop({ session, controls, role, waits, arrives, ending, isFilm, ow
       return;
     }
 
-    // Whoever survives uses their item with the same button. Whoever is led to a victim, or is busy with them, cannot strike.
+    // Whoever survives uses their item with the same button. Whoever is busy with a victim cannot strike.
     if (role === "ghost" && active.takeStrike() && !active.guide && session.attack(performance.now())) {
       // The server is about to count this blow.
       ghost.strike(strikeOf((session.bodyOf(session.selfId)?.blows ?? 0) + 1));
@@ -554,7 +552,7 @@ function MatchLoop({ session, controls, role, waits, arrives, ending, isFilm, ow
     // Where somebody crawls through a wall, the camera has to go through the same hole.
     const freeOver = (ahead: number) => session.world.raycast({ x: pose.x - Math.sin(pose.yaw) * ahead, y: pose.y + STOOPED, z: pose.z - Math.cos(pose.yaw) * ahead }, UP, 1);
     const crouched = () => Math.max(CAMERA_LOW.crouched, CAMERA[role].up - STOOPED - Math.min(freeOver(-FEELS), freeOver(0), freeOver(FEELS)) + CAMERA_MARGIN);
-    const sinks = body?.life === "down" || body?.life === "dead" || body?.health === 0 ? CAMERA_LOW.down : isLow ? crouched() : 0;
+    const sinks = body?.life === "dead" || body?.health === 0 ? CAMERA_LOW.down : isLow ? crouched() : 0;
     scratch.low += (sinks - scratch.low) * (1 - Math.exp(-CAMERA_MOVES * delta));
     const works = own.kneels || repair.works;
     if (works && !scratch.worked) {
@@ -747,9 +745,9 @@ function Survivor({ cast, ghost, controls, named, workOf, gateWork, people, ...b
       if (state.health > last.health && state.doing !== "returns" && session.getSnapshot().phase === "playing") actor.heal();
       [last.health, last.stun] = [state.health, state.stun];
       const back = body.recoveries.returning(player.id);
-      actor.life = back && comesAt(back.screen, back.seconds).lies ? "down" : state.life;
+      actor.life = back && comesAt(back.screen, back.seconds).lies ? "dead" : state.life;
       actor.comes = undefined;
-      if (back && actor.life === "down") {
+      if (back && actor.life === "dead") {
         const { middle } = back.screen;
         const way = outOf(back.screen);
         actor.comes = { facing: now.facing.set(-Math.sin(way), 0, -Math.cos(way)), at: now.at.set(middle.x, middle.y, middle.z) };
@@ -759,7 +757,6 @@ function Survivor({ cast, ghost, controls, named, workOf, gateWork, people, ...b
       actor.card = !state.card ? "" : state.doing === "recovers" ? "shows" : "carries";
       const shines = back ? COMES * (1 - smoothstep(back.seconds, 1.8, 3.2)) : state.doing === "recovers" ? SHOWN : 0;
       actor.lit = shines > 0 ? now.lit.copy(SOUL).multiplyScalar(shines) : undefined;
-      actor.helps = people.get(state.helping);
       actor.pushes = state.doing === "escapes" ? ontoDoor : undefined;
       actor.rides = state.doing === "boards" || state.doing === "alights";
       Object.assign(actor.hand, { carries: state.doing === "ties" ? "" : state.item, eats: state.doing === "eats" });

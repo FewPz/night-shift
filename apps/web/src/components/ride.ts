@@ -1,4 +1,4 @@
-import { BLEED_OUT_MS, CLOSET, EXITS_PER_MATCH, FRIGHT, PERKS, RECOVERY } from "@night-shift/shared";
+import { CLOSET, EXITS_PER_MATCH, FRIGHT, PERKS, RECOVERY } from "@night-shift/shared";
 import { IT_BUILDING } from "@night-shift/shared/map";
 import type { FileCount } from "../lib/files-loaded";
 
@@ -46,7 +46,7 @@ export const TIPS: readonly string[] = [
   `ทางออกมี ${IT_BUILDING.data.exits.length} จุด แต่ละเกมสุ่มเปิดแค่ ${EXITS_PER_MATCH} จุด`,
   "จอไหนกะพริบ เวรดึกกำลังจะออกมาจากจอนั้น",
   "ลิฟต์ขวาไปชั้น 1 กับ 2 ลิฟต์ซ้ายไปชั้น 2 กับ 3",
-  `เพื่อนที่ล้มรอได้ ${BLEED_OUT_MS / 1000} วินาที ถ้าไม่มีใครไปช่วยจะตาย`,
+  "เลือดหมดคือตายทันที ไม่มีใครพยุงขึ้นมาได้",
   `เพื่อนที่ตายทิ้งบัตรนักศึกษาไว้ ${RECOVERY.lasts / 1000} วินาที พาไปกู้คืนที่จอได้คนละครั้ง`,
   `ก่อนเริ่มเกม ผู้รอดเลือกความถนัดได้ 1 จาก ${PERKS.length} อย่าง เลือกซ้ำกันได้`,
   "กด V เพื่อย้ายกล้องไปอีกฝั่งของไหล่",

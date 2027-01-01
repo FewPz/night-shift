@@ -81,7 +81,6 @@ test("everybody sees somebody use an item, and one use less is left of it", () =
 test("nobody uses anything who has nothing, is not there, cannot move or has their hands full", () => {
   const refused = {
     empty: {},
-    down: { item: "mouse", life: "down" },
     dead: { item: "mouse", life: "dead" },
     away: { item: "mouse", life: "escaped" },
     held: { item: "mouse", stun: 0.5 },
@@ -192,7 +191,7 @@ describe("what hits the ghost", () => {
 
   test("does nothing if whoever used it was struck down in the meantime, or is gone", () => {
     use("mouse");
-    self.life = "down";
+    self.life = "dead";
     pass(500);
     self.life = "up";
     use("mouse");

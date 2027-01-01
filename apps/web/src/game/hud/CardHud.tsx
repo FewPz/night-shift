@@ -1,4 +1,4 @@
-import { DOING_MS } from "@night-shift/shared";
+import { recoveryOf } from "@night-shift/shared";
 import { type CSSProperties, useEffect, useState } from "react";
 import frame from "../../assets/hud/frame.webp";
 import type { MatchSession, RosterEntry } from "../match/match-session";
@@ -52,7 +52,7 @@ export function Hopes({ session, self, roster }: { session: MatchSession; self: 
     return (
       <div className="hud-message">
         <p role="status">{carrier.name} กำลังกู้คืนคุณ</p>
-        <span className="hud-bar"><span className="hud-recovers" style={{ "--takes": `${DOING_MS.recovers}ms` } as CSSProperties} /></span>
+        <span className="hud-bar"><span className="hud-recovers" style={{ "--takes": `${recoveryOf(carrier.perk).ms}ms` } as CSSProperties} /></span>
       </div>
     );
   }

@@ -57,9 +57,6 @@ export const ClientMessage = {
   Ready: "ready",
   /** An `AttackWish`, from the ghost. */
   Attack: "attack",
-  /** Helps the player with this session id up. The ghost kills them instead. */
-  Help: "help",
-  StopHelp: "stop-help",
   /** Calls the lift that the player stands in front of, or leaves with it if it is there. */
   UseLift: "use-lift",
   /** A `TrickWish`, from the ghost. */

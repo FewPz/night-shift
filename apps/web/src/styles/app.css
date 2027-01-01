@@ -530,7 +530,6 @@
 
   /* What a player has to know during a match. The pictures are drawn by `bun run ink`. */
   .hud,
-  .choice,
   .action-hint,
   .thing-label,
   .match-news {
@@ -550,13 +549,12 @@
     font-size: clamp(0.65rem, 0.875vw, 1.25rem);
   }
   /* The menu needs the same places. */
-  main:has(> .over-match:not([data-hidden])) > :is(.hud, .choice, .action-hint, .thing-label) {
+  main:has(> .over-match:not([data-hidden])) > :is(.hud, .action-hint, .thing-label) {
     opacity: 0;
   }
   /* Keys are typed on scraps of paper. */
   .hud kbd,
   .opening kbd,
-  .choice kbd,
   .action-hint kbd:not(:empty) {
     display: inline-block;
     min-width: 1.9em;
@@ -1039,9 +1037,6 @@
     /* Thai has marks above other marks. */
     line-height: 1.65;
     text-overflow: ellipsis;
-  }
-  .hud-team li[data-life="down"] {
-    color: #ff6b5e;
   }
   .hud-team li[data-life="dead"] .ink {
     filter: grayscale(1) brightness(0.35);
@@ -1892,42 +1887,6 @@
     visibility: hidden;
   }
 
-  /* Everything gets darker while the ghost decides what becomes of whom it holds. The bar is the time that it has for that. */
-  .choice {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    grid-template-columns: auto auto;
-    place-content: end center;
-    place-items: center;
-    gap: 0.8em 1.6em;
-    padding-bottom: 15vh;
-    background: radial-gradient(ellipse 75% 90% at 50% 55%, #04060a40, #04060ac7);
-    font-weight: 700;
-    opacity: 0;
-    transition: opacity 0.2s;
-  }
-  .choice[data-shown] {
-    opacity: 1;
-  }
-  .choice > p {
-    display: flex;
-    align-items: center;
-    gap: 0.6em;
-  }
-  .choice-left {
-    grid-column: 1 / -1;
-    width: min(23em, 70vw);
-    padding: 0.2em 0.55em;
-    background: #060807d9;
-    box-shadow: 0 0 0.5em 0.2em #060807d9;
-  }
-  .choice-left > div {
-    height: 0.32em;
-    background: url("../assets/ui/wear.webp") 30% 40% / 34em, currentColor;
-    background-blend-mode: multiply;
-    transform-origin: left;
-  }
 
   /* A command that has to be typed at a server, a scrap of paper for every key. */
   .command {

@@ -128,7 +128,7 @@ test("somebody lays down their item first and then the parts, in front of their 
 });
 
 test("nobody lays anything down who cannot move", () => {
-  const refused = { down: { life: "down" as const }, dead: { life: "dead" as const }, eating: { doing: "eats" as const }, searching: { searching: box.id } };
+  const refused = { dead: { life: "dead" as const }, eating: { doing: "eats" as const }, searching: { searching: box.id } };
   for (const [id, change] of Object.entries(refused)) {
     const player = addPlayer(id, { item: "noodles", usb: true, ...change });
     things.layDown(id);
@@ -160,7 +160,6 @@ test("nobody takes anything from far away, or when they cannot move", () => {
     ghost: { role: "ghost" as const },
     far: { x: x + 2, z: z + 2 },
     storey: { y: y + 4.8 },
-    down: { life: "down" as const },
     dead: { life: "dead" as const },
     searching: { searching: other.id },
     repairing: { repairing: "m21" },

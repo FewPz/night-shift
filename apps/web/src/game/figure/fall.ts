@@ -114,8 +114,8 @@ const POSES: Readonly<Record<Exclude<Stage, "up">, Pose>> = {
     },
   },
 };
-/** Seconds to get up again with some help, to be lifted off the floor by the ghost, and until somebody who was dropped tips over. */
-const [RISES, LIFTED, TIPS] = [1.1, 0.55, 1.05];
+/** Seconds to get up again after they have come out of a screen, and until somebody who was dropped tips over. */
+const [RISES, TIPS] = [1.1, 1.05];
 /** What a stab does to them. */
 const JOLTS: Readonly<Record<string, Point>> = {
   hips: [-0.14, 0.1, 0], spine: [-0.26, 0.08, 0], chest: [-0.2, 0.06, 0], neck: [-0.16, 0, 0], head: [-0.42, 0, 0],
@@ -187,8 +187,7 @@ export class Fall {
         this.from.hips.copy(this.last.hips);
         this.last.turns.forEach((turn, i) => this.from.turns[i]!.copy(turn));
       }
-      const isLifted = next === "kneels" && !wasUp;
-      const { takes, falls } = next === "up" ? { takes: RISES, falls: false } : isLifted ? { takes: LIFTED, falls: false } : POSES[next];
+      const { takes, falls } = next === "up" ? { takes: RISES, falls: false } : POSES[next];
       Object.assign(this, { stage: next, since: 0, takes, falls });
     }
     this.since += delta;
@@ -200,7 +199,7 @@ export class Fall {
     const share = this.falls ? way ** 2 : smootherstep(way, 0, 1);
     hips.position.lerpVectors(from.hips, pose?.hips ?? hips.position, share);
     bones.forEach((bone, i) => bone.quaternion.slerpQuaternions(from.turns[i]!, pose?.turns[i] ?? stands.copy(bone.quaternion), share));
-    this.stir(life, share, seconds, delta);
+    this.stir(share, seconds, delta);
     if (stage !== "up") hips.position.y += Math.max(0, THICK - Math.min(...TOUCHES.map((name) => placeOf(this.named[name]!, spot).at.y)));
     this.note(last);
   }
@@ -210,16 +209,14 @@ export class Fall {
     if (held && held.kills < DROPS) return held.kills < 0 ? "kneels" : KILLED[held.way ?? 0];
     if (this.crawls) return "crawls";
     const wasKilled = this.stage === "sinks" || this.stage === "rests" || this.stage === "limp";
-    if (!held && !(life === "dead" && wasKilled)) return "lies";
+    if (!held && !wasKilled) return "lies";
     if (this.stage === "limp" || held?.way === 2) return "limp";
     return this.stage === "rests" || (this.stage === "sinks" && this.since > TIPS) ? "rests" : "sinks";
   }
 
   /** What still moves in them. */
-  private stir(life: Life, share: number, seconds: number, delta: number): void {
+  private stir(share: number, seconds: number, delta: number): void {
     const { stage } = this;
-    // As long as somebody could still help.
-    if (stage === "lies" && life === "down") this.turn("chest", [Math.sin(seconds * 2.4) * 0.025, 0, 0], share);
     if (stage === "crawls") {
       // One arm pulls after the other.
       const pull = Math.sin(seconds * 6.6);

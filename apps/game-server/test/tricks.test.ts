@@ -82,14 +82,14 @@ describe("the tricks of the ghost", () => {
   });
 
   test("none of them work after it was hit with keycaps, or while it kills somebody", () => {
-    for (const held of [{ blocked: true }, { blocked: false, helping: "survivor" }]) {
+    for (const held of [{ blocked: true }, { blocked: false, victim: "survivor" }]) {
       Object.assign(ghost, held);
       use("power");
       use("cables", { yaw: 0 });
       use("screen", { screen: "lobby" });
       expect([state.darkRoom, state.screen, shown, told]).toEqual(["", "", [], []]);
     }
-    ghost.helping = "";
+    ghost.victim = "";
     use("power");
     expect(state.darkRoom).toBe("207");
   });
@@ -257,7 +257,7 @@ describe("the lifts", () => {
   });
 
   test("leave without whoever is in a closet, on the floor, stunned or busy with something else", () => {
-    const others = ([{ hidden: true }, { life: "down" }, { stun: 1 }, { searching: "lifts" }, { doing: "eats" }] satisfies Partial<PlayerState>[])
+    const others = ([{ hidden: true }, { life: "dead" }, { stun: 1 }, { searching: "lifts" }, { doing: "eats" }] satisfies Partial<PlayerState>[])
       .map((change, i) => add(`other ${i}`, { ...below, ...change }));
     tricks.useLift("survivor", now);
     pass(LIFT.leaves);

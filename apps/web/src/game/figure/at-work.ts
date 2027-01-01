@@ -72,7 +72,7 @@ export interface Effort {
 }
 export const newEffort = (): Effort => ({ back: 0, bow: 0, turn: 0, steps: new Vector3(), sees: new Vector3() });
 
-/** What somebody can have both hands on: a box, a friend on the floor, a door, or a server rack. */
+/** What somebody can have both hands on: a box, a door, or a server rack. */
 export interface Workable {
   /** It has just slipped out of their hands. */
   readonly isSlammed: boolean;

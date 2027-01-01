@@ -1,7 +1,7 @@
 import { Callbacks } from "@colyseus/schema";
 import { CloseCode, type InputHandle } from "@colyseus/sdk";
 import { Predict, type Reconciler } from "@colyseus/sdk/predict";
-import { ATTACK, canReach, type Doing, GRIP, isWeapon, type Item, type Life, type Look, type Part, type Perk, type Chosen, type RackNeed, type RepairCommand, type Role, type SearchCheck, type Thrown, type Trick, WEAPONS } from "@night-shift/shared";
+import { ATTACK, type Doing, isWeapon, type Item, type Life, type Look, type Part, type Perk, type Chosen, type RackNeed, type RepairCommand, type Role, type SearchCheck, type Thrown, type Trick, WEAPONS } from "@night-shift/shared";
 import { type Gate, IT_BUILDING, type Screen, type Standing, yawOf } from "@night-shift/shared/map";
 import { MovementWorld, seekSpeed } from "@night-shift/shared/movement";
 import {
@@ -16,7 +16,6 @@ import {
   isClosetFree,
   isFinale,
   isHeld,
-  isOpenTo,
   isGateFree,
   isPlaceFree,
   isScreenFree,
@@ -65,10 +64,8 @@ export interface RosterEntry {
   signal: number;
   health: number;
   life: Life;
-  /** Whom they help up or hold as the ghost, whether it kills them, and how far somebody on the floor was helped, in percent. */
-  helping: string;
-  kills: boolean;
-  helped: number;
+  /** Whom they kill as the ghost. */
+  victim: string;
   /** The parts that they carry, and the item. */
   usb: boolean;
   lan: boolean;
@@ -115,16 +112,12 @@ export interface Pose {
   yaw: number;
 }
 
-/** What the ghost does with somebody whom it has got hold of. */
+/** The ghost kills somebody. */
 export interface Grip {
   readonly victim: string;
   /** When it got hold of them, in milliseconds. */
   readonly since: number;
-  /** What it has decided. Its own page knows that first. */
-  wants: "" | "kill" | "let go";
-  /** When it began to kill them, or 0. */
-  killsSince: number;
-  /** How often it had struck until then. It cannot strike as long as it holds them. */
+  /** How often it had struck until then. It cannot strike meanwhile. */
   readonly blows: number;
 }
 
@@ -284,22 +277,14 @@ export class MatchSession {
     this.room.send(ClientMessage.Ready, ready);
   }
 
-  /** Whom the ghost holds or kills. It is busy with them for a moment longer than they live. */
+  /** Whom the ghost kills in front of everybody, until it has its hands free. They are dead already. */
   get victim(): string {
-    return this.ghost?.helping ?? "";
+    return this.ghost?.victim ?? "";
   }
 
-  /** The same with everything that is known about it, as long as the ghost does not let go of them. */
+  /** The same with everything that is known about it. */
   get grip(): Grip | undefined {
-    return this.held?.wants === "let go" ? undefined : this.held;
-  }
-
-  /** The player is the ghost, and kills whom it holds, or lets go of them. */
-  decide(wants: "kill" | "let go"): void {
-    if (!this.held) return;
-    this.held.wants = wants;
-    if (wants === "kill") this.help(this.held.victim);
-    else this.stopHelp();
+    return this.held;
   }
 
   private get ghost(): PlayerState | undefined {
@@ -308,12 +293,8 @@ export class MatchSession {
 
   private followGrip(now: number): void {
     const { ghost } = this;
-    if (!ghost?.helping) return void (this.held = undefined);
-    if (this.held?.victim !== ghost.helping) this.held = { victim: ghost.helping, since: now, wants: "", killsSince: 0, blows: ghost.blows };
-    if (!ghost.kills) return;
-    this.held.wants = "kill";
-    // The server waits for this as well.
-    if (now - this.held.since >= GRIP.takes) this.held.killsSince ||= now;
+    if (!ghost?.victim) this.held = undefined;
+    else if (this.held?.victim !== ghost.victim) this.held = { victim: ghost.victim, since: now, blows: ghost.blows };
   }
 
   /** Whom the camera follows: the player, or somebody else once the player is outside, or dead and left alone by the ghost. */
@@ -373,7 +354,7 @@ export class MatchSession {
   }
 
   /** What can be seen of how somebody is. Another number of blows is a new blow. */
-  bodyOf(id: string): Pick<PlayerState, "life" | "health" | "stamina" | "crouched" | "helping" | "blows" | "wipes" | "stun" | "sees" | "exposed" | "item" | "card" | "doing" | "closet" | "hidden"> | undefined {
+  bodyOf(id: string): Pick<PlayerState, "life" | "health" | "stamina" | "crouched" | "perk" | "blows" | "wipes" | "stun" | "sees" | "exposed" | "item" | "card" | "doing" | "closet" | "hidden"> | undefined {
     return this.room.state.players.get(id);
   }
 
@@ -381,7 +362,7 @@ export class MatchSession {
   attack(now: number): boolean {
     const player = this.self?.player;
     const { state } = this.room;
-    if (player?.role !== "ghost" || now < this.nextBlow || player.wipes || player.stun > 0 || isHeld(state, player)) return false;
+    if (player?.role !== "ghost" || now < this.nextBlow || player.wipes || player.victim || player.stun > 0 || isHeld(state, player)) return false;
     this.nextBlow = now + ATTACK.pause;
     this.room.send(ClientMessage.Attack, { delay: this.lateness } satisfies AttackWish);
     return true;
@@ -476,31 +457,6 @@ export class MatchSession {
   /** Calls the lift that the player stands in front of, or leaves with it if it is there. */
   useLift(): void {
     this.room.send(ClientMessage.UseLift);
-  }
-
-  /** Whether the player could help somebody up who lies on the floor, or kill them as the ghost, as far as the page knows. */
-  canTend(id: string): boolean {
-    const { state } = this.room;
-    const player = this.self?.player;
-    if (!player || player.stun > 0 || player.wipes || isHeld(state, player) || state.players.get(id)?.life !== "down") return false;
-    // One at a time. The server says a moment later than the player themself that they have let go.
-    if ([...state.players].some(([other, { helping }]) => other !== this.selfId && helping === id)) return false;
-    const [from, to] = [{ x: 0, y: 0, z: 0, yaw: 0 }, { x: 0, y: 0, z: 0, yaw: 0 }];
-    return this.readPose(this.selfId, from) && this.readPose(id, to) && canReach(from, to) && isOpenTo(state, this.world, { ...from, role: player.role }, to);
-  }
-
-  /** Helps somebody up who lies on the floor, or lifts and kills them as the ghost. */
-  help(id: string): void {
-    this.room.send(ClientMessage.Help, id);
-  }
-
-  stopHelp(): void {
-    this.room.send(ClientMessage.StopHelp);
-  }
-
-  /** The id of the player whom somebody helps up, or holds as the ghost, or nothing. */
-  helpedBy(id: string): string {
-    return this.room.state.players.get(id)?.helping ?? "";
   }
 
   onTrickPause(listener: (pause: TrickPause) => void): () => void {
@@ -674,7 +630,7 @@ export class MatchSession {
     const perPlayer = new Map<string, (() => void)[]>();
     const detachAdd = callbacks.onAdd("players", (player, id) => {
       perPlayer.set(id, [
-        ...(["name", "role", "perk", "connected", "ready", "signal", "health", "life", "helping", "kills", "helped", "usb", "lan", "item", "left", "rest", "card", "doing", "hidden", "blurred", "blocked", "wipes"] as const).map((field) => callbacks.listen(player, field, refresh, false)),
+        ...(["name", "role", "perk", "connected", "ready", "signal", "health", "life", "victim", "usb", "lan", "item", "left", "rest", "card", "doing", "hidden", "blurred", "blocked", "wipes"] as const).map((field) => callbacks.listen(player, field, refresh, false)),
       ]);
       refresh();
     });
@@ -751,9 +707,7 @@ export class MatchSession {
       signal: player.connected ? player.signal : 0,
       health: player.health,
       life: player.life,
-      helping: player.helping,
-      kills: player.kills,
-      helped: player.helped,
+      victim: player.victim,
       usb: player.usb,
       lan: player.lan,
       ...this.carriedBy(id, player),

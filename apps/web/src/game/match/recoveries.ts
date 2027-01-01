@@ -1,4 +1,4 @@
-import { type Doing, DOING_MS } from "@night-shift/shared";
+import { type Chosen, type Doing, msOf } from "@night-shift/shared";
 import { type Screen, screenAt, SCREENS } from "@night-shift/shared/map";
 import { MathUtils } from "three";
 import type { MatchSession, Pose } from "./match-session";
@@ -63,7 +63,7 @@ export function comesAt(screen: Screen, seconds: number): { at: Pose; tilt: numb
 
 /** Everybody who brings a friend back at a screen, and whoever comes out of one. The server only says who does what. */
 export class Recoveries {
-  private readonly stages = new Map<string, { doing: Doing; since: number; screen: Screen | undefined }>();
+  private readonly stages = new Map<string, { doing: Doing; perk: Chosen; since: number; screen: Screen | undefined }>();
   private readonly failed = new Map<string, { screen: Screen; share: number; since: number }>();
   private readonly spot: Pose = { x: 0, y: 0, z: 0, yaw: 0 };
   private now = 0;
@@ -75,11 +75,11 @@ export class Recoveries {
     this.now = now;
     for (const id of [...this.stages.keys()]) if (!ids.includes(id)) this.stages.delete(id);
     for (const id of ids) {
-      const doing = this.session.bodyOf(id)?.doing ?? "";
+      const { doing = "", perk = "" } = this.session.bodyOf(id) ?? {};
       const before = this.stages.get(id);
       if (before?.doing === doing) continue;
       const screen = (doing === "recovers" || doing === "returns") && this.session.readPose(id, this.spot) ? screenAt(SCREENS, this.spot) : undefined;
-      this.stages.set(id, { doing, since: now, screen });
+      this.stages.set(id, { doing, perk, since: now, screen });
       if (before?.doing !== "recovers" || !before.screen) continue;
       const share = this.shareOf(before);
       // Whoever was there until the end has not stopped.
@@ -106,7 +106,7 @@ export class Recoveries {
     return [...all.values()];
   }
 
-  private shareOf({ doing, since }: { doing: Doing; since: number }): number {
-    return doing === "" ? 0 : Math.min(1, (this.now - since) / DOING_MS[doing]);
+  private shareOf({ doing, perk, since }: { doing: Doing; perk: Chosen; since: number }): number {
+    return doing === "" ? 0 : Math.min(1, (this.now - since) / msOf(doing, perk));
   }
 }

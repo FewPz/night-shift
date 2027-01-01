@@ -148,7 +148,7 @@ export function Connection({ session }: { session: MatchSession }) {
   return <small className="hud-connection">{text}</small>;
 }
 
-const LIFE_TEXT = { up: "", down: "ล้มอยู่", dead: "ตายแล้ว", escaped: "หนีแล้ว" } as const;
+const LIFE_TEXT = { up: "", dead: "ตายแล้ว", escaped: "หนีแล้ว" } as const;
 
 /** The survivors, as those see each other. The ghost only sees who bleeds, and does not get to know their names. */
 function Team({ roster, faces }: { roster: readonly RosterEntry[]; faces: ReadonlyMap<string, number> }) {
@@ -171,10 +171,9 @@ function Team({ roster, faces }: { roster: readonly RosterEntry[]; faces: Readon
   );
 }
 
-/** For whoever lies on the floor, or only watches. */
+/** For whoever is dead, or only watches. */
 function Fallen({ session, self, roster }: { session: MatchSession; self: RosterEntry; roster: readonly RosterEntry[] }) {
-  const ghost = roster.find(({ helping }) => helping === self.id && self.id === session.victim);
-  if (ghost) return <Message>{self.life === "dead" ? "คุณตายแล้ว" : ghost.kills ? "เวรดึกกำลังสังหารคุณ" : "เวรดึกจับคุณไว้"}</Message>;
+  if (self.id === session.victim) return <Message>คุณตายแล้ว</Message>;
   if (self.life === "dead" && self.hasCard) return <Hopes session={session} self={self} roster={roster} />;
   if (self.doing === "returns") return <Message>เพื่อนกู้คืนคุณกลับมาแล้ว</Message>;
   if (isOut(self.life)) {
@@ -182,21 +181,13 @@ function Fallen({ session, self, roster }: { session: MatchSession; self: Roster
     if (!seen || seen.isSelf) return <Message>คุณกำลังดูอยู่ รอเกมถัดไป</Message>;
     return <Message>{self.life === "dead" ? "คุณตายแล้ว" : "คุณหนีออกมาได้แล้ว"} กำลังดู {seen.name}</Message>;
   }
-  if (self.life !== "down") return null;
-  if (self.helped > 0) return <Message share={self.helped / 100}>เพื่อนกำลังช่วยคุณ</Message>;
-  const hopes = roster.some(({ role, life }) => role === "survivor" && life === "up");
-  return <Message>คุณล้มแล้ว {hopes ? "รอเพื่อนมาช่วย" : "ไม่เหลือใครมาช่วย"}</Message>;
+  return null;
 }
 
-function Message({ children, share }: { children: ReactNode; share?: number }) {
+function Message({ children }: { children: ReactNode }) {
   return (
     <div className="hud-message">
       <p role="status">{children}</p>
-      {share !== undefined && (
-        <span className="hud-bar">
-          <span style={{ width: `${share * 100}%` }} />
-        </span>
-      )}
     </div>
   );
 }

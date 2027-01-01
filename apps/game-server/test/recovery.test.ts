@@ -1,6 +1,6 @@
-import { DOING_MS, RECOVERY, SCORES } from "@night-shift/shared";
+import { ATTACK, KILL, RECOVERY, SCORES } from "@night-shift/shared";
 import { SCREENS } from "@night-shift/shared/map";
-import { ClientMessage, type MatchState, ServerMessage } from "@night-shift/shared/net";
+import { ClientMessage, type MatchState, type PlayerState, ServerMessage } from "@night-shift/shared/net";
 import { matchMaker } from "colyseus";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { gather, getReady, startGameServer } from "./setup";
@@ -9,11 +9,11 @@ vi.mock("@night-shift/shared", async (original) => ({
   ...(await original<object>()),
   COUNTDOWN_MS: 0,
   INTRO_MS: 50,
-  BLEED_OUT_MS: 200,
-  LAST_BREATH_MS: 200,
-  DOING_MS: { recovers: 500, returns: 400 },
+  DOING_MS: { returns: 400 },
+  recoveryOf: () => ({ ms: 500, health: 50 }),
 }));
 
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 let server: Awaited<ReturnType<typeof startGameServer>>;
 beforeAll(async () => {
   server = await startGameServer();
@@ -29,23 +29,38 @@ test("somebody who has died is brought back at a screen, the ghost keeps what it
   await expect.poll(() => room.state.phase).toBe("playing");
   const state = matchMaker.getLocalRoomById(roomId).state as MatchState;
   const [dead, carrier] = [state.players.get(friend.sessionId)!, state.players.get(room.sessionId)!];
+  const beast = state.players.get(ghost.sessionId)!;
+  /** The ghost stands right in front of somebody, and strikes for the last time. */
+  const kill = async (who: PlayerState) => {
+    await expect.poll(() => beast.victim, { timeout: KILL.ms + 1000 }).toBe("");
+    Object.assign(who, { health: ATTACK.damage });
+    Object.assign(beast, { x: who.x, y: who.y, z: who.z, yaw: 0, slow: 0 });
+    await expect.poll(() => (ghost.send(ClientMessage.Attack, { delay: 0 }), who.life), { timeout: 4000, interval: 100 }).toBe("dead");
+  };
   const screen = SCREENS[0]!;
-  Object.assign(dead, { life: "down", health: 0, item: "coffee", left: 1, x: carrier.x, y: carrier.y, z: carrier.z });
-  await expect.poll(() => [dead.life, room.state.cards.size]).toEqual(["dead", 1]);
+  Object.assign(dead, { item: "coffee", left: 1, x: carrier.x, y: carrier.y, z: carrier.z + 1.2 });
+  Object.assign(carrier, { z: carrier.z + 3 });
+  await kill(dead);
+  // The card is there with the last stab, and not before.
+  expect(room.state.cards.size).toBe(0);
+  await expect.poll(() => room.state.cards.size, { timeout: KILL.takes + KILL.hits + 1000 }).toBe(1);
+  Object.assign(carrier, { x: dead.x, y: dead.y, z: dead.z });
   room.send(ClientMessage.TakeCard, friend.sessionId);
   await expect.poll(() => ghost.state.players.get(room.sessionId)!.card).toBe(friend.sessionId);
   Object.assign(carrier, screen.aid);
   room.send(ClientMessage.Recover);
   await expect.poll(() => heard).toEqual([screen.id]);
-  await expect.poll(() => friend.state.players.get(friend.sessionId)!.life, { timeout: DOING_MS.recovers + 1000 }).toBe("up");
+  await expect.poll(() => friend.state.players.get(friend.sessionId)!.life, { timeout: 1500 }).toBe("up");
   const back = friend.state.players.get(friend.sessionId)!;
   expect([back.health, back.item, back.doing, room.state.cards.size]).toEqual([RECOVERY.health, "", "returns", 0]);
   await expect.poll(() => back.doing).toBe("");
 
   // The next one leaves a card as well, but nobody is there who could take it.
-  Object.assign(dead, { life: "down", health: 0 });
-  await expect.poll(() => dead.life).toBe("dead");
-  Object.assign(carrier, { life: "down", health: 0 });
-  await expect.poll(() => results.map(({ end, players }) => [end, players.map(({ life, score }) => [life, score])])).toEqual([["all-dead", [["up", 3 * SCORES.kill], ["dead", 0], ["dead", 0]]]]);
+  await kill(dead);
+  await kill(carrier);
+  // Everybody sees the last one die before it is over.
+  await wait(KILL.takes);
+  expect(results).toEqual([]);
+  await expect.poll(() => results.map(({ end, players }) => [end, players.map(({ life, score }) => [life, score])]), { timeout: KILL.ms + 1000 }).toEqual([["all-dead", [["up", 3 * SCORES.kill], ["dead", 0], ["dead", 0]]]]);
   await expect.poll(() => [room.state.phase, room.state.cards.size]).toEqual(["waiting", 0]);
-});
+}, 25_000);

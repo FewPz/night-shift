@@ -386,9 +386,8 @@ test("only a survivor in front of a rack can begin, at a place that nobody else 
     far: { z: z - 2 },
     behind: { z: 2 * first.at[2] - z },
     storey: { y: y + 4.8 },
-    down: { life: "down" as const },
     searching: { searching: "lobby" },
-    helping: { helping: "far" },
+    killing: { victim: "far" },
   };
   for (const [id, change] of Object.entries(refused)) {
     const player = addPlayer(id, first, change);

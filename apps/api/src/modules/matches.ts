@@ -44,7 +44,7 @@ export async function statisticsOf(db: Database, playerId: string) {
         matches: matchesWhere(asSurvivor),
         escaped: matchesWhere(asSurvivor, eq(matchPlayers.life, "escaped")),
         died: matchesWhere(asSurvivor, eq(matchPlayers.life, "dead")),
-        // Whoever fled or died before had no part in it, as in `scoreOf`.
+        // Whoever fled or died before had no part in it, as in `scoreOf`. Nobody lies on the floor any more, but matches from before tell it.
         beatGhost: matchesWhere(asSurvivor, eq(matches.end, "ghost-beaten"), inArray(matchPlayers.life, ["up", "down"])),
       },
       asGhost: {

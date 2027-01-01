@@ -67,12 +67,9 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
       is not out of breath any more. Neither a blow nor a coffee costs breath for as long as that lasts
 - [x] After a blow that hits the ghost wipes its blade for 2.5 s. It can run meanwhile, but neither strike nor
       use a skill
-- [x] Four blows bring a survivor down, and teammates can revive them
-- [x] The last blow brings a survivor to their knees, and the ghost holds them there while the camera goes
-      close. It has 3.5 s: E kills, and walking away or waiting lets them fall. Whoever lies there already
-      it kills with one press of E. Only a stun stops that before the last stab, and the ghost has its
-      hands free after 3.8 s. Alone they bleed out after 45 s, or after 10 s once nobody is left who could
-      help
+- [x] The fourth blow kills at once. Nobody lies on the floor first, and nobody can be helped up. The ghost pulls
+      them in front of it and kills them while the camera goes close. Nothing stops that, not even a stun,
+      and the ghost has its hands free after 3.8 s. Their card lies there from the last stab on
 - [x] Whoever is hurt bends over and holds their belly. From the third blow on they bleed, and the
       drops stay on the floor for a while, so the ghost can follow them
 - [x] A match lasts 15 minutes at most, and everybody sees how much is left (brought forward from
@@ -92,12 +89,12 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 - [x] After a stun, the ghost cannot be stunned for 8 seconds
 - [x] Ghost gone for more than 30 s: the match is cancelled. Survivor gone as long: counts as dead
 - [x] Nobody took the ghost: it is drawn by chance when the match starts
-- [x] Motions for attack, hit, down and revive
+- [x] Motions for attack, hit and death
 - [x] The ghost falls when it is beaten, and the match ends 2.6 s after the last hit. Nobody escapes meanwhile
-- [x] Tests: hits, being down, reviving, pause between stuns
+- [x] Tests: hits, the last blow, pause between stuns
 
 It was played and approved. All numbers are first guesses until enough matches were played: attacks,
-how far the ghost sees, bleeding out, reviving and stuns in `packages/shared/src/fight.ts`, tricks,
+how far the ghost sees, the last blow and stuns in `packages/shared/src/fight.ts`, tricks,
 cables and the lifts in `tricks.ts`, speeds, stamina and blood seek in `movement/movement-world.ts`.
 
 The lifts can be used by everybody since then: each takes along whoever stands in front of its door. The
@@ -185,7 +182,7 @@ After the items:
 - [x] Whoever has died can be brought back once in a match. Their body falls apart into pixels, and a glowing
       student card stays for 120 s. Survivors see through walls where it is, and the ghost only while nobody
       carries it. Whoever takes it with E has it in their hand, so that they cannot strike, lays it down
-      with G, and loses it when they fall. At one of the nine screens that the ghost comes out of they stand
+      with G, and loses it when they die. At one of the nine screens that the ghost comes out of they stand
       for 8 s, and the ghost gets to know where. A blow or a step away ends that, and it begins again from
       nothing. The 120 s stand still meanwhile. The friend crawls out of the screen with 50 health and without
       anything. A card does not keep a match going in which nobody is left, and whoever leaves the room
@@ -231,11 +228,10 @@ while the api is away.
       | --- | --- | --- |
       | Quick hands | มือไว | Opens boxes 20 % faster. The checks of a blue box stay as they are |
       | Lungs of iron | ปอดเหล็ก | Runs for 10 s instead of 8 |
-      | First aid | ปฐมพยาบาล | Helps a friend up in 3.5 s instead of 5, who then has 65 health instead of 50 |
+      | First aid | ปฐมพยาบาล | Brings a friend back at a screen in 6 s instead of 8, who then has 65 health instead of 50 |
       | Administrator | แอดมินระบบ | Repairs 15 % faster, and a missed command costs 5 % instead of 10 |
 - [ ] Listen to all of it. So far nobody has: the levels were only measured. They are in
       `apps/web/src/game/sound/table.ts`
-- [ ] Keep the arm of whoever is helped up from going through the skirt of the second student
 - [ ] Look at it and approve it
 - [ ] Balance after real matches: speeds, times, damage, places of boxes and closets
 
@@ -259,4 +255,4 @@ while the api is away.
       `packages/shared/src/closet.ts`
 - [ ] Should the front door always be one of the exits that open? For now chance can leave it shut
 - [ ] Should a match also begin if one person does not get ready? For now everybody in the room has to
-- [ ] Exact numbers for phase 3: damage and pause of an attack, time to revive, length of stamina
+- [ ] Exact numbers for phase 3: damage and pause of an attack, length of stamina

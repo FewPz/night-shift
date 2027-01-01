@@ -1,4 +1,4 @@
-import type { Fate, MatchEnd, Role } from "@night-shift/shared";
+import type { KeptLife, MatchEnd, Role } from "@night-shift/shared";
 import type { MatchResult } from "@night-shift/shared/net";
 import { useId } from "react";
 import type { MatchSession } from "../game/match/match-session";
@@ -12,8 +12,8 @@ export const END_TEXT: Readonly<Record<MatchEnd, string>> = {
   "time-up": "หมดเวลา",
 };
 type Result = MatchResult["players"][number];
-/** What became of somebody. */
-export const fateOf = ({ role, life }: Fate, end: MatchEnd): string => {
+/** What became of somebody, also in matches of earlier rules. */
+export const fateOf = ({ role, life }: { role: Role; life: KeptLife }, end: MatchEnd): string => {
   if (role === "ghost") return end === "ghost-beaten" ? "ถูกกำจัด" : end === "ghost-left" ? "หายไป" : "ยังเข้าเวรอยู่";
   return { up: "ยังอยู่ในตึก", down: "ล้มอยู่ในตึก", dead: "ตาย", escaped: "หนีออกไปได้" }[life];
 };

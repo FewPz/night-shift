@@ -17,7 +17,6 @@ import { type BarHandle, OpeningBar } from "../game/boxes/OpeningBar";
 import { type PromptHandle, SearchPrompt } from "../game/boxes/SearchPrompt";
 import { type RingHandle, SkillRing } from "../game/boxes/SkillRing";
 import { type ActionHandle, ActionHint } from "../game/hud/ActionHint";
-import { Choice, type ChoiceHandle } from "../game/hud/Choice";
 import { Intro } from "../game/hud/Intro";
 import { MatchHud } from "../game/hud/MatchHud";
 import { type LabelHandle, ThingLabel } from "../game/hud/ThingLabel";
@@ -132,8 +131,8 @@ function MatchView({ session, onStep }: { session: MatchSession; onStep: OnStep 
   const [prompt, ring] = [useRef<PromptHandle>(null), useRef<RingHandle>(null)];
   const [bar, alarms, marks] = [useRef<BarHandle>(null), useRef<AlarmsHandle>(null), useRef<AlarmsHandle>(null)];
   const [hint, card, names] = [useRef<ActionHandle>(null), useRef<CardHandle>(null), useRef<NamesHandle>(null)];
-  const [choice, label] = [useRef<ChoiceHandle>(null), useRef<LabelHandle>(null)];
-  const [page] = useState({ prompt, ring, bar, alarms, marks, hint, choice, label, card, names });
+  const label = useRef<LabelHandle>(null);
+  const [page] = useState({ prompt, ring, bar, alarms, marks, hint, label, card, names });
   const surface = useRef<HTMLCanvasElement>(null);
   const play = useCallback(() => surface.current && void catchMouse(surface.current).catch(() => {}), []);
 
@@ -175,7 +174,6 @@ function MatchView({ session, onStep }: { session: MatchSession; onStep: OnStep 
       <div className="card-marks"><BoxAlarms ref={marks} /></div>
       <ThingLabel ref={label} />
       <ActionHint ref={hint} />
-      <Choice ref={choice} />
       {phase === "playing" && !covered && <CurrentRoom session={session} />}
       {drawn && !covered && <MatchHud session={session} faces={faces} />}
       {!drawn || covered ? null : waits ? (

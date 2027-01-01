@@ -1,7 +1,7 @@
 import { IT_BUILDING, SCREENS, yawOf } from "@night-shift/shared/map";
 import { ClientMessage, type MatchResult, type MatchState, MoveInput, ServerMessage } from "@night-shift/shared/net";
 import type { MovementWorld } from "@night-shift/shared/movement";
-import { GRIP, type MatchEnd, RACKS_PER_MATCH, SERVER_TICK_RATE, SCREEN_WARNS_MS } from "@night-shift/shared";
+import { KILL, type MatchEnd, RACKS_PER_MATCH, SERVER_TICK_RATE, SCREEN_WARNS_MS } from "@night-shift/shared";
 import { matchMaker } from "colyseus";
 import { afterAll, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { gather as gatherAt, getReady, join, startGameServer } from "./setup";
@@ -221,13 +221,11 @@ test("the ghost comes out of a screen in the lobby, and the match ends when nobo
     input.send();
     stays.send();
     if (far < 1.5) ghost!.send(ClientMessage.Attack, { delay: 100 });
-    // Refused until it has them.
-    ghost!.send(ClientMessage.Help, victim!.sessionId);
-    if (self(ghost!).kills) held = far;
+    if (self(ghost!).victim) held = far;
     await wait(1000 / SERVER_TICK_RATE);
   }
   expect(ends).toEqual(["all-dead"]);
-  expect(held).toBeCloseTo(GRIP.far, 1);
+  expect(held).toBeCloseTo(KILL.far, 1);
   await expect.poll(() => victim!.state.phase).toBe("waiting");
   expect(self(victim!)).toMatchObject({ life: "up", health: 100 });
 }, 30_000);

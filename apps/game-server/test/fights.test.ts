@@ -1,6 +1,6 @@
-import { ATTACK, BLEED_OUT_MS, CABLES, FRIGHT, FULL_HEALTH, GHOST_FALLS_MS, GRIP, KILL, LAST_BREATH_MS, MOST_ATTACK_DELAY_MS, PERK, REVIVE, SIGHT, STUN_REST_MS, WEAPONS } from "@night-shift/shared";
+import { ATTACK, CABLES, FRIGHT, FULL_HEALTH, GHOST_FALLS_MS, KILL, MOST_ATTACK_DELAY_MS, SIGHT, STUN_REST_MS, WEAPONS } from "@night-shift/shared";
 import { throwSpeed } from "@night-shift/shared/movement";
-import { FireState, MatchState, PlayerState, RackState } from "@night-shift/shared/net";
+import { FireState, isBusy, MatchState, PlayerState, RackState } from "@night-shift/shared/net";
 import { beforeEach, describe, expect, test } from "vitest";
 import { Fights } from "../src/rooms/fights";
 
@@ -35,10 +35,11 @@ function strike(): void {
   while (ghost.wipes) pass(1);
 }
 
-/** Blows until somebody lies on the floor, and the ghost has let go of them. */
-function strikeDown(): void {
-  for (let left = 4; left > 0; left--) strike();
-  fights.stopHelp("ghost");
+/** The last blow, until it hits. */
+function strikeDead(): void {
+  near.health = ATTACK.damage;
+  fights.attack("ghost", 0, now);
+  while (near.life === "up") pass(1);
 }
 
 let ghost: PlayerState;
@@ -54,7 +55,7 @@ beforeEach(() => {
 });
 
 describe("the ghost sees somebody", () => {
-  test("who is where it looks, and not behind a wall, too far away or on the floor", () => {
+  test("who is where it looks, and not behind a wall, too far away or dead", () => {
     Object.assign(near, { x: 0, z: -SIGHT.far + 1 });
     expect(fights.seenBy(ghost, 0)).toEqual([near]);
     // Its body may be turned to another side.
@@ -66,7 +67,7 @@ describe("the ghost sees somebody", () => {
     expect(fights.seenBy(ghost, 0)).toEqual([]);
     near.z = 1;
     expect(fights.seenBy(ghost, 0)).toEqual([near]);
-    near.life = "down";
+    near.life = "dead";
     expect(fights.seenBy(ghost, 0)).toEqual([]);
   });
 
@@ -160,8 +161,7 @@ describe("the blade", () => {
     return ms;
   };
 
-  test("is wiped after a blow that hits, and the ghost can neither strike nor lift anybody meanwhile", () => {
-    const lies = add("lies", { x: 1, z: 0.5, life: "down" });
+  test("is wiped after a blow that hits, and the ghost cannot strike meanwhile", () => {
     fights.attack("ghost", 0, now);
     pass(ATTACK.hits - 60);
     expect(ghost.wipes).toBe(false);
@@ -169,17 +169,15 @@ describe("the blade", () => {
     expect(ghost.wipes).toBe(true);
     pass(ATTACK.pause);
     fights.attack("ghost", 0, now);
-    fights.help("ghost", "lies");
-    expect([ghost.blows, ghost.helping, near.health]).toEqual([1, "", 75]);
+    expect([ghost.blows, near.health]).toEqual([1, 75]);
     const left = isWiped();
     expect(ATTACK.pause + left).toBeGreaterThan(ATTACK.wipes - 70);
     expect(ATTACK.pause + left).toBeLessThan(ATTACK.wipes + 70);
     fights.attack("ghost", 0, now);
     expect(ghost.blows).toBe(2);
-    expect(lies.life).toBe("down");
   });
 
-  test("is not wiped after a miss, or when the ghost gets hold of somebody", () => {
+  test("is not wiped after a miss, or when the ghost kills somebody", () => {
     near.z = -9;
     fights.attack("ghost", 0, now);
     pass(ATTACK.hits + 40);
@@ -189,7 +187,7 @@ describe("the blade", () => {
     pass(ATTACK.pause);
     fights.attack("ghost", 0, now);
     pass(ATTACK.hits + 40);
-    expect([ghost.helping, ghost.wipes]).toEqual(["near", false]);
+    expect([ghost.victim, ghost.wipes]).toEqual(["near", false]);
   });
 
   test("is let sink when the ghost is stunned, but not when it is only hurt", () => {
@@ -224,18 +222,17 @@ describe("the ghost without health", () => {
     expect([fights.isBeaten, ghost.health]).toEqual([false, FULL_HEALTH.ghost]);
   });
 
-  test("lets go of whom it holds, and nobody dies or gets out of the building meanwhile", () => {
+  test("leaves whom it kills dead, with what they had, and nobody gets out of the building meanwhile", () => {
     const flees = add("flees", { x: 5, doing: "escapes" });
-    Object.assign(near, { z: -1, health: ATTACK.damage });
-    strike();
-    fights.help("ghost", "near");
-    expect(ghost.helping).toBe("near");
+    strikeDead();
+    pass(500);
+    expect([ghost.victim, buried]).toEqual(["near", []]);
     beat();
-    expect([ghost.helping, ghost.kills]).toEqual(["", false]);
+    expect([ghost.victim, near.life, buried]).toEqual(["", "dead", ["near"]]);
     expect(interrupted).toContain("flees");
     expect(flees.life).toBe("up");
-    pass(BLEED_OUT_MS + KILL.ms);
-    expect([near.life, buried]).toEqual(["down", []]);
+    pass(KILL.ms);
+    expect(buried).toEqual(["near"]);
   });
 });
 
@@ -261,14 +258,14 @@ describe("the cables", () => {
     expect(near.stun).toBe(CABLES.holds);
   });
 
-  test("miss whoever is behind a wall, on the floor or out of reach", () => {
+  test("miss whoever is behind a wall, dead or out of reach", () => {
     // Nothing is known about anybody before the first tick.
     expect(throwAt()).toBeUndefined();
     pass(100);
     isOpen = false;
     expect(throwAt()).toBeUndefined();
     isOpen = true;
-    near.life = "down";
+    near.life = "dead";
     expect(throwAt()).toBeUndefined();
     Object.assign(near, { life: "up", z: -CABLES.reach - 1 });
     pass(400);
@@ -360,239 +357,97 @@ test("the ghost reaches nobody behind a fire, and survivors reach through it", (
   expect(near.health).toBe(75);
 });
 
-describe("somebody without health", () => {
-  test("goes down after four blows, is not hit any more, and dies when nobody helps", () => {
-    add("far", { x: 5 });
+describe("the last blow", () => {
+  /** From the blow to the last stab. */
+  const STABBED = KILL.takes + KILL.hits;
+
+  test("is the fourth, and kills at once", () => {
     for (const health of [75, 50, 25]) {
       strike();
-      expect([near.health, near.life]).toEqual([health, "up"]);
+      expect([near.health, near.life, ghost.victim]).toEqual([health, "up", ""]);
     }
-    strike();
-    expect([near.health, near.life]).toEqual([0, "down"]);
-    strike();
-    expect([near.life, buried]).toEqual(["down", []]);
-    pass(GRIP.lasts + BLEED_OUT_MS);
-    expect([near.life, buried]).toEqual(["dead", ["near"]]);
-  });
-
-  test("gets up again when somebody helps for long enough", () => {
-    const helper = add("helper", { x: 1, z: -1.5 });
-    strikeDown();
-    fights.help("helper", "near");
-    expect(helper.helping).toBe("near");
-    pass(REVIVE.ms / 2);
-    expect(near.helped).toBeGreaterThan(45);
-    expect(near.life).toBe("down");
-    pass(REVIVE.ms / 2 + 40);
-    expect([near.life, near.health, near.helped, helper.helping]).toEqual(["up", REVIVE.health, 0, ""]);
-  });
-
-  test("gets up sooner and with more health when somebody helps who knows first aid", () => {
-    add("helper", { x: 1, z: -1.5, perk: "aid" });
-    // What they are good at themselves does not matter.
-    near.perk = "admin";
-    strikeDown();
-    fights.help("helper", "near");
-    pass(PERK.aid.ms / 2);
-    expect(Math.abs(near.helped - 50)).toBeLessThan(5);
-    expect(near.life).toBe("down");
-    pass(PERK.aid.ms / 2 + 40);
-    expect([near.life, near.health]).toEqual(["up", PERK.aid.health]);
-  });
-
-  test("does not bleed while somebody helps, and goes on when they stop", () => {
-    add("helper", { x: 1, z: -1.5 });
-    strikeDown();
-    pass(BLEED_OUT_MS - 3000);
-    fights.help("helper", "near");
-    pass(4000);
-    expect(near.life).toBe("down");
-    fights.stopHelp("helper");
-    expect(near.helped).toBe(0);
-    pass(4000);
-    expect(near.life).toBe("dead");
-    fights.help("helper", "near");
-    expect(state.players.get("helper")!.helping).toBe("");
-  });
-
-  test("dies sooner when nobody is left who could help", () => {
-    const far = add("far", { x: 5 });
-    strikeDown();
-    pass(LAST_BREATH_MS);
-    expect(near.life).toBe("down");
-    far.life = "escaped";
-    pass(LAST_BREATH_MS - 100);
-    expect(near.life).toBe("down");
-    pass(200);
-    expect(near.life).toBe("dead");
-  });
-
-  test("is only helped by one survivor who is near and on their feet", () => {
-    const [far, helper] = [add("far", { x: 5 }), add("helper", { x: 1, z: -1.5 })];
-    fights.help("helper", "near");
-    expect(helper.helping).toBe("");
-    strikeDown();
-    for (const id of ["far", "near"]) fights.help(id, "near");
-    for (const nonsense of [undefined, 7, {}, "nobody"]) fights.help("helper", nonsense);
-    expect([far, ghost, near, helper].map(({ helping }) => helping)).toEqual(["", "", "", ""]);
-    fights.help("helper", "near");
-    far.x = 0.5;
-    far.z = -1.5;
-    fights.help("far", "near");
-    expect([far.helping, helper.helping]).toEqual(["", "near"]);
-  });
-
-  test("is let go when the helper is hit", () => {
-    const helper = add("helper", { x: 0.4, z: -1.2 });
-    near.health = ATTACK.damage;
-    helper.x = 3;
-    strike();
-    helper.x = 0.4;
-    fights.help("helper", "near");
-    expect(helper.helping).toBe("near");
-    strike();
-    expect([helper.health, helper.helping, near.helped]).toEqual([75, "", 0]);
-  });
-});
-
-describe("whoever the last blow brings down", () => {
-  beforeEach(() => {
-    add("friend", { x: 1, z: -1.5 });
-    near.health = ATTACK.damage;
     fights.attack("ghost", 0, now);
     pass(ATTACK.hits + 40);
-    // Nothing moves anybody here.
-    near.z = -GRIP.far;
+    expect([near.health, near.life, ghost.victim, ghost.wipes]).toEqual([0, "dead", "near", false]);
   });
 
-  test("is held right in front of the ghost, and falls when it has not decided in time", () => {
-    expect([near.life, ghost.helping, ghost.kills]).toEqual(["down", "near", false]);
+  test("has them right in front of the ghost, which is busy until the end, and leaves everything there with the last stab", () => {
+    strikeDead();
     // They look at each other, and one is pulled to the other.
     expect(Math.abs(near.yaw)).toBeCloseTo(Math.PI);
-    expect(near.vz).toBeCloseTo(throwSpeed(1.5 - GRIP.far));
-    fights.help("friend", "near");
-    fights.attack("ghost", 0, now + ATTACK.pause);
-    expect([state.players.get("friend")!.helping, ghost.blows]).toEqual(["", 1]);
-    pass(GRIP.lasts - 100);
-    expect(ghost.helping).toBe("near");
-    pass(140);
-    expect([near.life, ghost.helping]).toEqual(["down", ""]);
-    expect(near.vz).toBeCloseTo(-throwSpeed(GRIP.falls));
-    fights.help("friend", "near");
-    expect(state.players.get("friend")!.helping).toBe("near");
-  });
-
-  test("dies as soon as the ghost has them, if it wants that at once", () => {
-    fights.help("ghost", "near");
-    expect(ghost.kills).toBe(true);
-    pass(GRIP.takes + KILL.hits - 140);
-    expect(near.life).toBe("down");
-    pass(140);
-    expect([near.life, buried, ghost.helping]).toEqual(["dead", ["near"], "near"]);
-    pass(KILL.ms - KILL.hits);
-    expect([ghost.helping, ghost.kills]).toEqual(["", false]);
-  });
-
-  test("does not bleed meanwhile", () => {
-    fights.stopHelp("ghost");
-    pass(BLEED_OUT_MS - 1000);
-    fights.help("ghost", "near");
-    pass(GRIP.takes + KILL.hits - 100);
-    expect(near.life).toBe("down");
-  });
-
-  test("gets away if they are not there in time", () => {
-    // They ran on while the picture of the ghost was late, and something is in between now.
-    near.z = -REVIVE.reach - 0.1;
-    pass(GRIP.takes - 140);
-    expect(ghost.helping).toBe("near");
-    pass(140);
-    expect(ghost.helping).toBe("");
-  });
-});
-
-test("the ghost holds nobody who falls while it is on its way to a screen", () => {
-  near.health = ATTACK.damage;
-  fights.attack("ghost", 0, now);
-  state.screen = "lobby";
-  pass(ATTACK.hits + 40);
-  expect([near.life, ghost.helping]).toEqual(["down", ""]);
-});
-
-describe("the ghost beside somebody on the floor", () => {
-  let friend: PlayerState;
-  beforeEach(() => {
-    friend = add("friend", { x: 5 });
-    strikeDown();
-    near.z = -1;
-  });
-
-  test("lifts and kills them, and is busy until it has its hands free", () => {
-    fights.help("ghost", "near");
-    expect(near.vz).toBeCloseTo(throwSpeed(1 - GRIP.far));
-    pass(GRIP.takes + KILL.hits - 60);
+    expect(near.vz).toBeCloseTo(throwSpeed(1.5 - KILL.far));
+    expect(isBusy(ghost)).toBe(true);
+    near.z = -KILL.far;
+    pass(STABBED - 60);
     fights.attack("ghost", 0, now);
-    expect([near.life, near.helped, ghost.helping, ghost.blows]).toEqual(["down", 0, "near", 4]);
-    pass(100);
-    expect([near.life, buried, ghost.helping]).toEqual(["dead", ["near"], "near"]);
-    pass(KILL.ms - KILL.hits);
-    expect([ghost.helping, ghost.kills]).toEqual(["", false]);
+    expect([buried, ghost.victim, ghost.blows]).toEqual([[], "near", 1]);
+    pass(60);
+    expect([buried, ghost.victim]).toEqual([["near"], "near"]);
+    pass(KILL.ms - STABBED - 60);
+    expect(ghost.victim).toBe("near");
+    pass(60);
+    expect([ghost.victim, buried, isBusy(ghost)]).toEqual(["", ["near"], false]);
+    fights.attack("ghost", 0, now);
+    expect(ghost.blows).toBe(2);
   });
 
-  test("steps back from them when they lie between its feet", () => {
-    [near.z, near.vz] = [-0.2, 0];
-    fights.help("ghost", "near");
-    expect(ghost.vz).toBeCloseTo(throwSpeed(GRIP.far - 0.2));
+  test("is not stopped by anything that stuns, which works again afterwards", () => {
+    strikeDead();
+    pass(300);
+    fights.hurtGhost(40, 2, now);
+    expect([ghost.stun, ghost.victim]).toEqual([0, "near"]);
+    expect(ghost.health).toBeLessThan(FULL_HEALTH.ghost);
+    pass(KILL.ms);
+    expect(buried).toEqual(["near"]);
+    fights.hurtGhost(40, 2, now);
+    expect(ghost.stun).toBe(2);
+  });
+
+  test("steps back from somebody who is too close", () => {
+    near.z = -0.2;
+    strikeDead();
     expect(near.vz).toBeCloseTo(0);
+    expect(Math.hypot(ghost.vx, ghost.vz)).toBeCloseTo(throwSpeed(KILL.far - 0.2));
   });
 
-  test("lets them live when it lets go or is stunned", () => {
-    for (const interrupt of [() => fights.stopHelp("ghost"), () => fights.stun("ghost", 1, now)]) {
-      fights.help("ghost", "near");
-      pass(GRIP.takes + KILL.hits - 100);
-      interrupt();
-      expect([ghost.helping, ghost.kills]).toEqual(["", false]);
-      pass(300);
-      expect(near.life).toBe("down");
-    }
-    // Nobody can do anything who is stunned.
-    fights.help("ghost", "near");
-    expect(ghost.helping).toBe("");
-  });
-
-  test("cannot reach them from far away, behind a wall or a fire, under the floor, or while a friend helps", () => {
-    const tries = () => {
-      fights.help("ghost", "near");
-      const { helping } = ghost;
-      fights.stopHelp("ghost");
-      return helping;
-    };
-    near.z = -REVIVE.reach - 0.1;
-    expect(tries()).toBe("");
-    near.z = -1;
+  test("gets them in front of the ghost even if they had run on, but not through a wall", () => {
+    strikeDead();
+    near.z = -2.6;
+    pass(KILL.takes + 40);
+    expect([near.x, near.z]).toEqual([expect.closeTo(0), expect.closeTo(-KILL.far)]);
+    fights.reset();
+    [near.z, ghost.z] = [-1.5, 0];
+    pass(ATTACK.pause);
+    strikeDead();
+    near.z = -2.6;
     isOpen = false;
-    expect(tries()).toBe("");
-    isOpen = true;
-    state.fires.set("fire", Object.assign(new FireState(), { z: -0.5, half: 2 }));
-    expect(tries()).toBe("");
-    state.fires.clear();
-    state.screen = "lobby";
-    expect(tries()).toBe("");
-    state.screen = "";
-    Object.assign(friend, { x: 1, z: -1 });
-    fights.help("friend", "near");
-    expect(tries()).toBe("");
-    fights.stopHelp("friend");
-    expect(tries()).toBe("near");
-    fights.help("ghost", "friend");
-    expect(ghost.helping).toBe("");
+    pass(KILL.takes + 40);
+    expect(near.z).toBe(-2.6);
+    pass(KILL.ms);
+    expect([buried, ghost.victim]).toEqual([["near"], ""]);
   });
 
-  test("keeps friends away for as long as it is busy with them", () => {
-    fights.help("ghost", "near");
-    Object.assign(friend, { x: 1, z: -1 });
-    fights.help("friend", "near");
-    expect(friend.helping).toBe("");
+  test("leaves everything at once when there is nothing to see, because the ghost is under the floor or gone", () => {
+    near.health = ATTACK.damage;
+    fights.attack("ghost", 0, now);
+    state.screen = "lobby";
+    pass(ATTACK.hits + 40);
+    expect([near.life, ghost.victim, buried]).toEqual(["dead", "", ["near"]]);
+    fights.reset();
+    state.screen = "";
+    pass(ATTACK.pause);
+    strikeDead();
+    fights.forget("ghost");
+    expect([near.life, ghost.victim, buried]).toEqual(["dead", "", ["near", "near"]]);
+  });
+
+  test("lets go of what the ghost has begun since then", () => {
+    near.health = ATTACK.damage;
+    fights.attack("ghost", 0, now);
+    ghost.doing = "opens";
+    fights = Object.assign(fights, { around: { ...fights["around"], interrupt: (id: string) => id === "ghost" && (ghost.doing = "") } });
+    pass(ATTACK.hits + 40);
+    expect([ghost.doing, ghost.victim]).toEqual(["", "near"]);
   });
 });
 

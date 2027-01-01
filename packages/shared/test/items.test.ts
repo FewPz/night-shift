@@ -47,12 +47,12 @@ test("a fire is between two places on its two sides, as far as it goes and on it
 });
 
 test("getting out is worth a little, beating the ghost a lot, and the ghost gets something for everybody who died", () => {
-  const all = (["up", "down", "dead", "escaped"] as const).map((life) => ({ role: "survivor" as const, life }));
+  const all = (["up", "dead", "escaped"] as const).map((life) => ({ role: "survivor" as const, life }));
   const ghost = { role: "ghost" as const, life: "up" as const };
   const everybody = [...all, ghost];
-  expect(all.map((one) => scoreOf(one, "ghost-beaten", everybody))).toEqual([SCORES.victory, SCORES.victory, 0, SCORES.escape]);
-  expect(all.map((one) => scoreOf(one, "escaped", everybody))).toEqual([0, 0, 0, SCORES.escape]);
-  expect(all.map((one) => scoreOf(one, "time-up", everybody))).toEqual([0, 0, 0, SCORES.escape]);
+  expect(all.map((one) => scoreOf(one, "ghost-beaten", everybody))).toEqual([SCORES.victory, 0, SCORES.escape]);
+  expect(all.map((one) => scoreOf(one, "escaped", everybody))).toEqual([0, 0, SCORES.escape]);
+  expect(all.map((one) => scoreOf(one, "time-up", everybody))).toEqual([0, 0, SCORES.escape]);
   expect(scoreOf(ghost, "all-dead", everybody)).toBe(SCORES.kill);
   expect(scoreOf(ghost, "ghost-left", everybody)).toBe(0);
   // Whoever was brought back has died all the same, and can still win.

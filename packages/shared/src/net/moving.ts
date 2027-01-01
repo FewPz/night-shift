@@ -20,8 +20,8 @@ export const firesFor = ({ fires }: MatchState, { role }: PlayerState): Iterable
 export const isHeld = (state: MatchState, { role, life, hidden, health }: PlayerState): boolean =>
   state.phase !== "playing" || life !== "up" || hidden || (role === "ghost" && (state.screen !== "" || health === 0));
 
-/** Whether somebody has their hands full with a box, a rack, a friend, a meal, a door or a closet, or as the ghost with a victim. They cannot walk or do anything else then. */
-export const isBusy = ({ searching, helping, repairing, doing }: PlayerState): boolean => searching !== "" || helping !== "" || repairing !== "" || doing !== "";
+/** Whether somebody has their hands full with a box, a rack, a meal, a door or a closet, or as the ghost with a victim. They cannot walk or do anything else then. */
+export const isBusy = ({ searching, victim, repairing, doing }: PlayerState): boolean => searching !== "" || victim !== "" || repairing !== "" || doing !== "";
 
 /** Whether nothing solid is between a player and somebody who is there. The ghost does not reach through a fire either. */
 export const isOpenTo = ({ fires }: MatchState, world: Pick<MovementWorld, "isOpen">, from: Vec3 & Pick<PlayerState, "role">, at: Vec3): boolean =>
@@ -33,7 +33,7 @@ export const canUse = (state: MatchState, player: PlayerState): boolean =>
   player.role === "survivor" && player.item !== "" && player.card === "" && !isHeld(state, player) && !isBusy(player) && player.stun === 0 && isOfUse(player.item, player.health) &&
   (player.rest === 0 || !isWeapon(player.item));
 
-/** Everybody who pushes a player aside. Those who lie on the floor, are under it or in a closet neither push nor are pushed, and nobody is pushed away from what they work on. */
+/** Everybody who pushes a player aside. Those who are dead, under the floor or in a closet neither push nor are pushed, and nobody is pushed away from what they work on. */
 export const inTheWayOf = (state: MatchState, player: PlayerState): PlayerState[] =>
   isBusy(player) || isHeld(state, player) ? [] : [...state.players.values()].filter((other) => other !== player && !isHeld(state, other));
 

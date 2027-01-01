@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import type { MatchEnd, MatchRecord } from "@night-shift/shared";
+import { eq } from "drizzle-orm";
 import { matches, matchPlayers, players } from "../src/db/schema";
 import { createTestApp, createTestDatabase, SERVER_SECRET } from "./setup";
 
@@ -84,6 +85,8 @@ describe("results from the game-server", () => {
       withFate({ playerId: "me" }),
       withFate({ role: "spectator" }),
       withFate({ life: "asleep" }),
+      // Nobody lies on the floor any more.
+      withFate({ life: "down" }),
       withFate({ score: -200 }),
       withFate({ score: 0.5 }),
       withFate({ score: "200" }),
@@ -114,9 +117,9 @@ describe("statistics", () => {
       // Whoever had fled before had no part in it, and whoever had died neither.
       ["ghost-beaten", survivor("escaped", 200), survivor("up", 1000)],
       ["ghost-beaten", survivor("dead"), survivor("up", 1000)],
-      ["ghost-beaten", survivor("down", 1000), survivor("up", 1000)],
+      ["ghost-beaten", survivor("up", 1000), survivor("up", 1000)],
       ["all-dead", survivor("dead"), survivor("dead")],
-      ["time-up", survivor("up"), survivor("down")],
+      ["time-up", survivor("up"), survivor("up")],
     ] as const) {
       await report(matchOf(end, [[me.player, mine], [other.player, others], [third.player, ghost(300)]]));
     }
@@ -164,6 +167,15 @@ describe("statistics", () => {
     ]);
     expect((await a.send("GET", "/leaderboard")).body).toEqual({ top: [], self: null });
   });
+});
+
+test("matches from when somebody could still lie on the floor are there as they were, and count as before", async () => {
+  const [me, other] = [await signIn(), await signIn()];
+  const match = matchOf("ghost-beaten", [[me.player, survivor("up", 1000)], [other.player, ghost()]]);
+  await report(match);
+  await db.update(matchPlayers).set({ life: "down" }).where(eq(matchPlayers.playerId, me.player.id));
+  expect((await me.send("GET", "/me/matches")).body.matches).toMatchObject([{ end: "ghost-beaten", life: "down", score: 1000 }]);
+  expect((await me.send("GET", "/me/statistics")).body.asSurvivor).toMatchObject({ matches: 1, died: 0, beatGhost: 1 });
 });
 
 describe("history", () => {

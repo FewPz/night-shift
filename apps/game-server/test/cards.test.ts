@@ -1,4 +1,4 @@
-import { DOING_MS, FULL_HEALTH, RECOVERY } from "@night-shift/shared";
+import { DOING_MS, FULL_HEALTH, PERK, RECOVERY } from "@night-shift/shared";
 import { SCREENS } from "@night-shift/shared/map";
 import { canUse, MatchState, PlayerState } from "@night-shift/shared/net";
 import { beforeEach, expect, test } from "vitest";
@@ -42,7 +42,7 @@ beforeEach(() => {
   state = new MatchState();
   state.phase = "playing";
   [now, heard, isOpen] = [1000, [], true];
-  cards = new Cards(state, { begin: (id, what, at) => doings.begin(id, what, at), tell: (id) => heard.push(id), isOpen: () => isOpen });
+  cards = new Cards(state, { begin: (id, what, at, ms) => doings.begin(id, what, at, ms), tell: (id) => heard.push(id), isOpen: () => isOpen });
   doings = new Doings(state, (id, what) => what === "recovers" && cards.recovered(id, now));
   cards.update(now);
   add("ghost", { role: "ghost" });
@@ -74,7 +74,7 @@ test("a card is left where somebody has died, goes with whoever takes it, and li
   expect(state.cards.get("dead")!.x).toBe(20);
   expect(state.cards.get("dead")!.z).toBeCloseTo(19.7);
   cards.take("carrier", "dead");
-  Object.assign(carrier, { x: 22, life: "down", health: 0 });
+  Object.assign(carrier, { x: 22, life: "dead", health: 0 });
   cards.drop("carrier");
   expect([carrier.card, state.cards.get("dead")!.x]).toEqual(["", 22]);
 });
@@ -87,7 +87,7 @@ test("nobody can strike with a card in their hand", () => {
 });
 
 test("a friend comes back at a screen after eight seconds, with half of their health, and only once", () => {
-  Object.assign(dead, { stun: 1, helped: 40, crouched: true });
+  Object.assign(dead, { stun: 1, crouched: true });
   cards.take("carrier", "dead");
   cards.recover("carrier", now);
   expect([carrier.doing, heard]).toEqual(["", []]);
@@ -101,7 +101,7 @@ test("a friend comes back at a screen after eight seconds, with half of their he
   pass(DOING_MS.recovers - 100);
   expect([dead.life, dead.health]).toEqual(["dead", 0]);
   pass(140);
-  expect([dead.life, dead.health, dead.stun, dead.helped, dead.crouched, dead.doing]).toEqual(["up", RECOVERY.health, 0, 0, false, "returns"]);
+  expect([dead.life, dead.health, dead.stun, dead.crouched, dead.doing]).toEqual(["up", RECOVERY.health, 0, false, "returns"]);
   expect(Math.hypot(dead.x - screen.place.x, dead.z - screen.place.z)).toBeLessThan(0.001);
   expect([carrier.card, carrier.doing, state.cards.size, cards.hasReturned("dead"), cards.hasReturned("carrier")]).toEqual(["", "", 0, true, false]);
   pass(DOING_MS.returns + 40);
@@ -114,6 +114,19 @@ test("a friend comes back at a screen after eight seconds, with half of their he
   expect(cards.hasReturned("dead")).toBe(false);
   cards.leave("dead");
   expect(state.cards.size).toBe(1);
+});
+
+test("whoever knows first aid brings a friend back sooner, and with more health", () => {
+  carrier.perk = "aid";
+  // What the friend is good at does not matter.
+  dead.perk = "admin";
+  cards.take("carrier", "dead");
+  Object.assign(carrier, screen.aid);
+  cards.recover("carrier", now);
+  pass(PERK.aid.ms - 100);
+  expect(dead.life).toBe("dead");
+  pass(140);
+  expect([dead.life, dead.health]).toEqual(["up", PERK.aid.health]);
 });
 
 test("whoever is hit or walks away has to begin again, and their friend is not nearer to coming back", () => {

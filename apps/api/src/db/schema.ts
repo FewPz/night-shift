@@ -1,4 +1,4 @@
-import { LIVES, MATCH_ENDS, ROLES } from "@night-shift/shared";
+import { KEPT_LIVES, MATCH_ENDS, ROLES } from "@night-shift/shared";
 import { index, integer, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
@@ -54,7 +54,7 @@ export const matchPlayers = pgTable(
       .notNull()
       .references(() => players.id, { onDelete: "cascade" }),
     role: text({ enum: ROLES }).notNull(),
-    life: text({ enum: LIVES }).notNull(),
+    life: text({ enum: KEPT_LIVES }).notNull(),
     score: integer().notNull(),
   },
   // The key finds everybody in a match, and the index all matches of somebody.

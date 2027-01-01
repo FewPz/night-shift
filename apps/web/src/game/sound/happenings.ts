@@ -1,8 +1,9 @@
-import { GRIP, type Life } from "@night-shift/shared";
+import { DOING_MS, KILL, type Life, recoveryOf } from "@night-shift/shared";
 import { IT_BUILDING, screenAt, SCREENS, toVec3 } from "@night-shift/shared/map";
 import type { MatchResult, Phase } from "@night-shift/shared/net";
 import { MathUtils, Vector3 } from "three";
-import { DOOR, SPEED } from "../figure/palms";
+import { DROPS } from "../figure/kill";
+import { DOOR } from "../figure/palms";
 import type { MatchSession, Pose, RosterEntry } from "../match/match-session";
 import { SHUTS_MS } from "../match/riding";
 import type { Mixer } from "./mixer";
@@ -30,14 +31,14 @@ const LIFTS = data.lifts.map(({ id, stops }) => {
 
 /** Whoever was away for so many seconds does not hear what has happened meanwhile. */
 const AWAY = 1;
-/** The head of somebody who stands, crouches or lies, in metres above the floor. */
-const HEAD = { up: 1.5, crouched: 1.05, down: 0.35 };
+/** The head of somebody who stands, crouches, is held by the ghost or lies, in metres above the floor. */
+const HEAD = { up: 1.5, crouched: 1.05, held: 1.2, down: 0.35 };
 /** Somebody is out of breath below the first share of it, until they have the second one again. */
 const [TIRED, RESTED] = [0.2, 0.45];
 /** Seconds between two breaths of somebody who is out of breath and of the ghost. */
 const [PANTS, BREATHES] = [[1.1, 1.35], [3.4, 6.5]] as const;
-/** Seconds between two times that the ghost hums or moans while it sees nobody, that it cries out when it sees somebody, and that somebody on the floor groans. */
-const [SINGS, CRIES, GROANS] = [[17, 32], [20, 28], [5.5, 9]] as const;
+/** Seconds between two times that the ghost hums or moans while it sees nobody, and that it cries out when it sees somebody. */
+const [SINGS, CRIES] = [[17, 32], [20, 28]] as const;
 /** The last seconds of a match that everybody hears go by. */
 const HURRIES = 30;
 /** Seconds after a server has started from which on it hums. */
@@ -113,10 +114,10 @@ export class Happenings {
     let body = this.bodies.get(id);
     if (!body) this.bodies.set(id, (body = { feet: new Vector3(), mouth: new Vector3(), tired: false }));
     const { feet, mouth } = body;
-    const { life, health, crouched, helping, doing, stun } = state;
+    const { life, health, crouched, doing, stun, perk } = state;
     // Whatever comes out of a mouth goes where its owner goes.
     feet.set(pose.x, pose.y, pose.z);
-    mouth.copy(feet).y += life !== "up" ? HEAD.down : crouched ? HEAD.crouched : HEAD.up;
+    mouth.copy(feet).y += session.victim === id ? HEAD.held : life !== "up" ? HEAD.down : crouched ? HEAD.crouched : HEAD.up;
     const lost = (this.was(`${id} health`, health) ?? 0) > health;
     const wasStunned = this.was(`${id} stun`, stun > 0) === false;
 
@@ -132,15 +133,12 @@ export class Happenings {
       return;
     }
     const voice = voiceOf(player);
-    // They groan once more when the ghost has them by the throat.
-    if (this.was(`${id} is held`, session.victim === id) === false) mixer.play(`groan-${voice}`, { at: mouth, late: GRIP.takes / 1000 });
     this.hearLife(mixer, id, voice, life, lost);
-    if (life === "down" && session.victim !== id && this.isDue(`${id} groans`, GROANS)) mixer.play(`groan-${voice}`, { at: mouth, strength: 0.6 });
     if (life !== "up") return;
     const screen = doing === "recovers" || doing === "returns" ? screenAt(SCREENS, pose) : undefined;
     const isBack = this.was(`${id} comes back`, doing === "returns") === false;
-    // It begins where it begins, because it rises for as long as they need.
-    if (screen && doing === "recovers") mixer.hold(`${id} recovers`, "recovers", { at: SCREENS_AT.get(screen.id)!.screen }, 0);
+    // It rises for as long as they need, and whoever is quicker begins further on.
+    if (screen && doing === "recovers") mixer.hold(`${id} recovers`, "recovers", { at: SCREENS_AT.get(screen.id)!.screen }, (DOING_MS.recovers - recoveryOf(perk).ms) / 1000);
     if (screen && isBack) {
       mixer.play("returns", { at: SCREENS_AT.get(screen.id)!.screen });
       mixer.play("fall", { at: SCREENS_AT.get(screen.id)!.floor, late: 1.55 });
@@ -148,7 +146,6 @@ export class Happenings {
     }
     // They squeeze into a closet or a lift, or out of a closet.
     if (this.was(`${id} does`, doing) !== undefined && (doing === "hides" || doing === "leaves" || doing === "boards")) mixer.play("cloth", { at: feet });
-    if (this.leans(id, SPEED) && helping) mixer.play("cloth", { at: feet });
     if (this.leans(id, DOOR.pushes[1]) && doing === "escapes") mixer.play("strain", { at: nearest(EXITS, feet), faster: 0.7 });
     // Their own page knows at once how much breath they have left.
     const stamina = isSelf ? session.breath.stamina : state.stamina;
@@ -162,14 +159,15 @@ export class Happenings {
     const before = this.was(`${id} life`, life);
     if (lost) mixer.play("hit", { at: mouth });
     if (lost && life === "up") mixer.play(`hurt-${voice}`, { at: mouth, late: 0.06 });
-    if (before === "up" && life !== "escaped") mixer.play("fall", { at: feet, late: 0.2 });
-    if (before === "up" && life === "down") {
-      mixer.play(`groan-${voice}`, { at: mouth, late: 0.1 });
-      if (this.ghost) mixer.play("laughs", { at: this.ghost.mouth, late: 0.9 });
-      this.due.set(`${id} groans`, this.now + GROANS[0]);
+    if (before && life === "dead") {
+      // The ghost has them by the throat first, and they die with its last stab, and fall when it lets go.
+      const isHeld = this.session.victim === id;
+      const takes = isHeld ? KILL.takes / 1000 : 0;
+      if (isHeld) mixer.play(`groan-${voice}`, { at: mouth, late: takes });
+      if (isHeld && this.ghost) mixer.play("laughs", { at: this.ghost.mouth, late: 0.9 });
+      mixer.play(`dies-${voice}`, { at: mouth, late: isHeld ? takes + KILL.hits / 1000 : 0.1 });
+      mixer.play("fall", { at: feet, late: isHeld ? takes + DROPS + 0.3 : 0.2 });
     }
-    if (before && life === "dead") mixer.play(`dies-${voice}`, { at: mouth, late: 0.1 });
-    if (before === "down" && life === "up") mixer.play(`effort-${voice}`, { at: mouth });
     if (before && life === "escaped") mixer.play("exit-opens", { at: nearest(EXITS, feet) });
   }
 

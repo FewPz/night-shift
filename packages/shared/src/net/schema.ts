@@ -54,12 +54,8 @@ export const PlayerState = schema(
     blurred: t.boolean().default(false),
     blocked: t.boolean().default(false),
     exposed: t.boolean().default(false),
-    /** The session id of whom they help up, or hold as the ghost. */
-    helping: t.string().default(""),
-    /** As the ghost, they have decided to kill whom they hold. That begins once they have them, see `GRIP`. */
-    kills: t.boolean().default(false),
-    /** How far somebody on the floor has been helped up, in percent. */
-    helped: t.uint8().default(0),
+    /** As the ghost, the session id of whom they kill, see `KILL`. */
+    victim: t.string().default(""),
     /** The parts that they carry. */
     usb: t.boolean().default(false),
     lan: t.boolean().default(false),

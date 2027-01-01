@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { BLEED_OUT_MS, CLOSET, EXITS_PER_MATCH, PARTS, RECOVERY } from "@night-shift/shared";
+import { CLOSET, EXITS_PER_MATCH, FRIGHT, PARTS, RECOVERY } from "@night-shift/shared";
 import { IT_BUILDING, placesAtRack } from "@night-shift/shared/map";
 import { further, RIDE_STEPS, shuffled, stopOf, STOREYS, TIPS, wayOf } from "../src/components/ride";
 import { counted, filesLoaded, onFileLoaded } from "../src/lib/files-loaded";
@@ -42,7 +42,7 @@ test("the tips tell what is true", () => {
   const text = TIPS.join("\n");
   expect(text).toContain(`ตู้เกิน ${CLOSET.creaks / 1000} วินาที`);
   expect(text).toContain(`${exits.length} จุด แต่ละเกมสุ่มเปิดแค่ ${EXITS_PER_MATCH} จุด`);
-  expect(text).toContain(`รอได้ ${BLEED_OUT_MS / 1000} วินาที`);
+  expect(text).toContain(`วิ่งเร็วขึ้น ${FRIGHT.hastens} วินาที`);
   expect(text).toContain(`บัตรนักศึกษาไว้ ${RECOVERY.lasts / 1000} วินาที`);
   // Drives come before cables, and up to three people work on one server.
   expect(PARTS).toEqual(["usb", "lan"]);

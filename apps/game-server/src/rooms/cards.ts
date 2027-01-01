@@ -1,4 +1,4 @@
-import { canTake, type Doing, RECOVERY } from "@night-shift/shared";
+import { canTake, type Doing, RECOVERY, recoveryOf } from "@night-shift/shared";
 import { screenAt, SCREENS } from "@night-shift/shared/map";
 import type { Vec3 } from "@night-shift/shared/movement";
 import { CardState, carrierOf, isBusy, isHeld, isScreenFree, type MatchState, type PlayerState } from "@night-shift/shared/net";
@@ -7,7 +7,7 @@ import { move } from "./tricks";
 /** What cards need from the rest of the match. */
 interface Surroundings {
   /** Somebody stands still for something. `recovered` is called when they have brought a friend back. */
-  begin(sessionId: string, what: Extract<Doing, "recovers" | "returns">, now: number): void;
+  begin(sessionId: string, what: Extract<Doing, "recovers" | "returns">, now: number, ms?: number): void;
   /** Everybody hears that somebody begins at the screen with this id. */
   tell(screenId: string): void;
   isOpen(from: Vec3, to: Vec3): boolean;
@@ -72,7 +72,7 @@ export class Cards {
     return true;
   }
 
-  /** The card that somebody carries falls to the floor, because they fall as well or are out of the match. */
+  /** The card that somebody carries falls to the floor, because they die as well or are out of the match. */
   drop(sessionId: string): void {
     const player = this.state.players.get(sessionId);
     if (player?.card) this.putDown(player, player);
@@ -91,7 +91,7 @@ export class Cards {
     const screen = screenAt(SCREENS, player);
     const high = (at: Vec3) => ({ ...at, y: at.y + CHEST });
     if (!screen || !isScreenFree(this.state, screen, sessionId) || !this.around.isOpen(high({ x: player.x, y: player.y, z: player.z }), high(screen.aid))) return;
-    this.around.begin(sessionId, "recovers", now);
+    this.around.begin(sessionId, "recovers", now, recoveryOf(player.perk).ms);
     this.around.tell(screen.id);
   }
 
@@ -100,13 +100,13 @@ export class Cards {
     const player = this.state.players.get(sessionId);
     const [ownerId = "", screen] = [player?.card, player && screenAt(SCREENS, player)];
     const friend = this.state.players.get(ownerId);
-    if (!friend || !screen || !this.state.cards.has(ownerId)) return;
+    if (!player || !friend || !screen || !this.state.cards.has(ownerId)) return;
     this.goOut(ownerId);
     this.returned.add(ownerId);
     move(friend, screen.place);
     Object.assign(friend, {
-      life: "up", health: RECOVERY.health, yaw: (screen.turn * Math.PI) / 180 + Math.PI,
-      stamina: 1, slow: 0, stun: 0, haste: 0, helped: 0, crouched: false,
+      life: "up", health: recoveryOf(player.perk).health, yaw: (screen.turn * Math.PI) / 180 + Math.PI,
+      stamina: 1, slow: 0, stun: 0, haste: 0, crouched: false,
     });
     this.around.begin(ownerId, "returns", now);
   }

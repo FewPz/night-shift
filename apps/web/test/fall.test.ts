@@ -12,7 +12,7 @@ test("whoever comes out of a screen crawls with both arms ahead of their head, a
   const [gait, fall] = [new Gait(bones as never, 0), new Fall(bones)];
   const at = (name: string) => new Vector3().setFromMatrixPosition(bones[name]!.matrixWorld);
   let time = 0;
-  const pass = (seconds: number, life: "up" | "down", see: () => void = () => undefined): number => {
+  const pass = (seconds: number, life: "up" | "dead", see: () => void = () => undefined): number => {
     const tips = watchTips();
     let most = 0;
     for (const end = time + seconds; time < end; time += FRAME) {
@@ -26,9 +26,9 @@ test("whoever comes out of a screen crawls with both arms ahead of their head, a
   };
   pass(0.5, "up");
   fall.crawls = true;
-  pass(0.5, "down");
+  pass(0.5, "dead");
   const reach = { L: new Set<string>(), R: new Set<string>() };
-  pass(2, "down", () => {
+  pass(2, "dead", () => {
     const head = at("head");
     for (const side of SIDES) {
       const hand = at(`hand${side}`);

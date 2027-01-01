@@ -1,4 +1,4 @@
-import { DOING_MS, EXITS_PER_MATCH, GHOST_FALLS_MS, GRIP, KILL, RACKS_NEEDED, SCORES } from "@night-shift/shared";
+import { DOING_MS, EXITS_PER_MATCH, ATTACK, GHOST_FALLS_MS, KILL, RACKS_NEEDED, SCORES } from "@night-shift/shared";
 import { IT_BUILDING } from "@night-shift/shared/map";
 import { ClientMessage, type MatchResult, type MatchState, type PlayerState, ServerMessage } from "@night-shift/shared/net";
 import { matchMaker } from "colyseus";
@@ -9,7 +9,6 @@ vi.mock("@night-shift/shared", async (original) => ({
   ...(await original<object>()),
   COUNTDOWN_MS: 0,
   INTRO_MS: 100,
-  LAST_BREATH_MS: 300,
   DOING_MS: { eats: 600, escapes: 600 },
   GHOST_FALLS_MS: 500,
 }));
@@ -81,10 +80,10 @@ test("whoever stands at a way out for long enough is out, once enough servers ru
   expect(rooms[1]!.state.players.get(rooms[1]!.sessionId)!.life).toBe("up");
 });
 
-test("nobody is left to help when the others are out", async () => {
+test("nobody waits for the dead when the others are out", async () => {
   const { rooms, results, state, people: [first, second, third] } = await play(3);
   repair(state, RACKS_NEEDED);
-  second!.life = "down";
+  second!.life = "dead";
   await rooms[3]!.leave();
   await expect.poll(() => third!.life).toBe("dead");
   await expect.poll(() => state.waysOut.size).toBe(EXITS_PER_MATCH);
@@ -97,9 +96,10 @@ test("the result tells what the last one wore whom the ghost has killed, and not
   const { rooms, results, ghost, people: [first] } = await play(2);
   goTo(ghost, [14, 0, 26]);
   goTo(first!, [14, 0, 26.75]);
-  Object.assign(first!, { look: "skirt", life: "down", health: 0 });
-  rooms[0]!.send(ClientMessage.Help, rooms[1]!.sessionId);
-  await expect.poll(() => first!.life, { timeout: GRIP.takes + KILL.hits + 1000 }).toBe("dead");
+  Object.assign(first!, { look: "skirt", health: ATTACK.damage });
+  ghost.yaw = Math.PI;
+  rooms[0]!.send(ClientMessage.Attack, { delay: 0 });
+  await expect.poll(() => first!.life).toBe("dead");
   await rooms[2]!.leave();
   await expect.poll(() => results.map(({ end, last }) => [end, last]), { timeout: KILL.ms + 1000 }).toEqual([["all-dead", "skirt"]]);
 }, 12_000);

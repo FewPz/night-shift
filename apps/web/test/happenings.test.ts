@@ -8,7 +8,7 @@ import { fearOf, Fright, Heart, Startle } from "../src/game/sound/heart";
 import { Surroundings } from "../src/game/sound/surroundings";
 import type { Sound } from "../src/game/sound/table";
 
-const FINE = { life: "up", health: 100, stamina: 1, crouched: false, helping: "", doing: "", stun: 0 };
+const FINE = { life: "up", health: 100, stamina: 1, crouched: false, perk: "", doing: "", stun: 0 };
 const PLACE = { x: 20, y: 0, z: 20 };
 
 /** A match with a ghost and two others, without a server. */
@@ -47,16 +47,15 @@ function newMatch() {
 }
 
 describe("what has happened", () => {
-  test("a blow, a fall and help are heard once", () => {
+  test("a blow and a death are heard once", () => {
     const { bodies, next } = newMatch();
     expect(next()).toEqual([]);
     bodies.two!.health = 50;
     expect(next()).toEqual(["hit", "hurt-woman"]);
     expect(next()).toEqual([]);
-    Object.assign(bodies.two!, { health: 0, life: "down" });
-    expect(next()).toEqual(["fall", "groan-woman", "hit", "laughs"]);
-    Object.assign(bodies.two!, { health: 50, life: "up" });
-    expect(next()).toEqual(["effort-woman"]);
+    Object.assign(bodies.two!, { health: 0, life: "dead" });
+    expect(next()).toEqual(["dies-woman", "fall", "hit"]);
+    expect(next()).toEqual([]);
     bodies.ghost!.health = 200;
     expect(next()).toEqual(["shock"]);
   });
@@ -69,7 +68,7 @@ describe("what has happened", () => {
     expect(end("up", "ghost-beaten")).toEqual([]);
   });
 
-  test("the ghost cries out when it sees somebody, sings only while it does not, and whoever lies groans", () => {
+  test("the ghost cries out when it sees somebody, and sings only while it does not", () => {
     const { bodies, next } = newMatch();
     const hear = (seconds: number) => Array.from({ length: seconds * 10 }, () => next("playing", 0.1)).flat();
     const ghost = bodies.ghost as typeof FINE & { sees?: boolean };
@@ -84,11 +83,6 @@ describe("what has happened", () => {
     next();
     ghost.sees = true;
     expect(hear(10)).toEqual([]);
-    Object.assign(bodies.two!, { health: 0, life: "down" });
-    next();
-    const groans = hear(30);
-    expect(new Set(groans)).toEqual(new Set(["groan-woman"]));
-    expect(groans.length).toBeGreaterThan(2);
   });
 
   test("only the last seconds of a match are heard", () => {
@@ -134,23 +128,22 @@ describe("what has happened", () => {
 
   test("whoever is held and killed is heard once, and their body tells of the stabs", () => {
     const { bodies, session, next, end } = newMatch();
-    Object.assign(bodies.one!, { health: 0, life: "down" });
     next();
+    Object.assign(bodies.one!, { health: 0, life: "dead" });
     session.victim = "one";
-    expect(next()).toEqual(["groan-man"]);
-    bodies.one!.life = "dead";
-    expect(next()).toEqual(["dies-man"]);
+    expect(next()).toEqual(["dies-man", "fall", "groan-man", "hit", "laughs"]);
+    expect(next()).toEqual([]);
     session.victim = "";
     expect([next(), end("dead")]).toEqual([[], []]);
   });
 
   test("the last breath is heard, and nothing when everybody is put back after it", () => {
     const { bodies, session, next, end } = newMatch();
-    Object.assign(bodies.one!, { health: 0, life: "down" });
+    bodies.one!.health = 10;
     session.things.set("usb 1", PLACE);
     session.haunting.darkRoom = "207";
     next();
-    expect(end("dead")).toEqual(["dies-man"]);
+    expect(end("dead")).toEqual(["dies-man", "fall"]);
     expect(next()).toEqual([]);
     bodies.one!.health = 100;
     session.things.clear();

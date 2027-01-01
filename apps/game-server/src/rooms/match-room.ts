@@ -133,10 +133,6 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       },
       [ClientMessage.Attack]: (client: Client, wish: unknown) =>
         this.fights.attack(client.sessionId, (wish as { delay?: unknown } | null)?.delay, performance.now()),
-      [ClientMessage.Help]: (client: Client, targetId: unknown) =>
-        this.inTurn(client.sessionId, () => this.fights.help(client.sessionId, targetId)),
-      [ClientMessage.StopHelp]: (client: Client) =>
-        this.inTurn(client.sessionId, () => this.fights.stopHelp(client.sessionId)),
       [ClientMessage.UseLift]: (client: Client) => this.tricks.useLift(client.sessionId, performance.now()),
       [ClientMessage.Trick]: (client: Client, wish: unknown) =>
         this.tricks.use(client.sessionId, wish, performance.now()),
@@ -197,7 +193,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       this.cards.drop(sessionId);
     });
     private readonly cards = new Cards(this.state, {
-      begin: (sessionId, what, now) => this.doings.begin(sessionId, what, now),
+      begin: (sessionId, what, now, ms) => this.doings.begin(sessionId, what, now, ms),
       tell: (screenId) => this.broadcast(ServerMessage.RecoveryBegun, screenId),
       isOpen: (from, to) => this.movement.isOpen(from, to),
     });
@@ -230,7 +226,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
     private playerIds = new Map<string, string>();
     /** When the match began, in milliseconds since the epoch. */
     private beganAt = 0;
-    /** What whoever got out last wears, and whoever died last on the floor. Those who only left the room are not shown. */
+    /** What whoever got out last wears, and whoever the ghost has killed last. Those who only left the room are not shown. */
     private lastOut: Look | undefined;
     private lastDead: Look | undefined;
 
@@ -289,7 +285,6 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       if (player) player.connected = false;
       this.letGo(client.sessionId);
       this.seats.get(client.sessionId)?.wishes.forget();
-      this.fights.stopHelp(client.sessionId);
       // onLeave follows when nobody comes back in time.
       this.allowReconnection(client, RECONNECT_WINDOW_SECONDS);
     }
@@ -439,7 +434,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       }, INTRO_MS);
     }
 
-    /** A match needs a ghost, somebody who can still be saved, and time. Once the ghost is beaten nothing changes that, not even when it leaves. */
+    /** A match needs a ghost, somebody who is still alive, and time. Once the ghost is beaten nothing changes that, not even when it leaves. */
     private checkEnd() {
       if (this.state.phase === "waiting") return;
       const players = [...this.state.players.values()];
@@ -447,10 +442,10 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       if (this.fights.isBeaten) {
         if (!ghost || this.fights.hasFallen(performance.now())) this.end("ghost-beaten");
       } else if (!ghost) this.end("ghost-left");
-      else if (players.some(({ role, life }) => role === "survivor" && (life === "up" || life === "down"))) {
+      else if (players.some(({ role, life }) => role === "survivor" && life === "up")) {
         if (this.state.secondsLeft === 0) this.end("time-up");
       } else if (!isBusy(ghost)) {
-        // Everybody has seen the last blow to its end.
+        // Everybody has seen the last one die.
         this.end([...this.cast.values()].some(({ life }) => life === "escaped") ? "escaped" : "all-dead");
       }
     }

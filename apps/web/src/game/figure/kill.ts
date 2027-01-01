@@ -18,7 +18,7 @@ export const strikeOf = (blows: number): Way => wayOf((blows % COUNTS) + 2);
 /** How it kills whom it has got hold of after so many blows. The last blow does not give it away. */
 export const killOf = (blows: number): Way => wayOf(blows + Math.floor(blows / 3));
 
-/** Somebody in the hands of the ghost: seconds since it has got hold of them, and since it kills them, or less than 0 until then. */
+/** Somebody in the hands of the ghost: seconds since its last blow, and since it has them in front of it and kills them, or less than 0 until then. */
 export interface Held {
   readonly since: number;
   readonly kills: number;
@@ -26,7 +26,7 @@ export interface Held {
   readonly way?: Way;
 }
 
-/** The seconds in which its blade goes in, for every way to kill. The server lets them die with the last stab, which always comes at the same moment. */
+/** The seconds in which its blade goes in, for every way to kill. They leave their card behind with the last stab, which always comes at the same moment. */
 export const STABS = [0.65, 1.25, KILL.hits / 1000] as const;
 const ONE_STAB = [KILL.hits / 1000] as const;
 export const stabsOf = (way: Way = 0): readonly number[] => (way === 0 ? STABS : ONE_STAB);

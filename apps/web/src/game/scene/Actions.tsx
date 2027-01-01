@@ -1,4 +1,4 @@
-import { type Barrier, canTake, CLOSET, type Doing, DOING_MS, GRIP, isBarrier, type Item, type Part, RACKS_NEEDED } from "@night-shift/shared";
+import { type Barrier, canTake, CLOSET, type Doing, isBarrier, type Item, msOf, type Part, RACKS_NEEDED } from "@night-shift/shared";
 import { exitAt, gateAt, GATES, IT_BUILDING, liftAt, screenAt, SCREENS } from "@night-shift/shared/map";
 import { useFrame } from "@react-three/fiber";
 import { type RefObject, useEffect, useState } from "react";
@@ -8,12 +8,11 @@ import type { BarHandle } from "../boxes/OpeningBar";
 import { inReach } from "../boxes/reach";
 import type { SearchBox } from "../boxes/search-box";
 import type { ActionHandle } from "../hud/ActionHint";
-import type { ChoiceHandle } from "../hud/Choice";
 import type { Controls } from "../match/controls";
 import { Errand } from "../match/errand";
 import { placeAtGate } from "../match/gate-work";
 import { CLOSETS, type ClosetSpot, type Hiding } from "../match/hiding";
-import type { Grip, MatchSession, Pose, RosterEntry } from "../match/match-session";
+import type { MatchSession, Pose, RosterEntry } from "../match/match-session";
 import type { OwnRepair } from "../match/own-repair";
 import { placeAtExit } from "../match/way-out";
 import type { RackView } from "../racks/rack-view";
@@ -56,19 +55,16 @@ interface ActionsProps {
   eyes: Vector3;
   hint: RefObject<ActionHandle | null>;
   bar: RefObject<BarHandle | null>;
-  choice: RefObject<ChoiceHandle | null>;
 }
 
 /**
- * Everything that E does apart from boxes: it helps others up or kills them, picks things up, brings back whose card they carry, begins with a server, gets into a closet
+ * Everything that E does apart from boxes: it picks things up, brings back whose card they carry, begins with a server, gets into a closet
  * or opens it as the ghost, uses the lifts, and pushes a way out open. G lays things down, and a click puts something up at a gate. It has to run after the boxes, which let go
  * of the player in every frame.
  */
-export function Actions({ session, hiding, roster, controls, next, searches, boxes, racks, repair, eyes, hint, bar, choice }: ActionsProps) {
+export function Actions({ session, hiding, roster, controls, next, searches, boxes, racks, repair, eyes, hint, bar }: ActionsProps) {
   const [now] = useState(() => ({
     self: newPose(), other: newPose(), pressed: false, drops: false,
-    /** Whom on the floor they help up. */
-    tends: undefined as { id: string; errand: Errand } | undefined,
     /** What they stand still for, since when, and which way they look meanwhile. */
     doing: "" as Doing, began: 0, facing: 0,
     /** They walk up to a way out, a closet or a gate, and begin with it there. */
@@ -97,12 +93,12 @@ export function Actions({ session, hiding, roster, controls, next, searches, box
 
   // The match can end in the middle of anything, such as when the last one gets out. Then no further frame takes it off the page.
   useEffect(() => {
-    const shown = [bar.current, hint.current, choice.current];
+    const shown = [bar.current, hint.current];
     return () => shown.forEach((one) => one?.hide());
-  }, [bar, hint, choice]);
+  }, [bar, hint]);
 
   useFrame(({ camera }) => {
-    const { self, other, pressed, drops, tends } = now;
+    const { self, other, pressed, drops } = now;
     now.pressed = now.drops = false;
     next.offers = next.gate = "";
     const time = performance.now();
@@ -130,29 +126,17 @@ export function Actions({ session, hiding, roster, controls, next, searches, box
       if (stops) session.stopDoing();
       if (stops || went === "over") now.goes = undefined;
       const says = DOING_TEXT[doing];
-      if (doing && says) bar.current?.show(says, Math.min(1, (time - now.began) / DOING_MS[doing]));
+      if (doing && says) bar.current?.show(says, Math.min(1, (time - now.began) / msOf(doing, me?.perk ?? "")));
       next.busy = true;
       return hint.current?.hide();
     }
     const survives = me?.role === "survivor";
     const { grip } = session;
-    if (me?.role === "ghost" && grip && controls.current && session.readPose(me.id, self) && session.readPose(grip.victim, other)) return holdOn(grip, controls.current, pressed, time);
-    choice.current?.hide();
-    if (tends) {
-      const friend = roster.find(({ id }) => id === tends.id);
-      const isOn = session.helpedBy(session.selfId) === tends.id;
-      const stays = me?.life === "up" && friend && controls.current && session.readPose(me.id, self) && !controls.current.takeLeave();
-      const went = stays ? tends.errand.update(time, self, controls.current!, isOn) : "over";
-      if (went === "over") {
-        session.stopHelp();
-        bar.current?.hide();
-        now.tends = undefined;
-      } else {
-        if (went === "arrives") session.help(tends.id);
-        if (went !== "walks") bar.current?.show(`กำลังช่วย ${friend!.name}`, friend!.helped / 100);
-        next.busy = true;
-        return hint.current?.hide();
-      }
+    if (me?.role === "ghost" && grip && controls.current && session.readPose(me.id, self) && session.readPose(grip.victim, other)) {
+      // It only looks at whom it kills.
+      controls.current.guide = { x: 0, z: 0, facing: facingTo(self, other) };
+      next.busy = true;
+      return hint.current?.hide();
     }
     // The ghost has nothing left to do when it is beaten.
     if (!me || me.life !== "up" || me.health === 0 || !session.readPose(me.id, self) || searches() || repair.rack) {
@@ -180,7 +164,6 @@ export function Actions({ session, hiding, roster, controls, next, searches, box
       next.busy = false;
       return hint.current?.show("", "ต้องวางที่จุดกั้น มองหาประตูที่มีหลักสองข้าง");
     }
-    const fallen = roster.find(({ id }) => session.canTend(id));
     const exit = survives && session.finale ? exitAt(IT_BUILDING.data, self) : undefined;
     const isOpen = exit !== undefined && session.waysOut.has(exit.id);
     // The nearest one first, so that they can choose between two that lie side by side.
@@ -197,13 +180,7 @@ export function Actions({ session, hiding, roster, controls, next, searches, box
     const closet = thing && CLOSETS.get(id) === thing ? CLOSETS.get(id) : undefined;
     const inFront = liftAt(IT_BUILDING.data, self);
     next.busy = true;
-    if (fallen) {
-      // The ghost does not get to know their names.
-      hint.current?.show("E", survives ? `ช่วย ${fallen.name}` : "สังหาร");
-      if (!pressed || !session.readPose(fallen.id, other)) return;
-      if (survives) now.tends = { id: fallen.id, errand: new Errand({ ...self }, facingTo(self, other), time, session.asks) };
-      else session.help(fallen.id);
-    } else if (screen) {
+    if (screen) {
       const [isFree, name] = [session.isScreenFree(screen), roster.find(({ id }) => id === me.card)?.name ?? "เพื่อน"];
       hint.current?.show(isFree ? "E" : "", isFree ? `กู้คืน ${name}` : "มีคนใช้จอนี้อยู่");
       if (pressed && isFree) now.goes = { errand: new Errand(screen.aid, screen.faces, time, session.asks), doing: "recovers", begin: () => session.recover() };
@@ -247,21 +224,6 @@ export function Actions({ session, hiding, roster, controls, next, searches, box
       else hint.current?.hide();
     }
   });
-
-  /** The ghost has somebody in its hands. Until it has decided it can kill them or walk away, and after that it only looks on. */
-  function holdOn(grip: Grip, active: Controls, pressed: boolean, time: number): void {
-    const leaves = active.takeLeave();
-    active.guide = { x: 0, z: 0, facing: facingTo(now.self, now.other) };
-    next.busy = true;
-    hint.current?.hide();
-    const held = time - grip.since;
-    if (!grip.wants && pressed) session.decide("kill");
-    // The keys of the chase do not count.
-    else if (!grip.wants && leaves && held > GRIP.takes) session.decide("let go");
-    if (grip.wants || held < GRIP.takes) return choice.current?.hide();
-    // What the player wants has to get to the server before the time there is up.
-    choice.current?.show((GRIP.lasts - session.ping - held) / (GRIP.lasts - GRIP.takes));
-  }
 
   /** Calls a lift, or goes to its other floor with it. */
   function atLift({ lift: { id, stops }, stop }: NonNullable<ReturnType<typeof liftAt>>, pressed: boolean): void {

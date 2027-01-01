@@ -12,12 +12,12 @@ export class Doings {
     private readonly done: (sessionId: string, what: What) => void,
   ) {}
 
-  /** Whoever asks has made sure that they can. */
-  begin(sessionId: string, what: What, now: number): void {
+  /** Whoever asks has made sure that they can. `ms` is for those who are quicker than others. */
+  begin(sessionId: string, what: What, now: number, ms: number = DOING_MS[what]): void {
     const player = this.state.players.get(sessionId);
     if (!player) return;
     player.doing = what;
-    this.all.set(sessionId, { what, until: now + DOING_MS[what] });
+    this.all.set(sessionId, { what, until: now + ms });
   }
 
   stop(sessionId: string): void {
