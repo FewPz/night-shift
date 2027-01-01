@@ -215,9 +215,9 @@ function MatchView({ session, onStep }: { session: MatchSession; onStep: OnStep 
       {status === "reconnecting" && (
         <p
           role="status"
-          className="absolute inset-0 z-30 flex items-center justify-center bg-black/60 text-2xl"
+          className="absolute inset-0 z-30 flex items-center justify-center bg-black/60 text-xl"
         >
-          การเชื่อมต่อหลุด กำลังกลับเข้าห้อง…
+          <span className="paper -rotate-1 px-7 py-4 shadow-2xl">การเชื่อมต่อหลุด กำลังกลับเข้าห้อง…</span>
         </p>
       )}
     </main>

@@ -99,11 +99,18 @@
     max-height: calc(100dvh - 4.4rem);
     padding: 1.3em;
     overflow-y: auto;
-    background: #06090af2;
+    box-shadow: 0 0.6em 1.6em #000a;
   }
   .lobby-settings .keys {
     position: static;
     display: grid;
+    gap: 0;
+    color: inherit;
+    text-shadow: none;
+  }
+  .lobby-settings .keys div {
+    padding-block: 0.12em;
+    border-bottom: 1px solid #1a1a1a40;
   }
   .lobby .role-switch {
     right: var(--edge);

@@ -148,7 +148,7 @@ export function Lobby({ session, roster, isPublic, startsIn, covered, names }: L
         ตั้งค่า
       </button>
       {open && (
-        <div id="lobby-settings" className="lobby-settings">
+        <div id="lobby-settings" className="lobby-settings paper">
           <div className="frame">
             {role === "survivor" && <TypingSign />}
             <Volumes />
