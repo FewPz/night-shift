@@ -251,8 +251,9 @@ while the api is away.
       seen through walls for 6 s, at the edge of the screen too. A pin on a server says what it needs
       next. The game server works out what was pinned, and sends pins to survivors only. The ghost is pinned
       only while it can be seen, and its pin stays where it was. All numbers are in `packages/shared/src/pins.ts`
-- [ ] Draw more icons for pins if they are wanted. There are four so far: server, ghost, item and meeting point.
-      A box and a card have the one of an item, a screen the one of a server, and a closet and an exit the meeting point
+- [x] An icon for everything that can be pinned. An item, a USB drive and a LAN cable look like they do in the hand.
+      Whether a way out opens can be told from its picture alone: closed leaves as long as nobody knows, somebody who
+      walks out through open ones, and chains with a lock across those that stay shut
 - [ ] Listen to all of it. So far nobody has: the levels were only measured. They are in
       `apps/web/src/game/sound/table.ts`
 - [ ] Look at it and approve it
