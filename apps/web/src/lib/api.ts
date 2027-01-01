@@ -50,6 +50,25 @@ export const createGuest = (name: string): Promise<Player> => unwrap(api.guests.
 
 export const renamePlayer = (name: string): Promise<Player> => unwrap(api.me.patch({ name }));
 
+/** What this browser may know about the login: with which companies it works, and whether somebody has logged in. */
+export const fetchAccount = () => unwrap(api.account.get());
+export type Account = Awaited<ReturnType<typeof fetchAccount>>;
+export type Provider = Account["providers"][number];
+
+/** Where a login begins and ends: on a page, or in front of the room with this code. */
+export type LoginPlace = { page: "home" | "profile"; room?: string };
+
+/** The address of the company where somebody logs in. It sends them back to the place that they come from. */
+export const beginLogin = async (provider: Provider, place: LoginPlace) =>
+  (await unwrap(api.account.login.post({ provider, ...place }))).url;
+
+export const logOut = () => unwrap(api.account.logout.post());
+
+/** Gives everything that the guest of this browser has done to the account. */
+export const joinGuest = () => unwrap(api.account.join.post());
+
+export const deleteAccount = () => unwrap(api.account.delete());
+
 /** The matches of the signed-in player, newest first: the first ones, or those before the match with this id. */
 export const fetchHistory = (before?: string) => unwrap(api.me.matches.get({ query: { before } }));
 

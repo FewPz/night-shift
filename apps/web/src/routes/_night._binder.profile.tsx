@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { type ReactNode, useActionState } from "react";
+import { AccountEntry } from "../components/Login";
 import { END_TEXT, fateOf } from "../components/MatchResults";
 import { Phrases } from "../components/Phrases";
 import { FailedSheet, PendingSheet, Remark, Sheet } from "../components/Sheet";
@@ -49,6 +50,7 @@ function ProfilePage() {
               <span className="stamp-ink">ไปตั้งชื่อ</span>
             </Link>
           </div>
+          <AccountEntry />
         </Sheet>
       </Spread>
     );
@@ -71,6 +73,7 @@ function ProfilePage() {
         />
         <h2>ตอนเป็น{ROLE_TEXT.ghost}</h2>
         <Entries of={{ "เข้าเวร": nights(asGhost.matches), "คนที่ไม่ได้กลับบ้าน": asGhost.victims }} />
+        <AccountEntry />
       </Sheet>
     </Spread>
   );

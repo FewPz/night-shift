@@ -17,6 +17,7 @@ import { Route as NightBinderRouteImport } from './routes/_night._binder'
 import { Route as PlayRoomIdRouteImport } from './routes/play.$roomId'
 import { Route as NightBinderCustomiseRouteImport } from './routes/_night._binder.customise'
 import { Route as NightBinderLeaderboardRouteImport } from './routes/_night._binder.leaderboard'
+import { Route as NightBinderPrivacyRouteImport } from './routes/_night._binder.privacy'
 import { Route as NightBinderProfileRouteImport } from './routes/_night._binder.profile'
 
 const NightRoute = NightRouteImport.update({
@@ -57,6 +58,11 @@ const NightBinderLeaderboardRoute = NightBinderLeaderboardRouteImport.update({
   path: '/leaderboard',
   getParentRoute: () => NightBinderRoute,
 } as any)
+const NightBinderPrivacyRoute = NightBinderPrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => NightBinderRoute,
+} as any)
 const NightBinderProfileRoute = NightBinderProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -70,6 +76,7 @@ export interface FileRoutesByFullPath {
   '/play/$roomId': typeof PlayRoomIdRoute
   '/customise': typeof NightBinderCustomiseRoute
   '/leaderboard': typeof NightBinderLeaderboardRoute
+  '/privacy': typeof NightBinderPrivacyRoute
   '/profile': typeof NightBinderProfileRoute
 }
 export interface FileRoutesByTo {
@@ -79,6 +86,7 @@ export interface FileRoutesByTo {
   '/play/$roomId': typeof PlayRoomIdRoute
   '/customise': typeof NightBinderCustomiseRoute
   '/leaderboard': typeof NightBinderLeaderboardRoute
+  '/privacy': typeof NightBinderPrivacyRoute
   '/profile': typeof NightBinderProfileRoute
 }
 export interface FileRoutesById {
@@ -91,6 +99,7 @@ export interface FileRoutesById {
   '/_night/': typeof NightIndexRoute
   '/_night/_binder/customise': typeof NightBinderCustomiseRoute
   '/_night/_binder/leaderboard': typeof NightBinderLeaderboardRoute
+  '/_night/_binder/privacy': typeof NightBinderPrivacyRoute
   '/_night/_binder/profile': typeof NightBinderProfileRoute
 }
 export interface FileRouteTypes {
@@ -102,6 +111,7 @@ export interface FileRouteTypes {
     | '/play/$roomId'
     | '/customise'
     | '/leaderboard'
+    | '/privacy'
     | '/profile'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -111,6 +121,7 @@ export interface FileRouteTypes {
     | '/play/$roomId'
     | '/customise'
     | '/leaderboard'
+    | '/privacy'
     | '/profile'
   id:
     | '__root__'
@@ -122,6 +133,7 @@ export interface FileRouteTypes {
     | '/_night/'
     | '/_night/_binder/customise'
     | '/_night/_binder/leaderboard'
+    | '/_night/_binder/privacy'
     | '/_night/_binder/profile'
   fileRoutesById: FileRoutesById
 }
@@ -190,6 +202,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NightBinderLeaderboardRouteImport
       parentRoute: typeof NightBinderRoute
     }
+    '/_night/_binder/privacy': {
+      id: '/_night/_binder/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof NightBinderPrivacyRouteImport
+      parentRoute: typeof NightBinderRoute
+    }
     '/_night/_binder/profile': {
       id: '/_night/_binder/profile'
       path: '/profile'
@@ -203,12 +222,14 @@ declare module '@tanstack/react-router' {
 interface NightBinderRouteChildren {
   NightBinderCustomiseRoute: typeof NightBinderCustomiseRoute
   NightBinderLeaderboardRoute: typeof NightBinderLeaderboardRoute
+  NightBinderPrivacyRoute: typeof NightBinderPrivacyRoute
   NightBinderProfileRoute: typeof NightBinderProfileRoute
 }
 
 const NightBinderRouteChildren: NightBinderRouteChildren = {
   NightBinderCustomiseRoute: NightBinderCustomiseRoute,
   NightBinderLeaderboardRoute: NightBinderLeaderboardRoute,
+  NightBinderPrivacyRoute: NightBinderPrivacyRoute,
   NightBinderProfileRoute: NightBinderProfileRoute,
 }
 

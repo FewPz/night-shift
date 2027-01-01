@@ -5,7 +5,10 @@ import { errorText } from "./error-text";
 /** Who it was the last time, so that nobody waits for their name again on the next page. */
 let known: Player | undefined;
 
-/** The guest behind this browser. `undefined` while loading, null before a name is chosen. */
+/** Somebody has logged out, or is somebody else now. */
+export const forgetPlayer = () => void (known = undefined);
+
+/** Who plays in this browser, a guest or somebody who has logged in. `undefined` while loading, null before a name is chosen. */
 export function usePlayer() {
   const [player, setPlayer] = useState<Player | null | undefined>(known);
   useEffect(() => {

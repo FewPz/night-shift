@@ -34,3 +34,33 @@ test("the kills of matches from before are worked out from what they were worth,
   ]);
   await db.close();
 });
+
+test("the accounts take nothing away, and an api from before still works with them", async () => {
+  const db = new PGlite();
+  const apply = async (from: number, to?: number) => {
+    for (const statement of MIGRATIONS.slice(from, to).flatMap(({ sql }) => sql)) await db.exec(statement);
+  };
+  const tables = ["players", "sessions", "rooms", "matches", "match_players"];
+  const all = () => Promise.all(tables.map(async (table) => (await db.query(`select * from ${table} order by 1, 2`)).rows));
+  /** What an api from before writes. */
+  const play = async (code: string) => {
+    const [player, match] = [crypto.randomUUID(), crypto.randomUUID()];
+    await db.query("insert into players (id, name) values ($1, 'x')", [player]);
+    await db.query("insert into sessions (token_hash, player_id, expires_at) values ($1, $2, now())", [`hash of ${code}`, player]);
+    await db.query("insert into rooms (code, game_room_id, created_by) values ($1, $1, $2)", [code, player]);
+    await db.query(`insert into matches (id, "end", began_at, ended_at) values ($1, 'escaped', now(), now())`, [match]);
+    await db.query("insert into match_players (match_id, player_id, role, life, score, part1, kills) values ($1, $2, 'ghost', 'up', 25, 25, 1)", [match, player]);
+  };
+  await apply(0, 3);
+  await play("AAAAAA");
+  const before = await all();
+  await apply(3, 4);
+  const [players, ...others] = await all();
+  expect([players!.map(({ user_id, ...player }: any) => ({ ...player, isGuest: user_id === null })), ...others]).toEqual([
+    before[0]!.map((player: any) => ({ ...player, isGuest: true })),
+    ...before.slice(1),
+  ]);
+  await play("BBBBBB");
+  expect((await all()).map(({ length }) => length)).toEqual([2, 2, 2, 2, 2]);
+  await db.close();
+});

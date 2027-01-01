@@ -16,7 +16,7 @@ interface FormDialogProps {
 }
 
 /** Closing it before it leaves the page gives the focus back to the button that opened it. */
-function showDialog(dialog: HTMLDialogElement) {
+export function showDialog(dialog: HTMLDialogElement) {
   dialog.showModal();
   return () => dialog.close();
 }

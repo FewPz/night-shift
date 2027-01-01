@@ -224,8 +224,8 @@ fall, but its doors do not swing open.
 - [x] Tests: counting once, cancelled matches, an api that is away, every number of the statistics
 - [ ] Look at it and approve the phase
 
-There are no accounts. Whoever deletes the cookie of the page, or comes with another computer, begins
-again as somebody new. A result only waits in the memory of the game server, so it is lost if that stops
+A guest who deletes the cookie of the page, or comes with another computer, begins again as somebody new. Phase 11
+has the login against that. A result only waits in the memory of the game server, so it is lost if that stops
 while the api is away.
 
 ## Phase 7: Mood and balance · begun
@@ -281,6 +281,17 @@ while the api is away.
 - [x] Tests: ten at once, places that nobody takes, somebody who is not ready, private rooms, a lost connection
 - [ ] Play it with strangers, and approve the phase. All numbers are in `packages/shared/src/public-room.ts`
 - [ ] Let a room of friends take in strangers as well, if they want to
+
+## Phase 11: Accounts · built, not approved yet
+
+- [x] Login with Google and Discord. It is optional, and without keys nobody sees it
+- [x] A guest who logs in for the first time stays the same player. On a second computer the page asks whether both shall be joined
+- [x] A match that runs meanwhile is saved for everybody, and for whoever was joined as well
+- [x] `LOGIN_REQUIRED=true` lets nobody play without a login. It is off until somebody decides that
+- [x] Logging out, deleting everything, and a page that tells what is kept
+- [x] Tests: all of that with stand-ins for both companies, missing keys, and other pages that try to log somebody in or out
+- [ ] Log in once with a real account of each company, on the development computer and on the live page
+- [ ] Look at it and approve the phase
 
 ## Still to decide
 

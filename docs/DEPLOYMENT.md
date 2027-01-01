@@ -28,6 +28,30 @@ It is not in git, so keep a copy.
 To try everything before the domain points there, add `CADDY_OPTIONS=local_certs` to `deploy/.env`.
 Browsers warn about that certificate. Remove the line and run `up -d` again for a real one.
 
+## Login with Google and Discord
+
+It is optional. [DEVELOPMENT.md](DEVELOPMENT.md#login) tells how to get the keys. Write them into `deploy/.env` behind the names that
+`setup.sh` has left empty there, and run `up -d` again.
+
+A `deploy/.env` from before the login does not have these lines. Do not run `setup.sh` again: it makes new secrets, and the database
+keeps its old password. On the server, add what is missing:
+
+```sh
+grep -q '^BETTER_AUTH_SECRET=.' deploy/.env || printf '\nBETTER_AUTH_SECRET=%s\n' "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')" >> deploy/.env
+nano deploy/.env      # GOOGLE_CLIENT_ID=, GOOGLE_CLIENT_SECRET=, DISCORD_CLIENT_ID= and DISCORD_CLIENT_SECRET=, each on its own line
+docker compose -f deploy/compose.yml up -d --build
+docker compose -f deploy/compose.yml logs api | grep login
+```
+
+The last line has to say `login: google, discord`.
+
+- If something is missing, everything starts all the same. A company without both of its keys has no button. Without
+  `BETTER_AUTH_SECRET` nobody can log in, and the log of the api says so.
+- `BETTER_AUTH_SECRET` has to stay the same. Another one logs everybody out. They find their player again when they log in.
+- `LOGIN_REQUIRED=true` in `deploy/.env` lets nobody play without a login, from the next `up -d` on. The log says
+  `login: google, discord, and nobody plays without it` then. Take the line away, and everybody can be a guest again.
+- Caddy hands `/api/auth/` on with its whole path, because the companies send people back there.
+
 ## Afterwards
 
 ```sh
@@ -36,6 +60,9 @@ docker compose -f deploy/compose.yml ps
 docker compose -f deploy/compose.yml logs -f caddy game-server
 docker compose -f deploy/compose.yml exec -T postgres pg_dump -U nightshift nightshift > backup.sql
 ```
+
+Make the backup before every change that brings a migration. Migrations only add something, so the version before can run with the
+newer database. If you go back to one from before the login, whoever has logged in is a new guest there until the newer one is back.
 
 Caddy answers 404 for everything under `/game/internal/` and `/api/internal/`: what the api and the game server ask each
 other stays between them, and needs their secret as well.

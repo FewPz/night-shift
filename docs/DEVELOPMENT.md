@@ -65,6 +65,66 @@ Both sides show `SERVER_TO_SERVER_SECRET`, so no page can send a score. `bun run
   time, in `apps/api/src/modules/matches.ts`, so another decision there also changes what is long over.
 - Cancelled matches (`ghost-left`) are in the history of a player, and count nowhere.
 
+## Login
+
+Everybody can play as a guest, and log in with Google or Discord to have the same player on every computer. There are no
+passwords, and the game sends no mail. [Better Auth](https://www.better-auth.com) does the login inside the api.
+
+| Variable | |
+| --- | --- |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From Google, see below. Without both the button of Google is not there |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | The same for Discord |
+| `BETTER_AUTH_SECRET` | Signs the cookies, at least 32 characters. `bun run dev` makes one up. Another one logs everybody out and, for whoever logs in at a second company later, no longer notices that it is the same person |
+| `LOGIN_REQUIRED` | `true` lets nobody play without a login. Empty, everybody can be a guest |
+
+With `LOGIN_REQUIRED=true` the api lets nobody into a room who has not logged in, and makes no new guests. Who was a guest before keeps
+everything when they log in, and can look at it before that. Whoever comes with the link of a room logs in and is back in front of that
+room. If nobody can log in because keys are missing, the api ignores it and says so in its log, so that the game does not stand still.
+
+Without any of them everything starts, and nobody sees that there is a login. The api says at its start who can log in, and what is
+missing. It needs a new start to notice another `.env`.
+
+What happens to the player of a browser (`apps/api/src/modules/accounts.ts`):
+
+- **The first login** binds the guest to the account. They keep their id, and with it their name, history and place in the
+  leaderboard. The old cookie of the guest is worth nothing from then on, so nobody is still that player after they have logged out.
+- **An account that has a player already** keeps it. The page asks once whether the guest of this browser shall be joined. A match in
+  which both were counts only for the player of the account. The rooms of the guest move as well.
+- **A match that is still running** comes to the api with the ids from its beginning. `joined_players` tells who a guest has become,
+  and whoever has deleted their account meanwhile is left out. Nobody else in the match loses anything.
+- **A deleted account** takes the player and their history along. Their rooms stay open for everybody else.
+- Nobody can log in, log out or join while they are in a room, because only the launch page and the binder know about accounts.
+
+What is kept about somebody is the id that the company has for them, and a code worked out from their address with
+`BETTER_AUTH_SECRET`. Neither the address nor a name, a picture or a token is stored or written into a log. Whoever changes that also
+changes the page `/privacy`, which tells everybody.
+
+The tests answer instead of both companies (`apps/api/test/companies.ts`) and need no keys.
+
+### Keys from Google
+
+1. Open <https://console.cloud.google.com>, and choose or create a project for the game.
+2. Search for **Google Auth Platform** and press **Get started**. Give the name that people see when they log in and an address for
+   their questions, and choose **External** as the audience.
+3. **Data access** stays empty. The game only asks for `openid` and `email`, which Google does not have to check.
+4. **Clients** → **Create client** → **Web application**. "Authorized JavaScript origins" stays empty. Add both of these under
+   **Authorized redirect URIs**, exactly as they are:
+   - `http://localhost:3001/api/auth/callback/google`
+   - `https://ns.peeranat.in.th/api/auth/callback/google`
+5. Copy the client ID and the client secret at once: Google shows the secret only this time.
+6. For the live game: **Audience** → **Publish app**.
+
+### Keys from Discord
+
+1. Open <https://discord.com/developers/applications> and press **New Application**. Its name is what people see when they log in.
+2. **OAuth2** → **Redirects**: add both, exactly as they are, and save:
+   - `http://localhost:3001/api/auth/callback/discord`
+   - `https://ns.peeranat.in.th/api/auth/callback/discord`
+3. On the same page copy the client ID, and the secret with **Reset Secret**. The game needs no bot.
+
+Put them into `.env` and start `bun run dev` again. "redirect_uri_mismatch" at Google and "Invalid OAuth2 redirect_uri" at Discord mean
+that an address in step 4 or 2 is not exactly the same. Another domain or another port of the api needs its own line there.
+
 ## The building and its pictures
 
 [MAP.md](../MAP.md) describes the building, its rooms and how to change the map.

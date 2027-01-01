@@ -1,3 +1,5 @@
+import { type LoginSettings, PROVIDERS } from "./modules/login";
+
 function required(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`Missing environment variable ${name}`);
@@ -18,12 +20,51 @@ function requiredSecret(name: string): string {
   return secret;
 }
 
-export const loadEnv = () => ({
-  databaseUrl: required("DATABASE_URL"),
-  port: requiredPort("API_PORT"),
-  webOrigin: required("WEB_ORIGIN"),
-  gameServerUrl: required("GAME_SERVER_INTERNAL_URL"),
-  joinTokenSecret: requiredSecret("JOIN_TOKEN_SECRET"),
-  serverSecret: requiredSecret("SERVER_TO_SERVER_SECRET"),
-  secureCookies: process.env.NODE_ENV === "production",
-});
+/**
+ * The keys for the login. It is an extra, so nothing that is missing here keeps the game from starting: the button of that company
+ * is not there, and `problems` says why if somebody has begun to fill it in.
+ */
+export function readLogin(
+  env: Record<string, string | undefined>,
+  place: Pick<LoginSettings, "origin" | "isBehindProxy">,
+): { login?: LoginSettings; problems: string[] } {
+  const isWanted = env.LOGIN_REQUIRED?.trim().toLowerCase() === "true";
+  const problems: string[] = [];
+  /** Otherwise nobody could play until somebody notices that a key is missing. */
+  const withoutLogin = () => {
+    if (isWanted) problems.push("LOGIN_REQUIRED is ignored, because nobody can log in: everybody plays as a guest");
+    return { problems };
+  };
+  const providers: LoginSettings["providers"] = {};
+  for (const provider of PROVIDERS) {
+    const name = provider.toUpperCase();
+    const [clientId, clientSecret] = [env[`${name}_CLIENT_ID`]?.trim(), env[`${name}_CLIENT_SECRET`]?.trim()];
+    if (clientId && clientSecret) providers[provider] = { clientId, clientSecret };
+    else if (clientId || clientSecret) {
+      problems.push(`nobody can log in with ${provider}: ${name}_CLIENT_${clientId ? "SECRET" : "ID"} is missing`);
+    }
+  }
+  if (Object.keys(providers).length === 0) return withoutLogin();
+  const secret = env.BETTER_AUTH_SECRET ?? "";
+  if (secret.length < 32) {
+    problems.push("nobody can log in at all: BETTER_AUTH_SECRET is missing or has less than 32 characters");
+    return withoutLogin();
+  }
+  return { login: { secret, providers, isRequired: isWanted, ...place }, problems };
+}
+
+export function loadEnv() {
+  const [port, webOrigin] = [requiredPort("API_PORT"), required("WEB_ORIGIN")];
+  // Caddy is in front of it then, and the page and the api have one address.
+  const isLive = process.env.NODE_ENV === "production";
+  return {
+    databaseUrl: required("DATABASE_URL"),
+    port,
+    webOrigin,
+    gameServerUrl: required("GAME_SERVER_INTERNAL_URL"),
+    joinTokenSecret: requiredSecret("JOIN_TOKEN_SECRET"),
+    serverSecret: requiredSecret("SERVER_TO_SERVER_SECRET"),
+    secureCookies: isLive,
+    ...readLogin(process.env, { origin: isLive ? webOrigin : `http://localhost:${port}`, isBehindProxy: isLive }),
+  };
+}

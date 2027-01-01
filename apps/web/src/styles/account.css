@@ -1,0 +1,103 @@
+@layer components {
+  /* Plates like the signs at the doors, but clean: nothing may lie on the logos or colour them. */
+  .plates {
+    display: grid;
+    gap: 0.5rem;
+    margin-top: 1.1rem;
+  }
+  .plate {
+    /* Above the shadow in the fold of the binder. */
+    position: relative;
+    z-index: 1;
+    display: flex;
+    min-height: 3rem;
+    border: 1px solid #747775;
+    background: #fff;
+    color: #1f1f1f;
+    font-weight: 700;
+    text-align: left;
+  }
+  .plate:disabled {
+    opacity: 0.6;
+  }
+  @media (hover: hover) {
+    .plate:not(:disabled):hover .plate-text {
+      text-decoration: underline;
+      text-underline-offset: 0.3em;
+    }
+  }
+  .plate-logo {
+    display: grid;
+    place-items: center;
+    width: 3.4rem;
+    flex: none;
+  }
+  .plate-logo svg {
+    width: 1.5rem;
+  }
+  .plate[data-company="discord"] .plate-logo {
+    background: #5865f2;
+  }
+  .plate[data-company="discord"] .plate-logo svg {
+    width: 1.75rem;
+  }
+  .plate-text {
+    align-self: center;
+    padding: 0.3rem 0.9rem;
+    line-height: 1.5;
+  }
+
+  .account > p:not(.form-error) {
+    margin-top: 0.3rem;
+  }
+  .account .plates {
+    margin-top: 0.7rem;
+  }
+  .account .form-actions {
+    justify-content: flex-start;
+    margin-top: 0.5rem;
+  }
+  .account dd button {
+    min-height: 2.75rem;
+    margin-left: 0.9rem;
+    color: var(--color-print);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+  }
+  .in-red {
+    color: var(--color-red-pen);
+  }
+
+  .question-text {
+    display: grid;
+    gap: 0.6rem;
+    margin-top: 1rem;
+    line-height: 1.65;
+  }
+  .written {
+    color: var(--color-pen);
+    font-family: var(--font-pen);
+    font-size: 1.15em;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+  }
+  .stamp-grave {
+    color: var(--color-red-pen);
+  }
+
+  .notes {
+    line-height: 1.7;
+  }
+  .notes ul {
+    display: grid;
+    gap: 0.3rem;
+    padding-left: 1.1rem;
+    list-style: "– ";
+  }
+  .notes a {
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+  }
+}
