@@ -40,7 +40,7 @@
   aspect-ratio: 1;
   translate: -50% -50%;
   border-radius: 50%;
-  background: #0b0a0a8c;
+  background: #0b0a0ac7;
   box-shadow: 0 0 0.55em var(--glow), inset 0 0 0.6em var(--glow);
 }
 /* Once around with a brush. */
@@ -53,15 +53,35 @@
 }
 .pin-circle i {
   position: absolute;
-  inset: 17%;
-  background: var(--picture) center / 100% 100%, var(--tint);
+  inset: var(--edge, 17%);
+  background: var(--picture) center / contain no-repeat, var(--tint);
   background-blend-mode: multiply;
-  mask: var(--picture) center / 100% 100%;
+  mask: var(--picture) center / contain no-repeat;
+  filter: brightness(var(--lit, 1));
 }
 .pin[data-icon="server"] { --picture: url("../assets/hud/pin-server.webp"); }
 .pin[data-icon="ghost"] { --picture: url("../assets/hud/pin-ghost.webp"); }
-.pin[data-icon="item"] { --picture: url("../assets/hud/pin-item.webp"); }
 .pin[data-icon="here"] { --picture: url("../assets/hud/pin-here.webp"); }
+.pin[data-icon="box"] { --picture: url("../assets/hud/pin-box.webp"); }
+.pin[data-icon="card"] { --picture: url("../assets/hud/pin-card.webp"); }
+.pin[data-icon="screen"] { --picture: url("../assets/hud/pin-screen.webp"); }
+.pin[data-icon="closet"] { --picture: url("../assets/hud/pin-closet.webp"); }
+.pin[data-icon="exit"] { --picture: url("../assets/hud/pin-exit.webp"); }
+.pin[data-icon="exit-open"] { --picture: url("../assets/hud/pin-exit-open.webp"); }
+.pin[data-icon="exit-shut"] { --picture: url("../assets/hud/pin-exit-shut.webp"); }
+/* Whatever can be taken is drawn for the HUD already, with more air around it and in thinner lines. */
+.pin:is([data-icon="usb"], [data-icon="lan"]) { --edge: 13%; }
+.pin:is([data-icon="duster"], [data-icon="keycaps"], [data-icon="keyboard"], [data-icon="mouse"], [data-icon="trap"], [data-icon="firewall"], [data-icon="noodles"], [data-icon="coffee"]) { --edge: 7%; --lit: 1.35; }
+.pin[data-icon="usb"] { --picture: url("../assets/hud/usb.webp"); }
+.pin[data-icon="lan"] { --picture: url("../assets/hud/lan.webp"); }
+.pin[data-icon="duster"] { --picture: url("../assets/hud/item-duster.webp"); }
+.pin[data-icon="keycaps"] { --picture: url("../assets/hud/item-keycaps.webp"); }
+.pin[data-icon="keyboard"] { --picture: url("../assets/hud/item-keyboard.webp"); }
+.pin[data-icon="mouse"] { --picture: url("../assets/hud/item-mouse.webp"); }
+.pin[data-icon="trap"] { --picture: url("../assets/hud/item-trap.webp"); }
+.pin[data-icon="firewall"] { --picture: url("../assets/hud/item-firewall.webp"); }
+.pin[data-icon="noodles"] { --picture: url("../assets/hud/item-noodles.webp"); }
+.pin[data-icon="coffee"] { --picture: url("../assets/hud/item-coffee.webp"); }
 .pin p {
   position: absolute;
   left: 2.35em;
