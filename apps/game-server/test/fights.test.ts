@@ -53,6 +53,27 @@ beforeEach(() => {
   near = add("near", { z: -1.5 });
 });
 
+describe("somebody sees the ghost", () => {
+  test("where it was on their screen, of which only a small delay is believed", () => {
+    pass(1000, () => void (ghost.x += 0.1));
+    const { x } = ghost;
+    expect(fights.ghostSeen(0, now)!.x).toBeCloseTo(x);
+    expect(fights.ghostSeen(99, now)!.x).toBeCloseTo(x - 0.3);
+    for (const delay of [5000, Number.MAX_VALUE]) expect(fights.ghostSeen(delay, now)!.x).toBeCloseTo(x - (MOST_ATTACK_DELAY_MS / 33) * 0.1);
+    for (const nonsense of [undefined, "99", Number.NaN, -400]) expect(fights.ghostSeen(nonsense, now)!.x).toBeCloseTo(x);
+  });
+
+  test("but not while it is under the floor, or once it is defeated", () => {
+    pass(100);
+    state.screen = "lobby";
+    expect(fights.ghostSeen(0, now)).toBeUndefined();
+    state.emerges = true;
+    expect(fights.ghostSeen(0, now)).toBeDefined();
+    ghost.health = 0;
+    expect(fights.ghostSeen(0, now)).toBeUndefined();
+  });
+});
+
 describe("the ghost sees somebody", () => {
   test("who is where it looks, and not behind a wall, too far away or on the floor", () => {
     Object.assign(near, { x: 0, z: -SIGHT.far + 1 });

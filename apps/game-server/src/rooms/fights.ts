@@ -129,6 +129,13 @@ export class Fights {
     );
   }
 
+  /** Where somebody saw the ghost who presses a key now, unless it is under the floor or defeated. `delay` comes from a client and can be anything. */
+  ghostSeen(delay: unknown, now: number): Vec3 | undefined {
+    const [id, ghost] = [...this.state.players].find(([, { role }]) => role === "ghost") ?? [];
+    if (!id || !ghost || ghost.health === 0 || (this.state.screen !== "" && !this.state.emerges)) return undefined;
+    return this.placesAt(now - believed(delay)).get(id);
+  }
+
   /** A survivor strikes at the ghost. Returns whether it was hit. `delay` comes from a client and can be anything. */
   strike(sessionId: string, weapon: Weapon, yaw: number, delay: unknown, now: number): boolean {
     const player = this.state.players.get(sessionId);

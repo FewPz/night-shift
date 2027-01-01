@@ -46,6 +46,7 @@ import { Fights } from "./fights";
 import { InTurn } from "./in-turn";
 import { InputBudget } from "./input-budget";
 import { Items } from "./items";
+import { Pins } from "./pins";
 import { Repairs } from "./repairs";
 import { Searches } from "./searches";
 import { drawSpawns } from "./spawns";
@@ -140,6 +141,9 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       [ClientMessage.UseLift]: (client: Client) => this.tricks.useLift(client.sessionId, performance.now()),
       [ClientMessage.Trick]: (client: Client, wish: unknown) =>
         this.tricks.use(client.sessionId, wish, performance.now()),
+      // Their camera comes along with them.
+      [ClientMessage.Pin]: (client: Client, wish: unknown) =>
+        this.inTurn(client.sessionId, () => this.pins.press(client.sessionId, wish, performance.now())),
       [ClientMessage.Ping]: (client: Client, ping: unknown) => {
         const player = this.state.players.get(client.sessionId);
         if (player && typeof ping === "number") player.signal = signalOf(ping);
@@ -214,6 +218,14 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       isOpen: (from, to) => this.movement.isOpen(from, to),
       begin: (sessionId, what, now) => this.doings.begin(sessionId, what, now),
       stop: (sessionId) => this.stopDoing(sessionId),
+    });
+    private readonly pins = new Pins(this.state, {
+      tell: (pins) => {
+        for (const client of this.clients) if (this.state.players.get(client.sessionId)?.role === "survivor") client.send(ServerMessage.Pins, pins);
+      },
+      ghostSeen: (delay, now) => this.fights.ghostSeen(delay, now),
+      solidIn: (from, way, far) => this.movement.raycast(from, way, far),
+      opaqueIn: (from, way, far) => this.sight.raycast(from, way, far),
     });
     private movement!: MovementWorld;
     /** Only what nobody can look through. */
@@ -297,6 +309,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
     override onReconnect(client: Client) {
       const player = this.state.players.get(client.sessionId);
       if (player) player.connected = true;
+      // They may have missed some of them.
+      if (player?.role === "survivor") client.send(ServerMessage.Pins, this.pins.all);
     }
 
     override onLeave(client: Client) {
@@ -304,6 +318,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       this.fights.forget(client.sessionId);
       this.things.drop(client.sessionId);
       this.cards.forget(client.sessionId);
+      this.pins.forget(client.sessionId);
       this.seats.delete(client.sessionId);
       // Nobody can be saved who is not there any more.
       const player = this.cast.get(client.sessionId);
@@ -373,6 +388,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       this.cards.update(now);
       this.doings.update(now);
       this.closets.update(now);
+      this.pins.update(now);
       if (this.state.waysOut.size === 0 && isFinale(this.state)) for (const id of drawWaysOut()) this.state.waysOut.set(id, true);
       this.movement.lockOnly(this.state.lockedDoor);
       this.movement.standOnly(this.state.racks);
@@ -482,6 +498,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       this.state.waysOut.clear();
       this.things.reset();
       this.cards.reset();
+      this.pins.reset();
       this.items.reset();
       this.tricks.reset();
       this.fights.reset();
