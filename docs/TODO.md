@@ -63,6 +63,8 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 - [x] The ghost always runs, without a key for it. It is slower than survivors who run, and slightly faster
       with all of its blood seek. After an attack or a skill it is 1 m/s slower for a moment
 - [x] Attack of the ghost: reach, pause, hits judged by the server with allowance for delay
+- [x] Whoever is struck and lives runs 25 % faster for 2 s, as after a coffee, gets 40 % of their breath back, and
+      is not out of breath any more. Neither a blow nor a coffee costs breath for as long as that lasts
 - [x] After a blow that hits the ghost wipes its blade for 2.5 s. It can run meanwhile, but neither strike nor
       use a skill
 - [x] Four blows bring a survivor down, and teammates can revive them
@@ -146,7 +148,7 @@ parts for the servers:
 | Cable with holy thread | สายสิญจน์ | Tied across a gate in 3 s, and waits there for 120 s. The ghost that walks into it takes 100 damage and a stun of 2 s, and it can be seen where it is for 8 s |
 | Firewall | Firewall | Set up in a gate in 1 s. A wall of fire that the ghost cannot pass for 3 s |
 | Cup noodles | มาม่าคัพ | 50 health back, after standing and eating for 3 s |
-| Iced coffee | กาแฟเย็น | 80 stamina back, and running faster for 2 s |
+| Iced coffee | กาแฟเย็น | 80 stamina back, and running faster for 2 s without getting tired |
 
 The four weapons are good for three uses, and everything else for one. Duster and keycaps wear with every
 use, keyboard and mouse only when they hit the ghost. What is left belongs to the weapon, wherever it is

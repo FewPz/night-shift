@@ -56,7 +56,7 @@ export const FIREWALL = {
   thick: 0.3, high: 2.4,
 } as const;
 export const NOODLES = { health: 50 } as const;
-/** Breath for running, from 0 to 1, and seconds for which somebody runs faster. */
+/** Breath for running, from 0 to 1, and seconds for which somebody runs faster and loses none of it. */
 export const COFFEE = { stamina: 0.8, hastens: 2 } as const;
 
 /** What somebody stands still for: they eat, tie a cable to the posts of a gate or light a fire there, push a way out of the building open, get into a closet or out of it, open one as the ghost, get into a lift or out of it, bring a friend back at a screen, or come out of one like that. */

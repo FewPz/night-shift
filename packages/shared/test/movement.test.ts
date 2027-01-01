@@ -314,6 +314,17 @@ describe("MovementWorld", () => {
     expect(after.vx).toBeCloseTo(RUN_SPEED, 3);
   });
 
+  test("nobody gets tired while they are that fast, or out of breath, but they do afterwards", () => {
+    const run = { moveX: 127, moveZ: 0, run: true };
+    expect(simulate(run, 1.9, { haste: 2, stamina: 0.4, x: -5 }).stamina).toBe(0.4);
+    const empty = simulate(run, 1.9, { haste: 2, stamina: 0, x: -5 });
+    expect([empty.stamina, empty.slow]).toEqual([0, 0]);
+    expect(empty.vx).toBeCloseTo(RUN_SPEED * HASTE, 2);
+    expect(simulate(run, 3, { haste: 2, stamina: 0.4, x: -8 }).stamina).toBeCloseTo(0.4 - 1 / RUN_SECONDS, 1);
+    // Whoever does not run gets their breath back as always.
+    expect(simulate(idle, 1, { haste: 2, stamina: 0.4 }).stamina).toBeCloseTo(0.4 + 1 / REST_SECONDS, 1);
+  });
+
   test("whom the ghost sees gets their breath back more slowly", () => {
     const rest = (chased: boolean) => simulate(idle, REST_SECONDS / 2, { stamina: 0, chased }).stamina;
     expect(rest(false)).toBeCloseTo(0.5, 1);

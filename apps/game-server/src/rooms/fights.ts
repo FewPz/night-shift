@@ -5,6 +5,7 @@ import {
   canReach,
   CLOSET,
   damageTo,
+  FRIGHT,
   FULL_HEALTH,
   GHOST_FALLS_MS,
   GRIP,
@@ -284,6 +285,11 @@ export class Fights {
     if (!hit) return;
     this.hurt(hit.id, ATTACK.damage);
     const player = this.state.players.get(hit.id)!;
+    if (player.life === "up") {
+      player.stamina = Math.min(1, player.stamina + FRIGHT.stamina);
+      player.haste = FRIGHT.hastens;
+      player.slow = 0;
+    }
     if (isHeld(this.state, ghost) || isBusy(ghost)) return;
     if (player.life === "down") return this.grip(by, ghost, hit.id, player);
     ghost.wipes = true;

@@ -1,4 +1,4 @@
-import { BLEED_OUT_MS, CLOSET, EXITS_PER_MATCH, PERKS, RECOVERY } from "@night-shift/shared";
+import { BLEED_OUT_MS, CLOSET, EXITS_PER_MATCH, FRIGHT, PERKS, RECOVERY } from "@night-shift/shared";
 import { IT_BUILDING } from "@night-shift/shared/map";
 import type { FileCount } from "../lib/files-loaded";
 
@@ -38,6 +38,7 @@ export const TIPS: readonly string[] = [
   `ซ่อนในตู้เกิน ${CLOSET.creaks / 1000} วินาที ตู้จะลั่นให้เวรดึกได้ยิน`,
   "กด C เพื่อย่อตัว เสียงเท้าจะไปไม่ไกลเท่าตอนวิ่ง",
   "ยิ่งเวรดึกเห็นตัวใครนาน มันยิ่งวิ่งเร็วขึ้น",
+  `โดนฟันแล้วยังไม่ตาย จะวิ่งเร็วขึ้น ${FRIGHT.hastens} วินาที รีบหนีให้พ้น`,
   "กดพลาดตอนเปิดกล่องอุปกรณ์ เวรดึกจะรู้ว่าอยู่ตรงไหน",
   "ช่วยกันซ่อมเซิร์ฟเวอร์ได้ถึง 3 คน ยิ่งหลายคนยิ่งเสร็จเร็ว",
   "เซิร์ฟเวอร์ต้องเสียบ USB ก่อน แล้วจึงต่อสายแลน",

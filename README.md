@@ -13,7 +13,7 @@ One player is the ghost, and the other four are students. A match lasts up to 15
 3. **Bring back whoever has died.** Their body falls apart, and their student card is left for two minutes. A friend who takes it to one of the nine large screens can restore them there, once for everybody. The ghost hears that.
 4. **Get out, or fight back.** The lights turn red, three of the seven exits open and the ghost gets faster. Which ones they are is chance. Escaping is worth a little. Defeating the ghost is worth a lot, and the more servers run, the more it can be hurt.
 
-The ghost, **เวรดึก**, has a screen for a face, network cables growing out of it and the blade of a paper cutter in its hand. It hunts the students and turns the building against them. They can hide from it in closets, or crawl through a hole that is too low for it.
+The ghost, **เวรดึก**, has a screen for a face, network cables growing out of it and the blade of a paper cutter in its hand. It hunts the students and turns the building against them. Whoever is struck runs faster for a moment, and can still get away. They can hide from it in closets, or crawl through a hole that is too low for it.
 
 The building has four storeys, joined by stairs, a ramp and two lifts, and follows the real one of a faculty of information technology.
 

@@ -1,4 +1,4 @@
-import { ATTACK, BLEED_OUT_MS, CABLES, FULL_HEALTH, GHOST_FALLS_MS, GRIP, KILL, LAST_BREATH_MS, MOST_ATTACK_DELAY_MS, PERK, REVIVE, SIGHT, STUN_REST_MS, WEAPONS } from "@night-shift/shared";
+import { ATTACK, BLEED_OUT_MS, CABLES, FRIGHT, FULL_HEALTH, GHOST_FALLS_MS, GRIP, KILL, LAST_BREATH_MS, MOST_ATTACK_DELAY_MS, PERK, REVIVE, SIGHT, STUN_REST_MS, WEAPONS } from "@night-shift/shared";
 import { throwSpeed } from "@night-shift/shared/movement";
 import { FireState, MatchState, PlayerState, RackState } from "@night-shift/shared/net";
 import { beforeEach, describe, expect, test } from "vitest";
@@ -89,6 +89,18 @@ describe("a blow", () => {
     expect(near.health).toBe(100 - ATTACK.damage);
     expect(interrupted).toEqual(["near"]);
     expect(ghost.slow).toBe(ATTACK.slowAfterHit);
+  });
+
+  test("gives whoever survives it breath and speed to get away, even if they had none left", () => {
+    Object.assign(near, { stamina: 0, slow: 1.5 });
+    fights.attack("ghost", 0, now);
+    pass(ATTACK.hits + 40);
+    expect([near.stamina, near.haste, near.slow]).toEqual([expect.closeTo(FRIGHT.stamina), FRIGHT.hastens, 0]);
+    near.stamina = 0.9;
+    pass(ATTACK.wipes + ATTACK.pause);
+    fights.attack("ghost", 0, now);
+    pass(ATTACK.hits + 40);
+    expect(near.stamina).toBe(1);
   });
 
   test("only hurts the nearest one, and nobody behind a wall", () => {

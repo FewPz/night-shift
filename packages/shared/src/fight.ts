@@ -29,6 +29,8 @@ export const ATTACK = {
    */
   wipes: 2500,
 } as const;
+/** Whom a blow hits and does not kill gets a fright: seconds for which they run as fast as after a coffee, and breath for it, from 0 to 1. */
+export const FRIGHT = { hastens: 2, stamina: 0.4 } as const;
 /** Milliseconds that the ghost needs to fall and to be gone once it has no health left. The match is over after that, and nothing else counts any more. */
 export const GHOST_FALLS_MS = 2600;
 
