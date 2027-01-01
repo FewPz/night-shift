@@ -283,7 +283,7 @@
       gap: 0.7rem;
       padding: 0 0.75rem 0.75rem;
       background:
-        linear-gradient(0deg, #050708e0 50%, #05070800 66%),
+        linear-gradient(0deg, #050708e0 22%, #05070800 45%),
         linear-gradient(180deg, #050708b0, #05070800 16%);
     }
     .lobby-top {
