@@ -46,6 +46,10 @@ export const SOUNDS = {
   stomp: { reach: 14, loud: -2, own: -10 },
   drag: { reach: 12, loud: -8, own: -10 },
   "breath-ghost": { reach: 6, loud: -9, own: -14 },
+  /** Somebody who has died falls apart into pixels, a friend brings them back at a screen, and they come out of it. The ghost hears the last two from far away. */
+  shatters: { reach: 18, loud: -4 },
+  recovers: { reach: 45, loud: -3 },
+  returns: { reach: 45, loud: 2 },
   growl: { reach: 14, loud: -3, own: -6 },
   swing: { reach: 10, loud: -7 },
   wipe: { reach: 7, loud: -13 },

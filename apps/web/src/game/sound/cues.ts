@@ -40,6 +40,8 @@ export type Cue =
   | "key"
   | "drive"
   | "spark"
+  /** Somebody who has died falls apart into pixels. */
+  | "shatters"
   /** Somebody uses an item. */
   | Item;
 

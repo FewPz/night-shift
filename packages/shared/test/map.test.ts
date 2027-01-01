@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { EXITS_PER_MATCH, MATCH_PLAYER_COUNT, PARTS, RACKS_PER_MATCH, SERVER_TICK_RATE } from "../src";
 import {
-  type Door, doorsOf, SCREENS, BOX_SIZES, CLOSET_SIZE, compileMap, FIXTURES, hasRoom, IT_BUILDING, isDoor, type MapRoom, placeAtBox, placeAtCloset, placesAtRack, type Point3, RACK_GAP, RACK_SIZE, type RackSpot, roomAt,
+  type Door, doorsOf, screenAt, SCREENS, BOX_SIZES, CLOSET_SIZE, compileMap, FIXTURES, hasRoom, IT_BUILDING, isDoor, type MapRoom, placeAtBox, placeAtCloset, placesAtRack, type Point3, RACK_GAP, RACK_SIZE, type RackSpot, roomAt,
   type SearchSpot, type Standing, storeyOf, STOREYS, toVec3, TURNS,
 } from "../src/map";
 import { GHOST_GAIT, type MoveState, MovementWorld, PLAYER_RADIUS, RESTED, RUN_SPEED, SURVIVOR_GAIT, type Vec3 } from "../src/movement";
@@ -536,6 +536,18 @@ describe("walking around", () => {
     expect(SCREENS.length).toBeLessThanOrEqual(9);
     const bad = SCREENS.filter(({ id, place }) =>
       !world.isClear({ ...place, y: place.y + 0.04 }) || nearestReachable([place.x, place.y, place.z]) > 0.3 || roomAt(data, place)?.id !== id);
+    expect(bad.map(({ id }) => id)).toEqual([]);
+  });
+
+  test("whoever brings a friend back at a screen has room there, sees it, and is not in their way", () => {
+    const bad = SCREENS.filter((screen) => {
+      const { id, place, aid, middle, turn } = screen;
+      const front = { x: middle.x + Math.sin((turn * Math.PI) / 180) * 0.3, y: middle.y, z: middle.z + Math.cos((turn * Math.PI) / 180) * 0.3 };
+      const up = (at: typeof aid, by: number) => ({ ...at, y: at.y + by });
+      return !world.isClear(up(aid, 0.04)) || nearestReachable([aid.x, aid.y, aid.z]) > 0.4 || roomAt(data, aid)?.id !== id ||
+        !world.isOpen(up(aid, 1), up(place, 1)) || !world.isOpen(up(aid, 1.5), front) ||
+        Math.hypot(aid.x - place.x, aid.z - place.z) < 0.75 || screenAt(SCREENS, aid) !== screen || screenAt(SCREENS, place) !== screen;
+    });
     expect(bad.map(({ id }) => id)).toEqual([]);
   });
 

@@ -4,7 +4,7 @@ import { write } from "./SearchPrompt";
 
 /** Where a noise came from or a way out is, as the screen shows it. */
 export interface AlarmState {
-  kind: "box" | "rack" | "closet" | "exit";
+  kind: "box" | "rack" | "closet" | "exit" | "card" | "screen";
   /** On the screen, in pixels. */
   x: number;
   y: number;
@@ -25,7 +25,8 @@ export interface AlarmsHandle {
 
 /**
  * What the ghost gets to see when the lid of a box slips out of somebody's hands, sparks fly out of a server, or a closet creaks: that
- * they did, and where. In the finale, survivors see the ways out in the same way.
+ * they did, and where. In the finale, survivors see the ways out in the same way, and
+ * everybody sees the cards of those who have died like that, see `CardMarks`.
  */
 export function BoxAlarms({ ref }: { ref: Ref<AlarmsHandle> }) {
   const root = useRef<HTMLDivElement>(null);
@@ -71,6 +72,8 @@ export function BoxAlarms({ ref }: { ref: Ref<AlarmsHandle> }) {
               <path className="alarm-rack" fillRule="evenodd" d="M-12 -17H12V-7H-12ZM-12 -5H12V5H-12ZM-12 7H12V17H-12ZM-8 -14V-10H-4V-14ZM-8 -2V2H-4V-2ZM-8 10V14H-4V10Z" />
               <path className="alarm-closet" fillRule="evenodd" d="M-12 -17H12V17H-12ZM-0.9 -14.4V14.4H0.9V-14.4ZM-9.2 -11.4V-9.2H-3.6V-11.4ZM-9.2 -7.2V-5H-3.6V-7.2ZM3.6 -11.4V-9.2H9.2V-11.4ZM3.6 -7.2V-5H9.2V-7.2ZM3.4 0V4.4H5.2V0Z" />
               <path className="alarm-exit" fillRule="evenodd" d="M-15 -16H5V-9H1V-12H-11V12H1V9H5V16H-15ZM4 -7 16 0 4 7V2.6H-6V-2.6H4Z" />
+              <path className="alarm-card" fillRule="evenodd" d="M-17 -11H17V11H-17ZM-13 -7V7H-4V-7ZM0 -6V-3H13V-6ZM0 -1V1.4H13V-1ZM0 4V6.4H8V4ZM-8.5 -5A2.4 2.4 0 1 1 -8.5 -0.2A2.4 2.4 0 1 1 -8.5 -5ZM-12 6C-12 2.6 -5 2.6 -5 6Z" />
+              <path className="alarm-screen" fillRule="evenodd" d="M-17 -13H17V9H-17ZM-14 -10V6H14V-10ZM-6 11H6V14H-6ZM0 -8 6 -1.5H2V4H-2V-1.5H-6Z" />
               <path className="alarm-arrow" d="M0 -48 9 -34H-9Z" />
             </svg>
             <p className="alarm-place" />

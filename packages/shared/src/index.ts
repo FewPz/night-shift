@@ -8,6 +8,7 @@ export * from "./items";
 export * from "./look";
 export * from "./perks";
 export * from "./player-name";
+export * from "./recovery";
 export * from "./repair";
 export * from "./role";
 export * from "./room-code";

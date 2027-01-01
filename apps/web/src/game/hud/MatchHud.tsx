@@ -5,6 +5,7 @@ import frame from "../../assets/hud/frame.webp";
 import { PERK_TEXT } from "../../lib/perk-text";
 import { behindThai } from "../../lib/thing-text";
 import { isOut, type MatchSession, type RosterEntry } from "../match/match-session";
+import { HeldCard, Hopes } from "./CardHud";
 import { GhostTricks } from "./GhostTricks";
 import { Held, ThingPicture } from "./Held";
 import { Hunt } from "./Hunt";
@@ -38,7 +39,7 @@ export function MatchHud({ session, faces }: { session: MatchSession; faces: Rea
           {self.role === "ghost" && self.health > 0 && <GhostTricks session={session} blocked={self.blocked} wipes={self.wipes} />}
           {self.role === "survivor" && isIn && (
             <>
-              <Held item={self.item} left={self.left} rest={self.rest} />
+              {self.card ? <HeldCard session={session} owner={roster.find(({ id }) => id === self.card)} /> : <Held item={self.item} left={self.left} rest={self.rest} />}
               <Parts of={self} />
             </>
           )}
@@ -155,13 +156,13 @@ function Team({ roster, faces }: { roster: readonly RosterEntry[]; faces: Readon
   return (
     <ul className="hud-team">
       {roster.filter(({ role, isSelf }) => role === "survivor" && !isSelf).map((player) => {
-        const { id, name, health, life, connected, signal, hidden } = player;
+        const { id, name, health, life, connected, signal, hidden, hasCard } = player;
         const lost = 1 - health / FULL_HEALTH.survivor;
         return (
           <li key={id} data-life={life}>
             <Portrait role="survivor" face={faces.get(id)!} lost={isGhost ? bloodOf(lost) : lost} signal={signal} />
             {!isGhost && <span>{name}</span>}
-            <small>{!connected ? "หลุด" : hidden && !isGhost ? "ซ่อนอยู่" : LIFE_TEXT[life]}</small>
+            <small>{!connected ? "หลุด" : hidden && !isGhost ? "ซ่อนอยู่" : hasCard && !isGhost ? "รอกู้คืน" : LIFE_TEXT[life]}</small>
             {!isGhost && <Parts of={player} />}
           </li>
         );
@@ -174,6 +175,8 @@ function Team({ roster, faces }: { roster: readonly RosterEntry[]; faces: Readon
 function Fallen({ session, self, roster }: { session: MatchSession; self: RosterEntry; roster: readonly RosterEntry[] }) {
   const ghost = roster.find(({ helping }) => helping === self.id && self.id === session.victim);
   if (ghost) return <Message>{self.life === "dead" ? "คุณตายแล้ว" : ghost.kills ? "เวรดึกกำลังสังหารคุณ" : "เวรดึกจับคุณไว้"}</Message>;
+  if (self.life === "dead" && self.hasCard) return <Hopes session={session} self={self} roster={roster} />;
+  if (self.doing === "returns") return <Message>เพื่อนกู้คืนคุณกลับมาแล้ว</Message>;
   if (isOut(self.life)) {
     const seen = roster.find(({ id }) => id === session.watched);
     if (!seen || seen.isSelf) return <Message>คุณกำลังดูอยู่ รอเกมถัดไป</Message>;

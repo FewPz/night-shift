@@ -101,6 +101,18 @@ export class Puppet {
     for (const mesh of this.meshes) mesh.castShadow = value < 0.55;
   }
 
+  /** How much of it has fallen apart into pixels, from 0 to 1. */
+  set pixels(value: number) {
+    this.uniforms.pixels.value = value;
+    for (const mesh of this.meshes) mesh.castShadow = value < 0.5;
+  }
+
+  /** Nothing of it is drawn behind a plane that looks this way through a place in the world, or everything again. */
+  cutBehind(facing?: Vector3, at?: Vector3): void {
+    if (facing && at) this.uniforms.picture.value.set(facing.x, facing.y, facing.z, facing.dot(at));
+    else this.uniforms.picture.value.set(0, 0, 0, -1);
+  }
+
   /** Whether it can be seen. Lamps on its bones stay in the scene all the same. */
   set shown(value: boolean) {
     for (const mesh of this.meshes) mesh.visible = value;

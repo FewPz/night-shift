@@ -130,10 +130,10 @@ function MatchView({ session, onStep }: { session: MatchSession; onStep: OnStep 
     onStep("there");
   }, [onStep]);
   const [prompt, ring] = [useRef<PromptHandle>(null), useRef<RingHandle>(null)];
-  const [bar, alarms] = [useRef<BarHandle>(null), useRef<AlarmsHandle>(null)];
+  const [bar, alarms, marks] = [useRef<BarHandle>(null), useRef<AlarmsHandle>(null), useRef<AlarmsHandle>(null)];
   const [hint, card, names] = [useRef<ActionHandle>(null), useRef<CardHandle>(null), useRef<NamesHandle>(null)];
   const [choice, label] = [useRef<ChoiceHandle>(null), useRef<LabelHandle>(null)];
-  const [page] = useState({ prompt, ring, bar, alarms, hint, choice, label, card, names });
+  const [page] = useState({ prompt, ring, bar, alarms, marks, hint, choice, label, card, names });
   const surface = useRef<HTMLCanvasElement>(null);
   const play = useCallback(() => surface.current && void catchMouse(surface.current).catch(() => {}), []);
 
@@ -172,6 +172,7 @@ function MatchView({ session, onStep }: { session: MatchSession; onStep: OnStep 
       <OpeningBar ref={bar} />
       <CommandCard ref={card} />
       <BoxAlarms ref={alarms} />
+      <div className="card-marks"><BoxAlarms ref={marks} /></div>
       <ThingLabel ref={label} />
       <ActionHint ref={hint} />
       <Choice ref={choice} />

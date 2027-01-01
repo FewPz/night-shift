@@ -1,6 +1,5 @@
-import type { MatchRecord } from "@night-shift/shared";
+import { type MatchRecord, SCORES } from "@night-shift/shared";
 import { and, count, desc, eq, inArray, lte, ne, or, type SQL, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../db/client";
 import { matches, matchPlayers, players } from "../db/schema";
 
@@ -36,12 +35,6 @@ export async function statisticsOf(db: Database, playerId: string) {
   const [asSurvivor, asGhost] = [eq(matchPlayers.role, "survivor"), eq(matchPlayers.role, "ghost")];
   const matchesWhere = (...conditions: SQL[]) =>
     sql`count(*) filter (where ${and(...conditions)})`.mapWith(Number);
-  const victim = alias(matchPlayers, "victim");
-  const victims = db
-    .select({ count: count() })
-    .from(victim)
-    .where(and(eq(victim.matchId, matchPlayers.matchId), eq(victim.role, "survivor"), eq(victim.life, "dead")));
-
   const [statistics] = await db
     .select({
       matches: count(),
@@ -56,7 +49,8 @@ export async function statisticsOf(db: Database, playerId: string) {
       },
       asGhost: {
         matches: matchesWhere(asGhost),
-        victims: sql`coalesce(sum((${victims})) filter (where ${asGhost}), 0)`.mapWith(Number),
+        // Its score tells of all of them. Whoever was brought back lives at the end.
+        victims: sql`coalesce(sum(${matchPlayers.score}) filter (where ${asGhost}), 0) / ${SCORES.kill}`.mapWith(Number),
       },
     })
     .from(matchPlayers)

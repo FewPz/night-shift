@@ -59,9 +59,9 @@ export const NOODLES = { health: 50 } as const;
 /** Breath for running, from 0 to 1, and seconds for which somebody runs faster. */
 export const COFFEE = { stamina: 0.8, hastens: 2 } as const;
 
-/** What somebody stands still for: they eat, tie a cable to the posts of a gate or light a fire there, push a way out of the building open, get into a closet or out of it, open one as the ghost, or get into a lift or out of it. */
-export type Doing = "" | "eats" | "ties" | "lights" | "escapes" | "hides" | "leaves" | "opens" | "boards" | "alights";
-export const DOING_MS: Readonly<Record<Exclude<Doing, "">, number>> = { eats: 3000, ties: 3000, lights: 1000, escapes: 3000, hides: 1000, leaves: 700, opens: 1200, boards: 1200, alights: 1000 };
+/** What somebody stands still for: they eat, tie a cable to the posts of a gate or light a fire there, push a way out of the building open, get into a closet or out of it, open one as the ghost, get into a lift or out of it, bring a friend back at a screen, or come out of one like that. */
+export type Doing = "" | "eats" | "ties" | "lights" | "escapes" | "hides" | "leaves" | "opens" | "boards" | "alights" | "recovers" | "returns";
+export const DOING_MS: Readonly<Record<Exclude<Doing, "">, number>> = { eats: 3000, ties: 3000, lights: 1000, escapes: 3000, hides: 1000, leaves: 700, opens: 1200, boards: 1200, alights: 1000, recovers: 8000, returns: 3200 };
 
 /** With none, one, two or three servers running, the ghost only takes so much of a damage. */
 export const DAMAGE_SHARE = [0.01, 0.1, 0.5, 1] as const;

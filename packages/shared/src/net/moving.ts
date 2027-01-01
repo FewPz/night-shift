@@ -1,5 +1,6 @@
 import { type Fire, isBehindFire, isOfUse, isWeapon } from "../items";
 import { isAtGate } from "../map/gates";
+import { isAtScreen, type Screen } from "../map/screens";
 import { FINALE_GAIT, GHOST_GAIT, type Gait, LUNGS_GAIT, type MovementWorld, SURVIVOR_GAIT, type Vec3 } from "../movement";
 import { type Part, RACKS_NEEDED } from "../repair";
 import type { MatchState, PlayerState, RackState } from "./schema";
@@ -27,9 +28,9 @@ export const isOpenTo = ({ fires }: MatchState, world: Pick<MovementWorld, "isOp
   !(from.role === "ghost" && [...fires.values()].some((fire) => isBehindFire(fire, from, at))) &&
   world.isOpen({ x: from.x, y: from.y + SHOULDER, z: from.z }, { x: at.x, y: at.y + CHEST, z: at.z });
 
-/** Whether somebody can use what they carry. After a blow their arm has to rest, whatever they carry by then. */
+/** Whether somebody can use what they carry. After a blow their arm has to rest, whatever they carry by then. Whoever holds a card has no hand for it. */
 export const canUse = (state: MatchState, player: PlayerState): boolean =>
-  player.role === "survivor" && player.item !== "" && !isHeld(state, player) && !isBusy(player) && player.stun === 0 && isOfUse(player.item, player.health) &&
+  player.role === "survivor" && player.item !== "" && player.card === "" && !isHeld(state, player) && !isBusy(player) && player.stun === 0 && isOfUse(player.item, player.health) &&
   (player.rest === 0 || !isWeapon(player.item));
 
 /** Everybody who pushes a player aside. Those who lie on the floor, are under it or in a closet neither push nor are pushed, and nobody is pushed away from what they work on. */
@@ -48,6 +49,13 @@ export const isClosetFree = ({ players }: MatchState, closetId: string): boolean
 /** Whether nothing is up at a gate, and nobody else is about to put something up there than whoever asks. */
 export const isGateFree = ({ players, traps, fires }: MatchState, gate: Vec3 & { id: string }, asks: string): boolean =>
   !traps.has(gate.id) && !fires.has(gate.id) && ![...players].some(([id, other]) => id !== asks && (other.doing === "ties" || other.doing === "lights") && isAtGate(gate, other));
+
+/** The session id of whoever carries the card of somebody, or nothing. */
+export const carrierOf = ({ players }: MatchState, ownerId: string): string => [...players].find(([, { card }]) => card === ownerId)?.[0] ?? "";
+
+/** Whether nobody else than whoever asks brings a friend back at a screen. */
+export const isScreenFree = ({ players }: MatchState, screen: Screen, asks: string): boolean =>
+  ![...players].some(([id, other]) => id !== asks && other.doing === "recovers" && isAtScreen(screen, other));
 
 /** Whether nobody else has this place at a rack, see `placesAtRack`, than whoever asks. Parts only go in from the first one. */
 export const isPlaceFree = ({ players, racks }: MatchState, rackId: string, place: number, asks: string): boolean =>

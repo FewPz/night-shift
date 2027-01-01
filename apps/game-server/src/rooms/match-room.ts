@@ -39,6 +39,7 @@ import {
 import { type AuthContext, type Client, type Delayed, Room, ServerError } from "colyseus";
 import type { SendMatch } from "../api";
 import type { JoinGrant, JoinTokenVerifier } from "../auth/join-token";
+import { Cards } from "./cards";
 import { Closets } from "./closets";
 import { Doings } from "./doings";
 import { Fights } from "./fights";
@@ -97,7 +98,13 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       [ClientMessage.StopSearch]: (client: Client, jammed: unknown) =>
         this.searches.quit(client.sessionId, jammed === true, performance.now()),
       [ClientMessage.Take]: (client: Client, id: unknown) => this.things.take(client.sessionId, id, performance.now()),
-      [ClientMessage.Drop]: (client: Client) => this.things.layDown(client.sessionId),
+      [ClientMessage.TakeCard]: (client: Client, ownerId: unknown) => this.cards.take(client.sessionId, ownerId),
+      // They have just walked up to the screen.
+      [ClientMessage.Recover]: (client: Client) =>
+        this.inTurn(client.sessionId, () => !this.fights.isBeaten && this.cards.recover(client.sessionId, performance.now())),
+      [ClientMessage.Drop]: (client: Client) => {
+        if (!this.cards.layDown(client.sessionId)) this.things.layDown(client.sessionId);
+      },
       [ClientMessage.Use]: (client: Client, wish: unknown) => {
         const { sessionId } = client;
         const { item = "" } = this.state.players.get(sessionId) ?? {};
@@ -109,10 +116,10 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       [ClientMessage.Escape]: (client: Client) => this.escape(client.sessionId),
       [ClientMessage.UseCloset]: (client: Client, id: unknown) => this.closets.use(client.sessionId, id, performance.now()),
       [ClientMessage.StopDoing]: (client: Client) => {
-        // Whoever comes out of a closet or a lift is out when they are out.
+        // Whoever comes out of a closet, a lift or a screen is out when they are out.
         const { sessionId } = client;
         const { doing } = this.state.players.get(sessionId) ?? {};
-        if (!this.closets.leave(sessionId, performance.now()) && doing !== "leaves" && doing !== "alights") this.stopDoing(sessionId);
+        if (!this.closets.leave(sessionId, performance.now()) && doing !== "leaves" && doing !== "alights" && doing !== "returns") this.stopDoing(sessionId);
       },
       [ClientMessage.Repair]: (client: Client, wish: unknown) =>
         this.repairs.begin(client.sessionId, wish, performance.now()),
@@ -163,10 +170,12 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
         this.searches.stop(sessionId);
         this.repairs.stop(sessionId);
         this.stopDoing(sessionId);
+        if (this.state.players.get(sessionId)?.health === 0) this.cards.drop(sessionId);
       },
       bury: (sessionId) => {
         this.lastDead = this.state.players.get(sessionId)?.look;
         this.things.drop(sessionId);
+        this.cards.leave(sessionId);
       },
     });
     private readonly items = new Items(this.state, {
@@ -178,12 +187,19 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
     private readonly doings = new Doings(this.state, (sessionId, what) => {
       if (what === "eats") return this.items.feed(sessionId);
       if (what === "ties" || what === "lights") return this.items.putUp(sessionId, what === "ties" ? "trap" : "firewall", performance.now());
-      if (what === "boards" || what === "alights") return;
+      if (what === "boards" || what === "alights" || what === "returns") return;
+      if (what === "recovers") return this.cards.recovered(sessionId, performance.now());
       if (what !== "escapes") return this.closets.done(sessionId, what, performance.now());
       const player = this.state.players.get(sessionId)!;
       player.life = "escaped";
       this.lastOut = player.look;
       this.things.drop(sessionId);
+      this.cards.drop(sessionId);
+    });
+    private readonly cards = new Cards(this.state, {
+      begin: (sessionId, what, now) => this.doings.begin(sessionId, what, now),
+      tell: (screenId) => this.broadcast(ServerMessage.RecoveryBegun, screenId),
+      isOpen: (from, to) => this.movement.isOpen(from, to),
     });
     private readonly closets = new Closets(this.state, {
       begin: (sessionId, what, now) => this.doings.begin(sessionId, what, now),
@@ -287,6 +303,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       this.letGo(client.sessionId);
       this.fights.forget(client.sessionId);
       this.things.drop(client.sessionId);
+      this.cards.forget(client.sessionId);
       this.seats.delete(client.sessionId);
       // Nobody can be saved who is not there any more.
       const player = this.cast.get(client.sessionId);
@@ -353,6 +370,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       this.repairs.update(now);
       this.tricks.update(now);
       this.things.update(now);
+      this.cards.update(now);
       this.doings.update(now);
       this.closets.update(now);
       if (this.state.waysOut.size === 0 && isFinale(this.state)) for (const id of drawWaysOut()) this.state.waysOut.set(id, true);
@@ -440,8 +458,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
     /** Everybody is back in the line-up, until the next match. */
     private end(end: MatchEnd) {
       this.opening?.clear();
-      const all = [...this.cast.values()];
-      const players = [...this.cast].map(([id, player]) => ({ id, name: player.name, role: player.role, life: player.life, score: scoreOf(player, end, all) }));
+      const all = [...this.cast].map(([id, { role, life }]) => ({ role, life, returned: this.cards.hasReturned(id) }));
+      const players = [...this.cast].map(([id, player], i) => ({ id, name: player.name, role: player.role, life: player.life, score: scoreOf(all[i]!, end, all) }));
       this.cast.clear();
       this.state.phase = "waiting";
       this.settle();
@@ -463,6 +481,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       this.closets.reset();
       this.state.waysOut.clear();
       this.things.reset();
+      this.cards.reset();
       this.items.reset();
       this.tricks.reset();
       this.fights.reset();

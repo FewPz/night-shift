@@ -1,4 +1,4 @@
-import { Color, DoubleSide, type IUniform, MeshStandardMaterial, Vector3 } from "three";
+import { Color, DoubleSide, type IUniform, MeshStandardMaterial, Vector3, Vector4 } from "three";
 import { AIR_GLSL } from "../building/air";
 import { MIST_GLSL, throughMist } from "../building/mist";
 import { type LayerName, LAYERS, layerIndex } from "../building/finishes";
@@ -44,6 +44,9 @@ const WEAVES: Record<MaterialName, Weave> = {
 /** How high the fire climbs that burns somebody on their knees, in metres. */
 const BURNS_TO = 1.4;
 
+/** Half as large as the pixels are that somebody falls apart into, in metres. */
+const PIXEL = 0.016;
+
 /** Lower than anything in the building. */
 export const LOWEST = -1000;
 
@@ -61,6 +64,10 @@ export interface FigureUniforms {
   wounds: IUniform<number>;
   /** How much of it has burnt to ashes, from the floor up, from 0 to 1. */
   burnt: IUniform<number>;
+  /** How much of it has fallen apart into pixels, from 0 to 1. */
+  pixels: IUniform<number>;
+  /** Which way a plane looks behind which nothing is drawn, and how far it is from the middle of the world. */
+  picture: IUniform<Vector4>;
 }
 export const figureUniforms = (): FigureUniforms => ({
   around: { value: Array.from({ length: SIDES }, () => new Color(0, 0, 0)) },
@@ -71,6 +78,8 @@ export const figureUniforms = (): FigureUniforms => ({
   lowest: { value: LOWEST },
   wounds: { value: 0 },
   burnt: { value: 0 },
+  pixels: { value: 0 },
+  picture: { value: new Vector4(0, 0, 0, -1) },
 });
 
 const VERTEX_PARS = /* glsl */ `
@@ -115,6 +124,10 @@ uniform float glow;
 uniform float lowest;
 uniform float wounds;
 uniform float burnt;
+uniform float pixels;
+uniform vec4 picture;
+// The same for the edge of what falls apart.
+float shines = 0.0;
 // How near a place is to the edge of the fire, from 0 to 1.
 float glows = 0.0;
 varying vec2 vSpot;
@@ -187,6 +200,12 @@ float unburnt(vec3 at, float high) {
   return high * 0.62 + holes * 0.5 - burnt * (0.85 + 0.35 * burnt);
 }
 
+/** How long a place still stays that falls apart into pixels, where it goes at 0. The head goes first. */
+float unbroken(vec3 at, float low) {
+  vec3 cell = floor(at / ${(PIXEL * 2).toFixed(3)});
+  return low * 0.45 + 0.55 * speck(cell.xy + cell.z * 17.0) - pixels * 1.06;
+}
+
 /** Scratches and worn edges show the metal, which is grey and bright. Paint, rust and blood are not. */
 float bare(vec3 color, float darkest) {
   float most = max(color.r, max(color.g, color.b));
@@ -205,7 +224,7 @@ vec3 strandShine(vec3 light, vec3 viewer, vec3 color) {
 `;
 
 const SAMPLE = /* glsl */ `
-if (vAt.y < lowest) discard;
+if (vAt.y < lowest || dot(vAt, picture.xyz) < picture.w) discard;
 int kind = vMaterial;
 vec4 painted = texture2D(figureColor, vSpot);
 vec4 leaning = texture2D(figureSlope, vSpot);
@@ -244,6 +263,11 @@ if (burnt > 0.0) {
   // It is black before it glows, and glows before it is gone.
   surface *= smoothstep(0.02, 0.22, left);
   glows = 1.0 - smoothstep(0.0, 0.035, left);
+}
+if (pixels > 0.0) {
+  float left = unbroken(vRest, 1.0 - clamp(vRest.y / 1.8, 0.0, 1.0));
+  if (left < 0.0) discard;
+  shines = 1.0 - smoothstep(0.0, 0.14, left);
 }
 diffuseColor.rgb = surface;
 `;
@@ -351,7 +375,7 @@ export function figureMaterials(figure: Figure, building: BuildingUniforms, own:
         .replace("#include <map_fragment>", SAMPLE)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(rough, 0.05, 1.0);")
         .replace("#include <metalnessmap_fragment>", "float metalnessFactor = kind == METAL ? 1.0 : kind == STEEL ? bare(painted.rgb, 0.05) : kind == COAT ? bare(painted.rgb, 0.3) : 0.0;")
-        .replace("#include <emissivemap_fragment>", "if (kind == GLOW) totalEmissiveRadiance += painted.rgb * glow;\ntotalEmissiveRadiance += vec3(2.6, 0.62, 0.09) * glows * glows;")
+        .replace("#include <emissivemap_fragment>", "if (kind == GLOW) totalEmissiveRadiance += painted.rgb * glow;\ntotalEmissiveRadiance += vec3(2.6, 0.62, 0.09) * glows * glows + vec3(0.18, 1.1, 1.5) * shines;")
         .replace("#include <normal_fragment_maps>", NORMAL)
         .replace("#include <lights_fragment_maps>", LIGHT)
         .replace("#include <opaque_fragment>", throughMist("feet", "0.35"))
