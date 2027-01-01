@@ -7,7 +7,7 @@ interface QuestionProps {
   title: string;
   yes: string;
   no: string;
-  /** What is lost with a yes cannot be brought back. The no is the answer that is nearest then. */
+  /** Something is lost with a yes, so its stamp is red. */
   isGrave?: boolean;
   /** Throw to keep the question open and show the error. */
   onYes: () => Promise<void>;
@@ -15,7 +15,7 @@ interface QuestionProps {
   children: ReactNode;
 }
 
-/** A question on paper that has to be answered before anything else. */
+/** A question on paper that has to be answered before anything else. The no comes first, and has the focus at the beginning. */
 export function Question({ title, yes, no, isGrave, onYes, onNo, children }: QuestionProps) {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -55,10 +55,10 @@ export function Question({ title, yes, no, isGrave, onYes, onNo, children }: Que
         </p>
       )}
       <div className="form-actions">
-        <button type="button" disabled={busy} onClick={onNo} autoFocus={isGrave} className="form-cancel">
+        <button type="button" disabled={busy} onClick={onNo} className="form-cancel">
           {no}
         </button>
-        <button type="button" disabled={busy} onClick={agree} autoFocus={!isGrave} className={`stamp ${isGrave ? "stamp-grave" : ""}`}>
+        <button type="button" disabled={busy} onClick={agree} className={`stamp ${isGrave ? "stamp-grave" : ""}`}>
           <span className="stamp-ink">{yes}</span>
         </button>
       </div>

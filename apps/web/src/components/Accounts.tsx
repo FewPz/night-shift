@@ -43,7 +43,8 @@ export function Accounts({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<Account | undefined>(known);
   const [news, setNews] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [apart, setApart] = useState<string | null>(null);
+  // Whoever is known here already would be asked for a moment before an effect could tell that they have answered.
+  const [apart, setApart] = useState(() => (known ? loadApart() : null));
   /** Counts who this browser has been. The pages begin anew for everybody. */
   const [turn, setTurn] = useState(0);
 
