@@ -66,6 +66,8 @@ export class Opening implements Workable {
   /** How far it is open, from 0 to 1, and whether somebody works on it right now. */
   worked = 0;
   held = false;
+  /** How many times faster than usual that is. */
+  pace = 1;
   /** What is in it for whoever opens it, if they have room for that. */
   found: ThingKind | undefined;
   /** Where its dust goes. */
@@ -160,7 +162,7 @@ export class Opening implements Workable {
     this.wasOpen = open;
     this.on = held ? this.on + delta : 0;
     this.slipped += delta;
-    const [goal, next] = [this.worked * long, this.clock + delta];
+    const [goal, next] = [this.worked * long, this.clock + delta * (open ? 1 : this.pace)];
     if (open) this.clock = Math.min(Math.max(next, long), long + AFTER);
     else if (!held || Math.abs(goal - next) > ASTRAY) this.clock = goal;
     else this.clock = Math.min(next + (goal - next) * (1 - Math.exp(-CATCHES_UP * delta)), long - 0.01);

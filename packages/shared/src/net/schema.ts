@@ -2,6 +2,7 @@ import { type SchemaType, schema, t } from "@colyseus/schema";
 import type { Life } from "../fight";
 import type { Doing, Item } from "../items";
 import type { Look } from "../look";
+import type { Chosen } from "../perks";
 import type { Part, RackNeed } from "../repair";
 import type { Role } from "../role";
 
@@ -15,6 +16,8 @@ export const PlayerState = schema(
     name: t.string(),
     role: t.string<Role>().default("survivor"),
     look: t.string<Look>().default("trousers"),
+    /** What they are good at as a survivor. It stays the same during a match. */
+    perk: t.string<Chosen>().default(""),
     connected: t.boolean().default(true),
     /** For the next match. */
     ready: t.boolean().default(false),

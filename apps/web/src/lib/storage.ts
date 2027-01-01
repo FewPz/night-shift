@@ -1,7 +1,8 @@
-import { isLook, isRole, type Look, type Role } from "@night-shift/shared";
+import { isLook, isPerk, isRole, type Look, type Perk, type Role } from "@night-shift/shared";
 
 const ROLE_KEY = "night-shift:preferred-role";
 const LOOK_KEY = "night-shift:look";
+const PERK_KEY = "night-shift:perk";
 const SHARPNESS_KEY = "night-shift:sharpness";
 const EASY_KEY = "night-shift:easy";
 const reconnectKey = (code: string) => `night-shift:reconnect:${code}`;
@@ -37,6 +38,14 @@ export function loadLook(): Look {
 }
 
 export const saveLook = (look: Look) => write(LOOK_KEY, look);
+
+/** What somebody has chosen the last time. Nobody goes without one. */
+export function loadPerk(): Perk {
+  const perk = read(PERK_KEY);
+  return isPerk(perk) ? perk : "hands";
+}
+
+export const savePerk = (perk: Perk) => write(PERK_KEY, perk);
 
 /** The share of the full resolution that this computer could keep up with the last time. */
 export function loadSharpness(): number {

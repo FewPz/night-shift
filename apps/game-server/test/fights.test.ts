@@ -1,4 +1,4 @@
-import { ATTACK, BLEED_OUT_MS, CABLES, FULL_HEALTH, GHOST_FALLS_MS, GRIP, KILL, LAST_BREATH_MS, MOST_ATTACK_DELAY_MS, REVIVE, SIGHT, STUN_REST_MS, WEAPONS } from "@night-shift/shared";
+import { ATTACK, BLEED_OUT_MS, CABLES, FULL_HEALTH, GHOST_FALLS_MS, GRIP, KILL, LAST_BREATH_MS, MOST_ATTACK_DELAY_MS, PERK, REVIVE, SIGHT, STUN_REST_MS, WEAPONS } from "@night-shift/shared";
 import { throwSpeed } from "@night-shift/shared/movement";
 import { FireState, MatchState, PlayerState, RackState } from "@night-shift/shared/net";
 import { beforeEach, describe, expect, test } from "vitest";
@@ -373,6 +373,19 @@ describe("somebody without health", () => {
     expect(near.life).toBe("down");
     pass(REVIVE.ms / 2 + 40);
     expect([near.life, near.health, near.helped, helper.helping]).toEqual(["up", REVIVE.health, 0, ""]);
+  });
+
+  test("gets up sooner and with more health when somebody helps who knows first aid", () => {
+    add("helper", { x: 1, z: -1.5, perk: "aid" });
+    // What they are good at themselves does not matter.
+    near.perk = "admin";
+    strikeDown();
+    fights.help("helper", "near");
+    pass(PERK.aid.ms / 2);
+    expect(Math.abs(near.helped - 50)).toBeLessThan(5);
+    expect(near.life).toBe("down");
+    pass(PERK.aid.ms / 2 + 40);
+    expect([near.life, near.health]).toEqual(["up", PERK.aid.health]);
   });
 
   test("does not bleed while somebody helps, and goes on when they stop", () => {

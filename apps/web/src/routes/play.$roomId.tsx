@@ -30,7 +30,7 @@ import { type CardHandle, CommandCard } from "../game/racks/CommandCard";
 import { FOV } from "../game/scene/camera";
 import { MatchScene, type NamesHandle } from "../game/scene/MatchScene";
 import { errorText } from "../lib/error-text";
-import { loadLook, loadPreferredRole } from "../lib/storage";
+import { loadLook, loadPerk, loadPreferredRole } from "../lib/storage";
 import { usePlayer } from "../lib/use-player";
 
 export const Route = createFileRoute("/play/$roomId")({
@@ -78,6 +78,7 @@ function Match({ code, onStep }: { code: string; onStep: OnStep }) {
         const room = await connectToMatch(code, {
           preferredRole: loadPreferredRole(),
           look: loadLook(),
+          perk: loadPerk(),
         });
         joined = await MatchSession.create(code, room);
         if (active) setSession(joined);

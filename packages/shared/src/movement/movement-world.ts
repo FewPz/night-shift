@@ -1,5 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { type Fire, FIREWALL } from "../items";
+import { PERK } from "../perks";
 import type { RoomLayout, Vec3 } from "./layout";
 
 export const PLAYER_RADIUS = 0.35;
@@ -16,8 +17,8 @@ export interface Gait {
   run: number;
   /** Runs whenever it moves, without being asked to. It only walks while something slows it down. */
   alwaysRuns: boolean;
-  /** Runs only for as long as the breath lasts. */
-  tires: boolean;
+  /** Seconds that they can run at a stretch. Whoever never tires has all the time in the world. */
+  breath: number;
   /** Gets faster the longer it sees somebody, see `SEEK`. */
   seeks: boolean;
   /** Locked doors do not stop them. */
@@ -25,9 +26,13 @@ export interface Gait {
   /** Can crouch, and crawls through holes that way. */
   crouches: boolean;
 }
-export const SURVIVOR_GAIT: Gait = { walk: WALK_SPEED, run: RUN_SPEED, alwaysRuns: false, tires: true, seeks: false, passesDoors: false, crouches: true };
+/** Seconds that somebody can run at a stretch, and that they need to get their breath back. */
+export const [RUN_SECONDS, REST_SECONDS] = [8, 5.3];
+export const SURVIVOR_GAIT: Gait = { walk: WALK_SPEED, run: RUN_SPEED, alwaysRuns: false, breath: RUN_SECONDS, seeks: false, passesDoors: false, crouches: true };
+/** With `lungs`, see `PERK`. They get their breath back in the same time. */
+export const LUNGS_GAIT: Gait = { ...SURVIVOR_GAIT, breath: PERK.lungs.runs };
 /** Whoever runs gets away from it, until they are out of breath or it has all of its blood seek. */
-export const GHOST_GAIT: Gait = { walk: 3.5, run: 4.5, alwaysRuns: true, tires: false, seeks: true, passesDoors: true, crouches: false };
+export const GHOST_GAIT: Gait = { walk: 3.5, run: 4.5, alwaysRuns: true, breath: Number.POSITIVE_INFINITY, seeks: true, passesDoors: true, crouches: false };
 /** The same ghost once enough servers run again. */
 export const FINALE_GAIT: Gait = { ...GHOST_GAIT, walk: GHOST_GAIT.walk * 1.1, run: GHOST_GAIT.run * 1.1 };
 /** How much faster somebody runs who has just had a coffee. */
@@ -43,8 +48,6 @@ export const seekSteps = (seek: number): number => Math.floor(seek * SEEK.steps 
 /** How much faster so much blood seek makes the ghost, in metres a second. */
 export const seekSpeed = (seek: number): number => seekSteps(seek) * SEEK.faster;
 
-/** Seconds that somebody can run at a stretch, and that they need to get their breath back. */
-export const [RUN_SECONDS, REST_SECONDS] = [8, 5.3];
 /** While the ghost sees them, they need so many times longer to get it back. */
 export const CHASED_REST = 3;
 /** Whoever has run out of breath cannot run at all for so many seconds. */
@@ -331,8 +334,8 @@ function chooseSpeed(state: MoveState, command: MoveCommand, wants: boolean, dt:
   state.stun = Math.max(0, state.stun - dt);
   state.haste = Math.max(0, state.haste - dt);
   const runs = (command.run || gait.alwaysRuns) && !state.crouched && wants && state.slow === 0 && state.stun === 0;
-  if (runs && gait.tires) {
-    state.stamina = Math.max(0, state.stamina - dt / RUN_SECONDS);
+  if (runs && gait.breath < Number.POSITIVE_INFINITY) {
+    state.stamina = Math.max(0, state.stamina - dt / gait.breath);
     if (state.stamina === 0) state.slow = BREATHLESS_SECONDS;
   } else state.stamina = Math.min(1, state.stamina + dt / (state.chased ? REST_SECONDS * CHASED_REST : REST_SECONDS));
   changeSeek(state, dt, gait);

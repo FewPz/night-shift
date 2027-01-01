@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { SERVER_TICK_RATE } from "../src";
+import { PERK, SERVER_TICK_RATE } from "../src";
 import {
   EMPTY_ROOM,
   BREATHLESS_SECONDS,
@@ -9,6 +9,7 @@ import {
   type Gait,
   GHOST_GAIT,
   HASTE,
+  LUNGS_GAIT,
   type MoveCommand,
   type MoveState,
   MovementWorld,
@@ -129,7 +130,7 @@ describe("MovementWorld", () => {
         };
       }
       const before = { ...state };
-      world.step(state, command, dt, [], { ...SURVIVOR_GAIT, tires: false });
+      world.step(state, command, dt, [], { ...SURVIVOR_GAIT, breath: Infinity });
       const nearWall = Math.max(Math.abs(before.x), Math.abs(before.z)) > 11;
       const moved = Math.hypot(state.x - before.x, state.z - before.z);
       // The first steps after a turn are spent changing direction.
@@ -184,6 +185,21 @@ describe("MovementWorld", () => {
     expect(tired.vz).toBeCloseTo(WALK_SPEED, 2);
     expect(at(BREATHLESS_SECONDS, tired).vz).toBeGreaterThan(WALK_SPEED + 0.5);
     expect(simulate(idle, 10, tired).stamina).toBe(1);
+  });
+
+  test("whoever has lungs of iron runs for longer, and gets as tired in the end", () => {
+    const seconds = (gait: Gait) => {
+      const state = simulate(idle, 0.1);
+      let steps = 0;
+      for (; state.slow === 0 && steps < 60 / dt; steps++) {
+        state.z = 0;
+        world.step(state, { moveX: 0, moveZ: 127, run: true }, dt, [], gait);
+      }
+      expect([state.stamina, state.slow]).toEqual([0, BREATHLESS_SECONDS]);
+      return steps * dt;
+    };
+    expect(seconds(SURVIVOR_GAIT)).toBeCloseTo(RUN_SECONDS, 0);
+    expect(seconds(LUNGS_GAIT)).toBeCloseTo(PERK.lungs.runs, 0);
   });
 
   test("whoever crouches is slow, and does not run", () => {

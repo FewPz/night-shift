@@ -1,4 +1,4 @@
-import { MARK_HALF, OPENING_MS, type SearchCheck, WAIT_MS } from "@night-shift/shared";
+import { MARK_HALF, OPENING_MS, PERK, type SearchCheck, WAIT_MS } from "@night-shift/shared";
 import { IT_BUILDING, placeAtBox, type SearchSpot } from "@night-shift/shared/map";
 import { MatchState, PlayerState } from "@night-shift/shared/net";
 import { beforeEach, describe, expect, test } from "vitest";
@@ -71,6 +71,39 @@ beforeEach(() => {
     found: (player: string, id: string) => found.push(`${player} ${id}`),
   };
   searches = new Searches(state, voice);
+});
+
+describe("whoever has quick hands", () => {
+  /** How long a box takes that is searched until it is open, in milliseconds. */
+  const long = (spot: SearchSpot, perk: PlayerState["perk"]) => {
+    addPlayer("a", spot, { perk });
+    const start = now;
+    searches.begin("a", spot.id, now);
+    for (let i = 0; i < 4 && opened.length === 0; i++) {
+      const before = checks.length;
+      pass(20_000, () => checks.length > before || opened.length > 0);
+      if (checks.length === before) continue;
+      hit(0);
+      hit(1);
+    }
+    expect(opened).toEqual([spot.id]);
+    return now - start;
+  };
+
+  test("opens a red box in less time", () => {
+    expect(Math.abs(long(red, "hands") - OPENING_MS.general / PERK.hands.searches)).toBeLessThan(80);
+  });
+
+  test("opens a blue box in less time, with as many checks", () => {
+    const time = long(blue, "hands");
+    expect(checks).toHaveLength(3);
+    expect(time).toBeGreaterThan(OPENING_MS.equipment / PERK.hands.searches - 80);
+    expect(time).toBeLessThan(OPENING_MS.equipment);
+  });
+
+  test("is no faster with another perk", () => {
+    expect(long(red, "admin")).toBeGreaterThan(OPENING_MS.general - 40);
+  });
 });
 
 describe("a red box", () => {

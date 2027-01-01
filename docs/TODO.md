@@ -212,6 +212,16 @@ while the api is away.
 - [x] Line-up before a match with the map behind it. Everybody has a pose while they wait, and another one
       once they are ready. The match begins five seconds after the last one is. Survivors only see a
       cloud with two eyes where the ghost stands
+- [x] Every survivor is good at one thing, which they choose in the line-up. Several can choose the same, the
+      ghost sees it, the page remembers it, and nobody can change it during a match. All numbers are in
+      `packages/shared/src/perks.ts`:
+
+      | Perk | On the page | What it does |
+      | --- | --- | --- |
+      | Quick hands | มือไว | Opens boxes 20 % faster. The checks of a blue box stay as they are |
+      | Lungs of iron | ปอดเหล็ก | Runs for 10 s instead of 8 |
+      | First aid | ปฐมพยาบาล | Helps a friend up in 3.5 s instead of 5, who then has 65 health instead of 50 |
+      | Administrator | แอดมินระบบ | Repairs 15 % faster, and a missed command costs 5 % instead of 10 |
 - [ ] Listen to all of it. So far nobody has: the levels were only measured. They are in
       `apps/web/src/game/sound/table.ts`
 - [ ] Keep the arm of whoever is helped up from going through the skirt of the second student

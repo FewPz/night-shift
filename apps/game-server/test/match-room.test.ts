@@ -85,6 +85,35 @@ describe("movement", () => {
   });
 });
 
+describe("perks", () => {
+  const perkOf = (of: JoinedRoom, seenBy = of) => seenBy.state.players.get(of.sessionId)?.perk;
+
+  test("are chosen before a match, seen by everybody, and stay the same during it", async () => {
+    const roomId = await openRoom(url);
+    const ghost = await join(url, roomId, {}, { preferredRole: "ghost", perk: "aid" });
+    const [first, second] = [await join(url, roomId, {}, { perk: "lungs" }), await join(url, roomId, {}, { perk: "flying" as never })];
+    const all = [ghost, first, second];
+    await Promise.all(all.map((room) => synced(room, 3)));
+    expect(all.map((room) => perkOf(room, ghost))).toEqual(["aid", "lungs", ""]);
+    // Two can have the same one.
+    second.send(ClientMessage.SetPerk, "lungs");
+    for (const nonsense of ["flying", 7, null, {}]) first.send(ClientMessage.SetPerk, nonsense);
+    await expect.poll(() => perkOf(second, ghost)).toBe("lungs");
+    expect(perkOf(first, ghost)).toBe("lungs");
+    getReady(all);
+    await expect.poll(() => first.state.phase).toBe("playing");
+    first.send(ClientMessage.SetPerk, "admin");
+    await wait(200);
+    expect(perkOf(first, ghost)).toBe("lungs");
+    // Back in the line-up they can choose again.
+    await ghost.leave();
+    await expect.poll(() => first.state.phase).toBe("waiting");
+    expect(perkOf(first)).toBe("lungs");
+    first.send(ClientMessage.SetPerk, "admin");
+    await expect.poll(() => perkOf(first, second)).toBe("admin");
+  });
+});
+
 describe("looks", () => {
   test("a known look is shown to everyone and anything else is ignored", async () => {
     const roomId = await openRoom(url);

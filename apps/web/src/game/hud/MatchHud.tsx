@@ -1,12 +1,15 @@
 import { bloodOf, FULL_HEALTH, PARTS, type RackNeed, RACKS_NEEDED } from "@night-shift/shared";
 import { IT_BUILDING, roomAt, toVec3 } from "@night-shift/shared/map";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import frame from "../../assets/hud/frame.webp";
+import { PERK_TEXT } from "../../lib/perk-text";
 import { behindThai } from "../../lib/thing-text";
 import { isOut, type MatchSession, type RosterEntry } from "../match/match-session";
 import { GhostTricks } from "./GhostTricks";
 import { Held, ThingPicture } from "./Held";
 import { Hunt } from "./Hunt";
-import { Portrait } from "./Portrait";
+import { PerkIcon } from "./PerkIcon";
+import { ink, Portrait } from "./Portrait";
 
 /** Milliseconds for which news stay on the screen. */
 const NEWS_MS = 6000;
@@ -40,6 +43,12 @@ export function MatchHud({ session, faces }: { session: MatchSession; faces: Rea
             </>
           )}
         </div>
+        {self.role === "survivor" && isIn && self.perk && (
+          <p className="hud-perk">
+            <span className="ink" style={ink(frame)}><PerkIcon perk={self.perk} /></span>
+            {PERK_TEXT[self.perk]}
+          </p>
+        )}
         <Connection session={session} />
       </div>
       <News role={self.role} running={running} />
