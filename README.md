@@ -53,6 +53,7 @@ The game is in development. This is what it can do today:
 | C | Crouch, and crawl through the holes in two walls (survivors) |
 | E | Open a box, pick something up or swap it for what you carry, repair a server, help somebody up, hide in a closet or come out of it, take the card of a friend who has died and bring them back at a screen, call a lift or ride it, push an exit open. What it would pick up has a white line around it. The ghost kills whom it holds or who lies in front of it, and opens closets |
 | G | Lay down what you carry, a card first and then the item (survivors) |
+| X or the middle mouse button | Pin what you look at for the other survivors: the ghost, an item, a box, a server, a closet, the card of a friend, a screen, an exit or a place on the floor. Press it again to take the pin away. The ghost never gets to know about it (survivors) |
 | E / Q | When the lid jams, press each key on its mark |
 | A to Z | Type the commands of a server. In the menu they can be changed to arrow keys, which is easier |
 | Left mouse button | Use the item (survivors), strike (ghost) |

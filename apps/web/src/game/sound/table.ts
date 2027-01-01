@@ -150,6 +150,8 @@ export const SOUNDS = {
 
   won: { loud: -7, steady: true },
   lost: { loud: -7, steady: true },
+  /** Somebody has pinned something for everybody who survives. */
+  pin: { loud: -16, steady: true },
   button: { loud: -20 },
   paper: { loud: -21 },
 } satisfies Record<string, Heard>;
