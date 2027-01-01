@@ -7,6 +7,7 @@ export * from "./health";
 export * from "./items";
 export * from "./look";
 export * from "./perks";
+export * from "./pins";
 export * from "./player-name";
 export * from "./recovery";
 export * from "./repair";
