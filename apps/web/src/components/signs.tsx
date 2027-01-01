@@ -28,6 +28,9 @@ const PICTURES = {
       <path d="M17 20h14v-9l14 13-14 13v-9H17z" />
     </>
   ),
+  building: (
+    <path fillRule="evenodd" d="M5 46V12L24 3l19 9v34H28V35h-8v11zM12 16v6h6v-6zM21 16v6h6v-6zM30 16v6h6v-6zM12 26v6h6v-6zM21 26v6h6v-6zM30 26v6h6v-6z" />
+  ),
   people: (
     <>
       <circle cx="24" cy="12" r="6.5" />

@@ -2,6 +2,7 @@ import { COMIC_MS, ROLES, type Role } from "@night-shift/shared";
 import { IT_BUILDING } from "@night-shift/shared/map";
 import type { Phase } from "@night-shift/shared/net";
 import { type CSSProperties, useState } from "react";
+import { SignField } from "../../components/signs";
 
 const files = import.meta.glob<string>("../../assets/intro/*.webp", { query: "?url", import: "default", eager: true });
 
@@ -60,7 +61,13 @@ export function Intro({ role, phase, caught, onPlay }: { role: Role; phase: Phas
           </ol>
         ))}
       </div>
-      <p className="intro-stage">{IT_BUILDING.data.name}</p>
+      <div className="intro-stage lit sign sign-large">
+        <SignField picture="building" />
+        <p className="sign-name">
+          {IT_BUILDING.data.name}
+          <small>เข้าเวร 02:14 น.</small>
+        </p>
+      </div>
       {/* Browsers only give the mouse to a page that somebody has clicked on. */}
       {!caught && <button type="button" className="intro-enter">คลิกเพื่อเข้าไปในตึก</button>}
     </section>

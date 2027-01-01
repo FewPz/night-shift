@@ -1354,8 +1354,7 @@
     font-weight: 700;
     line-height: 1.5;
   }
-  .lobby-ready::before,
-  .intro-stage::before {
+  .lobby-ready::before {
     content: "";
     position: absolute;
     inset: 0 -0.6em 0 0;
@@ -1364,14 +1363,6 @@
     background-blend-mode: multiply;
     mask: url("../assets/hud/strip.webp") center / 100% 100%;
     transition: background-color 0.2s;
-  }
-  /* The brush was dry before it got to the end. */
-  .intro-stage::before {
-    inset: 0 0 0 -1.2em;
-    mask:
-      url("../assets/hud/strip.webp") center / 100% 100%,
-      linear-gradient(90deg, #000 50%, #0000 96%);
-    mask-composite: intersect;
   }
   .lobby-ready[data-ready] {
     color: #2b2625;
@@ -1424,23 +1415,29 @@
     background: #000;
     animation: intro-over 0.7s var(--comic) both;
   }
+  /* The sign at the door of the building, in the corner that whoever plays does not stand in front of. */
   .intro-stage {
     position: absolute;
-    bottom: 17vh;
-    left: 0;
-    isolation: isolate;
-    padding: 0.5em 7em 0.55em 1.6em;
-    color: #f4eee0;
-    font-size: clamp(1.4rem, 0.9rem + 1.9vw, 3.4rem);
-    font-weight: 700;
-    line-height: 1.5;
-    white-space: nowrap;
-    text-shadow: 0 0 0.6em #0009, 0 1px 2px #0009;
+    bottom: 1.2em;
+    left: 1.2em;
+    font-size: clamp(0.6rem, 0.977vw, 1.5rem);
     animation: intro-stage 0.9s calc(var(--comic) + 5s) cubic-bezier(0.1, 0.8, 0.2, 1) both;
+  }
+  .intro-stage .sign-field {
+    width: 4.4em;
+  }
+  .intro-stage .sign-name {
+    padding-right: 0.5em;
+    line-height: 1.35;
+  }
+  .intro-stage small {
+    display: block;
+    font-size: 0.5em;
+    font-weight: 400;
   }
   @keyframes intro-stage {
     from {
-      translate: -100% 0;
+      translate: calc(-100% - 1.2em) 0;
     }
   }
   .intro:not([data-phase="intro"]) {
