@@ -51,7 +51,7 @@ export const TRAP = {
 } as const;
 /** A wall of fire that fills a doorway for so many milliseconds. Only the ghost cannot pass. */
 export const FIREWALL = {
-  lasts: 8000,
+  lasts: 3000,
   /** Metres. */
   thick: 0.3, high: 2.4,
 } as const;

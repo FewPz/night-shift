@@ -144,7 +144,7 @@ parts for the servers:
 | Keyboard | คีย์บอร์ด | 10 damage, stun of 1.5 s. Rest of 8 s |
 | Swinging mouse | เมาส์เหวี่ยงสาย | 20 damage, no stun. Rest of 6 s |
 | Cable with holy thread | สายสิญจน์ | Tied across a gate in 3 s, and waits there for 120 s. The ghost that walks into it takes 100 damage and a stun of 2 s, and it can be seen where it is for 8 s |
-| Firewall | Firewall | Set up in a gate in 1 s. A wall of fire that the ghost cannot pass for 8 s |
+| Firewall | Firewall | Set up in a gate in 1 s. A wall of fire that the ghost cannot pass for 3 s |
 | Cup noodles | มาม่าคัพ | 50 health back, after standing and eating for 3 s |
 | Iced coffee | กาแฟเย็น | 80 stamina back, and running faster for 2 s |
 
@@ -181,11 +181,11 @@ After the items:
       which ones, and their chains fall. Survivors see them through walls, and everybody sees how much is
       left of the ghost. Whoever pushes an exit for 3 s is out
 - [x] Whoever has died can be brought back once in a match. Their body falls apart into pixels, and a glowing
-      student card stays for 90 s. Survivors see through walls where it is, and the ghost only while nobody
+      student card stays for 120 s. Survivors see through walls where it is, and the ghost only while nobody
       carries it. Whoever takes it with E has it in their hand, so that they cannot strike, lays it down
       with G, and loses it when they fall. At one of the nine screens that the ghost comes out of they stand
       for 8 s, and the ghost gets to know where. A blow or a step away ends that, and it begins again from
-      nothing. The 90 s stand still meanwhile. The friend crawls out of the screen with 50 health and without
+      nothing. The 120 s stand still meanwhile. The friend crawls out of the screen with 50 health and without
       anything. A card does not keep a match going in which nobody is left, and whoever leaves the room
       leaves none. All numbers are in `packages/shared/src/recovery.ts` and `DOING_MS`
 - [x] Escaping: small but certain score. Defeating the ghost: large score. 200 for an escape, 1000 for

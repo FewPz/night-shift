@@ -52,7 +52,7 @@ beforeEach(() => {
 });
 
 test("a card is left where somebody has died, goes with whoever takes it, and lies where they lay it down or fall", () => {
-  expect(state.cards.get("dead")).toMatchObject({ x: 10, y: 0, left: 90 });
+  expect(state.cards.get("dead")).toMatchObject({ x: 10, y: 0, left: RECOVERY.lasts / 1000 });
   carrier.x = 14;
   cards.take("carrier", "dead");
   expect(carrier.card).toBe("");
