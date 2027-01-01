@@ -5,15 +5,17 @@ import { ApiError, createRoom, quickMatch } from "../lib/api";
 import { errorText } from "../lib/error-text";
 import { ROLE_TEXT } from "../lib/role-text";
 import { usePlayer } from "../lib/use-player";
+import { useAccount } from "./Accounts";
 import { SHEETS } from "./Binder";
 import { DutySlip } from "./DutySlip";
 import { FormDialog, NameDialog } from "./FormDialog";
+import { LoginDialog } from "./Login";
 import { useTonight } from "./Night";
 import { Phrases } from "./Phrases";
 import { DoorSign, SlideSign } from "./signs";
 import { Volumes } from "./Volumes";
 
-type OpenDialog = { kind: "name"; then?: () => void } | { kind: "code" } | null;
+type OpenDialog = { kind: "name"; then?: () => void } | { kind: "code" } | { kind: "login" } | null;
 
 interface MenuProps {
   /** Opens the room with this code. `isQuick` says that any other public room would do as well. */
@@ -26,6 +28,7 @@ interface MenuProps {
 export function Menu({ enterRoom, note }: MenuProps) {
   const { player, loadError, saveName } = usePlayer();
   const { role, choose, cameFrom } = useTonight();
+  const { account, news, logOut, busy: isLeaving } = useAccount();
   const [dialog, setDialog] = useState<OpenDialog>(null);
   const [error, setError] = useState<string>();
   /** What the page waits for before it goes to a room. */
@@ -59,7 +62,7 @@ export function Menu({ enterRoom, note }: MenuProps) {
   const withPlayer = (action: () => void) => () =>
     player ? action() : setDialog({ kind: "name", then: action });
 
-  const message = error ?? loadError;
+  const message = error ?? loadError ?? news;
 
   return (
     <main data-role={role} className="menu">
@@ -125,6 +128,18 @@ export function Menu({ enterRoom, note }: MenuProps) {
               {name}
             </Link>
           ))}
+          {account?.loggedInWith ? (
+            <button type="button" disabled={isLeaving} onClick={logOut} className="lit paper">
+              ออกจากระบบ
+            </button>
+          ) : (
+            account &&
+            account.providers.length > 0 && (
+              <button type="button" onClick={() => setDialog({ kind: "login" })} className="lit paper">
+                ล็อกอิน
+              </button>
+            )
+          )}
         </nav>
       </div>
 
@@ -139,6 +154,7 @@ export function Menu({ enterRoom, note }: MenuProps) {
           }}
         />
       )}
+      {dialog?.kind === "login" && <LoginDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === "code" && (
         <FormDialog
           title="เข้าห้องด้วยรหัส"

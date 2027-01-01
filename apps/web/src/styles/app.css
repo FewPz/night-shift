@@ -447,12 +447,13 @@
     gap: 0.4em;
     margin-top: 0.7em;
   }
-  .slip-files a {
+  .slip-files :is(a, button) {
     display: grid;
     align-items: center;
     min-height: max(2.6em, 2.75rem);
     padding-inline: 0.9em;
     font-weight: 700;
+    text-align: left;
     text-decoration: underline;
     text-underline-offset: 0.3em;
   }
