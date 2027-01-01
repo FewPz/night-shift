@@ -31,7 +31,7 @@ Each app answers `GET /health`.
 - `bun run db:generate`: creates a migration after `apps/api/src/db/schema.ts` changes
 - `bun run e2e`: plays the game with five browsers. Starts `bun run dev` if it is not running,
   and uses the installed Edge (`E2E_BROWSER=chrome` for Chrome). `E2E_URL` tests a game that runs
-  somewhere else
+  somewhere else. Everybody in it is a guest, so a game that runs already needs `LOGIN_REQUIRED=false`
 - `bun run textures`, `bun run figures`, `bun run light`, `bun run ink`, `bun run sounds`: build
   what the game shows and plays, see below
 
@@ -67,7 +67,7 @@ Both sides show `SERVER_TO_SERVER_SECRET`, so no page can send a score. `bun run
 
 ## Login
 
-Everybody can play as a guest, and log in with Google or Discord to have the same player on every computer. There are no
+Everybody logs in with Google or Discord before they play, and has the same player on every computer. There are no
 passwords, and the game sends no mail. [Better Auth](https://www.better-auth.com) does the login inside the api.
 
 | Variable | |
@@ -75,11 +75,11 @@ passwords, and the game sends no mail. [Better Auth](https://www.better-auth.com
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From Google, see below. Without both the button of Google is not there |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | The same for Discord |
 | `BETTER_AUTH_SECRET` | Signs the cookies, at least 32 characters. `bun run dev` makes one up. Another one logs everybody out and, for whoever logs in at a second company later, no longer notices that it is the same person |
-| `LOGIN_REQUIRED` | `true` lets nobody play without a login. Empty, everybody can be a guest |
+| `LOGIN_REQUIRED` | `false` lets everybody play as a guest as well. Empty, nobody plays without a login |
 
-With `LOGIN_REQUIRED=true` the api lets nobody into a room who has not logged in, and makes no new guests. Who was a guest before keeps
+Unless it is `false`, the api lets nobody into a room who has not logged in, and makes no new guests. Who was a guest before keeps
 everything when they log in, and can look at it before that. Whoever comes with the link of a room logs in and is back in front of that
-room. If nobody can log in because keys are missing, the api ignores it and says so in its log, so that the game does not stand still.
+room. If nobody can log in because keys are missing, everybody is a guest, so that the game does not stand still.
 
 Without any of them everything starts, and nobody sees that there is a login. The api says at its start who can log in, and what is
 missing. It needs a new start to notice another `.env`.

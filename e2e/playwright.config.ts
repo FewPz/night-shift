@@ -23,6 +23,8 @@ export default defineConfig({
   },
   webServer: elsewhere ? undefined : {
     command: "bun run dev",
+    // Nobody of these has an account at Google or Discord.
+    env: { LOGIN_REQUIRED: "false" },
     cwd: "..",
     url: "http://localhost:3000",
     reuseExistingServer: true,

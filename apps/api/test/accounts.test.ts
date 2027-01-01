@@ -339,7 +339,7 @@ describe("keys", () => {
     expect(readLogin({ GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "", DISCORD_CLIENT_ID: "", DISCORD_CLIENT_SECRET: "", BETTER_AUTH_SECRET: "" }, place)).toEqual({ problems: [] });
     const both = { GOOGLE_CLIENT_ID: "a", GOOGLE_CLIENT_SECRET: "b" };
     expect(readLogin({ ...both, BETTER_AUTH_SECRET: secret }, place)).toEqual({
-      login: { ...place, secret, providers: { google: { clientId: "a", clientSecret: "b" } }, isRequired: false },
+      login: { ...place, secret, providers: { google: { clientId: "a", clientSecret: "b" } }, isRequired: true },
       problems: [],
     });
     expect(readLogin({ ...both, DISCORD_CLIENT_ID: "c", BETTER_AUTH_SECRET: secret }, place)).toMatchObject({
@@ -352,9 +352,9 @@ describe("keys", () => {
     }
   });
 
-  test("can make the login a must, but never without one that works", () => {
+  test("make the login a must unless somebody says otherwise, but never without one that works", () => {
     const both = { GOOGLE_CLIENT_ID: "a", GOOGLE_CLIENT_SECRET: "b", BETTER_AUTH_SECRET: secret };
-    for (const [LOGIN_REQUIRED, isRequired] of [["true", true], [" TRUE ", true], ["false", false], ["", false], [undefined, false]] as const) {
+    for (const [LOGIN_REQUIRED, isRequired] of [["true", true], ["", true], [undefined, true], ["false", false], [" FALSE ", false]] as const) {
       expect(readLogin({ ...both, LOGIN_REQUIRED }, place)).toMatchObject({ login: { isRequired }, problems: [] });
     }
     for (const broken of [{}, { ...both, BETTER_AUTH_SECRET: "" }]) {

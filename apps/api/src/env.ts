@@ -22,17 +22,18 @@ function requiredSecret(name: string): string {
 
 /**
  * The keys for the login. It is an extra, so nothing that is missing here keeps the game from starting: the button of that company
- * is not there, and `problems` says why if somebody has begun to fill it in.
+ * is not there, and `problems` says why if somebody has begun to fill it in. As soon as somebody can log in, everybody has to, unless
+ * LOGIN_REQUIRED is "false".
  */
 export function readLogin(
   env: Record<string, string | undefined>,
   place: Pick<LoginSettings, "origin" | "isBehindProxy">,
 ): { login?: LoginSettings; problems: string[] } {
-  const isWanted = env.LOGIN_REQUIRED?.trim().toLowerCase() === "true";
+  const wanted = env.LOGIN_REQUIRED?.trim().toLowerCase();
   const problems: string[] = [];
   /** Otherwise nobody could play until somebody notices that a key is missing. */
   const withoutLogin = () => {
-    if (isWanted) problems.push("LOGIN_REQUIRED is ignored, because nobody can log in: everybody plays as a guest");
+    if (wanted === "true") problems.push("LOGIN_REQUIRED is ignored, because nobody can log in: everybody plays as a guest");
     return { problems };
   };
   const providers: LoginSettings["providers"] = {};
@@ -50,7 +51,7 @@ export function readLogin(
     problems.push("nobody can log in at all: BETTER_AUTH_SECRET is missing or has less than 32 characters");
     return withoutLogin();
   }
-  return { login: { secret, providers, isRequired: isWanted, ...place }, problems };
+  return { login: { secret, providers, isRequired: wanted !== "false", ...place }, problems };
 }
 
 export function loadEnv() {

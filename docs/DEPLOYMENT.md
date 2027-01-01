@@ -30,7 +30,7 @@ Browsers warn about that certificate. Remove the line and run `up -d` again for 
 
 ## Login with Google and Discord
 
-It is optional. [DEVELOPMENT.md](DEVELOPMENT.md#login) tells how to get the keys. Write them into `deploy/.env` behind the names that
+Nobody plays without it, but everything also runs without its keys, and everybody is a guest then. [DEVELOPMENT.md](DEVELOPMENT.md#login) tells how to get the keys. Write them into `deploy/.env` behind the names that
 `setup.sh` has left empty there, and run `up -d` again.
 
 A `deploy/.env` from before the login does not have these lines. Do not run `setup.sh` again: it makes new secrets, and the database
@@ -43,13 +43,13 @@ docker compose -f deploy/compose.yml up -d --build
 docker compose -f deploy/compose.yml logs api | grep login
 ```
 
-The last line has to say `login: google, discord`.
+The last line has to say `login: google, discord, and nobody plays without it`.
 
 - If something is missing, everything starts all the same. A company without both of its keys has no button. Without
   `BETTER_AUTH_SECRET` nobody can log in, and the log of the api says so.
 - `BETTER_AUTH_SECRET` has to stay the same. Another one logs everybody out. They find their player again when they log in.
-- `LOGIN_REQUIRED=true` in `deploy/.env` lets nobody play without a login, from the next `up -d` on. The log says
-  `login: google, discord, and nobody plays without it` then. Take the line away, and everybody can be a guest again.
+- `LOGIN_REQUIRED=false` in `deploy/.env` lets everybody play as a guest as well, from the next `up -d` on. That helps if Google or
+  Discord are down. The log says `login: google, discord` then, without the rest.
 - Caddy hands `/api/auth/` on with its whole path, because the companies send people back there.
 
 ## Afterwards
