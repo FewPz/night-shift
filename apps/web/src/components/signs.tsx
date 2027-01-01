@@ -22,6 +22,13 @@ const PICTURES = {
       />
     </>
   ),
+  // Three people side by side, the one in front whole.
+  together: (
+    <>
+      <path d="M4 14h9v9H4zM2 26h10v20H5V36H2zM35 14h9v9h-9zM36 26h10v10h-3v10h-7z" />
+      <path d="M19 3h10v10H19zM15 16h18v16h-4v14h-4V34h-2v12h-4V32h-4z" />
+    </>
+  ),
   leave: (
     <>
       <path d="M22 5H8v38h14" fill="none" stroke="currentColor" strokeWidth="4" />

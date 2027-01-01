@@ -2,7 +2,7 @@ import { type Look, parseRoomCode, type Role, ROOM_CODE_LENGTH } from "@night-sh
 import { CatchBoundary, ClientOnly } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Backdrop } from "../game/menu/Backdrop";
-import { ApiError, createRoom } from "../lib/api";
+import { ApiError, createRoom, quickMatch } from "../lib/api";
 import { errorText } from "../lib/error-text";
 import { LOOK_TEXT, ROLE_TEXT } from "../lib/role-text";
 import { loadLook, loadPreferredRole, saveLook, savePreferredRole } from "../lib/storage";
@@ -17,14 +17,22 @@ const MenuScene = lazy(() => import("../game/scene/MenuScene"));
 
 type OpenDialog = { kind: "name"; then?: () => void } | { kind: "code" } | null;
 
-/** The launch page. `enterRoom` opens the room with this code. */
-export function Menu({ enterRoom }: { enterRoom: (code: string) => Promise<void> }) {
+interface MenuProps {
+  /** Opens the room with this code. `isQuick` says that any other public room would do as well. */
+  enterRoom: (code: string, isQuick?: boolean) => Promise<void>;
+  /** Why somebody is here again who was in a room. */
+  note?: string;
+}
+
+/** The launch page. */
+export function Menu({ enterRoom, note }: MenuProps) {
   const { player, loadError, saveName } = usePlayer();
   const [role, setRole] = useState<Role>("survivor");
   const [look, setLook] = useState<Look>("trousers");
   const [dialog, setDialog] = useState<OpenDialog>(null);
   const [error, setError] = useState<string>();
-  const [creating, setCreating] = useState(false);
+  /** What the page waits for before it goes to a room. */
+  const [busy, setBusy] = useState<"creates" | "searches">();
 
   // Storage is not available while the server renders the page.
   useEffect(() => {
@@ -32,15 +40,19 @@ export function Menu({ enterRoom }: { enterRoom: (code: string) => Promise<void>
     setLook(loadLook());
   }, []);
 
-  async function openNewRoom() {
-    setCreating(true);
+  // The server does not know it when it renders the page.
+  useEffect(() => setError(note), [note]);
+
+  async function goToRoom(how: "creates" | "searches") {
+    setBusy(how);
     setError(undefined);
     try {
-      await enterRoom((await createRoom()).code);
+      const isQuick = how === "searches";
+      await enterRoom((await (isQuick ? quickMatch() : createRoom())).code, isQuick);
     } catch (cause) {
       setError(errorText(cause));
     } finally {
-      setCreating(false);
+      setBusy(undefined);
     }
   }
 
@@ -88,12 +100,19 @@ export function Menu({ enterRoom }: { enterRoom: (code: string) => Promise<void>
         </div>
         <div className="frame">
           <DoorSign
-            picture="door"
+            picture="together"
             className="sign-large"
-            disabled={player === undefined || creating}
-            onClick={withPlayer(openNewRoom)}
+            disabled={player === undefined || busy !== undefined}
+            onClick={withPlayer(() => goToRoom("searches"))}
           >
-            {creating ? "กำลังสร้างห้อง…" : "สร้างห้อง"}
+            {busy === "searches" ? "กำลังหาห้อง…" : "เล่นเลย"}
+          </DoorSign>
+          <DoorSign
+            picture="door"
+            disabled={player === undefined || busy !== undefined}
+            onClick={withPlayer(() => goToRoom("creates"))}
+          >
+            {busy === "creates" ? "กำลังสร้างห้อง…" : "สร้างห้อง"}
           </DoorSign>
           <DoorSign
             picture="keypad"

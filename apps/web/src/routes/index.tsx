@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 import penFont from "../assets/ui/Mali-Regular.woff2?url";
 import signFont from "../assets/ui/Sarabun-Bold.woff2?url";
 import title from "../assets/ui/title.svg?url";
@@ -15,5 +15,11 @@ export const Route = createFileRoute("/")({
 
 function MenuPage() {
   const navigate = useNavigate();
-  return <Menu enterRoom={(code) => navigate({ to: "/play/$roomId", params: { roomId: code } })} />;
+  const isLate = useLocation({ select: ({ state }) => state.isLate });
+  return (
+    <Menu
+      note={isLate ? "หมดเวลาก่อนที่คุณจะกดพร้อม" : undefined}
+      enterRoom={(code, isQuick) => navigate({ to: "/play/$roomId", params: { roomId: code }, state: { tries: isQuick ? 0 : undefined } })}
+    />
+  );
 }

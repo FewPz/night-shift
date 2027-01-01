@@ -1,6 +1,6 @@
-import { LEAST_PLAYERS, MATCH_PLAYER_COUNT } from "@night-shift/shared";
+import { LEAST_PLAYERS, MATCH_PLAYER_COUNT, PUBLIC_ROOM } from "@night-shift/shared";
 import { Link } from "@tanstack/react-router";
-import { type Ref, useImperativeHandle, useRef, useState } from "react";
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Connection } from "../game/hud/MatchHud";
 import { PerkIcon } from "../game/hud/PerkIcon";
 import { Portrait } from "../game/hud/Portrait";
@@ -18,17 +18,24 @@ interface LobbyProps {
   roster: readonly RosterEntry[];
   /** The number of the picture that everybody has, by their ids. */
   faces: ReadonlyMap<string, number>;
-  /** Seconds until the match begins, or 0 as long as somebody is not ready. */
+  isPublic: boolean;
+  /** Seconds until the match begins, or 0 as long as somebody is not ready. In a public room, until whoever is not ready has to go. */
   startsIn: number;
+  /** Something else is in front of it. */
+  covered: boolean;
   names: Ref<NamesHandle>;
 }
 
-/** What is on the screen before a match, in front of the line-up. The match begins once everybody is ready. */
-export function Lobby({ session, roster, faces, startsIn, names }: LobbyProps) {
+/** What is on the screen before a match, in front of the line-up. The match begins once everybody is ready, or in a public room when the time is up. */
+export function Lobby({ session, roster, faces, isPublic, startsIn, covered, names }: LobbyProps) {
   const self = roster.find((player) => player.isSelf);
   const role = self?.role ?? "survivor";
   const taken = roster.some((player) => player.role === "ghost" && !player.isSelf);
   const here = roster.filter(({ connected }) => connected);
+  const least = isPublic ? PUBLIC_ROOM.least : LEAST_PLAYERS;
+  useEffect(() => {
+    if (!covered) session.arrive();
+  }, [session, covered]);
   const [open, setOpen] = useState(false);
   const [invite, copyInvite] = useInvite(session.code);
   const tags = useRef(new Map<string, HTMLElement>());
@@ -70,10 +77,10 @@ export function Lobby({ session, roster, faces, startsIn, names }: LobbyProps) {
           </p>
         )}
         <p role="status">
-          {startsIn > 0
-            ? "กำลังจะเริ่ม"
-            : here.length < LEAST_PLAYERS
-              ? `รอผู้เล่นอีกอย่างน้อย ${LEAST_PLAYERS - here.length} คน`
+          {startsIn > 0 && !(isPublic && self?.ready)
+            ? isPublic ? "กดพร้อมก่อนหมดเวลา" : "กำลังจะเริ่ม"
+            : here.length < least
+              ? `รอผู้เล่นอีกอย่างน้อย ${least - here.length} คน`
               : `พร้อมแล้ว ${here.filter(({ ready }) => ready).length} จาก ${here.length} คน`}
         </p>
       </header>
