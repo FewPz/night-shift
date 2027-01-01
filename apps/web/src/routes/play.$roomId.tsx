@@ -204,7 +204,7 @@ function MatchView({ session, onStep }: { session: MatchSession; onStep: OnStep 
       {phase === "playing" && !covered && <CurrentRoom session={session} />}
       {drawn && !covered && <MatchHud session={session} faces={faces} />}
       {!drawn || covered ? null : waits ? (
-        <Lobby session={session} roster={roster} faces={faces} isPublic={isPublic} startsIn={startsIn} covered={ending !== undefined} names={names} />
+        <Lobby session={session} roster={roster} isPublic={isPublic} startsIn={startsIn} covered={ending !== undefined} names={names} />
       ) : (
         <MatchMenu session={session} roster={roster} hidden={caught || phase === "intro"} onPlay={play} />
       )}

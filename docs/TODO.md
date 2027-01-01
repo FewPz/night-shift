@@ -37,6 +37,8 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 - [x] One scene behind the launch page and the binder, which goes on while somebody turns the pages
 - [x] A form in the binder to choose clothes and what somebody is good at, before they are in a room. As the
       ghost it lists what the ghost can do
+- [x] The same paper on the way into the map: a list of who is there tonight, on which they get ready, beside
+      the line-up, and a sign of the building with the name of the map
 - [x] Searching boxes with bar, checks and the alarm for the ghost (brought forward from phase 4)
 - [x] Drawn whiteboards and floor plan, finer decay, trees and grass outside
 - [x] What floats and falls: dust that only light shows, mist over the floor, drops of water and blood,

@@ -16,6 +16,13 @@ interface TickProps {
   does?: string;
 }
 
+/** A tick of the pen, in a box. `says` is for whoever cannot see it, if nothing else tells them. */
+export const PenTick = ({ says }: { says?: string }) => (
+  <svg viewBox="0 0 34 34" role={says && "img"} aria-label={says} aria-hidden={!says}>
+    <path d="M6 17 C9 20 11 24 13 28 C17 17 23 9 32 3" />
+  </svg>
+);
+
 /** A box on a form that somebody has ticked with a pen, or could tick. */
 function Tick({ group, ticked, onTick, picture, name, does }: TickProps) {
   const id = useId();
@@ -23,11 +30,7 @@ function Tick({ group, ticked, onTick, picture, name, does }: TickProps) {
     <label className="tick">
       <input type="radio" name={group} checked={ticked} onChange={onTick} aria-labelledby={`${id}-name`} aria-describedby={does && `${id}-does`} />
       <span className="tick-box">
-        {ticked && (
-          <svg viewBox="0 0 34 34" aria-hidden="true">
-            <path d="M6 17 C9 20 11 24 13 28 C17 17 23 9 32 3" />
-          </svg>
-        )}
+        {ticked && <PenTick />}
       </span>
       {picture}
       <span>
