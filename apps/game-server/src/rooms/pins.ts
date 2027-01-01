@@ -51,6 +51,8 @@ const MARK = 0.5;
 /** Somebody who looks at a wall means the floor so many metres in front of it, if that is not deeper than this. */
 const [FROM_WALL, DEEPEST] = [0.4, 3.5];
 const DOWN = { x: 0, y: -1, z: 0 };
+/** Somebody who stands at something, so many metres away, means it and not the floor beside it. Their camera looks past it over their shoulder, by so many metres for every metre. */
+const [AT, BESIDE] = [2, 0.15];
 /** Whoever looks near one of these means it, whatever stands behind it. */
 const FIRST: readonly Pinned["kind"][] = ["ghost", "card", "thing"];
 
@@ -92,7 +94,7 @@ export class Pins {
     if (![x, y, z, yaw, pitch].every(Number.isFinite)) return;
     const from = this.cameraOf(player, { x, y, z } as Vec3);
     const way = wayOf(yaw as number, pitch as number);
-    const target = this.lookedAt(from, way, delay, now);
+    const target = this.lookedAt(player, from, way, delay, now);
     const own = this.pins.get(sessionId);
     if (own && this.isSame(own, target, from, way)) {
       this.pins.delete(sessionId);
@@ -148,20 +150,25 @@ export class Pins {
   }
 
   /** The one that is the nearest to the middle of their screen, and that they can see. */
-  private lookedAt(from: Vec3, way: Vec3, delay: unknown, now: number): Seen | undefined {
+  private lookedAt(body: Vec3, from: Vec3, way: Vec3, delay: unknown, now: number): Seen | undefined {
     const end = this.around.opaqueIn(from, way, PIN.far);
     const ghost = this.around.ghostSeen(delay, now);
     const all = this.targets();
     if (ghost) all.push({ key: "ghost", pinned: { kind: "ghost" }, shape: { ...ghost, size: GHOST }, mark: GHOST[1] + OVER });
+    const isAt = ({ shape }: Target) => Math.abs(shape.y - body.y) < 1 && Math.hypot(shape.x - body.x, shape.z - body.z) < AT;
+    return this.nearest(all, from, way, end) ?? this.nearest(all.filter(isAt), from, way, end, BESIDE) ?? this.floorAt(from, way);
+  }
+
+  private nearest(all: readonly Target[], from: Vec3, way: Vec3, end: number, beside?: number): Seen | undefined {
     let best: Seen | undefined;
     let least = Number.POSITIVE_INFINITY;
     for (const target of all) {
-      const aside = asideOf(from, way, target.shape, end);
+      const aside = asideOf(from, way, target.shape, end, beside);
       if (aside === undefined) continue;
       const score = aside + (FIRST.includes(target.pinned.kind) ? FIRST.indexOf(target.pinned.kind) : FIRST.length) * Math.PI;
       if (score < least && this.sees(from, way, target.shape, end)) [best, least] = [{ ...target, aside }, score];
     }
-    return best ?? this.floorAt(from, way);
+    return best;
   }
 
   /** Whether somebody looks right at it with no wall in between, or sees a part of its middle. */

@@ -95,6 +95,20 @@ describe("what somebody looks at", () => {
     expect(told).toEqual([pins.all]);
   });
 
+  test("is the rack at which somebody stands, if their camera looks past it over their shoulder", () => {
+    needs("usb");
+    const turn = TURNS[rack.facing];
+    const aside = ({ x, y, z }: Vec3, far: number): Vec3 => ({ x: x + Math.cos((turn * Math.PI) / 180) * far, y, z: z - Math.sin((turn * Math.PI) / 180) * far });
+    const past = (stands: number, looks: number, shoulder = looks) => {
+      pins.reset();
+      const camera = aside(before({ ...rackAt, y: rackAt.y + 1.6 }, turn, stands + 1.9), shoulder);
+      return pin(before(rackAt, turn, stands), { ...aside(rackAt, looks), y: rackAt.y + 1.3 }, { camera })?.kind;
+    };
+    expect([past(1, 0.62), past(1, -0.62)]).toEqual(["rack", "rack"]);
+    // From further away, and far beside it, it is the floor.
+    expect([past(2.6, 0.9), past(1, 2, 0.62)]).toEqual(["floor", "floor"]);
+  });
+
   test("is a thing on the floor before the box or the floor behind it", () => {
     needs("usb");
     const at = before(rackAt, TURNS[rack.facing], 0.7);
