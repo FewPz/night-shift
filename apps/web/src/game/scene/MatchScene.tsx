@@ -55,9 +55,8 @@ import { ENDING_HAZE, ENDING_LAMP, film as filmEnding, shareAt, tonightAt } from
 import { Film, FILM_LAMP } from "./film";
 import { Haunted } from "./Haunted";
 import { Items } from "./Items";
-import { LINE_UP_HAZE, LINE_UP_LAMP, LineUpView } from "./line-up";
+import { LINE_UP_HAZE, LINE_UP_LAMP, LineUpView, type Room, WHOLE_PAGE } from "./line-up";
 import { NameTag } from "./NameTag";
-import { onScreen } from "./on-screen";
 import { Pins } from "./Pins";
 import { RecoveryScreens } from "./RecoveryScreens";
 import { Repairing, type RepairPage } from "./Repairing";
@@ -79,7 +78,7 @@ const CAMERA_RETURN = 5;
 /** Whoever is suddenly so many metres further away was taken there, and the camera does not travel after them. */
 const CAMERA_JUMPS = 2;
 /** Where a name is over somebody in the line-up, in metres above the floor. */
-const ABOVE = 1.92;
+const ABOVE = 1.85;
 /** Metres from a closet, whose leaves are still open, after which the camera goes behind whoever was in it. Before that, one of them would be in its way. */
 const OUT_OF_CLOSET = 1.15;
 /** Metres above the floor from which whoever crouches looks for something over them, and so far ahead of them and behind them as well. */
@@ -142,6 +141,8 @@ function loadInside(renderer: WebGLRenderer): Promise<Inside> {
 export interface NamesHandle {
   /** In pixels, from the upper left. */
   place(id: string, x: number, y: number): void;
+  /** Where the page has nothing in front of them. */
+  readonly room: Room;
 }
 
 /** What the scene shows on the page around the canvas. */
@@ -243,7 +244,7 @@ function Scene({ session, roster, waits, arrives, ending, finale, page, onLoaded
   });
   return (
     <>
-      <MatchLoop session={session} controls={controls} role={role} waits={waits} arrives={arrives} ending={ending} isFilm={isFilm} own={own} repair={repair} hiding={hiding} riding={riding} recoveries={recoveries} sight={sight} building={building} ghost={ghost} />
+      <MatchLoop session={session} names={page.names} controls={controls} role={role} waits={waits} arrives={arrives} ending={ending} isFilm={isFilm} own={own} repair={repair} hiding={hiding} riding={riding} recoveries={recoveries} sight={sight} building={building} ghost={ghost} />
       <Haunted session={session} building={building} ghost={ghost} />
       <RecoveryScreens recoveries={recoveries} />
       <Cables session={session} ghost={ghost} />
@@ -357,6 +358,7 @@ function drawAll(gl: WebGLRenderer, scene: Object3D, camera: Camera): void {
 
 interface MatchLoopProps {
   session: MatchSession;
+  names: RefObject<NamesHandle | null>;
   controls: RefObject<Controls | null>;
   role: RosterEntry["role"];
   waits: boolean;
@@ -375,7 +377,7 @@ interface MatchLoopProps {
 }
 
 /** Runs the match before anything else reads poses, then places the camera. */
-function MatchLoop({ session, controls, role, waits, arrives, ending, isFilm, own, repair, hiding, riding, recoveries, sight, building, ghost }: MatchLoopProps) {
+function MatchLoop({ session, names, controls, role, waits, arrives, ending, isFilm, own, repair, hiding, riding, recoveries, sight, building, ghost }: MatchLoopProps) {
   const { air } = building;
   const camera = useThree((state) => state.camera) as PerspectiveCamera;
   const scene = useThree((state) => state.scene);
@@ -440,9 +442,10 @@ function MatchLoop({ session, controls, role, waits, arrives, ending, isFilm, ow
 
   useEffect(() => {
     if (waits) return;
+    lineUp.leave();
     camera.fov = FOV;
     camera.updateProjectionMatrix();
-  }, [camera, waits]);
+  }, [camera, waits, lineUp]);
 
   // The body turns to what the cables are thrown at.
   useEffect(
@@ -481,6 +484,7 @@ function MatchLoop({ session, controls, role, waits, arrives, ending, isFilm, ow
     arrival.update(arrives, calm.matches, now, delta);
     if (ending) {
       const seconds = (now - ending.since) / 1000;
+      lineUp.leave();
       filmEnding(ending.name, seconds, calm.matches, camera, torch.current);
       share.current = shareAt(ending.name, seconds);
       building.tonight = tonightAt(ending.name, seconds);
@@ -492,7 +496,12 @@ function MatchLoop({ session, controls, role, waits, arrives, ending, isFilm, ow
     share.current = 1;
     building.tonight = undefined;
     if (waits) {
-      lineUp.update(torch.current, shaft, role, calm.matches ? undefined : pointer.current, Math.min(delta, 0.1));
+      const places = everybody.flatMap((id) => {
+        const line = session.lineOf(id);
+        return line ? [line.stand.at] : [];
+      });
+      lineUp.update(places, names.current?.room ?? WHOLE_PAGE, calm.matches ? undefined : pointer.current, Math.min(delta, 0.1));
+      lineUp.light(torch.current, shaft, role);
       sight.eyes.copy(camera.position);
       sight.tooClose = false;
       return;
@@ -687,8 +696,8 @@ function Heads({ session, roster, names }: { session: MatchSession; roster: read
   useFrame(({ camera, size }) => {
     for (const { id } of roster) {
       if (!session.readPose(id, now.pose)) continue;
-      const { x, y } = onScreen(camera, size, now.at.copy(now.pose).setY(now.pose.y + ABOVE));
-      names.current?.place(id, x, y);
+      const { x, y } = now.at.copy(now.pose).setY(now.pose.y + ABOVE).project(camera);
+      names.current?.place(id, ((x + 1) / 2) * size.width, ((1 - y) / 2) * size.height);
     }
   });
   return null;

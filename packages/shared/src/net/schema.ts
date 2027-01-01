@@ -158,7 +158,9 @@ export const MatchState = schema(
     traps: t.map(FireState),
     fires: t.map(FireState),
     phase: t.string<Phase>().default("waiting"),
-    /** Seconds until a match begins, or 0 as long as somebody is not ready. */
+    /** "เล่นเลย" sends strangers here, see `PUBLIC_ROOM`. */
+    isPublic: t.boolean().default(false),
+    /** Seconds until a match begins, or 0 as long as somebody is not ready. In a public room, until whoever is not ready has to go. */
     startsIn: t.uint8().default(0),
     /** Until the match is over, whatever has happened by then. */
     secondsLeft: t.uint16().default(0),

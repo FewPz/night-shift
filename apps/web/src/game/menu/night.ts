@@ -7,6 +7,7 @@ import { NightShift } from "../figure/night-shift";
 import type { Person } from "../figure/person";
 import { AT_REST, type Change, CHANGES, flicker, lastFail, type Levels, levelsAt } from "./cues";
 import { Lights } from "./lights";
+import { PLACE } from "./shot";
 import { STILL, Student } from "./student";
 
 interface Guest {
@@ -14,8 +15,6 @@ interface Guest {
   look: Look;
 }
 
-/** In front of the lift on the left, below the lamp. */
-const PLACE: Vec3 = [13.05, 4.8, 27.4];
 /**
  * Far below the building. The ghost is never made invisible, because it carries a light, and three.js
  * builds all shaders again for another number of lights.

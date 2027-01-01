@@ -1,6 +1,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { type Fire, FIREWALL } from "../items";
 import { PERK } from "../perks";
+import { REST_SECONDS, RUN_SECONDS } from "./breath";
 import type { RoomLayout, Vec3 } from "./layout";
 
 export const PLAYER_RADIUS = 0.35;
@@ -26,8 +27,6 @@ export interface Gait {
   /** Can crouch, and crawls through holes that way. */
   crouches: boolean;
 }
-/** Seconds that somebody can run at a stretch, and that they need to get their breath back. */
-export const [RUN_SECONDS, REST_SECONDS] = [8, 5.3];
 export const SURVIVOR_GAIT: Gait = { walk: WALK_SPEED, run: RUN_SPEED, alwaysRuns: false, breath: RUN_SECONDS, seeks: false, passesDoors: false, crouches: true };
 /** With `lungs`, see `PERK`. They get their breath back in the same time. */
 export const LUNGS_GAIT: Gait = { ...SURVIVOR_GAIT, breath: PERK.lungs.runs };

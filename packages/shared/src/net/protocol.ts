@@ -13,6 +13,14 @@ export const MATCH_ROOM = "match";
 export const JoinError = {
   InvalidToken: 4401,
   AlreadyInRoom: 4409,
+  /** Only in a public room: all places are taken or kept for somebody, or its match has begun. */
+  NoPlace: 4410,
+} as const;
+
+/** Why the server ends the connection of somebody who was in a room. */
+export const LeaveCode = {
+  /** They were not ready when the time of a public room was up. */
+  NotReady: 4420,
 } as const;
 
 /** Wishes, not credentials: the server validates them and decides who gets the ghost slot. */
@@ -57,6 +65,8 @@ export const ClientMessage = {
   StopRepair: "stop-repair",
   /** With `true` if the player is ready for the next match. It begins when everybody is. */
   Ready: "ready",
+  /** The page shows the line-up, and nothing in front of it. In a public room the time to get ready begins then. */
+  Arrived: "arrived",
   /** An `AttackWish`, from the ghost. */
   Attack: "attack",
   /** Calls the lift that the player stands in front of, or leaves with it if it is there. */

@@ -35,6 +35,22 @@ Each app answers `GET /health`.
 - `bun run textures`, `bun run figures`, `bun run light`, `bun run ink`, `bun run sounds`: build
   what the game shows and plays, see below
 
+## Playing with anybody
+
+"เล่นเลย" on the launch page calls `POST /quick-match` of the api, which asks the game-server at `POST /internal/quick-match`,
+with `SERVER_TO_SERVER_SECRET` as below. The answer is the code of a room, and from there on everything is as with a friend's link.
+
+- Only the game-server knows which rooms are public and who is in them (`rooms/matchmaking.ts`). It picks the one with the most
+  people whose match has not begun, or opens another one. There is no queue and no table for it, so nothing is left after a restart.
+- A place is kept for 15 s for whoever is on their way. Somebody who comes with only the code does not get it.
+- The api keeps the first code of every room, and gives it to everybody who is sent there.
+- When a match begins is decided in `rooms/gathering.ts`. The page says when it shows the line-up, and only then somebody counts:
+  a first start can take longer than the 15 s that a full room has.
+- If a room was filled before the page got there, the page looks for another one, three times at most.
+- Rooms that somebody has made with "สร้างห้อง" are never chosen, and begin as they always did.
+
+All numbers are in `packages/shared/src/public-room.ts`. To try it on one computer, open three private windows or browsers.
+
 ## Results of matches
 
 When a match is over, the game-server sends how it was to `POST /internal/matches` of the api, which keeps it.

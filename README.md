@@ -36,7 +36,7 @@ The game is in development. This is what it can do today:
 
 | | |
 | --- | --- |
-| Works | Rooms for five players with a code, a line-up in front of the map where everybody chooses a role and what they are good at, and gets ready, a comic that tells each side what to do, a look around the place where the match begins, the whole building in third person, the torch, searching boxes, eight items to fight, flee and heal with, closets to hide in, holes to crawl through, repairing servers alone or together, the alarm that tells the ghost about a miss, attacks and health, a last blow that kills at once, bringing back whoever has died at a screen, a finale with exits that chance opens, every way to end a match, scores, statistics, a match history and a leaderboard, sounds and music, the time limit, the lifts, a ghost with skills of its own: blood seek, cables that catch people and close doors, cutting the power, and diving through the floor to a screen |
+| Works | One button that finds others to play with, rooms for five players with a code, a line-up in front of the map where everybody chooses a role and what they are good at, and gets ready, a comic that tells each side what to do, a look around the place where the match begins, the whole building in third person, the torch, searching boxes, eight items to fight, flee and heal with, closets to hide in, holes to crawl through, repairing servers alone or together, the alarm that tells the ghost about a miss, attacks and health, a last blow that kills at once, bringing back whoever has died at a screen, a finale with exits that chance opens, every way to end a match, scores, statistics, a match history and a leaderboard, sounds and music, the time limit, the lifts, a ghost with skills of its own: blood seek, cables that catch people and close doors, cutting the power, and diving through the floor to a screen |
 | Still to come | Balance after more real matches, and a place on the internet to play it |
 
 [docs/WORKFLOW.md](docs/WORKFLOW.md) has the plan for the next phases.
@@ -74,7 +74,7 @@ bun install
 bun run dev
 ```
 
-Then open <http://localhost:3000>. To see several players on one computer, open the room in different browsers or in a private window. A match needs two of them, and begins five seconds after everybody in the room is ready. Everything else is in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) puts it on a server.
+Then open <http://localhost:3000>. The first file there, ปรับแต่ง, is a form for what you wear and what you are good at, and every room uses it. To see several players on one computer, open the room in different browsers or in a private window. A match needs two of them, and begins five seconds after everybody in the room is ready. "เล่นเลย" is for playing with anybody: it needs three, begins at once when all of them are ready, and waits no longer than 45 seconds for the others. Everything else is in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) puts it on a server.
 
 ## How it is built
 
@@ -82,7 +82,7 @@ Then open <http://localhost:3000>. To see several players on one computer, open 
 | --- | --- | --- |
 | `apps/web` | Menu and game in the browser | TanStack Start, React Three Fiber, Rapier, Tailwind |
 | `apps/game-server` | Decides everything that happens in a match | Colyseus on Node.js |
-| `apps/api` | Guests, rooms, join tokens and the results of matches | Elysia on Bun, PostgreSQL, Drizzle |
+| `apps/api` | Guests, rooms, the way to a public room, join tokens and the results of matches | Elysia on Bun, PostgreSQL, Drizzle |
 | `packages/shared` | Rules, movement and the map, the same for server and page | TypeScript |
 | `art` | Tools that build the models, textures, light and recorded sounds | TypeScript, WebGPU |
 

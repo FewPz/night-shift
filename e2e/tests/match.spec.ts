@@ -12,7 +12,7 @@ test("the ghost comes out of a screen, strikes somebody down and lets go of them
   await Promise.all([friend, victim].map((player) => player.joinByLink(link)));
   await Promise.all([ghost, friend, victim].map((player) => player.waitUntilInside()));
   const [ghostId, friendId, victimId] = [await ghost.id(), await friend.id(), await victim.id()];
-  await ghost.page.getByRole("button", { name: "เล่นเป็นเวรดึก" }).click();
+  await ghost.page.getByRole("button", { name: /^เล่นเป็น/ }).click();
   await expect.poll(async () => (await friend.know(ghostId)).role).toBe("ghost");
 
   // A browser without a screen makes up movements of a caught mouse, which would turn them away. Only those of the tests count.

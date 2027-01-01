@@ -1,11 +1,15 @@
 import { normalizePlayerName } from "@night-shift/shared";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider, useLocation } from "@tanstack/react-router";
 import { createRoot } from "react-dom/client";
+import { Binder } from "../src/components/Binder";
+import { Customise } from "../src/components/Customise";
 import { Menu } from "../src/components/Menu";
+import { Night } from "../src/components/Night";
 import { ApiError } from "../src/lib/api";
 import { API_URL } from "../src/lib/env";
 import "../src/styles/app.css";
 
-// The launch page without any server behind it. This page answers for the api itself, with a made-up player.
+// The launch page and the page to customise without any server behind them. This page answers for the api itself, with a made-up player.
 const player = { id: "preview", name: "มะลิ" };
 const realFetch = window.fetch;
 
@@ -17,14 +21,36 @@ async function answer(...[input, init]: Parameters<typeof fetch>): Promise<Respo
     if (!name) return Response.json({ error: "invalid-name" }, { status: 422 });
     player.name = name;
   }
-  return Response.json(request.url.endsWith("/rooms") ? { code: "NQHT24" } : player);
+  return Response.json(/\/(rooms|quick-match)$/.test(request.url) ? { code: "NQHT24" } : player);
 }
 window.fetch = Object.assign(answer, realFetch);
 
-createRoot(document.getElementById("root")!).render(
-  <Menu
-    enterRoom={async () => {
-      throw new ApiError("game-server-unavailable");
-    }}
-  />,
-);
+const root = createRootRoute({
+  component: () => (
+    <Night beside={useLocation().pathname !== "/"}>
+      <Outlet />
+    </Night>
+  ),
+});
+const home = createRoute({
+  getParentRoute: () => root,
+  path: "/",
+  component: () => (
+    <Menu
+      enterRoom={async () => {
+        throw new ApiError("game-server-unavailable");
+      }}
+    />
+  ),
+});
+const customise = createRoute({
+  getParentRoute: () => root,
+  path: "/customise",
+  component: () => (
+    <Binder>
+      <Customise />
+    </Binder>
+  ),
+});
+const router = createRouter({ routeTree: root.addChildren([home, customise]), history: createMemoryHistory() });
+createRoot(document.getElementById("root")!).render(<RouterProvider router={router as never} />);

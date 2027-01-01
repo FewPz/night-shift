@@ -49,6 +49,17 @@ export async function openRoom(url: string, secret = SERVER_SECRET): Promise<str
   return ((await response.json()) as { roomId: string }).roomId;
 }
 
+/** Asks for a room with strangers the way the api does. */
+export async function quickMatch(url: string, playerId: string, secret = SERVER_SECRET): Promise<string> {
+  const response = await fetch(`${url}/internal/quick-match`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" },
+    body: JSON.stringify({ playerId }),
+  });
+  if (!response.ok) throw new Error(`status ${response.status}`);
+  return ((await response.json()) as { roomId: string }).roomId;
+}
+
 interface TokenOverrides {
   secret?: string;
   issuer?: string;

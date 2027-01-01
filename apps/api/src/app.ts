@@ -8,6 +8,7 @@ import {
   MOST_OF_A_KIND,
   normalizePlayerName,
   parseRoomCode,
+  QUICK_MATCH,
   ROLES,
 } from "@night-shift/shared";
 import { sql } from "drizzle-orm";
@@ -15,6 +16,7 @@ import { type Cookie, Elysia, t } from "elysia";
 import type { Database } from "./db/client";
 import type { GameServer } from "./modules/game-server";
 import { createJoinTokenSigner } from "./modules/join-token";
+import { createLimit } from "./modules/limit";
 import { historyOf, leaderboardFor, saveMatch, statisticsOf } from "./modules/matches";
 import { findGameRoomId, saveRoom } from "./modules/rooms";
 import { createServerCheck } from "./modules/server-secret";
@@ -67,6 +69,7 @@ export function createApp(deps: AppDependencies) {
   const { db, gameServer, webOrigin, secureCookies } = deps;
   const signJoinToken = createJoinTokenSigner(deps.joinTokenSecret);
   const isServer = createServerCheck(deps.serverSecret);
+  const mayAskForMatch = createLimit(QUICK_MATCH);
 
   const giveCookie = (session: Cookie<unknown>, value: string) =>
     session.set({
@@ -154,6 +157,18 @@ export function createApp(deps: AppDependencies) {
           gameRoomId = await gameServer.createRoom();
         } catch (error) {
           console.error("[api] could not open a room", error);
+          return status(503, { error: "game-server-unavailable" });
+        }
+        return { code: await saveRoom(db, { gameRoomId, createdBy: player.id }) };
+      })
+      // A room with strangers. Everybody who is sent to the same one gets the same code, and joins with that like a friend would.
+      .post("/quick-match", async ({ player, status }) => {
+        if (!mayAskForMatch(player.id)) return status(429, { error: "too-often" });
+        let gameRoomId: string;
+        try {
+          gameRoomId = await gameServer.quickMatch(player.id);
+        } catch (error) {
+          console.error("[api] could not find a room", error);
           return status(503, { error: "game-server-unavailable" });
         }
         return { code: await saveRoom(db, { gameRoomId, createdBy: player.id }) };

@@ -9,21 +9,18 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as BinderRouteImport } from './routes/_binder'
+import { Route as NightRouteImport } from './routes/_night'
 import { Route as HealthRouteImport } from './routes/health'
 import { Route as ViewerRouteImport } from './routes/viewer'
-import { Route as BinderLeaderboardRouteImport } from './routes/_binder.leaderboard'
-import { Route as BinderProfileRouteImport } from './routes/_binder.profile'
+import { Route as NightIndexRouteImport } from './routes/_night.index'
+import { Route as NightBinderRouteImport } from './routes/_night._binder'
 import { Route as PlayRoomIdRouteImport } from './routes/play.$roomId'
+import { Route as NightBinderCustomiseRouteImport } from './routes/_night._binder.customise'
+import { Route as NightBinderLeaderboardRouteImport } from './routes/_night._binder.leaderboard'
+import { Route as NightBinderProfileRouteImport } from './routes/_night._binder.profile'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const BinderRoute = BinderRouteImport.update({
-  id: '/_binder',
+const NightRoute = NightRouteImport.update({
+  id: '/_night',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HealthRoute = HealthRouteImport.update({
@@ -36,69 +33,100 @@ const ViewerRoute = ViewerRouteImport.update({
   path: '/viewer',
   getParentRoute: () => rootRouteImport,
 } as any)
-const BinderLeaderboardRoute = BinderLeaderboardRouteImport.update({
-  id: '/leaderboard',
-  path: '/leaderboard',
-  getParentRoute: () => BinderRoute,
+const NightIndexRoute = NightIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => NightRoute,
 } as any)
-const BinderProfileRoute = BinderProfileRouteImport.update({
-  id: '/profile',
-  path: '/profile',
-  getParentRoute: () => BinderRoute,
+const NightBinderRoute = NightBinderRouteImport.update({
+  id: '/_binder',
+  getParentRoute: () => NightRoute,
 } as any)
 const PlayRoomIdRoute = PlayRoomIdRouteImport.update({
   id: '/play/$roomId',
   path: '/play/$roomId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NightBinderCustomiseRoute = NightBinderCustomiseRouteImport.update({
+  id: '/customise',
+  path: '/customise',
+  getParentRoute: () => NightBinderRoute,
+} as any)
+const NightBinderLeaderboardRoute = NightBinderLeaderboardRouteImport.update({
+  id: '/leaderboard',
+  path: '/leaderboard',
+  getParentRoute: () => NightBinderRoute,
+} as any)
+const NightBinderProfileRoute = NightBinderProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => NightBinderRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
+  '/': typeof NightIndexRoute
   '/health': typeof HealthRoute
   '/viewer': typeof ViewerRoute
-  '/leaderboard': typeof BinderLeaderboardRoute
-  '/profile': typeof BinderProfileRoute
   '/play/$roomId': typeof PlayRoomIdRoute
+  '/customise': typeof NightBinderCustomiseRoute
+  '/leaderboard': typeof NightBinderLeaderboardRoute
+  '/profile': typeof NightBinderProfileRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
   '/health': typeof HealthRoute
   '/viewer': typeof ViewerRoute
-  '/leaderboard': typeof BinderLeaderboardRoute
-  '/profile': typeof BinderProfileRoute
+  '/': typeof NightIndexRoute
   '/play/$roomId': typeof PlayRoomIdRoute
+  '/customise': typeof NightBinderCustomiseRoute
+  '/leaderboard': typeof NightBinderLeaderboardRoute
+  '/profile': typeof NightBinderProfileRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/_binder': typeof BinderRouteWithChildren
+  '/_night': typeof NightRouteWithChildren
   '/health': typeof HealthRoute
   '/viewer': typeof ViewerRoute
-  '/_binder/leaderboard': typeof BinderLeaderboardRoute
-  '/_binder/profile': typeof BinderProfileRoute
+  '/_night/_binder': typeof NightBinderRouteWithChildren
   '/play/$roomId': typeof PlayRoomIdRoute
+  '/_night/': typeof NightIndexRoute
+  '/_night/_binder/customise': typeof NightBinderCustomiseRoute
+  '/_night/_binder/leaderboard': typeof NightBinderLeaderboardRoute
+  '/_night/_binder/profile': typeof NightBinderProfileRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/health' | '/viewer' | '/leaderboard' | '/profile' | '/play/$roomId'
-  fileRoutesByTo: FileRoutesByTo
-  to:
-    '/' | '/health' | '/viewer' | '/leaderboard' | '/profile' | '/play/$roomId'
-  id:
-    | '__root__'
     | '/'
-    | '/_binder'
     | '/health'
     | '/viewer'
-    | '/_binder/leaderboard'
-    | '/_binder/profile'
     | '/play/$roomId'
+    | '/customise'
+    | '/leaderboard'
+    | '/profile'
+  fileRoutesByTo: FileRoutesByTo
+  to:
+    | '/health'
+    | '/viewer'
+    | '/'
+    | '/play/$roomId'
+    | '/customise'
+    | '/leaderboard'
+    | '/profile'
+  id:
+    | '__root__'
+    | '/_night'
+    | '/health'
+    | '/viewer'
+    | '/_night/_binder'
+    | '/play/$roomId'
+    | '/_night/'
+    | '/_night/_binder/customise'
+    | '/_night/_binder/leaderboard'
+    | '/_night/_binder/profile'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  BinderRoute: typeof BinderRouteWithChildren
+  NightRoute: typeof NightRouteWithChildren
   HealthRoute: typeof HealthRoute
   ViewerRoute: typeof ViewerRoute
   PlayRoomIdRoute: typeof PlayRoomIdRoute
@@ -106,18 +134,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_binder': {
-      id: '/_binder'
+    '/_night': {
+      id: '/_night'
       path: ''
       fullPath: '/'
-      preLoaderRoute: typeof BinderRouteImport
+      preLoaderRoute: typeof NightRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/health': {
@@ -134,19 +155,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ViewerRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_binder/leaderboard': {
-      id: '/_binder/leaderboard'
-      path: '/leaderboard'
-      fullPath: '/leaderboard'
-      preLoaderRoute: typeof BinderLeaderboardRouteImport
-      parentRoute: typeof BinderRoute
+    '/_night/': {
+      id: '/_night/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof NightIndexRouteImport
+      parentRoute: typeof NightRoute
     }
-    '/_binder/profile': {
-      id: '/_binder/profile'
-      path: '/profile'
-      fullPath: '/profile'
-      preLoaderRoute: typeof BinderProfileRouteImport
-      parentRoute: typeof BinderRoute
+    '/_night/_binder': {
+      id: '/_night/_binder'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof NightBinderRouteImport
+      parentRoute: typeof NightRoute
     }
     '/play/$roomId': {
       id: '/play/$roomId'
@@ -155,25 +176,60 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PlayRoomIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_night/_binder/customise': {
+      id: '/_night/_binder/customise'
+      path: '/customise'
+      fullPath: '/customise'
+      preLoaderRoute: typeof NightBinderCustomiseRouteImport
+      parentRoute: typeof NightBinderRoute
+    }
+    '/_night/_binder/leaderboard': {
+      id: '/_night/_binder/leaderboard'
+      path: '/leaderboard'
+      fullPath: '/leaderboard'
+      preLoaderRoute: typeof NightBinderLeaderboardRouteImport
+      parentRoute: typeof NightBinderRoute
+    }
+    '/_night/_binder/profile': {
+      id: '/_night/_binder/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof NightBinderProfileRouteImport
+      parentRoute: typeof NightBinderRoute
+    }
   }
 }
 
-interface BinderRouteChildren {
-  BinderLeaderboardRoute: typeof BinderLeaderboardRoute
-  BinderProfileRoute: typeof BinderProfileRoute
+interface NightBinderRouteChildren {
+  NightBinderCustomiseRoute: typeof NightBinderCustomiseRoute
+  NightBinderLeaderboardRoute: typeof NightBinderLeaderboardRoute
+  NightBinderProfileRoute: typeof NightBinderProfileRoute
 }
 
-const BinderRouteChildren: BinderRouteChildren = {
-  BinderLeaderboardRoute: BinderLeaderboardRoute,
-  BinderProfileRoute: BinderProfileRoute,
+const NightBinderRouteChildren: NightBinderRouteChildren = {
+  NightBinderCustomiseRoute: NightBinderCustomiseRoute,
+  NightBinderLeaderboardRoute: NightBinderLeaderboardRoute,
+  NightBinderProfileRoute: NightBinderProfileRoute,
 }
 
-const BinderRouteWithChildren =
-  BinderRoute._addFileChildren(BinderRouteChildren)
+const NightBinderRouteWithChildren = NightBinderRoute._addFileChildren(
+  NightBinderRouteChildren,
+)
+
+interface NightRouteChildren {
+  NightBinderRoute: typeof NightBinderRouteWithChildren
+  NightIndexRoute: typeof NightIndexRoute
+}
+
+const NightRouteChildren: NightRouteChildren = {
+  NightBinderRoute: NightBinderRouteWithChildren,
+  NightIndexRoute: NightIndexRoute,
+}
+
+const NightRouteWithChildren = NightRoute._addFileChildren(NightRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  BinderRoute: BinderRouteWithChildren,
+  NightRoute: NightRouteWithChildren,
   HealthRoute: HealthRoute,
   ViewerRoute: ViewerRoute,
   PlayRoomIdRoute: PlayRoomIdRoute,

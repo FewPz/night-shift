@@ -1,7 +1,7 @@
-import { parseRoomCode } from "@night-shift/shared";
+import { parseRoomCode, QUICK_MATCH } from "@night-shift/shared";
 import { IT_BUILDING, roomAt } from "@night-shift/shared/map";
 import { Canvas } from "@react-three/fiber";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CustomToneMapping } from "three";
 import { NameDialog } from "../components/FormDialog";
@@ -29,7 +29,8 @@ import { catchMouse } from "../game/mouse-look";
 import { type CardHandle, CommandCard } from "../game/racks/CommandCard";
 import { FOV } from "../game/scene/camera";
 import { MatchScene, type NamesHandle } from "../game/scene/MatchScene";
-import { errorText } from "../lib/error-text";
+import { quickMatch } from "../lib/api";
+import { errorText, isRoomGone } from "../lib/error-text";
 import { loadLook, loadPerk, loadPreferredRole } from "../lib/storage";
 import { usePlayer } from "../lib/use-player";
 
@@ -68,10 +69,15 @@ function Entrance({ code }: { code: string }) {
 function Match({ code, onStep }: { code: string; onStep: OnStep }) {
   const [session, setSession] = useState<MatchSession>();
   const [error, setError] = useState<string>();
+  const navigate = useNavigate();
+  /** Only from when they came: the address changes before this page is gone, and nobody should join again for that. */
+  const [before] = useState(useLocation({ select: ({ state }) => state.tries }));
 
   useEffect(() => {
     let active = true;
     let joined: MatchSession | undefined;
+    /** How many rooms had no place any more, for somebody who wants to play with anybody. */
+    let tries = before;
 
     async function start() {
       try {
@@ -84,8 +90,22 @@ function Match({ code, onStep }: { code: string; onStep: OnStep }) {
         if (active) setSession(joined);
         else joined.dispose();
       } catch (cause) {
-        if (active) setError(errorText(cause));
+        if (active) await lookFurther(cause).catch((cause: unknown) => active && setError(errorText(cause)));
       }
+    }
+    /** Goes to another room if this one was filled meanwhile. Nothing else that goes wrong is better there. */
+    async function lookFurther(cause: unknown) {
+      if (tries === undefined || !isRoomGone(cause)) throw cause;
+      if (tries >= QUICK_MATCH.tries) {
+        // If they want to try again, it counts from the beginning.
+        await navigate({ to: "/play/$roomId", params: { roomId: code }, state: { tries: 0 }, replace: true });
+        throw cause;
+      }
+      tries++;
+      const { code: roomId } = await quickMatch();
+      if (!active) return;
+      if (roomId === code) await start();
+      else await navigate({ to: "/play/$roomId", params: { roomId }, state: { tries }, replace: true });
     }
 
     // Deferred so that React's development double mount does not take two seats.
@@ -95,7 +115,7 @@ function Match({ code, onStep }: { code: string; onStep: OnStep }) {
       clearTimeout(timer);
       joined?.dispose();
     };
-  }, [code]);
+  }, [code, before, navigate]);
 
   useEffect(() => onStep(error ? "wrong" : session ? "files" : "room"), [error, session, onStep]);
 
@@ -116,7 +136,7 @@ const onCatch = (changed: () => void) => {
 };
 
 function MatchView({ session, onStep }: { session: MatchSession; onStep: OnStep }) {
-  const { status, roster, phase, startsIn } = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const { status, roster, phase, isPublic, startsIn } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const waits = phase === "waiting";
   const ending = useEnding(session, phase);
   /** The scene after a match, and the words after that, cover all else. */
@@ -144,6 +164,11 @@ function MatchView({ session, onStep }: { session: MatchSession; onStep: OnStep 
   useEffect(() => {
     if (phase === "intro") play();
   }, [phase, play]);
+
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (status === "late") void navigate({ to: "/", state: { isLate: true }, replace: true });
+  }, [status, navigate]);
 
   const left = status === "ended" || status === "moved";
   useEffect(() => {
@@ -179,7 +204,7 @@ function MatchView({ session, onStep }: { session: MatchSession; onStep: OnStep 
       {phase === "playing" && !covered && <CurrentRoom session={session} />}
       {drawn && !covered && <MatchHud session={session} faces={faces} />}
       {!drawn || covered ? null : waits ? (
-        <Lobby session={session} roster={roster} faces={faces} startsIn={startsIn} names={names} />
+        <Lobby session={session} roster={roster} isPublic={isPublic} startsIn={startsIn} covered={ending !== undefined} names={names} />
       ) : (
         <MatchMenu session={session} roster={roster} hidden={caught || phase === "intro"} onPlay={play} />
       )}

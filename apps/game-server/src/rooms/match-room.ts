@@ -33,6 +33,7 @@ import {
   isLastStand,
   JoinError,
   type JoinOptions,
+  LeaveCode,
   type MatchResult,
   MatchState,
   MoveInput,
@@ -47,9 +48,11 @@ import { Cards } from "./cards";
 import { Closets } from "./closets";
 import { Doings } from "./doings";
 import { Fights } from "./fights";
+import { Gathering } from "./gathering";
 import { InTurn } from "./in-turn";
 import { InputBudget } from "./input-budget";
 import { Items } from "./items";
+import type { Matchmaking, PublicRoom } from "./matchmaking";
 import { Pins } from "./pins";
 import { Repairs } from "./repairs";
 import { Scores } from "./scores";
@@ -70,10 +73,17 @@ interface Seat {
   wishes: InTurn;
   /** Where they look, in radians. */
   view: number;
+  /** Gives their place up before the time to come back is over. */
+  giveUp?: () => void;
+}
+
+/** What a room is opened with. Only the game server itself can do that. */
+export interface RoomOptions {
+  isPublic?: boolean;
 }
 
 /** Colyseus creates rooms itself, so what they depend on is bound to a subclass here. */
-export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch) {
+export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch, matchmaking: Matchmaking) {
   return class MatchRoom extends Room<{ state: MatchState; input: MoveInput }> {
     override maxClients = MATCH_PLAYER_COUNT;
     override patchRate = 1000 / STATE_PATCH_RATE;
@@ -138,6 +148,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
         const player = this.state.players.get(client.sessionId);
         if (player && this.state.phase === "waiting") player.ready = ready === true;
       },
+      [ClientMessage.Arrived]: (client: Client) => this.gathering.arrive(client.sessionId, performance.now()),
       [ClientMessage.Attack]: (client: Client, wish: unknown) =>
         this.fights.attack(client.sessionId, (wish as { delay?: unknown } | null)?.delay, performance.now()),
       [ClientMessage.UseLift]: (client: Client) => this.tricks.useLift(client.sessionId, performance.now()),
@@ -256,6 +267,9 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
     private sight!: MovementWorld;
     /** When the match begins for which everybody is ready, in milliseconds, or 0 as long as somebody is not. */
     private startsAt = 0;
+    private readonly gathering = new Gathering();
+    /** How strangers find this room, if they can. */
+    private listing: PublicRoom | undefined;
     /** Ends the intro. */
     private opening: Delayed | undefined;
     /** The ids of those ways out that can be opened. */
@@ -285,12 +299,20 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       }
     }
 
-    override async onCreate() {
+    override async onCreate({ isPublic = false }: RoomOptions = {}) {
       [this.movement, this.sight] = await Promise.all([MovementWorld.create(IT_BUILDING.layout), MovementWorld.create(IT_BUILDING.opaque)]);
       this.setFixedTimestep(({ dt }) => this.simulate(dt), SERVER_TICK_RATE);
       this.clock.setTimeout(() => {
         this.autoDispose = true;
       }, EMPTY_ROOM_LIFETIME_MS);
+      if (!isPublic) return;
+      this.state.isPublic = true;
+      this.listing = {
+        id: this.roomId,
+        isOpen: () => this.state.phase === "waiting",
+        players: () => [...this.seats.values()].map(({ playerId }) => playerId),
+      };
+      matchmaking.add(this.listing);
     }
 
     override onJoin(client: Client, options: JoinOptions | undefined, grant: JoinGrant) {
@@ -300,6 +322,10 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       const seats = [...this.seats.values()];
       if (seats.some((seat) => seat.playerId === grant.playerId)) {
         throw new ServerError(JoinError.AlreadyInRoom, "player is already in this room");
+      }
+      // Nobody watches strangers, and nobody takes a place that is kept for somebody else.
+      if (this.listing && !matchmaking.admit(this.listing, grant.playerId)) {
+        throw new ServerError(JoinError.NoPlace, "no place in this room");
       }
 
       this.seats.set(client.sessionId, {
@@ -315,6 +341,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       // Only so that there is a floor under them. Nobody goes anywhere before a match, which takes them somewhere else.
       move(player, toVec3(IT_BUILDING.data.spawns[0]!.at));
       this.state.players.set(client.sessionId, player);
+      this.gathering.expect(client.sessionId, performance.now());
       // Whoever comes too late watches until the match is over.
       if (this.state.phase !== "waiting") Object.assign(player, { life: "dead", health: 0 });
       else if (options?.preferredRole === "ghost") this.setRole(client.sessionId, "ghost");
@@ -323,12 +350,16 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
     }
 
     override onDrop(client: Client) {
+      const seat = this.seats.get(client.sessionId);
+      // Their place is not theirs any more, or never was. onLeave follows at once.
+      if (!seat) return;
       const player = this.state.players.get(client.sessionId);
       if (player) player.connected = false;
       this.letGo(client.sessionId);
-      this.seats.get(client.sessionId)?.wishes.forget();
+      seat.wishes.forget();
       // onLeave follows when nobody comes back in time.
-      this.allowReconnection(client, RECONNECT_WINDOW_SECONDS);
+      const back = this.allowReconnection(client, RECONNECT_WINDOW_SECONDS);
+      seat.giveUp = () => back.reject(false);
     }
 
     override onReconnect(client: Client) {
@@ -339,13 +370,14 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       if (player?.role === "survivor") client.send(ServerMessage.Pins, this.pins.all);
     }
 
-    override onLeave(client: Client) {
+    override onLeave(client: Pick<Client, "sessionId">) {
       this.letGo(client.sessionId);
       this.fights.forget(client.sessionId);
       this.things.drop(client.sessionId);
       this.cards.forget(client.sessionId);
       this.pins.forget(client.sessionId);
       this.seats.delete(client.sessionId);
+      this.gathering.forget(client.sessionId);
       // Nobody can be saved who is not there any more.
       const player = this.cast.get(client.sessionId);
       if (player?.role === "survivor" && player.life === "up" && !this.fights.isBeaten) this.scores.ghostEarns("kills");
@@ -361,6 +393,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
     }
 
     override onDispose() {
+      if (this.listing) matchmaking.remove(this.listing);
       this.movement.dispose();
       this.sight.dispose();
     }
@@ -467,10 +500,26 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
     /** Begins a match a few seconds after the last one is ready. Whoever comes, or is not ready after all, stops that. */
     private countDown(now: number) {
       const players = [...this.state.players].filter(([, { connected }]) => connected);
+      if (this.state.isPublic) {
+        const { left, begins, late } = this.gathering.update([...this.state.players], now);
+        this.state.startsIn = left;
+        for (const sessionId of late) this.sendHome(sessionId);
+        if (begins) this.start(players.map(([sessionId]) => sessionId));
+        return;
+      }
       const isReady = players.length >= LEAST_PLAYERS && players.every(([, { ready }]) => ready);
       this.startsAt = isReady ? this.startsAt || now + COUNTDOWN_MS : 0;
       this.state.startsIn = isReady ? Math.max(0, Math.ceil((this.startsAt - now) / 1000)) : 0;
       if (isReady && now >= this.startsAt) this.start(players.map(([sessionId]) => sessionId));
+    }
+
+    /** The match does not wait for them any more. They are gone at once, however long their connection takes to close. */
+    private sendHome(sessionId: string) {
+      const isHere = this.state.players.get(sessionId)?.connected;
+      const giveUp = this.seats.get(sessionId)?.giveUp;
+      this.onLeave({ sessionId });
+      if (isHere) this.clients.getById(sessionId)?.leave(LeaveCode.NotReady);
+      else giveUp?.();
     }
 
     /** Begins a match. If nobody wants to be the ghost, chance decides who of those who are there it is. */
@@ -533,6 +582,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       }));
       this.cast.clear();
       this.state.phase = "waiting";
+      // Their pages show how it ended first.
+      for (const sessionId of this.seats.keys()) this.gathering.expect(sessionId, performance.now());
       this.settle();
       this.broadcast(ServerMessage.MatchOver, { end, players, last: end === "escaped" ? this.lastOut : end === "all-dead" ? this.lastDead : undefined } satisfies MatchResult);
       void sendMatch({
