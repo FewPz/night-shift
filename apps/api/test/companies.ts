@@ -19,7 +19,7 @@ export const PRIVATE = { name: "Somchai Private", picture: "private-picture", to
 export function openCompanies() {
   const real = globalThis.fetch;
   /** Who has just agreed to log in, by the code that the browser takes back. */
-  const agreed = new Map<string, { person: Person; challenge: string | null }>();
+  const agreed = new Map<string, { person: Person; challenge: string }>();
   const part = (content: object) => Buffer.from(JSON.stringify(content)).toString("base64url");
 
   const answer = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
@@ -39,7 +39,7 @@ export function openCompanies() {
       person &&
       body.get("client_id") === keys.clientId &&
       body.get("client_secret") === keys.clientSecret &&
-      (!challenge || new Bun.CryptoHasher("sha256").update(body.get("code_verifier") ?? "").digest("base64url") === challenge);
+      new Bun.CryptoHasher("sha256").update(body.get("code_verifier") ?? "").digest("base64url") === challenge;
     if (!isRight) return Response.json({ error: "invalid_grant", error_description: "no such code" }, { status: 400 });
     return Response.json({
       access_token: `${PRIVATE.token}-${code}`,
@@ -58,7 +58,7 @@ export function openCompanies() {
     if (begun.status !== 200) throw new Error(`The login did not begin: ${begun.status}`);
     const url = new URL(begun.body.url);
     const code = crypto.randomUUID();
-    agreed.set(code, { person, challenge: url.searchParams.get("code_challenge") });
+    agreed.set(code, { person, challenge: url.searchParams.get("code_challenge")! });
     return { url, back: `/api/auth/callback/${provider}?${new URLSearchParams({ code, state: url.searchParams.get("state")! })}` };
   }
 

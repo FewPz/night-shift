@@ -1,6 +1,7 @@
-import { betterAuth } from "better-auth";
+import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { createAuthMiddleware } from "better-auth/api";
+import { generateCodeChallenge, validateAuthorizationCode } from "better-auth/oauth2";
 import type { Database } from "../db/client";
 import { userAccounts, userSessions, users, verifications } from "../db/schema";
 import { bindGuest } from "./accounts";
@@ -30,6 +31,38 @@ const PATH = "/api/auth";
 const PREFIX = "night-shift";
 /** From one address, in a minute. A whole school can have the same one. */
 const LOGINS_PER_MINUTE = { window: 60, max: 40 };
+
+/**
+ * Better Auth has a proof for every login that whoever brings back the code also began it. It hands that to Google, but not to
+ * Discord, which takes it as well: https://docs.discord.com/developers/topics/oauth2
+ */
+const proofForDiscord = {
+  id: "proof-for-discord",
+  init: ({ socialProviders }) => ({
+    context: {
+      socialProviders: socialProviders.map((provider) => {
+        if (provider.id !== "discord") return provider;
+        return {
+          ...provider,
+          createAuthorizationURL: async (data) => {
+            const url = await provider.createAuthorizationURL(data);
+            url.searchParams.set("code_challenge", await generateCodeChallenge(data.codeVerifier));
+            url.searchParams.set("code_challenge_method", "S256");
+            return url;
+          },
+          validateAuthorizationCode: ({ code, codeVerifier, redirectURI }) =>
+            validateAuthorizationCode({
+              code,
+              codeVerifier,
+              redirectURI,
+              options: provider.options!,
+              tokenEndpoint: "https://discord.com/api/oauth2/token",
+            }),
+        };
+      }),
+    },
+  }),
+} satisfies BetterAuthPlugin;
 
 /**
  * The login with accounts of other companies. Nothing else of Better Auth can be reached: a page only tells with which company, and
@@ -76,6 +109,7 @@ export function createLogin(db: Database, webOrigin: string, { secret, origin, p
         mapProfileToUser: (profile) => codeFor("discord", profile.id, profile.email, profile.verified),
       },
     },
+    plugins: [proofForDiscord],
     account: { updateAccountOnSignIn: false, storeStateStrategy: "database" },
     verification: { storeIdentifier: "hashed" },
     session: { expiresIn: SESSION_LIFETIME_SECONDS, updateAge: 24 * 60 * 60, cookieCache: { enabled: false } },

@@ -416,6 +416,11 @@ describe("somebody who means no good", () => {
 
     const cancelled = new URL((await send("POST", "/account/login", { provider: "discord", page: "profile" })).body.url);
     expect(cancelled.searchParams.get("redirect_uri")).toBe("http://localhost:3001/api/auth/callback/discord");
+    expect(Object.fromEntries(cancelled.searchParams)).toMatchObject({
+      scope: "identify email",
+      code_challenge_method: "S256",
+      code_challenge: expect.stringMatching(/^[\w-]{43}$/),
+    });
     const answer = await send("GET", `/api/auth/callback/discord?error=access_denied&state=${cancelled.searchParams.get("state")}`);
     expect(answer.headers.get("location")).toBe(`${WEB_ORIGIN}/profile?login=failed&error=access_denied`);
   });
