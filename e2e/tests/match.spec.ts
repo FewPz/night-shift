@@ -30,7 +30,7 @@ test("the ghost comes out of a screen and kills somebody, a friend brings them b
   await Promise.all([ghost, friend, victim].map((player) => player.waitUntilPlaying()));
   for (const { page } of [ghost, friend, victim]) await expect(page.getByRole("region", { name: "สิ่งที่ต้องทำ" })).toBeHidden();
 
-  await expect(victim.page.getByRole("timer")).toHaveText(/^เหลือเวลา 14:\d\d$/);
+  await expect(victim.page.getByRole("timer")).toHaveText(/^เหลือเวลา 11:\d\d$/);
   // Neither side gets to know who is on the other one.
   await expect(friend.page.getByText("เหยื่อ").first()).toBeVisible();
   await expect(friend.page.getByText("ก้อง")).toHaveCount(0);

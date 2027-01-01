@@ -6,7 +6,7 @@ A 4v1 online horror game that runs in the browser. Four students are locked in a
 
 ## The game
 
-One player is the ghost, and the other four are students. A match lasts up to 15 minutes.
+One player is the ghost, and the other four are students. A match lasts 12 minutes, and two more for every server that runs again.
 
 1. **Search.** Boxes all over the building hold what the students need. The red ones hold something to fight with, to flee with or to eat. The blue ones hold USB drives and LAN cables, but their lids jam: miss the key, and the ghost learns where you are.
 2. **Repair.** Bring a server back with a USB drive, then a LAN cable, then commands typed against the clock, alone or with up to two friends. The ghost can undo some of what was left half done. Four servers stand at other places in every match, and three of them have to run again.

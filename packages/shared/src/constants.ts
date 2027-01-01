@@ -15,7 +15,9 @@ export const INTRO_MS = COMIC_MS + 11_000;
 
 export const JOIN_TOKEN_TTL_SECONDS = 60;
 export const RECONNECT_WINDOW_SECONDS = 30;
-export const MATCH_TIME_LIMIT_SECONDS = 15 * 60;
+export const MATCH_TIME_LIMIT_SECONDS = 12 * 60;
+/** How much longer a match lasts for every server that runs again, as far as they are needed. Whoever gets something done has the time to go on. */
+export const SECONDS_PER_SERVER = 2 * 60;
 
 /** So many of the ways out can be opened in a match. Chance picks them once enough servers run, and nobody knows them before. */
 export const EXITS_PER_MATCH = 3;

@@ -1,7 +1,7 @@
 import { IT_BUILDING, SCREENS, yawOf } from "@night-shift/shared/map";
 import { ClientMessage, type MatchResult, type MatchState, MoveInput, ServerMessage } from "@night-shift/shared/net";
 import type { MovementWorld } from "@night-shift/shared/movement";
-import { KILL, type MatchEnd, RACKS_PER_MATCH, SERVER_TICK_RATE, SCREEN_WARNS_MS } from "@night-shift/shared";
+import { KILL, type MatchEnd, RACKS_NEEDED, RACKS_PER_MATCH, SERVER_TICK_RATE, SCREEN_WARNS_MS } from "@night-shift/shared";
 import { matchMaker } from "colyseus";
 import { afterAll, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { gather as gatherAt, getReady, join, startGameServer } from "./setup";
@@ -17,6 +17,7 @@ vi.mock("@night-shift/shared", async (original) => ({
   get MATCH_TIME_LIMIT_SECONDS() {
     return limit.seconds;
   },
+  SECONDS_PER_SERVER: 100,
 }));
 
 let server: Awaited<ReturnType<typeof startGameServer>>;
@@ -152,7 +153,8 @@ test("every match has its racks at other places, and they stay there when it is 
     seen.add(during.join());
   }
   expect(seen.size).toBeGreaterThan(2);
-});
+  // Three matches alone take more than four seconds.
+}, 20_000);
 
 test("a match is over when its time is up", async () => {
   limit.seconds = 2;
@@ -165,6 +167,25 @@ test("a match is over when its time is up", async () => {
   expect(survivor!.state.phase).toBe("playing");
   await expect.poll(() => ends, { timeout: 3000 }).toEqual(["time-up"]);
   await expect.poll(() => survivor!.state.phase).toBe("waiting");
+});
+
+test("every server that runs again gives more time, as far as they are needed", async () => {
+  const { rooms, roomId } = await gather(1);
+  getReady(rooms);
+  await expect.poll(() => rooms[0]!.state.phase).toBe("playing");
+  const { state } = matchMaker.getLocalRoomById(roomId) as unknown as { state: MatchState };
+  const racks = [...state.racks.values()];
+  let before = state.secondsLeft;
+  for (const [i, rack] of racks.entries()) {
+    rack.needs = "nothing";
+    await wait(150);
+    const more = state.secondsLeft - before;
+    // A second can have gone by meanwhile.
+    expect(more).toBeLessThanOrEqual(i < RACKS_NEEDED ? 100 : 0);
+    expect(more).toBeGreaterThan(i < RACKS_NEEDED ? 97 : -3);
+    before = state.secondsLeft;
+  }
+  expect(racks).toHaveLength(RACKS_PER_MATCH);
 });
 
 test("everybody sees how well somebody is connected", async () => {

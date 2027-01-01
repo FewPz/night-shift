@@ -77,8 +77,8 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
       and the ghost has its hands free after 3.8 s. Their card lies there from the last stab on
 - [x] Whoever is hurt bends over and holds their belly. From the third blow on they bleed, and the
       drops stay on the floor for a while, so the ghost can follow them
-- [x] A match lasts 15 minutes at most, and everybody sees how much is left (brought forward from
-      phase 5)
+- [x] A match lasts 12 minutes and two more for each of the three servers that run again, so 18 at most, and everybody
+      sees how much is left (brought forward from phase 5)
 - [x] During a match, neither side sees the names of the other one. Three lamps next to every
       picture show how well somebody is connected
 - [x] Skills that belong to this ghost: blood seek makes it faster in five steps while it sees
