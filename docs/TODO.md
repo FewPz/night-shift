@@ -241,6 +241,13 @@ while the api is away.
       | Lungs of iron | ปอดเหล็ก | Runs for 10 s instead of 8 |
       | First aid | ปฐมพยาบาล | Brings a friend back at a screen in 6 s instead of 8, who then has 65 health instead of 50 |
       | Administrator | แอดมินระบบ | Repairs 15 % faster, and a missed command costs 5 % instead of 10 |
+- [x] Survivors pin what they look at for their friends, with X or the middle mouse button: the ghost, an item, a
+      box, a server, a closet, a card, a screen, an exit or a place on the floor. Everybody has one pin, which is
+      seen through walls for 6 s, at the edge of the screen too. A pin on a server says what it needs
+      next. The game server works out what was pinned, and sends pins to survivors only. The ghost is pinned
+      only while it can be seen, and its pin stays where it was. All numbers are in `packages/shared/src/pins.ts`
+- [ ] Draw more icons for pins if they are wanted. There are four so far: server, ghost, item and meeting point.
+      A box and a card have the one of an item, a screen the one of a server, and a closet and an exit the meeting point
 - [ ] Listen to all of it. So far nobody has: the levels were only measured. They are in
       `apps/web/src/game/sound/table.ts`
 - [ ] Look at it and approve it

@@ -1,9 +1,9 @@
 import { Callbacks } from "@colyseus/schema";
 import { CloseCode, type InputHandle } from "@colyseus/sdk";
 import { Predict, type Reconciler } from "@colyseus/sdk/predict";
-import { ATTACK, type Doing, isWeapon, type Item, type Life, type Look, type Part, type Perk, type Chosen, type RackNeed, type RepairCommand, type Role, type SearchCheck, type Thrown, type Trick, WEAPONS } from "@night-shift/shared";
+import { ATTACK, type Doing, isWeapon, type Item, type Life, type Look, type Part, type Perk, type Pin, type Chosen, type RackNeed, type RepairCommand, type Role, type SearchCheck, type Thrown, type Trick, WEAPONS } from "@night-shift/shared";
 import { type Gate, IT_BUILDING, type Screen, type Standing, yawOf } from "@night-shift/shared/map";
-import { MovementWorld, seekSpeed } from "@night-shift/shared/movement";
+import { MovementWorld, seekSpeed, type Vec3 } from "@night-shift/shared/movement";
 import {
   canSpoil,
   type AttackWish,
@@ -26,6 +26,7 @@ import {
   missingPart,
   MoveInput,
   type Phase,
+  type PinWish,
   type PlayerState,
   PREDICTED_FIELDS,
   type RackSpark,
@@ -150,6 +151,8 @@ export class MatchSession {
   private held: Grip | undefined;
   /** What the server has told survivors about the ways out for the last of them. */
   private toldWaysOut: ReadonlySet<string> = new Set();
+  /** What survivors have pinned for each other. The ghost never hears of any. */
+  pins: readonly Pin[] = [];
   private readonly subscribers = new Set<() => void>();
   private readonly detachCallbacks: () => void;
   private disposed = false;
@@ -179,6 +182,7 @@ export class MatchSession {
       this.toldWaysOut = new Set(ids);
       this.publish({ roster: this.readRoster() });
     });
+    room.onMessage(ServerMessage.Pins, (pins: readonly Pin[]) => void (this.pins = pins));
     room.onMessage(ServerMessage.Answer, (number: number) => void (this.questions.answered = number));
     // Questions get lost with the connection. The server ends everything that somebody was at when they are gone.
     const settle = () => (this.questions.answered = this.questions.asked);
@@ -460,6 +464,11 @@ export class MatchSession {
 
   useTrick(trick: Trick, screen?: string): void {
     this.room.send(ClientMessage.Trick, { trick, yaw: this.view, delay: this.lateness, ...(screen && { screen }) } satisfies TrickWish);
+  }
+
+  /** Pins what the player looks at, or takes their pin away from it. */
+  pin({ x, y, z }: Vec3, yaw: number, pitch: number): void {
+    this.room.send(ClientMessage.Pin, { x, y, z, yaw, pitch, delay: this.lateness } satisfies PinWish);
   }
 
   /** By how many milliseconds the others are late on this screen, once the server hears of it. */

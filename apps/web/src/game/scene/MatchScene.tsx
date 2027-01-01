@@ -18,6 +18,7 @@ import type { NightShift } from "../figure/night-shift";
 import { Dissolve } from "../figure/dissolve";
 import type { Person } from "../figure/person";
 import type { ActionHandle } from "../hud/ActionHint";
+import type { PinsHandle } from "../hud/PinMarks";
 import type { LabelHandle } from "../hud/ThingLabel";
 import { useNumbers } from "../match/numbers";
 import { Controls } from "../match/controls";
@@ -57,6 +58,7 @@ import { Items } from "./Items";
 import { LINE_UP_HAZE, LINE_UP_LAMP, LineUpView } from "./line-up";
 import { NameTag } from "./NameTag";
 import { onScreen } from "./on-screen";
+import { Pins } from "./Pins";
 import { RecoveryScreens } from "./RecoveryScreens";
 import { Repairing, type RepairPage } from "./Repairing";
 import { Searching, type SearchPage } from "./Searching";
@@ -147,6 +149,8 @@ export interface MatchPage extends SearchPage, RepairPage {
   alarms: RefObject<AlarmsHandle | null>;
   /** Of the cards of those who have died. */
   marks: RefObject<AlarmsHandle | null>;
+  /** What survivors have pinned. */
+  pins: RefObject<PinsHandle | null>;
   hint: RefObject<ActionHandle | null>;
   label: RefObject<LabelHandle | null>;
   names: RefObject<NamesHandle | null>;
@@ -266,6 +270,7 @@ function Scene({ session, roster, waits, arrives, ending, finale, page, onLoaded
       {role === "ghost" && !ending && <Alarms session={session} boxes={boxes} racks={racks} eyes={sight.eyes} alarms={page.alarms} />}
       {role === "survivor" && !isOut(self?.life) && session.waysOut.size > 0 && !ending && <WaysOut session={session} eyes={sight.eyes} marks={page.alarms} />}
       {!waits && !arrives && !ending && !(role === "survivor" && isOut(self?.life)) && <CardMarks session={session} roster={roster} eyes={sight.eyes} marks={page.marks} />}
+      {!waits && !arrives && !ending && role === "survivor" && <Pins session={session} roster={roster} eyes={sight.eyes} marks={page.pins} />}
       <primitive object={ghost.group as Object3D} />
       <Shroud session={session} player={ending ? undefined : hidden} />
       {!ending && roster.map((player) => {

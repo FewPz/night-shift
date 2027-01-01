@@ -63,6 +63,8 @@ export const ClientMessage = {
   UseLift: "use-lift",
   /** A `TrickWish`, from the ghost. */
   Trick: "trick",
+  /** A `PinWish`, from a survivor. */
+  Pin: "pin",
   /** How many milliseconds a message of this page needs to the server and back, for `signalOf`. */
   Ping: "ping",
   /** A number that comes back as an `Answer` after the next state, in which everything can be seen that was sent before. */
@@ -90,6 +92,18 @@ export interface TrickWish {
   delay?: number;
   /** The id of the screen that it wants to come out of. */
   screen?: string;
+}
+
+/** Pins what the player looks at for their friends, or takes the pin away from it. */
+export interface PinWish {
+  /** Where their camera is, and which way it looks, in radians. The server does not believe that it is far away from them. */
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+  /** By how many milliseconds the ghost was late on their screen. */
+  delay: number;
 }
 
 /** Tells the ghost in how many milliseconds a trick can be used again. */
@@ -169,6 +183,8 @@ export const ServerMessage = {
   TrickPause: "trick-pause",
   /** A `CableThrow`, for everybody. */
   Cables: "cables",
+  /** Every `Pin` that there is, whenever something about them changes. Only survivors get it, and the ghost does not even get to know that there are any. */
+  Pins: "pins",
   /** An `ItemUse`, for everybody. */
   ItemUsed: "item-used",
   /** The number of an `Ask`, for whoever has asked. */
