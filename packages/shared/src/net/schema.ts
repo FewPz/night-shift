@@ -85,6 +85,8 @@ export const RackState = schema(
     needs: t.string<RackNeed>().default("usb"),
     /** How far it is repaired, in percent. */
     done: t.uint8().default(0),
+    /** The ghost has undone some of that, and nobody has gone on since. */
+    spoiled: t.boolean().default(false),
   },
   "RackState",
 );

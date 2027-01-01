@@ -117,6 +117,9 @@ after that a key to walk, a blow or a power cut keeps them out of it. Whoever is
       them, four on each. The twelve blue boxes have two drives and two cables more than the racks need
 - [x] While repairing, a command appears every 6 to 10 s and has to be typed within 3 s
 - [x] Very fast: +5 %. Wrong or too late: −10 %, sparks, a noise, and the ghost sees the place
+- [x] The ghost can undo some of it with E: 2 s at a rack whose repair has begun and where nobody is cost 15 % of the
+      whole repair. That works once until somebody goes on there. What is plugged in stays. Sparks fly, and its
+      picture on the HUD of survivors blinks
 - [x] First rack: short commands. Second: longer ones. Third: two letters are covered after 0.9 s
 - [x] No walking while typing, W A S D stops at any other time, and it works with a Thai keyboard
       (`event.code`)

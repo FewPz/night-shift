@@ -55,7 +55,7 @@ export function Alarms({ session, boxes, racks, eyes, alarms }: AlarmsProps) {
       noises[Math.max(0, same >= 0 ? same : free)] = { id, kind, at, room, until: performance.now() + SHOWN };
       page?.tell(`${NEWS[kind]}${room && ` ที่${behindThai(room)}`}`);
     };
-    const detach = [session.onBoxSlammed((id) => hear("box", id)), session.onRackSparked(({ rack }) => hear("rack", rack)), session.onClosetCreaked((id) => hear("closet", id)), session.onRecoveryBegun((id) => hear("screen", id))];
+    const detach = [session.onBoxSlammed((id) => hear("box", id)), session.onRackSparked(({ rack, by }) => by !== session.selfId && hear("rack", rack)), session.onClosetCreaked((id) => hear("closet", id)), session.onRecoveryBegun((id) => hear("screen", id))];
     return () => {
       for (const stop of detach) stop();
       noises.fill(undefined);

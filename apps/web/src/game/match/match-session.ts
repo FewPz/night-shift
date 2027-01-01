@@ -5,6 +5,7 @@ import { ATTACK, type Doing, isWeapon, type Item, type Life, type Look, type Par
 import { type Gate, IT_BUILDING, type Screen, type Standing, yawOf } from "@night-shift/shared/map";
 import { MovementWorld, seekSpeed } from "@night-shift/shared/movement";
 import {
+  canSpoil,
   type AttackWish,
   type CableThrow,
   canUse,
@@ -572,7 +573,20 @@ export class MatchSession {
     return this.room.onMessage(ServerMessage.RepairCommand, listener);
   }
 
-  /** Somebody missed a command at a rack. */
+  isGhost(id: string): boolean {
+    return this.room.state.players.get(id)?.role === "ghost";
+  }
+
+  /** Whether the player could undo some of the repair at a rack as the ghost. */
+  canSpoil(rackId: string): boolean {
+    return canSpoil(this.room.state, rackId);
+  }
+
+  spoil(rackId: string): void {
+    this.room.send(ClientMessage.Spoil, rackId);
+  }
+
+  /** Somebody missed a command at a rack, or the ghost has undone some of a repair. */
   onRackSparked(listener: (spark: RackSpark) => void): () => void {
     return this.room.onMessage(ServerMessage.RackSparked, listener);
   }

@@ -118,6 +118,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       },
       [ClientMessage.Escape]: (client: Client) => this.escape(client.sessionId),
       [ClientMessage.UseCloset]: (client: Client, id: unknown) => this.closets.use(client.sessionId, id, performance.now()),
+      [ClientMessage.Spoil]: (client: Client, rackId: unknown) => this.repairs.spoil(client.sessionId, rackId, performance.now()),
       [ClientMessage.StopDoing]: (client: Client) => {
         // Whoever comes out of a closet, a lift or a screen is out when they are out.
         const { sessionId } = client;
@@ -161,6 +162,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       command: (sessionId, command) => this.clients.getById(sessionId)?.send(ServerMessage.RepairCommand, command),
       spark: (spark) => this.broadcast(ServerMessage.RackSparked, spark),
       isClear: (feet) => this.movement.isClear(feet),
+      begin: (sessionId, what, now) => this.doings.begin(sessionId, what, now),
     });
     private readonly fights = new Fights(this.state, {
       isOpen: (from, to) => this.movement.isOpen(from, to),
@@ -187,6 +189,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       if (what === "eats") return this.items.feed(sessionId);
       if (what === "ties" || what === "lights") return this.items.putUp(sessionId, what === "ties" ? "trap" : "firewall", performance.now());
       if (what === "boards" || what === "alights" || what === "returns") return;
+      if (what === "spoils") return this.repairs.spoiled(sessionId);
       if (what === "recovers") return this.cards.recovered(sessionId, performance.now());
       if (what !== "escapes") return this.closets.done(sessionId, what, performance.now());
       const player = this.state.players.get(sessionId)!;

@@ -9,7 +9,7 @@ A 4v1 online horror game that runs in the browser. Four students are locked in a
 One player is the ghost, and the other four are students. A match lasts up to 15 minutes.
 
 1. **Search.** Boxes all over the building hold what the students need. The red ones hold something to fight with, to flee with or to eat. The blue ones hold USB drives and LAN cables, but their lids jam: miss the key, and the ghost learns where you are.
-2. **Repair.** Bring a server back with a USB drive, then a LAN cable, then commands typed against the clock, alone or with up to two friends. Four servers stand at other places in every match, and three of them have to run again.
+2. **Repair.** Bring a server back with a USB drive, then a LAN cable, then commands typed against the clock, alone or with up to two friends. The ghost can undo some of what was left half done. Four servers stand at other places in every match, and three of them have to run again.
 3. **Bring back whoever has died.** Their body falls apart, and their student card is left for two minutes. A friend who takes it to one of the nine large screens can restore them there, once for everybody. The ghost hears that.
 4. **Get out, or fight back.** The lights turn red, three of the seven exits open and the ghost gets faster. Which ones they are is chance. If only one student is left and nobody can be brought back, two exits open before that. Escaping is worth a little. Defeating the ghost is worth a lot, and the more servers run, the more it can be hurt.
 
@@ -51,7 +51,7 @@ The game is in development. This is what it can do today:
 | F | Torch |
 | V | Look over the other shoulder |
 | C | Crouch, and crawl through the holes in two walls (survivors) |
-| E | Open a box, pick something up or swap it for what you carry, repair a server, hide in a closet or come out of it, take the card of a friend who has died and bring them back at a screen, call a lift or ride it, push an exit open. What it would pick up has a white line around it. The ghost opens closets |
+| E | Open a box, pick something up or swap it for what you carry, repair a server, hide in a closet or come out of it, take the card of a friend who has died and bring them back at a screen, call a lift or ride it, push an exit open. What it would pick up has a white line around it. The ghost opens closets, and undoes some of a repair where nobody is |
 | G | Lay down what you carry, a card first and then the item (survivors) |
 | E / Q | When the lid jams, press each key on its mark |
 | A to Z | Type the commands of a server. In the menu they can be changed to arrow keys, which is easier |

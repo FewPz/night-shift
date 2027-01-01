@@ -26,6 +26,8 @@ export const COMMAND_MS = 3000;
 const PAUSE_MS = [6000, 10_000] as const;
 /** The share of the repair that a very fast command brings, and that a missed one costs. */
 export const [COMMAND_GAIN, COMMAND_LOSS] = [0.05, 0.1];
+/** The share of the repair that the ghost undoes at a rack where nobody is. It can do so again once somebody has gone on there. */
+export const SPOIL_LOSS = 0.15;
 /** A command is very fast within so many milliseconds, and so many more for each of its keys. */
 const FAST_MS = { begins: 700, key: 200 };
 /** Milliseconds for which everything can be seen, before the hidden keys of a command are covered. */

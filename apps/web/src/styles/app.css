@@ -1105,6 +1105,19 @@
   .hud-servers li[data-needs="nothing"] {
     background-color: #a9ffcb;
   }
+  /* The ghost has undone some of its repair. It blinks once a second. */
+  .hud-servers li[data-spoiled] {
+    animation: hud-spoiled 1s steps(1) 4;
+    transition: none;
+  }
+  @keyframes hud-spoiled {
+    0% {
+      background-color: #f2403a;
+    }
+    50% {
+      background-color: #ffe9c9;
+    }
+  }
   /* The last one is not needed any more. */
   .hud-servers[data-over] li:not([data-needs="nothing"]) {
     opacity: 0.35;

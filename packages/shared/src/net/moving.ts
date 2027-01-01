@@ -70,6 +70,12 @@ export const isScreenFree = ({ players }: MatchState, screen: Screen, asks: stri
 export const isPlaceFree = ({ players, racks }: MatchState, rackId: string, place: number, asks: string): boolean =>
   (place === 0 || racks.get(rackId)?.needs === "repair") && ![...players].some(([id, other]) => id !== asks && other.repairing === rackId && other.place === place);
 
+/** Whether the ghost can undo some of the repair at a rack: it has begun, nobody is there, and somebody has gone on with it since the last time. */
+export const canSpoil = (state: MatchState, rackId: string): boolean => {
+  const rack = state.racks.get(rackId);
+  return rack?.needs === "repair" && rack.done > 0 && !rack.spoiled && runningRacks(state) < RACKS_NEEDED && ![...state.players.values()].some(({ repairing }) => repairing === rackId);
+};
+
 /** The part that somebody has to bring before they can go on with a rack, or nothing. */
 export const missingPart = ({ needs }: RackState, player: PlayerState): Part | undefined =>
   needs !== "repair" && needs !== "nothing" && !player[needs] ? needs : undefined;

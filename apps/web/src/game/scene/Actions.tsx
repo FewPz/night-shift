@@ -19,7 +19,7 @@ import type { RackView } from "../racks/rack-view";
 import { hasRoom } from "../things/loose-things";
 
 /** What the bar says while somebody stands still for something. Whoever gets into a closet or a lift, or out of it, sees that. */
-const DOING_TEXT: Readonly<Partial<Record<Doing, string>>> = { eats: "กำลังกินมาม่าคัพ", ties: "กำลังขึงสายสิญจน์", lights: "กำลังตั้ง Firewall", escapes: "กำลังผลักประตู", opens: "กำลังงัดตู้", recovers: "กำลังกู้คืนผู้ใช้" };
+const DOING_TEXT: Readonly<Partial<Record<Doing, string>>> = { eats: "กำลังกินมาม่าคัพ", ties: "กำลังขึงสายสิญจน์", lights: "กำลังตั้ง Firewall", escapes: "กำลังผลักประตู", opens: "กำลังงัดตู้", spoils: "กำลังพังเซิร์ฟเวอร์", recovers: "กำลังกู้คืนผู้ใช้" };
 
 /** How the hint calls the button that uses an item, and milliseconds for which it says where that has to be done. */
 const [CLICK, SAYS] = ["คลิกซ้าย", 1800];
@@ -59,7 +59,7 @@ interface ActionsProps {
 
 /**
  * Everything that E does apart from boxes: it picks things up, brings back whose card they carry, begins with a server, gets into a closet
- * or opens it as the ghost, uses the lifts, and pushes a way out open. G lays things down, and a click puts something up at a gate. It has to run after the boxes, which let go
+ * or opens it as the ghost, which also undoes repairs, uses the lifts, and pushes a way out open. G lays things down, and a click puts something up at a gate. It has to run after the boxes, which let go
  * of the player in every frame.
  */
 export function Actions({ session, hiding, roster, controls, next, searches, boxes, racks, repair, eyes, hint, bar }: ActionsProps) {
@@ -174,9 +174,11 @@ export function Actions({ session, hiding, roster, controls, next, searches, box
     const screen = survives && me.card ? screenAt(SCREENS, self) : undefined;
     const second = lying.find(([, { kind }]) => !isPart(kind)) ?? lying[0];
     // A box that is still shut may stand beside a rack or a closet. What they look at counts. The ghost needs its hands for its blade after a blow, but not to use a lift.
-    const near: Iterable<[string, RackView | SearchBox | ClosetSpot]> = survives ? [...racks, ...[...boxes].filter(([, box]) => !box.open), ...CLOSETS] : me.wipes ? [] : CLOSETS;
+    const near: Iterable<[string, RackView | SearchBox | ClosetSpot]> = survives ? [...racks, ...[...boxes].filter(([, box]) => !box.open), ...CLOSETS] : me.wipes ? [] : [...CLOSETS, ...[...racks].filter(([id]) => session.canSpoil(id))];
     const [id = "", thing] = inReach(near, eyes, camera.matrixWorld) ?? [];
-    const rack = thing && racks.get(id) === thing ? atRack(id, self, time) : undefined;
+    const isRack = thing !== undefined && racks.get(id) === thing;
+    const rack = isRack && survives ? atRack(id, self, time) : undefined;
+    const spoils = isRack && !survives ? repair.seatFor(id, self) : undefined;
     const closet = thing && CLOSETS.get(id) === thing ? CLOSETS.get(id) : undefined;
     const inFront = liftAt(IT_BUILDING.data, self);
     next.busy = true;
@@ -200,6 +202,9 @@ export function Actions({ session, hiding, roster, controls, next, searches, box
       next.busy = rack.key !== "";
       hint.current?.show(rack.key, rack.does);
       if (pressed && next.busy) repair.begin(id, self, time);
+    } else if (spoils) {
+      hint.current?.show("E", `พังเซิร์ฟเวอร์ที่ซ่อมไว้ ${session.rack(id)!.done}%`);
+      if (pressed) now.goes = { errand: new Errand(spoils, (spoils.turn * Math.PI) / 180, time, session.asks), doing: "spoils", begin: () => session.spoil(id) };
     } else if (closet) {
       const says = !survives ? "เปิดตู้ดู" : !session.isClosetFree(id) ? "" : hiding.wasLeft(id, CLOSET.rests) ? undefined : "เข้าไปซ่อนในตู้";
       next.busy = Boolean(says);

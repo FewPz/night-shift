@@ -46,6 +46,8 @@ export const ClientMessage = {
   Escape: "escape",
   /** Gets into the closet with this id, or opens it as the ghost. */
   UseCloset: "use-closet",
+  /** Undoes some of the repair at the rack with this id, from the ghost. */
+  Spoil: "spoil",
   /** Does not want to eat, to push, to bring somebody back or to get into something any more, or comes out of a closet. */
   StopDoing: "stop-doing",
   /** A `RepairWish`. */
@@ -143,7 +145,7 @@ export interface RepairPress {
   at: number;
 }
 
-/** Somebody missed a command: at which rack, and the session id of whoever it was. */
+/** Somebody missed a command, or the ghost has undone some of a repair: at which rack, and the session id of whoever it was. */
 export interface RackSpark {
   rack: string;
   by: string;

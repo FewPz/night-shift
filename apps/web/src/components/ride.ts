@@ -1,4 +1,4 @@
-import { CLOSET, EXITS_FOR_THE_LAST, EXITS_PER_MATCH, FRIGHT, PERKS, RECOVERY } from "@night-shift/shared";
+import { CLOSET, EXITS_FOR_THE_LAST, EXITS_PER_MATCH, FRIGHT, PERKS, RECOVERY, SPOIL_LOSS } from "@night-shift/shared";
 import { IT_BUILDING } from "@night-shift/shared/map";
 import type { FileCount } from "../lib/files-loaded";
 
@@ -41,6 +41,7 @@ export const TIPS: readonly string[] = [
   `โดนฟันแล้วยังไม่ตาย จะวิ่งเร็วขึ้น ${FRIGHT.hastens} วินาที รีบหนีให้พ้น`,
   "กดพลาดตอนเปิดกล่องอุปกรณ์ เวรดึกจะรู้ว่าอยู่ตรงไหน",
   "ช่วยกันซ่อมเซิร์ฟเวอร์ได้ถึง 3 คน ยิ่งหลายคนยิ่งเสร็จเร็ว",
+  `ทิ้งเซิร์ฟเวอร์ที่ซ่อมค้างไว้ เวรดึกมาพังได้ เสียทีละ ${100 * SPOIL_LOSS}%`,
   "เซิร์ฟเวอร์ต้องเสียบ USB ก่อน แล้วจึงต่อสายแลน",
   "ช่องที่กำแพงต้องย่อตัวมุด เวรดึกมุดตามไม่ได้",
   `ทางออกมี ${IT_BUILDING.data.exits.length} จุด แต่ละเกมสุ่มเปิดแค่ ${EXITS_PER_MATCH} จุด`,

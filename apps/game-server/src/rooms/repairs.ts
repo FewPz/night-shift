@@ -11,10 +11,11 @@ import {
   REPAIR_MS,
   type RepairCommand,
   repairPace,
+  SPOIL_LOSS,
 } from "@night-shift/shared";
 import { hasRoom, IT_BUILDING, placesAtRack, type RackSpot, STOREYS, storeyOf } from "@night-shift/shared/map";
 import type { Vec3 } from "@night-shift/shared/movement";
-import { isBusy, isHeld, isPlaceFree, type MatchState, missingPart, type PlayerState, type RackSpark, RackState, runningRacks } from "@night-shift/shared/net";
+import { canSpoil, isBusy, isHeld, isPlaceFree, type MatchState, missingPart, type PlayerState, type RackSpark, RackState, runningRacks } from "@night-shift/shared/net";
 import { believedTime, isAt, MOST_DELAY_MS } from "./trust";
 
 /** A repair does not go on before somebody has been there for so long. A command that is due comes then, and going away all the time gains nothing. */
@@ -50,16 +51,20 @@ interface Repair {
 interface Surroundings {
   /** Asks a player to type something. */
   command(sessionId: string, command: RepairCommand): void;
-  /** Lets everybody hear that a command was missed. */
+  /** Lets everybody hear that a command was missed, or some of a repair undone. */
   spark(spark: RackSpark): void;
   /** Whether a player fits there. */
   isClear(feet: Vec3): boolean;
+  /** The ghost stands still at a rack. `spoiled` is called afterwards, unless something came in between. */
+  begin(sessionId: string, what: "spoils", now: number): void;
 }
 
 /** Everybody who works on a rack. `now` is always in milliseconds. */
 export class Repairs {
   private readonly all = new Map<string, Repair>();
   private readonly works = new Map<string, Work>();
+  /** The rack at which the ghost was last. */
+  private spoils = "";
 
   constructor(
     private readonly state: MatchState,
@@ -120,6 +125,25 @@ export class Repairs {
     else this.stop(sessionId);
   }
 
+  /** The ghost begins to undo some of a repair. `rackId` comes from a client and can be anything. */
+  spoil(sessionId: string, rackId: unknown, now: number): void {
+    const ghost = this.state.players.get(sessionId);
+    if (typeof rackId !== "string" || ghost?.role !== "ghost" || isHeld(this.state, ghost) || isBusy(ghost) || ghost.stun > 0 || ghost.wipes) return;
+    if (!canSpoil(this.state, rackId) || !RACKS.get(rackId)?.some((spot) => isAt(ghost, spot) && hasRoom(this.around, spot))) return;
+    this.spoils = rackId;
+    this.around.begin(sessionId, "spoils", now);
+  }
+
+  /** The ghost was there for long enough. If somebody works there by now it was too late. */
+  spoiled(sessionId: string): void {
+    const { spoils: rackId } = this;
+    const [rack, work] = [this.state.racks.get(rackId), this.works.get(rackId)];
+    if (!rack || !work || !canSpoil(this.state, rackId)) return;
+    this.count({ rack, work }, -SPOIL_LOSS * REPAIR_MS);
+    rack.spoiled = true;
+    this.around.spark({ rack: rackId, by: sessionId });
+  }
+
   /** Lets go of a rack, and nobody hears it. */
   stop(sessionId: string): void {
     this.all.delete(sessionId);
@@ -133,6 +157,7 @@ export class Repairs {
     for (const [id, rack] of this.state.racks) {
       rack.needs = "usb";
       rack.done = 0;
+      rack.spoiled = false;
       this.works.set(id, { done: 0, next: RACKS.get(id)!.map(() => drawPause(this.random)) });
     }
   }
@@ -160,6 +185,7 @@ export class Repairs {
   private goOn(sessionId: string, repair: Repair, passed: number, now: number): void {
     const { rack, work, place, easy } = repair;
     this.count(repair, passed * repairPace(repair.player.perk));
+    if (passed > 0) rack.spoiled = false;
     // A command that is on the screen has to be finished as well.
     if (repair.command) return;
     if (work.done >= REPAIR_MS) {
@@ -182,7 +208,7 @@ export class Repairs {
     this.stop(sessionId);
   }
 
-  private count({ rack, work }: Repair, milliseconds: number): void {
+  private count({ rack, work }: Pick<Repair, "rack" | "work">, milliseconds: number): void {
     work.done = Math.max(0, work.done + milliseconds);
     rack.done = Math.min(99, Math.floor((work.done / REPAIR_MS) * 100));
   }

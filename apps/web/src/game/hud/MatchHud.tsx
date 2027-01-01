@@ -32,7 +32,7 @@ export function MatchHud({ session, faces }: { session: MatchSession; faces: Rea
           </>
         )}
         <TimeLeft session={session} />
-        <Servers needs={needs} finale={session.finale} />
+        <Servers session={session} needs={needs} finale={session.finale} warns={self.role === "survivor"} />
         <Team roster={roster} faces={faces} />
         <div className="hud-self">
           {isIn && <Self session={session} player={self} face={faces.get(self.id)!} />}
@@ -72,12 +72,25 @@ function TimeLeft({ session }: { session: MatchSession }) {
 
 const NEED_TEXT: Readonly<Record<RackNeed, string>> = { usb: "ยังไม่มีใครเริ่ม", lan: "ขาดสาย LAN", repair: "รอซ่อม", nothing: "กลับมาแล้ว" };
 
-/** One picture for every server, which tells how far it is, and how many of them run. Everybody sees the same. */
-function Servers({ needs, finale }: { needs: ReadonlyMap<string, RackNeed>; finale: boolean }) {
+/** Milliseconds for which the picture of a server blinks after the ghost was there. */
+const SPOILED_MS = 4000;
+
+/** One picture for every server, which tells how far it is, and how many of them run. Everybody sees the same, but it only `warns` survivors that the ghost has undone something. */
+function Servers({ session, needs, finale, warns }: { session: MatchSession; needs: ReadonlyMap<string, RackNeed>; finale: boolean; warns: boolean }) {
+  const [spoiled, setSpoiled] = useState<{ rack: string }>();
+  useEffect(() => {
+    if (!warns) return;
+    return session.onRackSparked(({ rack, by }) => session.isGhost(by) && setSpoiled({ rack }));
+  }, [session, warns]);
+  useEffect(() => {
+    if (!spoiled) return;
+    const timer = setTimeout(() => setSpoiled(undefined), SPOILED_MS);
+    return () => clearTimeout(timer);
+  }, [spoiled]);
   const all = [...needs];
   return (
     <div className="hud-servers" data-over={finale || undefined}>
-      <ul>{all.map(([id, need]) => <li key={id} data-needs={need} aria-label={`เซิร์ฟเวอร์${NEED_TEXT[need]}`} />)}</ul>
+      <ul>{all.map(([id, need]) => <li key={id} data-needs={need} data-spoiled={spoiled?.rack === id || undefined} aria-label={`เซิร์ฟเวอร์${NEED_TEXT[need]}`} />)}</ul>
       <p>{finale ? "ประตูหนีเปิดแล้ว" : <>เซิร์ฟเวอร์ <b>{all.filter(([, need]) => need === "nothing").length} | {RACKS_NEEDED}</b></>}</p>
     </div>
   );

@@ -1,4 +1,4 @@
-import { ATTACK, FULL_HEALTH, isBarrier, type Item, KILL, PARTS } from "@night-shift/shared";
+import { ATTACK, DOING_MS, FULL_HEALTH, isBarrier, type Item, KILL, PARTS } from "@night-shift/shared";
 import { IT_BUILDING, SCREENS } from "@night-shift/shared/map";
 import { useFrame, useThree } from "@react-three/fiber";
 import { type RefObject, Suspense, use, useCallback, useEffect, useRef, useState } from "react";
@@ -793,18 +793,19 @@ function Ghost({ ghost, people, ...body }: BodyProps & Pick<SurvivorProps, "ghos
     ghost.number = body.number;
     return () => ghost.leave();
   }, [ghost, body.number]);
-  const [last] = useState(() => ({ blows: body.session.bodyOf(body.player.id)?.blows ?? 0, health: 0, opens: 0 }));
+  const [last] = useState(() => ({ blows: body.session.bodyOf(body.player.id)?.blows ?? 0, health: 0, works: 0 }));
   const [strikers] = useState(() => new Strikers());
   useEffect(() => body.session.onItemUsed(({ by, item }) => strikers.uses(by, item, performance.now())), [body.session, strikers]);
   useFrame(() => {
     const state = body.session.bodyOf(body.player.id);
-    // It bursts closets open with its weapon.
-    if (state?.doing !== "opens") last.opens = 0;
-    else if (last.opens >= 0) {
-      last.opens ||= performance.now();
-      if (performance.now() - last.opens > BURSTS_MS - ATTACK.hits) {
+    // It bursts closets open with its weapon, and strikes at servers.
+    const hitsAt = state?.doing === "opens" ? BURSTS_MS : state?.doing === "spoils" ? DOING_MS.spoils : 0;
+    if (!hitsAt) last.works = 0;
+    else if (last.works >= 0) {
+      last.works ||= performance.now();
+      if (performance.now() - last.works > hitsAt - ATTACK.hits) {
         ghost.strike();
-        last.opens = -1;
+        last.works = -1;
       }
     }
     const blows = state?.blows ?? last.blows;
