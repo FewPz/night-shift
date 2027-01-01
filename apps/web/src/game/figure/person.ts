@@ -4,6 +4,7 @@ import type { BuildingUniforms } from "../building/uniforms";
 import { AtWork, KNEELING, STANDING, type Workable } from "./at-work";
 import { Bleeding, type Blood } from "./blood";
 import type { Bursts } from "./bursts";
+import { CardInHand } from "./card-in-hand";
 import { Fall } from "./fall";
 import { Gait, type Look } from "./gait";
 import { Hand, type Hands } from "./hand";
@@ -42,6 +43,14 @@ export class Person {
   /** The ghost has them in its hands. */
   held: Held | undefined;
   crouches = false;
+  /** How much of them has fallen apart into pixels, from 0 to 1. Nothing is left at 1. */
+  gone = 0;
+  /** They come out of a screen: the way that it looks, and its middle. Until they get up they crawl. */
+  comes: { facing: Vector3; at: Vector3 } | undefined;
+  /** They carry the card of a friend, and hold it out to a screen. */
+  card: "" | "carries" | "shows" = "";
+  /** What shines on them besides the lamps. */
+  lit: Color | undefined;
   /** How they stand in the line-up before a match. */
   line: Line | undefined;
   /** Where they look, if somebody knows it. Otherwise they glance around by themselves. */
@@ -60,6 +69,8 @@ export class Person {
   /** What they carry for a server, apart from what they are plugging in. */
   parts: readonly Part[] = [];
   private readonly back: OnBack;
+  /** Where the card is that they carry. */
+  readonly cardInHand: CardInHand;
   private readonly hurt: Hurt;
   private readonly bleeding: Bleeding | undefined;
   private readonly friend: OnFriend;
@@ -96,6 +107,7 @@ export class Person {
     this.fall = new Fall(this.puppet.bones);
     this.hand = new InHand(this.puppet.bones, hands, make, bursts);
     this.back = new OnBack(this.puppet.bones, make);
+    this.cardInHand = new CardInHand(this.puppet.bones, hands);
     this.stance = new Stance(this.puppet.bones, hands);
     this.gait.hurt = this.hurt = new Hurt(this.puppet.bones);
     this.bleeding = blood && new Bleeding(blood, this.group, this.puppet.bones);
@@ -110,7 +122,7 @@ export class Person {
   }
 
   set shown(value: boolean) {
-    this.puppet.shown = this.hand.shown = this.back.shown = value;
+    this.puppet.shown = this.hand.shown = this.back.shown = value && this.gone < 1;
   }
 
   /** How much of their health is gone, from 0 to 1. */
@@ -145,7 +157,9 @@ export class Person {
     this.gait.crouches = this.crouches || this.hand.low;
     this.gait.update(motion, this.group, this.looks, seconds, delta);
     this.hurt.update(seconds, delta, this.crouches);
-    this.hand.update(!kneelsAt && !standsAt && !this.rides && this.life === "up", this.group, seconds, delta);
+    const free = !kneelsAt && !standsAt && !this.rides && this.life === "up";
+    this.hand.update(free && this.card === "", this.group, seconds, delta);
+    this.cardInHand.update(free && this.card !== "", this.card === "shows", delta);
     this.kneel.update(kneelsAt, this.group, seconds, delta);
     this.stand.update(standsAt, this.group, seconds, delta);
     this.hand.find(kneelsAt?.finds, this.group, delta);
@@ -155,7 +169,10 @@ export class Person {
     const isStabbed = stabs > this.stabs;
     this.stabs = stabs;
     if (isStabbed) this.fall.stab();
+    this.fall.crawls = this.comes !== undefined;
     this.fall.update(this.life, this.held, seconds, delta);
+    this.puppet.pixels = this.gone;
+    this.puppet.cutBehind(this.comes?.facing, this.comes?.at);
     if (isStabbed) {
       // Now their body is where the ghost has it.
       this.bleeding?.stab(stabs === stabsOf(this.held?.way).length);
@@ -176,7 +193,7 @@ export class Person {
     this.back.carries = all.filter((kind) => kind !== held);
     this.back.update(this.group.position, delta);
     const { x, y, z } = this.group.position;
-    this.building.people.value[this.number]!.set(x, y, z, 0.8);
+    this.building.people.value[this.number]!.set(x, y, z, 0.8 * (1 - this.gone));
     this.poses?.();
     this.puppet.hang(delta);
   }
@@ -191,7 +208,9 @@ export class Person {
       this.bursts?.burst("motes", whither.setY(y + 0.2 + Math.random()), UP, y);
     }
     const share = MathUtils.smoothstep(this.healed, 0, 0.5) * (1 - MathUtils.smoothstep(this.healed, 0.7, GLOWS));
-    this.puppet.shine(undefined, share > 0 ? shine.copy(WARM).multiplyScalar(share) : undefined);
+    shine.copy(WARM).multiplyScalar(share);
+    if (this.lit) shine.add(this.lit);
+    this.puppet.shine(undefined, share > 0 || this.lit ? shine : undefined);
   }
 
   /** Takes their shadow off the floor. */

@@ -156,6 +156,35 @@ export const EFFECTS = {
     const snow = by(hiss(3.7), (t) => 0.5 + 0.5 * torn(t));
     return [level(add(3, [seamless(filter(filter(snow, "low", 3800), "high", 500), 0.7), 0.5], [settled(filter(mains(6, 1.1, 14), "low", 1300)), 0.035]))];
   },
+  // Somebody falls apart into pixels: many small beeps that fall, over glass that is crushed to dust.
+  shatters: () => {
+    const long = 2.4;
+    const steps = [0, 3, 7, 10, 12, 15, 19];
+    const beeps = scatter(long, 70, (n) => (n / 70) ** 1.4 * (long - 0.25), (n) => by(tone(0.09, 440 * 2 ** ((steps[n % 7]! + 24 - n * 0.36) / 12), (turns) => tanh(4 * sin(2 * PI * turns))), dies(0.022)), (t) => 1 - (0.8 * t) / long);
+    const dust = scatter(long, 160, () => some(0, long - 0.2), () => burst("band", some(3200, 8200), some(0.0012, 0.006), 3), (t) => exp(-t * 1.3));
+    const sinks = by(tone(long, (t) => 190 * 2 ** (-1.4 * t)), (t) => between(0, 0.15, t) * between(long, 0.6, t));
+    const all = add(long, [filter(beeps, "low", 4200), 0.6], [dust, 0.7], [sinks, 0.4]);
+    return [finish(add(3.4, [all], [echo(all, 1.6, 3000), 0.35]), { to: 0.6 })];
+  },
+  // A machine works on somebody: a hum that climbs for as long as it takes, a heart in it, and drives that write.
+  recovers: () => {
+    const long = 8.4;
+    const climbs = (t: number) => 2 ** (min(t, 8) / 8);
+    const hum = filter(add(long, [tone(long, (t) => 55 * climbs(t), (turns) => tanh(2 * sin(2 * PI * turns)))], [tone(long, (t) => 82.6 * climbs(t), (turns) => tanh(2 * sin(2 * PI * turns))), 0.6]), "low", (t) => 220 + 190 * t);
+    const choir = add(long, ...[1, 1.5, 2.01, 3.02].map((ratio, n) => [by(tone(long, (t) => 220 * ratio * climbs(t) * (1 + 0.004 * sin(2 * PI * (4.6 + n * 0.4) * t))), (t) => (t / long) ** 1.6), 0.12 / (n + 1)] as const));
+    const writes = scatter(long, 120, (n) => (long - 0.1) * (n / 120) ** 0.72, () => burst("band", some(1500, 3400), some(0.001, 0.005), 3), (t) => 0.35 + (0.65 * t) / long);
+    const beats = add(long, ...Array.from({ length: 10 }, (_, n) => [thump(52, 0.07), 0.9, n * 0.82] as const), ...Array.from({ length: 10 }, (_, n) => [thump(60, 0.05), 0.55, n * 0.82 + 0.25] as const));
+    return [finish(add(long, [by(hum, (t) => min(1, t / 0.5)), 0.55], [choir], [writes, 0.4], [beats, 0.8]), { from: 0.05, to: 0.2 })];
+  },
+  // They are there: what was held back lets go, bells that open upwards, and something wet that gets through glass.
+  returns: () => {
+    const long = 3;
+    const rush = filter(by(hiss(long), (t) => (t < 0.35 ? (t / 0.35) ** 2 : exp(-(t - 0.35) * 2.4))), "band", (t) => 500 + 2400 * exp(-((t - 0.35) ** 2) / 0.05), 0.8);
+    const bells = [50, 57, 62, 66, 69].map((key, n) => [knock(pitchOf(key + 12), 0.5, [1, 2.003, 3.01]), 0.24, 0.3 + n * 0.07] as const);
+    const wet = scatter(long, 26, () => some(0.35, 1.5), () => bubble(some(240, 700), some(0.01, 0.03), some(3, 9)));
+    const all = add(long, [rush, 0.9], ...bells, [thump(44, 0.28), 1.1, 0.33], [wet, 0.3]);
+    return [finish(add(4.2, [all], [echo(all, 2.2, 3400), 0.4]), { from: 0.01, to: 0.9 })];
+  },
   dives: () => [
     finish(add(1.5, [filter(by(hiss(1.2), (t) => between(0, 0.1, t) * between(1.2, 0.7, t)), "band", (t) => 90 + 2400 * exp(-t / 0.28), 1.6), 1.3], [by(tone(1.4, (t) => 30 + 85 * exp(-t / 0.35)), (t) => between(0, 0.12, t) * between(1.4, 0.6, t)), 0.7]), { from: 0.03, to: 0.2 }),
   ],

@@ -1,5 +1,5 @@
 import { type Barrier, canTake, CLOSET, type Doing, DOING_MS, GRIP, isBarrier, type Item, type Part, RACKS_NEEDED } from "@night-shift/shared";
-import { exitAt, gateAt, GATES, IT_BUILDING, liftAt } from "@night-shift/shared/map";
+import { exitAt, gateAt, GATES, IT_BUILDING, liftAt, screenAt, SCREENS } from "@night-shift/shared/map";
 import { useFrame } from "@react-three/fiber";
 import { type RefObject, useEffect, useState } from "react";
 import type { Vector3 } from "three";
@@ -20,7 +20,7 @@ import type { RackView } from "../racks/rack-view";
 import { hasRoom } from "../things/loose-things";
 
 /** What the bar says while somebody stands still for something. Whoever gets into a closet or a lift, or out of it, sees that. */
-const DOING_TEXT: Readonly<Partial<Record<Doing, string>>> = { eats: "กำลังกินมาม่าคัพ", ties: "กำลังขึงสายสิญจน์", lights: "กำลังตั้ง Firewall", escapes: "กำลังผลักประตู", opens: "กำลังงัดตู้" };
+const DOING_TEXT: Readonly<Partial<Record<Doing, string>>> = { eats: "กำลังกินมาม่าคัพ", ties: "กำลังขึงสายสิญจน์", lights: "กำลังตั้ง Firewall", escapes: "กำลังผลักประตู", opens: "กำลังงัดตู้", recovers: "กำลังกู้คืนผู้ใช้" };
 
 /** How the hint calls the button that uses an item, and milliseconds for which it says where that has to be done. */
 const [CLICK, SAYS] = ["คลิกซ้าย", 1800];
@@ -60,7 +60,7 @@ interface ActionsProps {
 }
 
 /**
- * Everything that E does apart from boxes: it helps others up or kills them, picks things up, begins with a server, gets into a closet
+ * Everything that E does apart from boxes: it helps others up or kills them, picks things up, brings back whose card they carry, begins with a server, gets into a closet
  * or opens it as the ghost, uses the lifts, and pushes a way out open. G lays things down, and a click puts something up at a gate. It has to run after the boxes, which let go
  * of the player in every frame.
  */
@@ -161,7 +161,8 @@ export function Actions({ session, hiding, roster, controls, next, searches, box
     }
 
     if (drops && survives) session.drop();
-    const barrier = survives && me.item && isBarrier(me.item) ? me.item : undefined;
+    // Whoever holds a card has no hand for anything else.
+    const barrier = survives && !me.card && me.item && isBarrier(me.item) ? me.item : undefined;
     const gate = barrier && gateAt(GATES, self);
     const isFree = gate !== undefined && session.isGateFree(gate);
     if (gate && isFree) next.gate = gate.id;
@@ -186,6 +187,8 @@ export function Actions({ session, hiding, roster, controls, next, searches, box
     const farTo = ({ x, z }: Omit<Pose, "yaw">) => Math.hypot(x - self.x, z - self.z);
     const lying = survives ? [...session.things].filter(([, thing]) => canTake(self, thing)).sort(([, a], [, b]) => farTo(a) - farTo(b)) : [];
     const free = lying.find(([, { kind }]) => hasRoom(me, kind));
+    const [ownerId] = (survives && !me.card && [...session.cards].filter(([id, card]) => !session.carrierOf(id) && canTake(self, card)).sort(([, a], [, b]) => farTo(a) - farTo(b))[0]) || [];
+    const screen = survives && me.card ? screenAt(SCREENS, self) : undefined;
     const second = lying.find(([, { kind }]) => !isPart(kind)) ?? lying[0];
     // A box that is still shut may stand beside a rack or a closet. What they look at counts. The ghost needs its hands for its blade after a blow, but not to use a lift.
     const near: Iterable<[string, RackView | SearchBox | ClosetSpot]> = survives ? [...racks, ...[...boxes].filter(([, box]) => !box.open), ...CLOSETS] : me.wipes ? [] : CLOSETS;
@@ -200,6 +203,13 @@ export function Actions({ session, hiding, roster, controls, next, searches, box
       if (!pressed || !session.readPose(fallen.id, other)) return;
       if (survives) now.tends = { id: fallen.id, errand: new Errand({ ...self }, facingTo(self, other), time, session.asks) };
       else session.help(fallen.id);
+    } else if (screen) {
+      const [isFree, name] = [session.isScreenFree(screen), roster.find(({ id }) => id === me.card)?.name ?? "เพื่อน"];
+      hint.current?.show(isFree ? "E" : "", isFree ? `กู้คืน ${name}` : "มีคนใช้จอนี้อยู่");
+      if (pressed && isFree) now.goes = { errand: new Errand(screen.aid, screen.faces, time, session.asks), doing: "recovers", begin: () => session.recover() };
+    } else if (ownerId) {
+      hint.current?.show("E", `เก็บบัตรของ ${roster.find(({ id }) => id === ownerId)?.name ?? "เพื่อน"}`);
+      if (pressed) session.takeCard(ownerId);
     } else if (isOpen) {
       hint.current?.show("E", "ผลักประตูหนีออกไป");
       if (!pressed) return;

@@ -41,6 +41,9 @@ const MANNERS = {
   mist: { count: 34, lasts: [0.35, 0.75], speed: [3.5, 7.5], apart: 0.17, size: [0.03, 0.06], grows: 6, falls: -0.2, slows: 4, shines: 0.75, colors: [[0.15, 0.165, 0.18]] },
   /** What comes out of the ghost when something hits it: broken pieces of its picture. */
   shock: { count: 30, lasts: [0.2, 0.6], speed: [0.8, 3.6], apart: 1.6, size: [0.006, 0.022], grows: 0.4, falls: 1.5, slows: 2.5, shines: 1, square: true, colors: [[0.6, 0.85, 1.3], [1.2, 0.3, 0.35], [0.25, 1, 1.1]] },
+  /** What somebody falls apart into who has died, and what rises from their card. */
+  pixels: { count: 26, lasts: [0.9, 2.2], speed: [0.1, 0.8], apart: 1.1, size: [0.006, 0.017], grows: 0.3, falls: -0.5, slows: 1.2, shines: 1, square: true, over: 0.12, around: 0.3, sways: 0.06, comes: 0.06, colors: [[0.12, 0.75, 1], [0.35, 1, 1.05], [0.6, 0.9, 1.2]] },
+  bits: { count: 1, lasts: [0.9, 1.6], speed: [0.12, 0.3], apart: 0.3, size: [0.003, 0.007], grows: 0.3, falls: -0.1, slows: 0.8, shines: 1, square: true, around: 0.1, sways: 0.03, comes: 0.15, colors: [[0.12, 0.75, 1], [0.35, 1, 1.05]] },
   /** Glowing dust where a fire comes up. */
   embers: { count: 40, lasts: [0.5, 1.4], speed: [0.6, 2.6], apart: 1.1, size: [0.004, 0.009], grows: 0.3, falls: -1.6, slows: 1.4, shines: 1, colors: [[1.6, 0.6, 0.12], [1.3, 0.35, 0.05]] },
   /** What a fire leaves of somebody: grey flakes that rise, and turn over in the air. */

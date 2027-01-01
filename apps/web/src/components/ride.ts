@@ -1,4 +1,4 @@
-import { BLEED_OUT_MS, CLOSET, EXITS_PER_MATCH } from "@night-shift/shared";
+import { BLEED_OUT_MS, CLOSET, EXITS_PER_MATCH, RECOVERY } from "@night-shift/shared";
 import { IT_BUILDING } from "@night-shift/shared/map";
 import type { FileCount } from "../lib/files-loaded";
 
@@ -46,6 +46,7 @@ export const TIPS: readonly string[] = [
   "จอไหนกะพริบ เวรดึกกำลังจะออกมาจากจอนั้น",
   "ลิฟต์ขวาไปชั้น 1 กับ 2 ลิฟต์ซ้ายไปชั้น 2 กับ 3",
   `เพื่อนที่ล้มรอได้ ${BLEED_OUT_MS / 1000} วินาที ถ้าไม่มีใครไปช่วยจะตาย`,
+  `เพื่อนที่ตายทิ้งบัตรนักศึกษาไว้ ${RECOVERY.lasts / 1000} วินาที พาไปกู้คืนที่จอได้คนละครั้ง`,
   "กด V เพื่อย้ายกล้องไปอีกฝั่งของไหล่",
 ];
 

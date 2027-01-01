@@ -15,6 +15,7 @@ import { LightAround } from "../figure/light-around";
 import { measureMotion, newMotion } from "../figure/motion";
 import { type Held, killOf, strikeOf } from "../figure/kill";
 import type { NightShift } from "../figure/night-shift";
+import { Dissolve } from "../figure/dissolve";
 import type { Person } from "../figure/person";
 import type { ActionHandle } from "../hud/ActionHint";
 import type { ChoiceHandle } from "../hud/Choice";
@@ -27,6 +28,7 @@ import { BURSTS_MS, CLOSETS, Hiding } from "../match/hiding";
 import { isOut, type MatchSession, type Pose, type RosterEntry } from "../match/match-session";
 import { OwnRepair } from "../match/own-repair";
 import { OwnSearch } from "../match/own-search";
+import { outOf, comesAt, Recoveries } from "../match/recoveries";
 import { LOOKS_OUT, Riding } from "../match/riding";
 import { Strikers } from "../match/strikers";
 import { ontoDoor } from "../match/way-out";
@@ -36,6 +38,7 @@ import { loadServers, type Servers } from "../racks/load-racks";
 import { useSharpness } from "../sharpness";
 import { cue } from "../sound/cues";
 import { MatchSounds } from "../sound/MatchSounds";
+import { SOUL } from "../things/card-view";
 import { Flames } from "../things/flames";
 import { GateViews } from "../things/gate-views";
 import { LooseThings } from "../things/loose-things";
@@ -44,6 +47,8 @@ import { Actions, type NextAction } from "./Actions";
 import { Alarms } from "./Alarms";
 import { Arrival, ARRIVAL } from "./arrival";
 import { Cables } from "./Cables";
+import { CardMarks } from "./CardMarks";
+import { Cards } from "./Cards";
 import { CAMERA, CAMERA_LOW, type CameraPlace, FOV, KNEELS, PEEKS, STANDS } from "./camera";
 import { EndScene, type Playing } from "./EndScene";
 import { ENDING_HAZE, ENDING_LAMP, film as filmEnding, shareAt, tonightAt } from "./ending";
@@ -53,6 +58,7 @@ import { Items } from "./Items";
 import { LINE_UP_HAZE, LINE_UP_LAMP, LineUpView } from "./line-up";
 import { NameTag } from "./NameTag";
 import { onScreen } from "./on-screen";
+import { RecoveryScreens } from "./RecoveryScreens";
 import { Repairing, type RepairPage } from "./Repairing";
 import { Searching, type SearchPage } from "./Searching";
 import { Shaft } from "./shaft";
@@ -82,6 +88,10 @@ const UP = { x: 0, y: 1, z: 0 };
 const TOO_CLOSE = 0.75;
 /** How far down the ghost looks at whom it has let go of, and they at its feet, in radians. */
 const LOOKS_DOWN = -0.3;
+/** Where the camera is while somebody comes out of a screen: so many metres in front of the place where they get up, and above the floor. */
+const COMES_BACK = { ahead: 1.75, up: 1.45 };
+/** How bright the screen is on whoever brings a friend back, and on whoever comes out of it. */
+const [SHOWN, COMES] = [0.34, 1.1];
 /** How fast somebody is turned who is not on their feet, in shares a second. */
 const TURNS = 12;
 
@@ -136,6 +146,8 @@ export interface NamesHandle {
 /** What the scene shows on the page around the canvas. */
 export interface MatchPage extends SearchPage, RepairPage {
   alarms: RefObject<AlarmsHandle | null>;
+  /** Of the cards of those who have died. */
+  marks: RefObject<AlarmsHandle | null>;
   hint: RefObject<ActionHandle | null>;
   choice: RefObject<ChoiceHandle | null>;
   label: RefObject<LabelHandle | null>;
@@ -199,6 +211,7 @@ function Scene({ session, roster, waits, arrives, ending, finale, page, onLoaded
   const [hiding] = useState(() => new Hiding(session));
   const [riding] = useState(() => new Riding(session));
   const [gateWork] = useState(() => new GateWork(session));
+  const [recoveries] = useState(() => new Recoveries(session));
   const [repair] = useState(() => new OwnRepair(session, loadEasy, (id) => racks.get(id)?.spark()));
   const controls = useRef<Controls>(null);
   const numbers = useNumbers(roster);
@@ -228,8 +241,9 @@ function Scene({ session, roster, waits, arrives, ending, finale, page, onLoaded
   });
   return (
     <>
-      <MatchLoop session={session} controls={controls} role={role} waits={waits} arrives={arrives} ending={ending} isFilm={isFilm} own={own} repair={repair} hiding={hiding} riding={riding} sight={sight} building={building} ghost={ghost} />
+      <MatchLoop session={session} controls={controls} role={role} waits={waits} arrives={arrives} ending={ending} isFilm={isFilm} own={own} repair={repair} hiding={hiding} riding={riding} recoveries={recoveries} sight={sight} building={building} ghost={ghost} />
       <Haunted session={session} building={building} ghost={ghost} />
+      <RecoveryScreens recoveries={recoveries} />
       <Cables session={session} ghost={ghost} />
       <primitive object={building.group as Object3D} />
       <primitive object={particles.group as Object3D} />
@@ -246,19 +260,20 @@ function Scene({ session, roster, waits, arrives, ending, finale, page, onLoaded
         isBusy={isBusy}
         page={page}
       />
-      <Items session={session} survives={role === "survivor"} boxes={boxes} loose={loose} flames={flames} gates={gates} gateWork={gateWork} item={self?.life === "up" ? self.item : ""} next={next} label={page.label} />
+      <Items session={session} survives={role === "survivor"} boxes={boxes} loose={loose} flames={flames} gates={gates} gateWork={gateWork} item={self?.life === "up" && !self.card ? self.item : ""} next={next} label={page.label} />
       <Repairing session={session} roster={roster} servers={servers} own={repair} controls={controls} page={page} />
       {ending ? <EndScene key={ending.since} playing={ending} cast={cast} ghost={ghost} /> : waits
         ? <Heads session={session} roster={roster} names={page.names} />
         : <Actions session={session} hiding={hiding} roster={roster} controls={controls} next={next} searches={isSearching} boxes={boxes} racks={racks} repair={repair} eyes={sight.eyes} hint={page.hint} bar={page.bar} choice={page.choice} />}
       {role === "ghost" && !ending && <Alarms session={session} boxes={boxes} racks={racks} eyes={sight.eyes} alarms={page.alarms} />}
       {role === "survivor" && !isOut(self?.life) && finale && !ending && <WaysOut session={session} eyes={sight.eyes} marks={page.alarms} />}
+      {!waits && !arrives && !ending && !(role === "survivor" && isOut(self?.life)) && <CardMarks session={session} roster={roster} eyes={sight.eyes} marks={page.marks} />}
       <primitive object={ghost.group as Object3D} />
       <Shroud session={session} player={ending ? undefined : hidden} />
       {!ending && roster.map((player) => {
         if (player === hidden) return null;
         const number = numbers.get(player.id)!;
-        const body = { session, hiding, riding, player, number, sight };
+        const body = { session, hiding, riding, recoveries, player, number, sight };
         return player.role === "ghost" ? (
           <Ghost key={player.id} ghost={ghost} people={people} {...body} />
         ) : (
@@ -275,6 +290,7 @@ function Scene({ session, roster, waits, arrives, ending, finale, page, onLoaded
           />
         );
       })}
+      <Cards session={session} people={people} beams={loose.beams} bursts={cast.bursts} />
       <MatchSounds session={session} roster={roster} waits={waits} ending={ending} own={own} repair={repair} racks={racks} ghost={ghost} eyes={sight.eyes} />
       <Pictures onLoaded={onLoaded} onReady={onReady} />
     </>
@@ -349,13 +365,14 @@ interface MatchLoopProps {
   repair: OwnRepair;
   hiding: Hiding;
   riding: Riding;
+  recoveries: Recoveries;
   sight: Sight;
   building: BuildingView;
   ghost: NightShift;
 }
 
 /** Runs the match before anything else reads poses, then places the camera. */
-function MatchLoop({ session, controls, role, waits, arrives, ending, isFilm, own, repair, hiding, riding, sight, building, ghost }: MatchLoopProps) {
+function MatchLoop({ session, controls, role, waits, arrives, ending, isFilm, own, repair, hiding, riding, recoveries, sight, building, ghost }: MatchLoopProps) {
   const { air } = building;
   const camera = useThree((state) => state.camera) as PerspectiveCamera;
   const scene = useThree((state) => state.scene);
@@ -378,6 +395,8 @@ function MatchLoop({ session, controls, role, waits, arrives, ending, isFilm, ow
     seenAt: { x: 0, y: 0, z: 0, yaw: 0 } satisfies Pose,
     /** Whether they come out of one. */
     alights: false,
+    /** Whether they come out of a screen. */
+    returns: false,
     /** Where somebody is whom the ghost holds, and whom the camera followed last. */
     victim: { x: 0, y: 0, z: 0, yaw: 0 } satisfies Pose,
     watched: "",
@@ -448,6 +467,7 @@ function MatchLoop({ session, controls, role, waits, arrives, ending, isFilm, ow
     const everybody = session.getSnapshot().roster.map(({ id }) => id);
     hiding.update(everybody, now, Math.min(delta, 0.1));
     riding.update(everybody, now, Math.min(delta, 0.1));
+    recoveries.update(everybody, now);
     IT_BUILDING.data.lifts.forEach(({ id }, i) => {
       for (const stop of [0, 1] as const) building.openLift(i, stop, riding.openOf(id, stop));
     });
@@ -519,6 +539,15 @@ function MatchLoop({ session, controls, role, waits, arrives, ending, isFilm, ow
     active.fence = closet && { yaw: closet.out, ...PEEKS.view };
     const left = closet ? undefined : CLOSETS.get(scratch.closet);
     if (left && (hiding.openOf(scratch.closet) === 0 || Math.hypot(pose.x - left.place.x, pose.z - left.place.z) > OUT_OF_CLOSET)) scratch.closet = "";
+    const back = recoveries.returning(watched);
+    if (back) {
+      // From the front, so that they come towards it. It is behind them as soon as they stand.
+      if (!scratch.returns) active.turnTo(outOf(back.screen));
+      [scratch.returns, scratch.watched, scratch.back, scratch.aside, scratch.low] = [true, watched, 0, 0, 0];
+      comeOut(back, pose);
+      return;
+    }
+    scratch.returns = false;
     /** How far the camera goes away from their eyes. */
     const away = alights || (left && scratch.closet) ? 0 : 1;
     const isLow = watched === session.selfId ? session.crouches : body?.crouched;
@@ -619,6 +648,31 @@ function MatchLoop({ session, controls, role, waits, arrives, ending, isFilm, ow
     lamp.target.updateMatrixWorld();
   }, -1);
 
+  /** Shows somebody who comes out of a screen, from the room in front of it. They are seen at a `pose`. */
+  function comeOut({ screen, seconds }: NonNullable<ReturnType<Recoveries["returning"]>>, pose: Pose): void {
+    const { direction, pivot, flat } = scratch;
+    const { place, middle } = screen;
+    Object.assign(pose, comesAt(screen, seconds).at);
+    const way = outOf(screen);
+    sight.eyes.set(place.x, place.y + COMES_BACK.up, place.z);
+    direction.set(-Math.sin(way), 0, -Math.cos(way));
+    const far = Math.min(COMES_BACK.ahead, session.world.raycast(sight.eyes, direction, COMES_BACK.ahead + CAMERA_MARGIN) - CAMERA_MARGIN);
+    camera.position.copy(sight.eyes).addScaledVector(direction, far);
+    pivot.copy(sight.eyes);
+    // From the picture down to the floor with them, and up again when they get up.
+    const [falls, rises] = [smoothstep(seconds, 0.9, 1.7), smoothstep(seconds, 2.1, 3.1)];
+    flat.set(middle.x, middle.y - 0.1, middle.z);
+    flat.lerp(direction.set(pose.x, place.y + lerp(0.55, 1.2, rises), pose.z), falls * 0.85);
+    camera.lookAt(flat);
+    sight.tooClose = false;
+    shaft.fallOn(0, 0, 0, 0);
+    const lamp = torch.current;
+    if (!lamp) return;
+    lamp.position.copy(camera.position);
+    lamp.target.position.copy(flat);
+    lamp.target.updateMatrixWorld();
+  }
+
   // It goes out for a moment when somebody takes it into their hand.
   useEffect(() => void (!waits && !arrives && !ending && (torch.current!.intensity = 0)), [waits, arrives, ending]);
   return <Torch light={torch} startsOn color={HELD[role].color} hangs={ending ? ENDING_LAMP[ending.name] : waits ? LINE_UP_LAMP : arrives ? ARRIVAL.lamp : isFilm ? FILM_LAMP : undefined} covered={covered} share={share} />;
@@ -641,6 +695,7 @@ interface BodyProps {
   session: MatchSession;
   hiding: Hiding;
   riding: Riding;
+  recoveries: Recoveries;
   player: RosterEntry;
   number: number;
   sight: Sight;
@@ -662,6 +717,8 @@ function Survivor({ cast, ghost, controls, named, workOf, gateWork, people, ...b
   const [looks] = useState(() => ({ yaw: 0, pitch: 0 }));
   // Nothing is more or less than this, so that nothing happens in the first frame.
   const [last] = useState(() => ({ health: Number.NaN, stun: 0 }));
+  const [dissolve] = useState(() => new Dissolve());
+  const [now] = useState(() => ({ facing: new Vector3(), at: new Vector3(), lit: new Color() }));
   const { session, player } = body;
   useEffect(() => {
     people.set(player.id, actor);
@@ -677,7 +734,7 @@ function Survivor({ cast, ghost, controls, named, workOf, gateWork, people, ...b
   });
   // Their own player has seen it already, unless they had to walk up to a gate for it.
   useEffect(() => session.onItemUsed(({ by, item }) => by === player.id && (!player.isSelf || isBarrier(item)) && uses(item)), [session, uses, player.id, player.isSelf]);
-  useFrame(() => {
+  useFrame((_, delta) => {
     Object.assign(actor, workOf(player));
     actor.standsAt ??= body.hiding.handsOf(player.id) ?? gateWork.handsOf(player.id);
     const state = session.bodyOf(player.id);
@@ -687,9 +744,21 @@ function Survivor({ cast, ghost, controls, named, workOf, gateWork, people, ...b
       if (state.health < last.health) actor.hit(ghost.group.position);
       else if (state.stun > last.stun) actor.pull(ghost.group.position);
       // Everybody is healthy again for the next match, but that is not worth a look.
-      if (state.health > last.health && session.getSnapshot().phase === "playing") actor.heal();
+      if (state.health > last.health && state.doing !== "returns" && session.getSnapshot().phase === "playing") actor.heal();
       [last.health, last.stun] = [state.health, state.stun];
-      actor.life = state.life;
+      const back = body.recoveries.returning(player.id);
+      actor.life = back && comesAt(back.screen, back.seconds).lies ? "down" : state.life;
+      actor.comes = undefined;
+      if (back && actor.life === "down") {
+        const { middle } = back.screen;
+        const way = outOf(back.screen);
+        actor.comes = { facing: now.facing.set(-Math.sin(way), 0, -Math.cos(way)), at: now.at.set(middle.x, middle.y, middle.z) };
+      }
+      if (dissolve.update(state.life, session.victim === player.id, Math.min(delta, 0.1))) cue("shatters", actor.group.position);
+      actor.gone = dissolve.gone;
+      actor.card = !state.card ? "" : state.doing === "recovers" ? "shows" : "carries";
+      const shines = back ? COMES * (1 - smoothstep(back.seconds, 1.8, 3.2)) : state.doing === "recovers" ? SHOWN : 0;
+      actor.lit = shines > 0 ? now.lit.copy(SOUL).multiplyScalar(shines) : undefined;
       actor.helps = people.get(state.helping);
       actor.pushes = state.doing === "escapes" ? ontoDoor : undefined;
       actor.rides = state.doing === "boards" || state.doing === "alights";
@@ -767,7 +836,7 @@ function Ghost({ ghost, people, ...body }: BodyProps & Pick<SurvivorProps, "ghos
 }
 
 /** Moves somebody to where their player is in every frame. */
-function useActor(actor: Actor, { session, hiding, riding, player, sight }: BodyProps) {
+function useActor(actor: Actor, { session, hiding, riding, recoveries, player, sight }: BodyProps) {
   const [now] = useState(() => ({
     pose: { x: 0, y: 0, z: 0, yaw: 0 } satisfies Pose,
     motion: newMotion(),
@@ -778,11 +847,17 @@ function useActor(actor: Actor, { session, hiding, riding, player, sight }: Body
     if (!session.readPose(player.id, pose)) return;
     hiding.place(player.id, pose);
     riding.place(player.id, pose);
+    const back = recoveries.returning(player.id);
+    const comes = back && comesAt(back.screen, back.seconds);
+    if (comes) Object.assign(pose, comes.at);
     const { position, rotation } = actor.group;
     // The first frame puts them where they are, which is not a movement.
     if (now.placed && delta > 0) measureMotion(motion, pose, position, rotation.y, delta);
     now.placed = true;
     position.set(pose.x, pose.y, pose.z);
+    // They lean over the edge of the screen, whichever way they look.
+    rotation.order = "YXZ";
+    rotation.x = comes?.tilt ?? 0;
     // The server turns whoever is not on their feet all at once.
     const turned = player.life === "up" ? 1 : 1 - Math.exp(-TURNS * delta);
     rotation.y += wrapAngle(pose.yaw - rotation.y) * turned;
@@ -797,11 +872,11 @@ function useActor(actor: Actor, { session, hiding, riding, player, sight }: Body
   });
 }
 
-/** Floats over every other survivor. The ghost has none, and does not see them either. */
+/** Floats over every other survivor who lives. The card of whoever has died has a mark of its own. The ghost has no name, and does not see them either. */
 function Name({ actor, player }: { actor: Actor; player: RosterEntry }) {
   const tag = useRef<Group>(null);
   useFrame(() => void tag.current?.position.copy(actor.group.position));
-  if (player.isSelf) return null;
+  if (player.isSelf || player.life === "dead") return null;
   return (
     <group ref={tag}>
       <NameTag name={player.name} />

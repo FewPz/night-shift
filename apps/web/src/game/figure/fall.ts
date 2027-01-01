@@ -9,9 +9,9 @@ const { clamp, smootherstep } = MathUtils;
 
 /**
  * On their feet, on the floor, on their knees in front of the ghost, lifted by it, dropped again, and tipped over to the side. Or held
- * up in the air, or pressed onto the floor, where they stay.
+ * up in the air, or pressed onto the floor, where they stay. Or they crawl, when they come out of a screen.
  */
-type Stage = "up" | "lies" | "kneels" | "hangs" | "sinks" | "rests" | "lifted" | "pinned" | "limp";
+type Stage = "up" | "lies" | "crawls" | "kneels" | "hangs" | "sinks" | "rests" | "lifted" | "pinned" | "limp";
 /** What the ghost does with them while it kills them, for every way to do so. */
 const KILLED = ["hangs", "lifted", "pinned"] as const satisfies readonly Stage[];
 
@@ -38,6 +38,15 @@ const POSES: Readonly<Record<Exclude<Stage, "up">, Pose>> = {
       // One arm lies ahead, where they wanted to go. The other one is still beside them.
       armR: [2.75, 0, 0.4], elbowR: [0.45, 0, 0], handR: [-0.2, 0, 0], armL: [0.05, 0, -0.22], elbowL: [0.35, 0, 0],
       legL: [0.02, 0, -0.1], legR: [0.1, 0, 0.16], kneeR: [-0.35, 0, 0], footL: [-1.1, 0, 0.2], footR: [-0.9, 0, -0.2],
+    },
+  },
+  // The same with both arms ahead of them, and their eyes on where they want to go.
+  crawls: {
+    takes: 0.3, falls: false, hips: [0, 0.13, 0.12],
+    turns: {
+      hips: [-1.5, 0.06, 0.03], spine: [0.08, 0, 0], chest: [0.14, 0, 0], neck: [0.42, 0.06, 0], head: [0.4, 0.05, 0],
+      armR: [2.75, 0, 0.3], elbowR: [0.35, 0, 0], handR: [-0.2, 0, 0], armL: [2.6, 0, -0.34], elbowL: [0.6, 0, 0], handL: [-0.2, 0, 0],
+      legL: [0.02, 0, -0.1], legR: [0.08, 0, 0.12], kneeR: [-0.3, 0, 0], footL: [-1.1, 0, 0.2], footR: [-0.9, 0, -0.2],
     },
   },
   // The ghost has them by the throat, so that they have to look up to it.
@@ -131,6 +140,8 @@ interface Place {
  * it can fall from wherever it was. For looks only.
  */
 export class Fall {
+  /** They crawl as long as they are on the floor. */
+  crawls = false;
   private stage: Stage = "up";
   /** Seconds since that began, in how many they get there, and whether they fall. */
   private since = RISES;
@@ -197,6 +208,7 @@ export class Fall {
   private next(life: Life, held: Held | undefined): Stage {
     if (life === "up") return "up";
     if (held && held.kills < DROPS) return held.kills < 0 ? "kneels" : KILLED[held.way ?? 0];
+    if (this.crawls) return "crawls";
     const wasKilled = this.stage === "sinks" || this.stage === "rests" || this.stage === "limp";
     if (!held && !(life === "dead" && wasKilled)) return "lies";
     if (this.stage === "limp" || held?.way === 2) return "limp";
@@ -208,6 +220,18 @@ export class Fall {
     const { stage } = this;
     // As long as somebody could still help.
     if (stage === "lies" && life === "down") this.turn("chest", [Math.sin(seconds * 2.4) * 0.025, 0, 0], share);
+    if (stage === "crawls") {
+      // One arm pulls after the other.
+      const pull = Math.sin(seconds * 6.6);
+      this.turn("chest", [0, 0, 0.09 * pull], share);
+      this.turn("hips", [0, 0, -0.05 * pull], share);
+      this.turn("armR", [0.12 * pull, 0, 0.14 * pull], share);
+      this.turn("elbowR", [0.35 * Math.max(0, pull), 0, 0], share);
+      this.turn("armL", [-0.12 * pull, 0, 0.14 * pull], share);
+      this.turn("elbowL", [0.35 * Math.max(0, -pull), 0, 0], share);
+      this.turn("kneeL", [-0.3 * Math.max(0, pull), 0, 0], share);
+      this.turn("kneeR", [-0.3 * Math.max(0, -pull), 0, 0], share);
+    }
     if (stage === "kneels" || KILLED.some((one) => one === stage)) {
       // They shiver, and gasp for air.
       const [shiver, gasp] = [Math.sin(seconds * 47) * 0.6 + Math.sin(seconds * 31 + 1) * 0.4, Math.sin(seconds * 5.3)];

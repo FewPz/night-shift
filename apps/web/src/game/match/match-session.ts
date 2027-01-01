@@ -2,12 +2,13 @@ import { Callbacks } from "@colyseus/schema";
 import { CloseCode, type InputHandle } from "@colyseus/sdk";
 import { Predict, type Reconciler } from "@colyseus/sdk/predict";
 import { ATTACK, canReach, type Doing, GRIP, isWeapon, type Item, type Life, type Look, type Part, type RackNeed, type RepairCommand, type Role, type SearchCheck, type Thrown, type Trick, WEAPONS } from "@night-shift/shared";
-import { type Gate, IT_BUILDING, type Standing, yawOf } from "@night-shift/shared/map";
+import { type Gate, IT_BUILDING, type Screen, type Standing, yawOf } from "@night-shift/shared/map";
 import { MovementWorld, seekSpeed } from "@night-shift/shared/movement";
 import {
   type AttackWish,
   type CableThrow,
   canUse,
+  carrierOf,
   ClientMessage,
   firesFor,
   gaitOf,
@@ -18,6 +19,7 @@ import {
   isOpenTo,
   isGateFree,
   isPlaceFree,
+  isScreenFree,
   type ItemUse,
   type MatchResult,
   type MatchState,
@@ -72,6 +74,9 @@ export interface RosterEntry {
   /** How often they can still use it, and seconds until they can strike again. */
   left: number;
   rest: number;
+  /** Whose card they carry, by their id, and whether there still is one of themselves. */
+  card: string;
+  hasCard: boolean;
   /** What they stand still for, and whether they are in a closet. */
   doing: Doing;
   hidden: boolean;
@@ -361,7 +366,7 @@ export class MatchSession {
   }
 
   /** What can be seen of how somebody is. Another number of blows is a new blow. */
-  bodyOf(id: string): Pick<PlayerState, "life" | "health" | "stamina" | "crouched" | "helping" | "blows" | "wipes" | "stun" | "sees" | "exposed" | "item" | "doing" | "closet" | "hidden"> | undefined {
+  bodyOf(id: string): Pick<PlayerState, "life" | "health" | "stamina" | "crouched" | "helping" | "blows" | "wipes" | "stun" | "sees" | "exposed" | "item" | "card" | "doing" | "closet" | "hidden"> | undefined {
     return this.room.state.players.get(id);
   }
 
@@ -393,9 +398,39 @@ export class MatchSession {
     return this.room.onMessage(ServerMessage.ItemUsed, listener);
   }
 
-  /** Lays down the item, or one of the parts if the player has none. */
+  /** Lays down the card that the player holds, the item, or one of the parts if they have neither. */
   drop(): void {
     this.room.send(ClientMessage.Drop);
+  }
+
+  /** What is left of those who have died and can still be brought back, by their ids. */
+  get cards(): MatchState["cards"] {
+    return this.room.state.cards;
+  }
+
+  /** The id of whoever carries the card of somebody, or nothing. */
+  carrierOf(ownerId: string): string {
+    return carrierOf(this.room.state, ownerId);
+  }
+
+  /** Picks up the card of somebody. */
+  takeCard(ownerId: string): void {
+    this.room.send(ClientMessage.TakeCard, ownerId);
+  }
+
+  /** Begins to bring the friend back whose card the player carries, at the screen that they stand at. */
+  recover(): void {
+    this.room.send(ClientMessage.Recover);
+  }
+
+  /** Whether nobody else brings a friend back at a screen. */
+  isScreenFree(screen: Screen): boolean {
+    return isScreenFree(this.room.state, screen, this.selfId);
+  }
+
+  /** Somebody begins to bring a friend back at the screen with this id. */
+  onRecoveryBegun(listener: (screenId: string) => void): () => void {
+    return this.room.onMessage(ServerMessage.RecoveryBegun, listener);
   }
 
   /** Begins to push the way out open that the player stands at. */
@@ -632,7 +667,7 @@ export class MatchSession {
     const perPlayer = new Map<string, (() => void)[]>();
     const detachAdd = callbacks.onAdd("players", (player, id) => {
       perPlayer.set(id, [
-        ...(["name", "role", "connected", "ready", "signal", "health", "life", "helping", "kills", "helped", "usb", "lan", "item", "left", "rest", "doing", "hidden", "blurred", "blocked", "wipes"] as const).map((field) => callbacks.listen(player, field, refresh, false)),
+        ...(["name", "role", "connected", "ready", "signal", "health", "life", "helping", "kills", "helped", "usb", "lan", "item", "left", "rest", "card", "doing", "hidden", "blurred", "blocked", "wipes"] as const).map((field) => callbacks.listen(player, field, refresh, false)),
       ]);
       refresh();
     });
@@ -671,6 +706,8 @@ export class MatchSession {
     };
     const detachBoxes = [
       detachMatch,
+      callbacks.onAdd("cards", refresh, false),
+      callbacks.onRemove("cards", refresh),
       callbacks.listen("startsIn", (startsIn) => this.publish({ startsIn })),
       callbacks.onAdd("racks", watchRack),
       callbacks.onRemove("racks", forgetRack),
@@ -712,6 +749,8 @@ export class MatchSession {
       usb: player.usb,
       lan: player.lan,
       ...this.carriedBy(id, player),
+      card: player.card,
+      hasCard: this.room.state.cards.has(id),
       doing: player.doing,
       hidden: player.hidden,
       blurred: player.blurred,

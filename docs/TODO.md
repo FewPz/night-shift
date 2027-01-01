@@ -180,8 +180,17 @@ After the items:
 - [x] Finale at 3 racks: red light, ghost 10 % faster, and three of the seven exits open. Chance says
       which ones, and their chains fall. Survivors see them through walls, and everybody sees how much is
       left of the ghost. Whoever pushes an exit for 3 s is out
+- [x] Whoever has died can be brought back once in a match. Their body falls apart into pixels, and a glowing
+      student card stays for 90 s. Survivors see through walls where it is, and the ghost only while nobody
+      carries it. Whoever takes it with E has it in their hand, so that they cannot strike, lays it down
+      with G, and loses it when they fall. At one of the nine screens that the ghost comes out of they stand
+      for 8 s, and the ghost gets to know where. A blow or a step away ends that, and it begins again from
+      nothing. The 90 s stand still meanwhile. The friend crawls out of the screen with 50 health and without
+      anything. A card does not keep a match going in which nobody is left, and whoever leaves the room
+      leaves none. All numbers are in `packages/shared/src/recovery.ts` and `DOING_MS`
 - [x] Escaping: small but certain score. Defeating the ghost: large score. 200 for an escape, 1000 for
-      everybody who is still in when the ghost is beaten, and 300 for the ghost for every survivor who died
+      everybody who is still in when the ghost is beaten, and 300 for the ghost for every time that it kills
+      a survivor, also if a friend brings them back
 - [x] End when the ghost is dead, or when every survivor has escaped or died
 - [x] Results screen
 - [x] Tests: damage formula and every way to end a match

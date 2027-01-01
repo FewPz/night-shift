@@ -121,14 +121,15 @@ describe("statistics", () => {
       await report(matchOf(end, [[me.player, mine], [other.player, others], [third.player, ghost(300)]]));
     }
     await report(matchOf("all-dead", [[me.player, ghost(600)], [other.player, survivor("dead")], [third.player, survivor("dead")]]));
-    await report(matchOf("escaped", [[me.player, ghost(300)], [other.player, survivor("dead")], [third.player, survivor("escaped", 200)]]));
+    // Somebody brought the third one back before they got out.
+    await report(matchOf("escaped", [[me.player, ghost(600)], [other.player, survivor("dead")], [third.player, survivor("escaped", 200)]]));
 
     expect((await me.send("GET", "/me/statistics")).body).toEqual({
       matches: 8,
-      score: 2300,
+      score: 2600,
       best: 1000,
       asSurvivor: { matches: 6, escaped: 2, died: 2, beatGhost: 1 },
-      asGhost: { matches: 2, victims: 3 },
+      asGhost: { matches: 2, victims: 4 },
     });
   });
 

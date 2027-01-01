@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { IT_BUILDING } from "@night-shift/shared/map";
+import { IT_BUILDING, SCREENS } from "@night-shift/shared/map";
 import type { Phase } from "@night-shift/shared/net";
 import { Vector3 } from "three";
 import type { RosterEntry } from "../src/game/match/match-session";
@@ -108,6 +108,28 @@ describe("what has happened", () => {
     expect(hear(6)).toEqual(["strain", "strain", "strain", "strain"]);
     bodies.one!.doing = "";
     expect(hear(3)).toEqual([]);
+  });
+
+  test("a screen hums for as long as somebody brings a friend back there, and whoever comes out of it is heard once", () => {
+    const { bodies, session, next } = newMatch();
+    const screen = SCREENS[1]!;
+    Object.assign(session, { readPose: (id: string, pose: object) => Boolean(Object.assign(pose, id === "ghost" ? PLACE : id === "one" ? screen.aid : screen.place)) });
+    next();
+    Object.assign(bodies.two!, { health: 0, life: "dead" });
+    next();
+    bodies.one!.doing = "recovers";
+    expect([next(), next()]).toEqual([["recovers"], ["recovers"]]);
+    // They have walked away, and try it again.
+    bodies.one!.doing = "";
+    expect(next()).toEqual([]);
+    bodies.one!.doing = "recovers";
+    expect(next()).toEqual(["recovers"]);
+    bodies.one!.doing = "";
+    Object.assign(bodies.two!, { health: 50, life: "up", doing: "returns" });
+    expect(next()).toEqual(["effort-woman", "fall", "returns"]);
+    expect(next()).toEqual([]);
+    bodies.two!.doing = "";
+    expect(next()).toEqual([]);
   });
 
   test("whoever is held and killed is heard once, and their body tells of the stabs", () => {

@@ -791,6 +791,43 @@
   .hud-item > div {
     position: relative;
   }
+  /* The card of a friend, and for how many seconds it still glows. */
+  .hud-card svg {
+    position: absolute;
+    inset: 14% 4%;
+    width: 92%;
+    height: 60%;
+    rotate: -7deg;
+    filter: drop-shadow(0 0 0.35em #2fc0ee);
+    animation: hud-taken 0.35s ease-out;
+  }
+  .hud-card rect {
+    fill: #0b3e59;
+    stroke: #a5f3ff;
+    stroke-width: 1.6;
+  }
+  .hud-card path {
+    fill: #a5f3ff;
+  }
+  .hud-card b {
+    top: auto;
+    bottom: -0.45em;
+    aspect-ratio: auto;
+    color: #c9f8ff;
+    text-shadow: 0 0 0.3em #000, 0 0 0.5em #087099;
+  }
+  /* As long as the server lets a friend need for it. */
+  .hud-bar > .hud-recovers {
+    animation: hud-recovers var(--takes) linear both;
+  }
+  @keyframes hud-recovers {
+    from {
+      width: 0;
+    }
+    to {
+      width: 100%;
+    }
+  }
   /* After a blow the arm rests, and the frame fills again like that of a skill. */
   .hud-item[data-rests] .ink {
     filter: grayscale(1) brightness(0.42);
@@ -2023,14 +2060,18 @@
   .alarm-box,
   .alarm-rack,
   .alarm-closet,
-  .alarm-exit {
+  .alarm-exit,
+  .alarm-card,
+  .alarm-screen {
     display: none;
     fill: currentColor;
   }
   .alarm[data-kind="box"] .alarm-box,
   .alarm[data-kind="rack"] .alarm-rack,
   .alarm[data-kind="closet"] .alarm-closet,
-  .alarm[data-kind="exit"] .alarm-exit {
+  .alarm[data-kind="exit"] .alarm-exit,
+  .alarm[data-kind="card"] .alarm-card,
+  .alarm[data-kind="screen"] .alarm-screen {
     display: block;
   }
   /* A way out does not make any noise. */
@@ -2053,6 +2094,24 @@
   .alarm[data-kind="exit"] .alarm-place {
     top: 1.75rem;
     text-shadow: 0 0 0.5em #0c6b38, 0 0 0.2em #000, 0 1px 2px #000;
+  }
+  /* What is left of somebody who has died, and where a friend can take it. */
+  .card-marks .alarm {
+    --glow: #7fe9ff;
+    font-size: 0.85em;
+  }
+  .card-marks .alarm svg {
+    top: -2.7rem;
+    left: -2.7rem;
+    width: 5.4rem;
+    filter: drop-shadow(0 0 6px #1a9fd0);
+  }
+  .card-marks .alarm-wave {
+    display: none;
+  }
+  .card-marks .alarm-place {
+    top: 1.75rem;
+    text-shadow: 0 0 0.5em #0b5c7d, 0 0 0.2em #000, 0 1px 2px #000;
   }
   .alarm-wave {
     fill: none;

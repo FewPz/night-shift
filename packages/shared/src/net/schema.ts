@@ -66,6 +66,8 @@ export const PlayerState = schema(
     left: t.uint8().default(0),
     /** Seconds until they can strike with a weapon again. It stays with them, whatever they carry. */
     rest: t.uint8().default(0),
+    /** The session id of whom they carry the card, see `CardState`. It is in their hand, and what they carry otherwise on their back. */
+    card: t.string().default(""),
     /** Nobody walks as long as they do that. */
     doing: t.string<Doing>().default(""),
     /** The id of the closet that they are in, get into or out of, or open as the ghost. Once they are `hidden`, nobody sees them any more. */
@@ -103,6 +105,19 @@ export const ThingState = schema(
 );
 export type ThingState = SchemaType<typeof ThingState>;
 
+/** What is left of somebody who has died, and can still be brought back. It lies where nobody carries it, see `PlayerState.card`. */
+export const CardState = schema(
+  {
+    x: t.float32().default(0),
+    y: t.float32().default(0),
+    z: t.float32().default(0),
+    /** Seconds until it goes out. */
+    left: t.uint8().default(0),
+  },
+  "CardState",
+);
+export type CardState = SchemaType<typeof CardState>;
+
 /** See `Fire`. */
 export const FireState = schema(
   {
@@ -136,6 +151,8 @@ export const MatchState = schema(
     racks: t.map(RackState),
     /** Those in a box have its id. What is in a box that is still shut, nobody gets to know. */
     things: t.map(ThingState),
+    /** By the session ids of whom they belong to. */
+    cards: t.map(CardState),
     /** The cables and the fires at the gates, by the ids of those. */
     traps: t.map(FireState),
     fires: t.map(FireState),

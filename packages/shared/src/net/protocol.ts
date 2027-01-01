@@ -30,7 +30,11 @@ export const ClientMessage = {
   StopSearch: "stop-search",
   /** Picks up the thing with this id. */
   Take: "take",
-  /** Lays down the item that they carry, or one of the parts. */
+  /** Picks up the card of the player with this session id, who has died. */
+  TakeCard: "take-card",
+  /** Brings the one whose card they carry back, at the screen that they stand at. */
+  Recover: "recover",
+  /** Lays down the card, the item that they carry, or one of the parts. */
   Drop: "drop",
   /** A `UseWish`: uses the item that they carry. */
   Use: "use",
@@ -38,7 +42,7 @@ export const ClientMessage = {
   Escape: "escape",
   /** Gets into the closet with this id, or opens it as the ghost. */
   UseCloset: "use-closet",
-  /** Does not want to eat, to push or to get into something any more, or comes out of a closet. */
+  /** Does not want to eat, to push, to bring somebody back or to get into something any more, or comes out of a closet. */
   StopDoing: "stop-doing",
   /** A `RepairWish`. */
   Repair: "repair",
@@ -151,6 +155,8 @@ export const ServerMessage = {
   BoxSlammed: "box-slammed",
   /** The id of a closet that somebody has been in for a long time. Everybody hears it, and the ghost knows where it was. */
   ClosetCreaked: "closet-creaked",
+  /** The id of a screen where somebody begins to bring a friend back. Everybody hears it, and the ghost knows where it was. */
+  RecoveryBegun: "recovery-begun",
   /** A `RepairCommand`, for the player who repairs. */
   RepairCommand: "repair-command",
   /** A `RackSpark`. Everybody hears it, and the ghost knows where it was. */

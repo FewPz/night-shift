@@ -1,5 +1,5 @@
 import { GRIP, type Life } from "@night-shift/shared";
-import { IT_BUILDING, SCREENS, toVec3 } from "@night-shift/shared/map";
+import { IT_BUILDING, screenAt, SCREENS, toVec3 } from "@night-shift/shared/map";
 import type { MatchResult, Phase } from "@night-shift/shared/net";
 import { MathUtils, Vector3 } from "three";
 import { DOOR, SPEED } from "../figure/palms";
@@ -105,7 +105,7 @@ export class Happenings {
     }
   }
 
-  private hearBody(mixer: Pick<Mixer, "play">, player: RosterEntry): void {
+  private hearBody(mixer: Pick<Mixer, "play" | "hold">, player: RosterEntry): void {
     const { session, pose } = this;
     const { id, role, isSelf } = player;
     const state = session.bodyOf(id);
@@ -137,6 +137,15 @@ export class Happenings {
     this.hearLife(mixer, id, voice, life, lost);
     if (life === "down" && session.victim !== id && this.isDue(`${id} groans`, GROANS)) mixer.play(`groan-${voice}`, { at: mouth, strength: 0.6 });
     if (life !== "up") return;
+    const screen = doing === "recovers" || doing === "returns" ? screenAt(SCREENS, pose) : undefined;
+    const isBack = this.was(`${id} comes back`, doing === "returns") === false;
+    // It begins where it begins, because it rises for as long as they need.
+    if (screen && doing === "recovers") mixer.hold(`${id} recovers`, "recovers", { at: SCREENS_AT.get(screen.id)!.screen }, 0);
+    if (screen && isBack) {
+      mixer.play("returns", { at: SCREENS_AT.get(screen.id)!.screen });
+      mixer.play("fall", { at: SCREENS_AT.get(screen.id)!.floor, late: 1.55 });
+      mixer.play(`effort-${voice}`, { at: mouth, late: 2.1 });
+    }
     // They squeeze into a closet or a lift, or out of a closet.
     if (this.was(`${id} does`, doing) !== undefined && (doing === "hides" || doing === "leaves" || doing === "boards")) mixer.play("cloth", { at: feet });
     if (this.leans(id, SPEED) && helping) mixer.play("cloth", { at: feet });
