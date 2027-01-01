@@ -13,6 +13,9 @@ import { Phrases } from "./Phrases";
 import { DoorSign, SlideSign } from "./signs";
 import { Volumes } from "./Volumes";
 
+/** Where "เล่นเลย" finds a room. As long as nobody is matched with others, it opens a new one. */
+const findMatch = createRoom;
+
 type OpenDialog = { kind: "name"; then?: () => void } | { kind: "code" } | null;
 
 /** The launch page. `enterRoom` opens the room with this code. */
@@ -21,7 +24,8 @@ export function Menu({ enterRoom }: { enterRoom: (code: string) => Promise<void>
   const { role, choose, cameFrom } = useTonight();
   const [dialog, setDialog] = useState<OpenDialog>(null);
   const [error, setError] = useState<string>();
-  const [creating, setCreating] = useState(false);
+  /** The sign that has been pressed, while its room is looked for. */
+  const [opening, setOpening] = useState<"match" | "room">();
   const files = useRef<HTMLElement>(null);
 
   // Whoever closes the binder is where they have opened it.
@@ -31,15 +35,15 @@ export function Menu({ enterRoom }: { enterRoom: (code: string) => Promise<void>
     if (sheet) files.current?.querySelector<HTMLElement>(`[href="${sheet}"]`)?.focus({ preventScroll: true });
   }, [cameFrom]);
 
-  async function openNewRoom() {
-    setCreating(true);
+  async function open(what: "match" | "room") {
+    setOpening(what);
     setError(undefined);
     try {
-      await enterRoom((await createRoom()).code);
+      await enterRoom((await (what === "match" ? findMatch : createRoom)()).code);
     } catch (cause) {
       setError(errorText(cause));
     } finally {
-      setCreating(false);
+      setOpening(undefined);
     }
   }
 
@@ -65,12 +69,19 @@ export function Menu({ enterRoom }: { enterRoom: (code: string) => Promise<void>
         </div>
         <div className="frame">
           <DoorSign
-            picture="door"
+            picture="people"
             className="sign-large"
-            disabled={player === undefined || creating}
-            onClick={withPlayer(openNewRoom)}
+            disabled={player === undefined || opening !== undefined}
+            onClick={withPlayer(() => open("match"))}
           >
-            {creating ? "กำลังสร้างห้อง…" : "สร้างห้อง"}
+            {opening === "match" ? "กำลังสร้างห้อง…" : "เล่นเลย"}
+          </DoorSign>
+          <DoorSign
+            picture="door"
+            disabled={player === undefined || opening !== undefined}
+            onClick={withPlayer(() => open("room"))}
+          >
+            {opening === "room" ? "กำลังสร้างห้อง…" : "สร้างห้อง"}
           </DoorSign>
           <DoorSign
             picture="keypad"

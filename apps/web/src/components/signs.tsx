@@ -28,11 +28,15 @@ const PICTURES = {
       <path d="M17 20h14v-9l14 13-14 13v-9H17z" />
     </>
   ),
-  uniform: (
-    <path
-      fillRule="evenodd"
-      d="M17 5l7 5 7-5 13 6-4 11-6-2v24H14V20l-6 2-4-11zM24 14l-3 4 2 3-2 12 3 4 3-4-2-12 2-3z"
-    />
+  people: (
+    <>
+      <circle cx="24" cy="12" r="6.5" />
+      <path d="M14 44V27a6 6 0 0 1 6-6h8a6 6 0 0 1 6 6v17z" />
+      <circle cx="8.5" cy="17" r="5" />
+      <path d="M1 44V31a6 6 0 0 1 6-6h4v19z" />
+      <circle cx="39.5" cy="17" r="5" />
+      <path d="M47 44V31a6 6 0 0 0-6-6h-4v19z" />
+    </>
   ),
 };
 
