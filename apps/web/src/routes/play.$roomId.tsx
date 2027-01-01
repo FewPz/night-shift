@@ -26,6 +26,7 @@ import { type LabelHandle, ThingLabel } from "../game/hud/ThingLabel";
 import { connectToMatch } from "../game/match/connect";
 import { MatchSession } from "../game/match/match-session";
 import { useNumbers } from "../game/match/numbers";
+import { Backdrop } from "../game/menu/Backdrop";
 import { catchMouse } from "../game/mouse-look";
 import { type CardHandle, CommandCard } from "../game/racks/CommandCard";
 import { FOV } from "../game/scene/camera";
