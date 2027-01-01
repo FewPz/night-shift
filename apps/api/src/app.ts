@@ -14,15 +14,20 @@ import {
 import { sql } from "drizzle-orm";
 import { type Cookie, Elysia, t } from "elysia";
 import type { Database } from "./db/client";
+import { createPlayerFor, deleteAccount, guestWith, joinGuest, playerOf, providersOf } from "./modules/accounts";
 import type { GameServer } from "./modules/game-server";
 import { createJoinTokenSigner } from "./modules/join-token";
 import { createLimit } from "./modules/limit";
+import { wordsOf } from "./modules/log";
+import { createLogin, LOGIN_PAGES, type LoginSettings, PROVIDERS } from "./modules/login";
 import { historyOf, leaderboardFor, saveMatch, statisticsOf } from "./modules/matches";
 import { findGameRoomId, saveRoom } from "./modules/rooms";
 import { createServerCheck } from "./modules/server-secret";
 import {
   createGuest,
   findPlayerBySession,
+  GUEST_COOKIE,
+  type Player,
   renamePlayer,
   SESSION_LIFETIME_SECONDS,
 } from "./modules/sessions";
@@ -34,12 +39,13 @@ export interface AppDependencies {
   serverSecret: string;
   webOrigin: string;
   secureCookies: boolean;
+  /** Without it everybody is a guest. */
+  login?: LoginSettings;
 }
 
 // Generous on purpose: normalizePlayerName applies the real limit.
 const nameBody = t.Object({ name: t.String({ maxLength: 200 }) });
-// The name is its own, because a browser keeps the cookies of every project on localhost together, whatever their ports.
-const sessionCookie = t.Cookie({ nightShiftSession: t.Optional(t.String({ maxLength: 200 })) });
+const sessionCookie = t.Cookie({ [GUEST_COOKIE]: t.Optional(t.String({ maxLength: 200 })) });
 // Without a limit "urn:uuid:…" would pass as well, which PostgreSQL does not understand.
 const uuid = t.String({ format: "uuid", maxLength: 36 });
 // `t.Integer` also takes texts, and makes a 0 of an empty one.
@@ -65,11 +71,14 @@ const matchBody = t.Object({
   ),
 });
 
+type LoginPage = keyof typeof LOGIN_PAGES;
+
 export function createApp(deps: AppDependencies) {
   const { db, gameServer, webOrigin, secureCookies } = deps;
   const signJoinToken = createJoinTokenSigner(deps.joinTokenSecret);
   const isServer = createServerCheck(deps.serverSecret);
   const mayAskForMatch = createLimit(QUICK_MATCH);
+  const login = deps.login && createLogin(db, webOrigin, deps.login);
 
   const giveCookie = (session: Cookie<unknown>, value: string) =>
     session.set({
@@ -80,7 +89,22 @@ export function createApp(deps: AppDependencies) {
       path: "/",
       maxAge: SESSION_LIFETIME_SECONDS,
     });
-  async function findPlayer(session: Cookie<string | undefined>) {
+  /** A request, as far as it tells who sends it. */
+  interface Asking {
+    cookie: { nightShiftSession: Cookie<string | undefined> };
+    headers: Record<string, string | undefined>;
+    set: { headers: Record<string, string | number | string[] | undefined> };
+  }
+  async function findAccount({ headers, set }: Asking): Promise<string | undefined> {
+    const account = await login?.accountOf(headers.cookie);
+    if (account?.cookies.length) set.headers["set-cookie"] = account.cookies;
+    return account?.userId;
+  }
+  /** An account comes before the guest of this browser, who stays out of it even if the account has no player yet. */
+  async function findPlayer(asking: Asking): Promise<Player | null> {
+    const userId = await findAccount(asking);
+    if (userId) return playerOf(db, userId);
+    const session = asking.cookie.nightShiftSession;
     const found = session.value ? await findPlayerBySession(db, session.value) : null;
     if (found?.renewed) giveCookie(session, session.value!);
     return found?.player ?? null;
@@ -89,6 +113,19 @@ export function createApp(deps: AppDependencies) {
   return (
     new Elysia()
       .use(cors({ origin: webOrigin, credentials: true }))
+      // A browser sends the cookies along from every page of the same site, and that is more than our own.
+      .onRequest(({ request, status }) => {
+        const origin = request.headers.get("origin");
+        if (origin !== null && origin !== webOrigin && !["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+          return status(403, { error: "foreign-origin" });
+        }
+      })
+      // The text of an error can have values from the database in it, which are nobody's business.
+      .onError(({ code, error, status }) => {
+        if (code !== "UNKNOWN") return;
+        console.error("[api] could not answer:", wordsOf(error));
+        return status(500, { error: "failed" });
+      })
       .get("/health", async ({ status }) => {
         try {
           await db.execute(sql`select 1`);
@@ -100,12 +137,14 @@ export function createApp(deps: AppDependencies) {
       })
       .post(
         "/guests",
-        async ({ body, cookie: { nightShiftSession: session }, status }) => {
+        async ({ body, cookie, headers, set, status }) => {
           const name = normalizePlayerName(body.name);
           if (!name) return status(422, { error: "invalid-name" });
 
+          const userId = await findAccount({ cookie, headers, set });
+          if (userId) return (await createPlayerFor(db, userId, name)) ?? status(401, { error: "not-signed-in" });
           const { player, sessionToken } = await createGuest(db, name);
-          giveCookie(session, sessionToken);
+          giveCookie(cookie.nightShiftSession, sessionToken);
           return player;
         },
         { body: nameBody, cookie: sessionCookie },
@@ -114,7 +153,7 @@ export function createApp(deps: AppDependencies) {
       .post(
         "/internal/matches",
         async ({ body, status }) => {
-          if (!(await saveMatch(db, body))) return status(422, { error: "unknown-player" });
+          if (!(await saveMatch(db, body))) return status(422, { error: "same-player-twice" });
           return { matchId: body.matchId };
         },
         {
@@ -126,14 +165,72 @@ export function createApp(deps: AppDependencies) {
       )
       .get(
         "/leaderboard",
-        async ({ cookie: { nightShiftSession: session } }) =>
-          leaderboardFor(db, (await findPlayer(session))?.id),
+        async ({ cookie, headers, set }) => leaderboardFor(db, (await findPlayer({ cookie, headers, set }))?.id),
+        { cookie: sessionCookie },
+      )
+      // The only address of Better Auth that is open. Google and Discord send everybody here.
+      .get("/api/auth/callback/:provider", ({ params, request, server, status }) => {
+        const provider = login?.providers.find((provider) => provider === params.provider);
+        if (!login || !provider) return status(404, { error: "no-such-login" });
+        return login.finish(provider, request, server?.requestIP(request)?.address);
+      })
+      /** Everything that a page may know about the login. Who somebody is at the other company is not part of it. */
+      .get(
+        "/account",
+        async ({ cookie, headers, set }) => {
+          const userId = await findAccount({ cookie, headers, set });
+          const token = cookie.nightShiftSession.value;
+          return {
+            providers: login?.providers ?? [],
+            /** With which companies, or null for a guest. */
+            loggedInWith: userId ? await providersOf(db, userId) : null,
+            /** Somebody who has played in this browser, and does not belong to the account. */
+            guest: userId && token ? await guestWith(db, token) : null,
+          };
+        },
+        { cookie: sessionCookie },
+      )
+      .post(
+        "/account/login",
+        async ({ body, request, server, set, status }) => {
+          if (!login?.providers.includes(body.provider)) return status(404, { error: "no-such-login" });
+          const begun = await login.begin(body.provider, body.page, request, server?.requestIP(request)?.address);
+          if (begun === "too-often") return status(429, { error: begun });
+          if (begun === "login-failed") return status(502, { error: begun });
+          set.headers["set-cookie"] = begun.cookies;
+          return { url: begun.url };
+        },
+        { body: t.Object({ provider: t.UnionEnum(PROVIDERS), page: t.UnionEnum(Object.keys(LOGIN_PAGES) as [LoginPage, ...LoginPage[]]) }) },
+      )
+      .post("/account/logout", async ({ headers, set }) => {
+        if (login && headers.cookie) set.headers["set-cookie"] = await login.logOut(headers.cookie);
+        return { isLoggedIn: false };
+      })
+      .post(
+        "/account/join",
+        async ({ cookie, headers, set, status }) => {
+          const userId = await findAccount({ cookie, headers, set });
+          if (!userId) return status(401, { error: "not-signed-in" });
+          if (cookie.nightShiftSession.value) await joinGuest(db, userId, cookie.nightShiftSession.value);
+          return { player: await playerOf(db, userId) };
+        },
+        { cookie: sessionCookie },
+      )
+      .delete(
+        "/account",
+        async ({ cookie, headers, set, status }) => {
+          const userId = await findAccount({ cookie, headers, set });
+          if (!login || !userId) return status(401, { error: "not-signed-in" });
+          await deleteAccount(db, userId);
+          set.headers["set-cookie"] = await login.logOut(headers.cookie!);
+          return { isLoggedIn: false };
+        },
         { cookie: sessionCookie },
       )
       // Every route below needs a signed-in player.
       .guard({ cookie: sessionCookie })
-      .resolve(async ({ cookie: { nightShiftSession: session }, status }) => {
-        const player = await findPlayer(session);
+      .resolve(async ({ cookie, headers, set, status }) => {
+        const player = await findPlayer({ cookie, headers, set });
         if (!player) return status(401, { error: "not-signed-in" });
         return { player };
       })
