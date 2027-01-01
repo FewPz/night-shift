@@ -224,6 +224,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
     private startsAt = 0;
     /** Ends the intro. */
     private opening: Delayed | undefined;
+    /** The ids of those ways out that can be opened. */
+    private readonly waysOut = new Set<string>();
     /** When the time of the match is up, in milliseconds. */
     private endsAt = 0;
     /** Everybody who is in the match, and not only watching. Whoever has left stays in it, as they were then. */
@@ -298,6 +300,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
     override onReconnect(client: Client) {
       const player = this.state.players.get(client.sessionId);
       if (player) player.connected = true;
+      // They may have missed it.
+      if (this.state.lastStand) this.tellWaysOut(client);
     }
 
     override onLeave(client: Client) {
@@ -350,15 +354,26 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       const player = this.state.players.get(sessionId);
       if (player?.role !== "survivor" || this.fights.isBeaten || isHeld(this.state, player) || isBusy(player)) return;
       const exit = exitAt(IT_BUILDING.data, player);
-      if (exit && this.state.waysOut.has(exit.id)) this.doings.begin(sessionId, "escapes", performance.now());
+      if (exit && this.waysOut.has(exit.id)) this.doings.begin(sessionId, "escapes", performance.now());
     }
 
     /** Unchains the ways out, all of them in the finale, and some for the last survivor of several. */
     private openWaysOut() {
-      const { waysOut } = this.state;
-      const isAlone = isLastStand(this.state) && !this.fights.isBeaten && [...this.cast.values()].filter(({ role }) => role === "survivor").length > 1;
-      const most = isFinale(this.state) ? EXITS_PER_MATCH : isAlone ? EXITS_FOR_THE_LAST : 0;
-      if (waysOut.size < most) for (const id of drawWaysOut(most - waysOut.size, [...waysOut.keys()])) waysOut.set(id, true);
+      const { state, waysOut } = this;
+      const isAlone = isLastStand(state) && !this.fights.isBeaten && [...this.cast.values()].filter(({ role }) => role === "survivor").length > 1;
+      const most = isFinale(state) ? EXITS_PER_MATCH : isAlone ? EXITS_FOR_THE_LAST : 0;
+      if (waysOut.size >= most) return;
+      for (const id of drawWaysOut(most - waysOut.size, [...waysOut])) waysOut.add(id);
+      if (isFinale(state)) for (const id of waysOut) state.waysOut.set(id, true);
+      else {
+        state.lastStand = true;
+        for (const client of this.clients) this.tellWaysOut(client);
+      }
+    }
+
+    /** Tells a survivor which ways out are open for the last one of them. The ghost only knows that there are some. */
+    private tellWaysOut(client: Client) {
+      if (this.state.players.get(client.sessionId)?.role === "survivor") client.send(ServerMessage.WaysOut, [...this.waysOut]);
     }
 
     /** Finds out whom the ghost sees. */
@@ -489,6 +504,9 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       this.doings.reset();
       this.closets.reset();
       this.state.waysOut.clear();
+      this.waysOut.clear();
+      if (this.state.lastStand) for (const client of this.clients) this.tellWaysOut(client);
+      this.state.lastStand = false;
       this.things.reset();
       this.cards.reset();
       this.items.reset();

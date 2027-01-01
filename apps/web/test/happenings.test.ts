@@ -12,7 +12,7 @@ const FINE = { life: "up", health: 100, stamina: 1, crouched: false, perk: "", d
 const PLACE = { x: 20, y: 0, z: 20 };
 
 /** A match with a ghost and two others, without a server. */
-function newMatch(self = "one") {
+function newMatch() {
   const bodies: Record<string, typeof FINE> = { ghost: { ...FINE, health: 300 }, one: { ...FINE }, two: { ...FINE } };
   const session = {
     bodyOf: (id: string) => bodies[id],
@@ -24,10 +24,9 @@ function newMatch(self = "one") {
     set: { traps: new Map<string, typeof PLACE>(), fires: new Map<string, typeof PLACE>() },
     racks: new Map([[IT_BUILDING.data.racks[0]!.id, { needs: "repair" }]]),
     waysOut: new Set<string>(),
-    finale: false,
     victim: "",
   };
-  const roster = [["ghost", "ghost"], ["one", "survivor"], ["two", "survivor"]].map(([id, role]) => ({ id, role, look: id === "two" ? "skirt" : "trousers", health: 100, isSelf: id === self })) as unknown as RosterEntry[];
+  const roster = [["ghost", "ghost"], ["one", "survivor"], ["two", "survivor"]].map(([id, role]) => ({ id, role, look: id === "two" ? "skirt" : "trousers", health: 100, isSelf: id === "one" })) as unknown as RosterEntry[];
   const pushed = new Set<string>();
   const happenings = new Happenings(session as never, (rack) => pushed.has(rack));
   let heard: Sound[] = [];
@@ -226,18 +225,6 @@ describe("what has happened", () => {
     expect(next()).toEqual(["server-runs"]);
     for (const { id } of IT_BUILDING.data.exits.slice(1, 4)) session.waysOut.add(id);
     expect(next()).toEqual(["chain-falls", "chain-falls", "chain-falls", "exit-opens", "exit-opens", "exit-opens", "server-runs"]);
-  });
-
-  test("only survivors hear where a way out opens for the last one of them", () => {
-    const [one, ghost] = [newMatch(), newMatch("ghost")];
-    for (const { session, next } of [one, ghost]) {
-      next();
-      session.waysOut.add(IT_BUILDING.data.exits[1]!.id);
-    }
-    expect([one.next(), ghost.next()]).toEqual([["chain-falls", "exit-opens"], []]);
-    // In the finale everybody hears it.
-    Object.assign(ghost.session, { finale: true }).waysOut.add(IT_BUILDING.data.exits[2]!.id);
-    expect(ghost.next()).toEqual(["chain-falls", "exit-opens"]);
   });
 });
 

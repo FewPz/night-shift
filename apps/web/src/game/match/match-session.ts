@@ -148,6 +148,8 @@ export class MatchSession {
   /** The weapon that the player has just used, and whether the server has heard of it. Until then their own page knows better what comes of that. */
   private struck: { readonly item: Thrown; readonly heard: () => boolean } | undefined;
   private held: Grip | undefined;
+  /** What the server has told survivors about the ways out for the last of them. */
+  private toldWaysOut: ReadonlySet<string> = new Set();
   private readonly subscribers = new Set<() => void>();
   private readonly detachCallbacks: () => void;
   private disposed = false;
@@ -173,6 +175,10 @@ export class MatchSession {
       });
     this.pings = setInterval(measure, PING_MS);
     measure();
+    room.onMessage(ServerMessage.WaysOut, (ids: readonly string[]) => {
+      this.toldWaysOut = new Set(ids);
+      this.publish({ roster: this.readRoster() });
+    });
     room.onMessage(ServerMessage.Answer, (number: number) => void (this.questions.answered = number));
     // Questions get lost with the connection. The server ends everything that somebody was at when they are gone.
     const settle = () => (this.questions.answered = this.questions.asked);
@@ -344,9 +350,15 @@ export class MatchSession {
     return isFinale(this.room.state);
   }
 
-  /** The ids of those ways out that can be opened. Before the finale there are only some for the last survivor. */
-  get waysOut(): Pick<MatchState["waysOut"], "has" | "size"> {
-    return this.room.state.waysOut;
+  /** Some of the ways out are open for the last survivor. */
+  get lastStand(): boolean {
+    return this.room.state.lastStand;
+  }
+
+  /** The ids of those ways out that can be opened. Before the finale there are only some for the last survivor, which the ghost does not get to know. */
+  get waysOut(): Pick<ReadonlySet<string>, "has" | "size"> {
+    const { waysOut } = this.room.state;
+    return waysOut.size > 0 ? waysOut : this.toldWaysOut;
   }
 
   /** Whether the player crouches. Their own screen knows it at once, and also when there is no room to stand up. */
@@ -687,6 +699,7 @@ export class MatchSession {
       callbacks.onRemove("cards", refresh),
       callbacks.onAdd("waysOut", refresh, false),
       callbacks.onRemove("waysOut", refresh),
+      callbacks.listen("lastStand", refresh, false),
       callbacks.listen("startsIn", (startsIn) => this.publish({ startsIn })),
       callbacks.onAdd("racks", watchRack),
       callbacks.onRemove("racks", forgetRack),

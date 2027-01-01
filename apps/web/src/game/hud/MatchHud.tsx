@@ -52,7 +52,7 @@ export function MatchHud({ session, faces }: { session: MatchSession; faces: Rea
         )}
         <Connection session={session} />
       </div>
-      <News self={self} running={running} isLast={session.waysOut.size > 0 && !session.finale} />
+      <News self={self} running={running} isLast={session.lastStand && !session.finale} />
     </>
   );
 }

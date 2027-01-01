@@ -172,6 +172,8 @@ export const MatchState = schema(
     lifts: t.map(LiftState),
     /** The ids of those ways out that can be opened. They are drawn when they open, so that no page knows them before. */
     waysOut: t.map("boolean"),
+    /** Some of them are open for the last survivor. Which ones only survivors are told, see `ServerMessage.WaysOut`. */
+    lastStand: t.boolean().default(false),
   },
   "MatchState",
 );

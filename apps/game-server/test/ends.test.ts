@@ -37,6 +37,16 @@ const waysOut = (state: MatchState) => {
   return [open, IT_BUILDING.data.exits.filter((exit) => !open.includes(exit))] as const;
 };
 const goTo = (player: PlayerState, [x, y, z]: readonly [number, number, number]) => Object.assign(player, { x, y, z });
+/** Everything that a page gets from now on, whatever it would do with it. */
+function bytesTo({ connection: { events } }: Awaited<ReturnType<typeof play>>["rooms"][number]): string[] {
+  const all: string[] = [];
+  const plain = events.onmessage!;
+  events.onmessage = (event: MessageEvent) => {
+    all.push(Buffer.from(event.data as ArrayBuffer).toString("latin1"));
+    plain(event);
+  };
+  return all;
+}
 const outcome = (results: MatchResult[]) => results.map(({ end, players }) => [end, players.map(({ life, score }) => [life, score])]);
 
 test("whoever stands at a way out for long enough is out, once enough servers run", async () => {
@@ -82,21 +92,34 @@ test("whoever stands at a way out for long enough is out, once enough servers ru
 
 test("two ways out open for the last one of several as soon as nobody can be brought back, and a third one with the last server", async () => {
   const { rooms, results, state, ghost, people: [first, second] } = await play(2);
+  const told = rooms.map((room) => {
+    const all: string[][] = [];
+    room.onMessage(ServerMessage.WaysOut, (ids: string[]) => void all.push(ids));
+    return all;
+  });
+  const toGhost = bytesTo(rooms[0]!);
   repair(state, 1);
   await wait(150);
-  expect(state.waysOut.size).toBe(0);
+  expect(state.lastStand).toBe(false);
   // As long as the ghost is busy with somebody, and as long as their card is there, they can still come back.
   ghost.victim = rooms[2]!.sessionId;
   second!.life = "dead";
   await wait(150);
-  expect(state.waysOut.size).toBe(0);
+  expect(state.lastStand).toBe(false);
   state.cards.set(rooms[2]!.sessionId, new CardState());
   ghost.victim = "";
   await wait(150);
-  expect(state.waysOut.size).toBe(0);
+  expect(state.lastStand).toBe(false);
   state.cards.clear();
-  await expect.poll(() => rooms[1]!.state.waysOut.size).toBe(EXITS_FOR_THE_LAST);
-  const [early] = waysOut(state);
+  await expect.poll(() => rooms[0]!.state.lastStand).toBe(true);
+  await expect.poll(() => told[1]!.length).toBe(1);
+  const early = IT_BUILDING.data.exits.filter(({ id }) => told[1]![0]!.includes(id));
+  expect(early).toHaveLength(EXITS_FOR_THE_LAST);
+  // Nothing that reaches the ghost says which ones they are.
+  await wait(150);
+  expect([told[0], rooms[0]!.state.waysOut.size]).toEqual([[], 0]);
+  expect(toGhost.length).toBeGreaterThan(0);
+  expect(toGhost.filter((bytes) => early.some(({ id }) => bytes.includes(id)))).toEqual([]);
   repair(state, RACKS_NEEDED);
   await expect.poll(() => state.waysOut.size).toBe(EXITS_PER_MATCH);
   const [open] = waysOut(state);
@@ -104,17 +127,19 @@ test("two ways out open for the last one of several as soon as nobody can be bro
   expect(new Set(open.map(({ id, stair }) => stair ?? id)).size).toBe(EXITS_PER_MATCH);
   // They are enough to get out, whatever the servers do.
   repair(state, 1);
+  await expect.poll(() => toGhost.some((bytes) => bytes.includes(early[0]!.id))).toBe(true);
   goTo(first!, early[0]!.at);
   rooms[1]!.send(ClientMessage.Escape);
   await expect.poll(() => outcome(results), { timeout: DOING_MS.escapes + 1000 }).toEqual([["escaped", [["up", SCORES.kill], ["escaped", SCORES.escape], ["dead", 0]]]]);
   await expect.poll(() => state.waysOut.size).toBe(0);
+  await expect.poll(() => told[1]!.at(-1)).toEqual([]);
 });
 
 test("no way out opens by itself for somebody who was alone from the beginning", async () => {
   const { state } = await play(1);
   repair(state, RACKS_NEEDED - 1);
   await wait(300);
-  expect(state.waysOut.size).toBe(0);
+  expect(state.lastStand).toBe(false);
 });
 
 test("nobody waits for the dead when the others are out", async () => {

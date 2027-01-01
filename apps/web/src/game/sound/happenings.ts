@@ -8,7 +8,7 @@ import type { MatchSession, Pose, RosterEntry } from "../match/match-session";
 import { SHUTS_MS } from "../match/riding";
 import type { Mixer } from "./mixer";
 
-type Session = Pick<MatchSession, "bodyOf" | "readPose" | "breath" | "haunting" | "lifts" | "things" | "set" | "racks" | "waysOut" | "finale" | "victim" | "secondsLeft">;
+type Session = Pick<MatchSession, "bodyOf" | "readPose" | "breath" | "haunting" | "lifts" | "things" | "set" | "racks" | "waysOut" | "victim" | "secondsLeft">;
 type Spot = { x: number; y: number; z: number };
 
 const vectorOf = ({ x, y, z }: Spot) => new Vector3(x, y, z);
@@ -94,7 +94,7 @@ export class Happenings {
     }
     this.hearThings(mixer);
     this.hearTricks(mixer);
-    this.hearServers(mixer, roster.some(({ isSelf, role }) => isSelf && role === "ghost"));
+    this.hearServers(mixer);
   }
 
   /** The match is over. The server puts everybody back at the same moment, so that only its result tells of the last breath and the last way out. */
@@ -211,7 +211,7 @@ export class Happenings {
     }
   }
 
-  private hearServers(mixer: Pick<Mixer, "play" | "hold">, isGhost: boolean): void {
+  private hearServers(mixer: Pick<Mixer, "play" | "hold">): void {
     for (const [id, { needs }] of this.session.racks) {
       const at = RACKS.get(id);
       const before = this.was(`${id} needs`, needs);
@@ -230,8 +230,6 @@ export class Happenings {
     }
     for (const [id, at] of WAYS_OUT) {
       if (this.was(`${id} is open`, this.session.waysOut.has(id)) !== false) continue;
-      // It would hear where they open for the last survivor.
-      if (isGhost && !this.session.finale) continue;
       mixer.play("exit-opens", { at });
       mixer.play("chain-falls", { at });
     }

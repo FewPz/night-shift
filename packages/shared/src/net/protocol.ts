@@ -172,6 +172,8 @@ export const ServerMessage = {
   ItemUsed: "item-used",
   /** The number of an `Ask`, for whoever has asked. */
   Answer: "answer",
+  /** The ids of the ways out that are open for the last survivor, and nothing once they are not. Only survivors get it, so the page of the ghost cannot know them. */
+  WaysOut: "ways-out",
   /** A `MatchResult`, for everybody. */
   MatchOver: "match-over",
 } as const;

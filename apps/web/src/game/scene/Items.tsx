@@ -72,8 +72,7 @@ export function Items({ session, survives, boxes, loose, flames, gates, gateWork
       if (bright > 0) loose.beams.add(gate, colorOf("trap"), bright);
     }
     flames.update(fires, clock.elapsedTime, Math.min(delta, 0.1));
-    // The ghost is not shown which ones are open for the last survivor.
-    if (survives || session.finale) for (const { id, at: [x, y, z] } of IT_BUILDING.data.exits) {
+    for (const { id, at: [x, y, z] } of IT_BUILDING.data.exits) {
       if (!waysOut.has(id)) continue;
       const bright = MathUtils.lerp(WAY_OUT.left, 1, MathUtils.smoothstep(camera.position.distanceTo(spot.set(x, y + 1.2, z)), WAY_OUT.near, WAY_OUT.from));
       loose.beams.add({ x, y, z }, WAY_OUT.color, bright, WAY_OUT.high, WAY_OUT.wide);
