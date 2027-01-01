@@ -14,8 +14,10 @@ import {
   MATCH_PLAYER_COUNT,
   MATCH_TIME_LIMIT_SECONDS,
   NO_PARTS,
+  RACKS_NEEDED,
   RECONNECT_WINDOW_SECONDS,
   type Role,
+  SECONDS_PER_SERVER,
   sumOf,
   SERVER_TICK_RATE,
   STATE_PATCH_RATE,
@@ -38,6 +40,7 @@ import {
   MatchState,
   MoveInput,
   PlayerState,
+  runningRacks,
   ServerMessage,
   signalOf,
 } from "@night-shift/shared/net";
@@ -274,7 +277,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch,
     private opening: Delayed | undefined;
     /** The ids of those ways out that can be opened. */
     private readonly waysOut = new Set<string>();
-    /** When the time of the match is up, in milliseconds. */
+    /** When the time of the match is up if no server comes back, in milliseconds. */
     private endsAt = 0;
     /** Everybody who is in the match, and not only watching. Whoever has left stays in it, as they were then. */
     private readonly cast = new Map<string, PlayerState>();
@@ -493,7 +496,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch,
       }
       this.fights.update(now);
       this.items.update(now);
-      if (this.state.phase === "playing") this.state.secondsLeft = Math.max(0, Math.ceil((this.endsAt - now) / 1000));
+      const more = Math.min(runningRacks(this.state), RACKS_NEEDED) * SECONDS_PER_SERVER;
+      if (this.state.phase === "playing") this.state.secondsLeft = Math.max(0, Math.ceil((this.endsAt - now) / 1000) + more);
       this.checkEnd();
     }
 

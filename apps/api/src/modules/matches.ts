@@ -1,7 +1,7 @@
 import type { MatchRecord } from "@night-shift/shared";
 import { and, count, desc, eq, inArray, lte, isNotNull, ne, or, type SQL, sql } from "drizzle-orm";
 import type { Database } from "../db/client";
-import { matches, matchPlayers, players } from "../db/schema";
+import { joinedPlayers, matches, matchPlayers, players } from "../db/schema";
 
 /** How many matches of a history come at a time. */
 const HISTORY_PAGE = 20;
@@ -20,23 +20,42 @@ type Cast = MatchRecord["players"][number];
 /** What comes from the game-server. One from before sends no parts and no kills for the minute in which everything is replaced. */
 export type SavedMatch = Omit<MatchRecord, "players"> & { players: readonly (Omit<Cast, "parts"> & Partial<Pick<Cast, "parts">>)[] };
 
-/** Does nothing if the match is there already. Returns false, and keeps nothing, if somebody in it is unknown or in it twice. */
+/**
+ * Does nothing if the match is there already. Returns false, and keeps nothing, if somebody is in it twice.
+ *
+ * Whoever logs in on another computer or deletes their account does not wait for the end of a match, and it comes with who they
+ * were when they entered the room. A guest who belongs to somebody by now gets it there, and who is gone is left out: the others
+ * get theirs in any case.
+ */
 export async function saveMatch(
   db: Database,
   { matchId, end, beganAt, endedAt, players: cast }: SavedMatch,
 ): Promise<boolean> {
-  const known = await db.$count(players, inArray(players.id, cast.map(({ playerId }) => playerId)));
-  if (known < cast.length) return false;
+  const ids = cast.map(({ playerId }) => playerId);
+  if (new Set(ids).size < ids.length) return false;
   await db.transaction(async (tx) => {
+    // Nobody joins or deletes one of them before this is saved. In the order in which `joinGuest` does that.
+    const known = await tx.select({ id: players.id }).from(players).where(inArray(players.id, ids)).orderBy(players.id).for("key share");
+    const joined = await tx.select().from(joinedPlayers).where(inArray(joinedPlayers.id, ids));
+    const own = new Map(known.map(({ id }) => [id, id]));
+    const now = new Map([...own, ...joined.map(({ id, playerId }) => [id, playerId] as const)]);
+    const rows = new Map<string, typeof matchPlayers.$inferInsert>();
+    // Nobody gets the points of two. What they have done with their account comes first, as in `joinGuest`.
+    for (const { parts, ...player } of [...cast].sort((a, b) => Number(own.has(b.playerId)) - Number(own.has(a.playerId)))) {
+      const playerId = now.get(player.playerId);
+      if (playerId && !rows.has(playerId)) {
+        rows.set(playerId, { ...player, playerId, matchId, part1: parts?.[0], part2: parts?.[1], part3: parts?.[2], part4: parts?.[3] });
+      }
+    }
+    if (now.size < ids.length) console.warn(`[api] match ${matchId} is kept without ${ids.length - now.size} who are not there any more`);
+    if (rows.size === 0) return;
+
     const [saved] = await tx
       .insert(matches)
       .values({ id: matchId, end, beganAt: new Date(beganAt), endedAt: new Date(endedAt) })
       .onConflictDoNothing()
       .returning({ id: matches.id });
-    if (!saved) return;
-    await tx.insert(matchPlayers).values(
-      cast.map(({ parts, ...player }) => ({ ...player, matchId, part1: parts?.[0], part2: parts?.[1], part3: parts?.[2], part4: parts?.[3] })),
-    );
+    if (saved) await tx.insert(matchPlayers).values([...rows.values()]);
   });
   return true;
 }

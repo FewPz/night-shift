@@ -6,7 +6,7 @@ A 4v1 online horror game that runs in the browser. Four students are locked in a
 
 ## The game
 
-One player is the ghost, and the other four are students. A match lasts up to 15 minutes.
+One player is the ghost, and the other four are students. A match lasts 12 minutes, and two more for every server that runs again.
 
 1. **Search.** Boxes all over the building hold what the students need. The red ones hold something to fight with, to flee with or to eat. The blue ones hold USB drives and LAN cables, but their lids jam: miss the key, and the ghost learns where you are.
 2. **Repair.** Bring a server back with a USB drive, then a LAN cable, then commands typed against the clock, alone or with up to two friends. The ghost can undo some of what was left half done. Four servers stand at other places in every match, and three of them have to run again.
@@ -36,7 +36,7 @@ The game is in development. This is what it can do today:
 
 | | |
 | --- | --- |
-| Works | One button that finds others to play with, rooms for five players with a code, a line-up in front of the map where everybody chooses a role and what they are good at, and gets ready, a comic that tells each side what to do, a look around the place where the match begins, the whole building in third person, the torch, searching boxes, eight items to fight, flee and heal with, closets to hide in, holes to crawl through, repairing servers alone or together, the alarm that tells the ghost about a miss, attacks and health, a last blow that kills at once, bringing back whoever has died at a screen, a finale with exits that chance opens, every way to end a match, scores, statistics, a match history and a leaderboard, sounds and music, the time limit, the lifts, a ghost with skills of its own: blood seek, cables that catch people and close doors, cutting the power, and diving through the floor to a screen |
+| Works | One button that finds others to play with, rooms for five players with a code, a line-up in front of the map where everybody chooses a role and what they are good at, and gets ready, a comic that tells each side what to do, a look around the place where the match begins, the whole building in third person, the torch, searching boxes, eight items to fight, flee and heal with, closets to hide in, holes to crawl through, repairing servers alone or together, the alarm that tells the ghost about a miss, attacks and health, a last blow that kills at once, bringing back whoever has died at a screen, a finale with exits that chance opens, every way to end a match, scores, statistics, a match history and a leaderboard, a login with Google or Discord that takes them to every computer, sounds and music, the time limit, the lifts, a ghost with skills of its own: blood seek, cables that catch people and close doors, cutting the power, and diving through the floor to a screen |
 | Still to come | Balance after more real matches, and a place on the internet to play it |
 
 [docs/WORKFLOW.md](docs/WORKFLOW.md) has the plan for the next phases.
@@ -82,7 +82,7 @@ Then open <http://localhost:3000>. The first file there, ปรับแต่�
 | --- | --- | --- |
 | `apps/web` | Menu and game in the browser | TanStack Start, React Three Fiber, Rapier, Tailwind |
 | `apps/game-server` | Decides everything that happens in a match | Colyseus on Node.js |
-| `apps/api` | Guests, rooms, the way to a public room, join tokens and the results of matches | Elysia on Bun, PostgreSQL, Drizzle |
+| `apps/api` | Guests, the login, rooms, the way to a public room, join tokens and the results of matches | Elysia on Bun, PostgreSQL, Drizzle, Better Auth |
 | `packages/shared` | Rules, movement and the map, the same for server and page | TypeScript |
 | `art` | Tools that build the models, textures, light and recorded sounds | TypeScript, WebGPU |
 

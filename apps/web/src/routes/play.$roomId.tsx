@@ -1,16 +1,18 @@
 import { parseRoomCode, QUICK_MATCH } from "@night-shift/shared";
 import { IT_BUILDING, roomAt } from "@night-shift/shared/map";
 import { Canvas } from "@react-three/fiber";
-import { createFileRoute, Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CustomToneMapping } from "three";
+import { failedLogin } from "../components/Accounts";
 import { NameDialog } from "../components/FormDialog";
 import { LiftRide } from "../components/LiftRide";
+import { LoginDialog } from "../components/Login";
 import { Lobby } from "../components/Lobby";
 import { MatchEnding, useEnding } from "../components/MatchEnding";
 import { MatchMenu } from "../components/MatchMenu";
 import { MatchResults } from "../components/MatchResults";
-import { Phrases } from "../components/Phrases";
+import { Notice } from "../components/Notice";
 import { further, type RideStep } from "../components/ride";
 import { type AlarmsHandle, BoxAlarms } from "../game/boxes/BoxAlarms";
 import { type BarHandle, OpeningBar } from "../game/boxes/OpeningBar";
@@ -29,7 +31,7 @@ import { catchMouse } from "../game/mouse-look";
 import { type CardHandle, CommandCard } from "../game/racks/CommandCard";
 import { FOV } from "../game/scene/camera";
 import { MatchScene, type NamesHandle } from "../game/scene/MatchScene";
-import { quickMatch } from "../lib/api";
+import { type Account, fetchAccount, quickMatch } from "../lib/api";
 import { errorText, isRoomGone } from "../lib/error-text";
 import { loadLook, loadPerk, loadPreferredRole } from "../lib/storage";
 import { usePlayer } from "../lib/use-player";
@@ -54,14 +56,29 @@ type OnStep = (step: RideStep | "wrong") => void;
 function Entrance({ code }: { code: string }) {
   const { player, loadError, saveName } = usePlayer();
   const [step, setStep] = useState<RideStep | "wrong">("player");
+  const [news] = useState(failedLogin);
+  /** Null if the api does not tell. It refuses whoever has to log in then. */
+  const [account, setAccount] = useState<Account | null>();
+  const navigate = useNavigate();
+  useEffect(() => {
+    fetchAccount().then(setAccount, () => setAccount(null));
+  }, []);
   const go = useCallback<OnStep>((next) => setStep((now) => (now === "wrong" || next === "wrong" ? "wrong" : further(now, next))), []);
 
   if (loadError) return <Notice text={loadError} retry />;
+  if (account?.isRequired && !account.loggedInWith) {
+    return (
+      <main className="menu">
+        <Backdrop role={loadPreferredRole()} />
+        <LoginDialog account={account} place={{ page: "home", room: code }} news={news} onClose={() => void navigate({ to: "/" })} />
+      </main>
+    );
+  }
   return (
     <>
-      {player && <Match code={code} onStep={go} />}
+      {player && account !== undefined && <Match code={code} onStep={go} />}
       {step !== "wrong" && <LiftRide step={step} />}
-      {player === null && <NameDialog onSubmit={saveName} />}
+      {player === null && account !== undefined && <NameDialog onSubmit={saveName} />}
     </>
   );
 }
@@ -236,36 +253,4 @@ function CurrentRoom({ session }: { session: MatchSession }) {
   }, [session]);
   // A new element for every room, so that it fades from the beginning.
   return name && <p key={name} className="room-name">{name}</p>;
-}
-
-/** Something that went wrong, in front of the picture of the launch page. */
-function Notice({
-  text,
-  retry,
-}: {
-  text: string;
-  /** Offers to load the page again, under this name if it is a text. */
-  retry?: boolean | string;
-}): ReactNode {
-  const role = loadPreferredRole();
-  return (
-    <main data-role={role} className="menu">
-      <Backdrop role={role} />
-      <div className="notice">
-        <div className="paper torn">
-          <p role="alert">
-            <Phrases text={text} />
-          </p>
-          <div className="notice-actions">
-            {retry && (
-              <button type="button" onClick={() => window.location.reload()}>
-                {typeof retry === "string" ? retry : "ลองใหม่"}
-              </button>
-            )}
-            <Link to="/">กลับหน้าแรก</Link>
-          </div>
-        </div>
-      </div>
-    </main>
-  );
 }

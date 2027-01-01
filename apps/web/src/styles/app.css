@@ -447,12 +447,13 @@
     gap: 0.4em;
     margin-top: 0.7em;
   }
-  .slip-files a {
+  .slip-files :is(a, button) {
     display: grid;
     align-items: center;
     min-height: max(2.6em, 2.75rem);
     padding-inline: 0.9em;
     font-weight: 700;
+    text-align: left;
     text-decoration: underline;
     text-underline-offset: 0.3em;
   }
@@ -1067,6 +1068,30 @@
     margin-left: 0.25em;
     font-size: 1.35em;
     font-variant-numeric: tabular-nums;
+  }
+  /* More time, beside the stroke. */
+  .hud-time ins {
+    position: absolute;
+    top: 50%;
+    left: calc(100% - 0.9em);
+    translate: 0 -50%;
+    color: #ffd75e;
+    font-size: 1.35em;
+    font-variant-numeric: tabular-nums;
+    text-decoration: none;
+    opacity: 0;
+    animation: hud-more 5s ease-out;
+  }
+  @keyframes hud-more {
+    from {
+      opacity: 0;
+      translate: -0.8em -50%;
+    }
+    8%,
+    80% {
+      opacity: 1;
+      translate: 0 -50%;
+    }
   }
   .hud-servers {
     position: absolute;

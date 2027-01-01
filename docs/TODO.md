@@ -77,8 +77,8 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
       and the ghost has its hands free after 3.8 s. Their card lies there from the last stab on
 - [x] Whoever is hurt bends over and holds their belly. From the third blow on they bleed, and the
       drops stay on the floor for a while, so the ghost can follow them
-- [x] A match lasts 15 minutes at most, and everybody sees how much is left (brought forward from
-      phase 5)
+- [x] A match lasts 12 minutes and two more for each of the three servers that run again, so 18 at most, and everybody
+      sees how much is left (brought forward from phase 5)
 - [x] During a match, neither side sees the names of the other one. Three lamps next to every
       picture show how well somebody is connected
 - [x] Skills that belong to this ghost: blood seek makes it faster in five steps while it sees
@@ -224,8 +224,8 @@ fall, but its doors do not swing open.
 - [x] Tests: counting once, cancelled matches, an api that is away, every number of the statistics
 - [ ] Look at it and approve the phase
 
-There are no accounts. Whoever deletes the cookie of the page, or comes with another computer, begins
-again as somebody new. A result only waits in the memory of the game server, so it is lost if that stops
+A guest who deletes the cookie of the page, or comes with another computer, begins again as somebody new. Phase 11
+has the login against that. A result only waits in the memory of the game server, so it is lost if that stops
 while the api is away.
 
 ## Phase 7: Mood and balance · begun
@@ -251,8 +251,9 @@ while the api is away.
       seen through walls for 6 s, at the edge of the screen too. A pin on a server says what it needs
       next. The game server works out what was pinned, and sends pins to survivors only. The ghost is pinned
       only while it can be seen, and its pin stays where it was. All numbers are in `packages/shared/src/pins.ts`
-- [ ] Draw more icons for pins if they are wanted. There are four so far: server, ghost, item and meeting point.
-      A box and a card have the one of an item, a screen the one of a server, and a closet and an exit the meeting point
+- [x] An icon for everything that can be pinned. An item, a USB drive and a LAN cable look like they do in the hand.
+      Whether a way out opens can be told from its picture alone: closed leaves as long as nobody knows, somebody who
+      walks out through open ones, and chains with a lock across those that stay shut
 - [ ] Listen to all of it. So far nobody has: the levels were only measured. They are in
       `apps/web/src/game/sound/table.ts`
 - [ ] Look at it and approve it
@@ -280,6 +281,17 @@ while the api is away.
 - [x] Tests: ten at once, places that nobody takes, somebody who is not ready, private rooms, a lost connection
 - [ ] Play it with strangers, and approve the phase. All numbers are in `packages/shared/src/public-room.ts`
 - [ ] Let a room of friends take in strangers as well, if they want to
+
+## Phase 11: Accounts · built, not approved yet
+
+- [x] Login with Google and Discord. Without keys nobody sees it
+- [x] A guest who logs in for the first time stays the same player. On a second computer the page asks whether both shall be joined
+- [x] A match that runs meanwhile is saved for everybody, and for whoever was joined as well
+- [x] Nobody plays without a login, unless `LOGIN_REQUIRED` is `false`
+- [x] Logging out, deleting everything, and a page that tells what is kept
+- [x] Tests: all of that with stand-ins for both companies, missing keys, and other pages that try to log somebody in or out
+- [ ] Log in once with a real account of each company, on the development computer and on the live page
+- [ ] Look at it and approve the phase
 
 ## Still to decide
 

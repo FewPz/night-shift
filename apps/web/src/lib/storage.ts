@@ -5,6 +5,7 @@ const LOOK_KEY = "night-shift:look";
 const PERK_KEY = "night-shift:perk";
 const SHARPNESS_KEY = "night-shift:sharpness";
 const EASY_KEY = "night-shift:easy";
+const APART_KEY = "night-shift:stays-apart";
 const reconnectKey = (code: string) => `night-shift:reconnect:${code}`;
 
 // Storage throws when the browser blocks it. Nothing kept here is worth failing for.
@@ -77,3 +78,7 @@ export const saveEasy = (easy: boolean) => write(EASY_KEY, easy ? "yes" : null);
 export const loadReconnectionToken = (code: string) => read(reconnectKey(code));
 export const saveReconnectionToken = (code: string, token: string | null) =>
   write(reconnectKey(code), token);
+
+/** The guest of this browser who shall not be joined with an account. Nobody is asked twice. */
+export const loadApart = () => read(APART_KEY);
+export const saveApart = (guestId: string) => write(APART_KEY, guestId);

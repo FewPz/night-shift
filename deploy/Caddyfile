@@ -14,6 +14,10 @@
 	handle /api/internal/* {
 		respond 404
 	}
+	# Google and Discord send everybody back to this address, which the api knows with its `/api`.
+	handle /api/auth/* {
+		reverse_proxy api:3001
+	}
 	handle_path /game/* {
 		reverse_proxy game-server:2567
 	}

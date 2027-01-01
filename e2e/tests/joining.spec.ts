@@ -6,14 +6,15 @@ test.afterEach(({ browser }) => Promise.all(browser.contexts().map((context) => 
 
 test("five players join through a link, get ready and see each other move", async ({ browser }) => {
   // Five times the whole building, on one graphics card.
-  test.setTimeout(300_000);
+  test.setTimeout(480_000);
   const names = ["หนึ่ง", "สอง", "สาม", "สี่", "ห้า"];
   const players = await Promise.all(names.map((name) => Player.open(browser, name)));
   const [host, ...guests] = players as [Player, ...Player[]];
 
   const link = await host.createRoom();
   await Promise.all(guests.map((guest) => guest.joinByLink(link)));
-  await Promise.all(players.map((player) => player.waitUntilInside()));
+  // Four of them load at the same time, next to one who draws already.
+  await Promise.all(players.map((player) => player.waitUntilInside(300_000)));
   for (const player of players) {
     await expect(player.page.getByText("ผู้เล่น 5/5")).toBeVisible();
     for (const name of names) await expect(player.page.getByText(name).first()).toBeVisible();
@@ -87,23 +88,24 @@ test("moving feels immediate and smooth at 100 ms ping", async ({ browser }) => 
   const id = await walker.id();
   await walker.page.waitForTimeout(1500);
 
-  const samples = walker.page.evaluate(async (playerId) => {
-    const track: { time: number; pose: Pose }[] = [];
-    const pressed = new Promise<number>((resolve) =>
-      window.addEventListener("keydown", () => resolve(performance.now()), { once: true }),
-    );
-    let pressedAt = Infinity;
-    void pressed.then((time) => (pressedAt = time));
-    while (performance.now() < pressedAt + 1800) {
-      await new Promise(requestAnimationFrame);
-      const pose = { x: 0, y: 0, z: 0, yaw: 0 };
-      window.__matchSession?.readPose(playerId, pose);
-      track.push({ time: performance.now() - pressedAt, pose });
-    }
-    return track.filter(({ time }) => time >= 0);
+  // A busy page can take a key before it runs what was asked of it earlier, so the key waits until somebody listens.
+  const samples = await walker.page.evaluateHandle((playerId) => {
+    const sample = async () => {
+      const track: { time: number; pose: Pose }[] = [];
+      let pressedAt = Infinity;
+      window.addEventListener("keydown", () => (pressedAt = performance.now()), { once: true });
+      while (performance.now() < pressedAt + 1800) {
+        await new Promise(requestAnimationFrame);
+        const pose = { x: 0, y: 0, z: 0, yaw: 0 };
+        window.__matchSession?.readPose(playerId, pose);
+        track.push({ time: performance.now() - pressedAt, pose });
+      }
+      return track.filter(({ time }) => time >= 0);
+    };
+    return { track: sample() };
   }, id);
   await walker.hold(["KeyW", "ShiftLeft"], 1200);
-  const track = await samples;
+  const track = await samples.evaluate(({ track }) => track);
 
   const start = track[0]!.pose;
   const reaction = track.find(({ pose }) => distance(pose, start) > 0.01)?.time ?? Infinity;

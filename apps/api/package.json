@@ -17,6 +17,7 @@
   "dependencies": {
     "@elysia/cors": "1.4.3",
     "@night-shift/shared": "workspace:*",
+    "better-auth": "1.7.32",
     "drizzle-orm": "0.45.4",
     "elysia": "catalog:",
     "jose": "catalog:",

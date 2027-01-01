@@ -1,4 +1,4 @@
-import { bloodOf, EXITS_FOR_THE_LAST, FULL_HEALTH, PARTS, type RackNeed, RACKS_NEEDED } from "@night-shift/shared";
+import { bloodOf, EXITS_FOR_THE_LAST, FULL_HEALTH, PARTS, type RackNeed, RACKS_NEEDED, SECONDS_PER_SERVER } from "@night-shift/shared";
 import { IT_BUILDING, roomAt, toVec3 } from "@night-shift/shared/map";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import frame from "../../assets/hud/frame.webp";
@@ -31,7 +31,7 @@ export function MatchHud({ session, faces }: { session: MatchSession; faces: Rea
             <Fallen session={session} self={self} roster={roster} />
           </>
         )}
-        <TimeLeft session={session} />
+        <TimeLeft session={session} servers={Math.min(running.length, RACKS_NEEDED)} />
         <Servers session={session} needs={needs} finale={session.finale} warns={self.role === "survivor"} />
         <Team roster={roster} faces={faces} />
         <div className="hud-self">
@@ -57,7 +57,8 @@ export function MatchHud({ session, faces }: { session: MatchSession; faces: Rea
   );
 }
 
-function TimeLeft({ session }: { session: MatchSession }) {
+/** How much is left, and for a moment how much more it is because one of the `servers` runs again. */
+function TimeLeft({ session, servers }: { session: MatchSession; servers: number }) {
   const [left, setLeft] = useState(session.secondsLeft);
   useEffect(() => {
     const timer = setInterval(() => setLeft(session.secondsLeft), 200);
@@ -65,10 +66,13 @@ function TimeLeft({ session }: { session: MatchSession }) {
   }, [session]);
   return (
     <p role="timer" className="hud-time">
-      เหลือเวลา <b>{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</b>
+      เหลือเวลา <b>{minutes(left)}</b>
+      {servers > 0 && <ins key={servers}>+{minutes(SECONDS_PER_SERVER)}</ins>}
     </p>
   );
 }
+
+const minutes = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
 const NEED_TEXT: Readonly<Record<RackNeed, string>> = { usb: "ยังไม่มีใครเริ่ม", lan: "ขาดสาย LAN", repair: "รอซ่อม", nothing: "กลับมาแล้ว" };
 

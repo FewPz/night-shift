@@ -55,6 +55,14 @@ Each one is found at `https://opengameart.org/content/<name>`. Licence: <https:/
 - "Mating call of a male Tokay gecko (Gekko gecko)" by Richard Ling, public domain
 - "Demonic Woman Scream" by nick121087 and "ahhh" by UncleSigmund, CC0 1.0
 
+## Logos of other companies
+
+The logos on the buttons of the login, in `apps/web/src/components/logos.tsx`, are trademarks of Google and Discord. They are not free
+to use: both companies give them out for such buttons, unchanged and under their rules. They do not mean that the game belongs to them.
+
+- Google: <https://developers.google.com/identity/branding-guidelines>
+- Discord: <https://discord.com/branding>
+
 ## Typefaces, SIL Open Font License 1.1
 
 - Sarabun Regular and Bold, Copyright 2018 The Sarabun Project Authors, <https://github.com/cadsondemak/Sarabun>

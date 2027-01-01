@@ -78,8 +78,8 @@ export class Player {
   }
 
   /** The building is loaded and drawn: with everybody in the line-up, or during a match, in which keys move the player. */
-  async waitUntilInside(): Promise<void> {
-    await expect(this.page.getByRole("button", { name: /^(พร้อม|เข้าไปในตึก)$/ })).toBeVisible({ timeout: 120_000 });
+  async waitUntilInside(timeout = 120_000): Promise<void> {
+    await expect(this.page.getByRole("button", { name: /^(พร้อม|เข้าไปในตึก)$/ })).toBeVisible({ timeout });
   }
 
   /** The match begins a moment after the last one has done this. */

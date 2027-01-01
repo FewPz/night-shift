@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { MatchEnd, MatchRecord } from "@night-shift/shared";
 import { eq } from "drizzle-orm";
 import { matches, matchPlayers, players } from "../src/db/schema";
@@ -111,14 +111,24 @@ describe("results from the game-server", () => {
     expect((await report(good)).status).toBe(200);
   });
 
-  test("keeps nothing of a match with somebody unknown in it, or with somebody twice", async () => {
+  test("keeps nothing of a match with somebody in it twice", async () => {
     const { player } = await signIn();
-    const unknown = { id: crypto.randomUUID() };
-    for (const other of [unknown, player]) {
-      const match = matchOf("all-dead", [[player, ghost(1)], [other, survivor("dead")]]);
-      expect(await report(match)).toEqual({ status: 422, body: { error: "unknown-player" } });
-    }
+    const match = matchOf("all-dead", [[player, ghost(1)], [player, survivor("dead")]]);
+    expect(await report(match)).toEqual({ status: 422, body: { error: "same-player-twice" } });
     expect([await db.$count(matches), await db.$count(matchPlayers)]).toEqual([0, 0]);
+  });
+
+  test("leaves out who is not there any more, and keeps the match for the others", async () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const { send, player } = await signIn();
+    const gone = { id: crypto.randomUUID() };
+    expect((await report(matchOf("all-dead", [[player, ghost(1)], [gone, survivor("dead")]]))).status).toBe(200);
+    expect((await send("GET", "/me/statistics")).body).toMatchObject({ matches: 1, score: 25 });
+    // Nobody is left to whom this one would belong.
+    expect((await report(matchOf("all-dead", [[{ id: crypto.randomUUID() }, ghost(1)], [gone, survivor("dead")]]))).status).toBe(200);
+    expect([await db.$count(matches), await db.$count(matchPlayers)]).toEqual([1, 1]);
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
   });
 });
 

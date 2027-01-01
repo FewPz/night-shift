@@ -1,5 +1,5 @@
 import { KEPT_LIVES, MATCH_ENDS, ROLES } from "@night-shift/shared";
-import { index, integer, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
 
@@ -7,8 +7,13 @@ export const players = pgTable("players", {
   id: uuid().primaryKey().defaultRandom(),
   name: text().notNull(),
   createdAt: createdAt(),
+  /** The account that they belong to. Guests have none. */
+  userId: uuid()
+    .unique()
+    .references(() => users.id, { onDelete: "set null" }),
 });
 
+/** Guests. Whoever has logged in has one of the `userSessions` instead. */
 export const sessions = pgTable(
   "sessions",
   {
@@ -67,4 +72,96 @@ export const matchPlayers = pgTable(
   },
   // The key finds everybody in a match, and the index all matches of somebody.
   (table) => [primaryKey({ columns: [table.matchId, table.playerId] }), index().on(table.playerId)],
+);
+
+/**
+ * Guests whose history now belongs to the player of an account. They are no players any more, but a match that they were still in
+ * comes later, and with their old id.
+ */
+export const joinedPlayers = pgTable(
+  "joined_players",
+  {
+    /** What the guest was in `players`. */
+    id: uuid().primaryKey(),
+    playerId: uuid()
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (table) => [index().on(table.playerId)],
+);
+
+// The four tables of Better Auth. It asks for all of these columns, also for those that `modules/login.ts` keeps empty.
+
+const updatedAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
+
+export const users = pgTable("users", {
+  id: uuid().primaryKey().defaultRandom(),
+  /** Always empty. The name that others see is that of the player. */
+  name: text().notNull(),
+  /** Not the address, but a code that is made from it and the secret, to know it again. */
+  email: text().notNull().unique(),
+  emailVerified: boolean().notNull().default(false),
+  /** Always empty. */
+  image: text(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const userSessions = pgTable(
+  "user_sessions",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    /** Of no use without `BETTER_AUTH_SECRET`, which signs it in the cookie. */
+    token: text().notNull().unique(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    /** Always empty, like the next one. */
+    ipAddress: text(),
+    userAgent: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index().on(table.userId)],
+);
+
+/** With which accounts of other companies somebody logs in. */
+export const userAccounts = pgTable(
+  "user_accounts",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    providerId: text().notNull(),
+    /** Who they are there. */
+    accountId: text().notNull(),
+    scope: text(),
+    // Always empty: nothing is ever asked there after the login.
+    accessToken: text(),
+    refreshToken: text(),
+    idToken: text(),
+    accessTokenExpiresAt: timestamp({ withTimezone: true }),
+    refreshTokenExpiresAt: timestamp({ withTimezone: true }),
+    password: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [unique().on(table.providerId, table.accountId), index().on(table.userId)],
+);
+
+/** Logins that have begun. They are of no use after ten minutes. */
+export const verifications = pgTable(
+  "verifications",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    identifier: text().notNull(),
+    value: text().notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index().on(table.identifier)],
 );

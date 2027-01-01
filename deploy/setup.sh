@@ -14,5 +14,13 @@ DOMAIN=$domain
 POSTGRES_PASSWORD=$(secret)
 JOIN_TOKEN_SECRET=$(secret)
 SERVER_TO_SERVER_SECRET=$(secret)
+BETTER_AUTH_SECRET=$(secret)
+# For the login. Without these everybody is a guest. docs/DEPLOYMENT.md tells where these come from.
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+DISCORD_CLIENT_ID=
+DISCORD_CLIENT_SECRET=
+# Who can log in has to. "false" lets everybody play as a guest as well.
+LOGIN_REQUIRED=
 END
 echo "wrote $file"
