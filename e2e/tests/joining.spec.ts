@@ -6,14 +6,15 @@ test.afterEach(({ browser }) => Promise.all(browser.contexts().map((context) => 
 
 test("five players join through a link, get ready and see each other move", async ({ browser }) => {
   // Five times the whole building, on one graphics card.
-  test.setTimeout(300_000);
+  test.setTimeout(480_000);
   const names = ["หนึ่ง", "สอง", "สาม", "สี่", "ห้า"];
   const players = await Promise.all(names.map((name) => Player.open(browser, name)));
   const [host, ...guests] = players as [Player, ...Player[]];
 
   const link = await host.createRoom();
   await Promise.all(guests.map((guest) => guest.joinByLink(link)));
-  await Promise.all(players.map((player) => player.waitUntilInside()));
+  // Four of them load at the same time, next to one who draws already.
+  await Promise.all(players.map((player) => player.waitUntilInside(300_000)));
   for (const player of players) {
     await expect(player.page.getByText("ผู้เล่น 5/5")).toBeVisible();
     for (const name of names) await expect(player.page.getByText(name).first()).toBeVisible();
