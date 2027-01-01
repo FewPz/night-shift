@@ -13,9 +13,12 @@ const fileEnv = existsSync(envFile) ? parseEnv(await Bun.file(envFile).text()) :
 const missing = Object.entries(example)
   .filter(([key]) => !fileEnv[key])
   .map(([key, value]) => {
-    const isBlankSecret = key.endsWith("_SECRET") && !value;
-    return [key, isBlankSecret ? randomBytes(32).toString("hex") : value] as const;
-  });
+    // Google and Discord give out theirs themselves. Nothing that is made up here would work.
+    const isOurSecret = key.endsWith("_SECRET") && !key.endsWith("_CLIENT_SECRET");
+    return [key, isOurSecret && !value ? randomBytes(32).toString("hex") : value] as const;
+  })
+  // A blank line at the end of the file would win over one that somebody fills in further up.
+  .filter(([, value]) => value);
 if (missing.length > 0) {
   appendFileSync(envFile, `\n${missing.map(([key, value]) => `${key}=${value}`).join("\n")}\n`);
   console.log(`[dev] added to .env: ${missing.map(([key]) => key).join(", ")}`);
