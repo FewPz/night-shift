@@ -1,0 +1,170 @@
+@layer components {
+  .soon-film {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    background: #000;
+    opacity: 0;
+    transition: opacity 1s;
+  }
+  .soon-film[data-runs] {
+    opacity: 1;
+  }
+  /* On upright screens all of the picture is there, between the title and the countdown. */
+  @media (max-aspect-ratio: 1/1) {
+    .soon-film {
+      object-fit: contain;
+      object-position: 50% 42%;
+    }
+  }
+  /* The film writes as well, below the title and above the countdown. */
+  .soon-page .title {
+    width: clamp(11em, min(17vw, 31vh), 24em);
+  }
+  .soon-sound {
+    position: absolute;
+    top: var(--edge);
+    right: var(--edge);
+    width: min(14.5em, 100vw - 12.6em);
+  }
+  .soon-sound .slide-word {
+    padding-block: 0.36em;
+  }
+
+  /* The countdown hangs where the directory of the launch page will be, in the same frame. */
+  .soon {
+    position: absolute;
+    bottom: var(--edge);
+    left: var(--edge);
+    width: min(33em, 100vw - 2 * var(--edge));
+  }
+  .soon-head {
+    flex-wrap: wrap;
+  }
+  .soon-word {
+    display: grid;
+    flex: none;
+    place-items: center;
+    padding: 0.3em 0.7em;
+    background: var(--color-sign);
+    color: var(--color-plate);
+    font-size: 1.5em;
+  }
+  .soon-when {
+    flex: 1;
+    align-self: center;
+    padding: 0.4em 0.75em;
+    font-size: 1.1em;
+    white-space: normal;
+  }
+  .soon-fields {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.28em;
+  }
+  .soon-field {
+    flex-direction: column;
+    align-items: center;
+    padding: 0.55em 0.3em 0.35em;
+  }
+  .soon-field:nth-child(2)::before {
+    background-position: 14em 9em;
+  }
+  .soon-field:nth-child(3)::before {
+    background-position: 27em 3em;
+  }
+  .soon-field:nth-child(4)::before {
+    background-position: 9em 17em;
+  }
+  .soon-digits {
+    display: flex;
+    gap: 0.06em;
+    font-size: clamp(2.2em, 12vw, 4.3em);
+    line-height: 1;
+
+    @media (min-width: 40rem) {
+      font-size: 4.3em;
+    }
+  }
+  .soon-name {
+    margin-top: 0.3em;
+  }
+
+  /* Blue plates like the field of a sign. Only `transform` moves. */
+  .flap {
+    position: relative;
+    width: 0.74em;
+    height: 1.16em;
+    perspective: 4em;
+  }
+  .flap-half {
+    position: absolute;
+    inset-inline: 0;
+    height: 50%;
+    overflow: hidden;
+    backface-visibility: hidden;
+    background: linear-gradient(#24579f, #1a4489);
+    color: var(--color-plate);
+  }
+  .flap-half b {
+    position: absolute;
+    inset-inline: 0;
+    height: 200%;
+    font-weight: 700;
+    line-height: 1.16em;
+    text-align: center;
+  }
+  .flap-top {
+    top: 0;
+    transform-origin: bottom;
+    box-shadow: inset 0 -1px #0a0c0c;
+  }
+  .flap-bottom {
+    bottom: 0;
+    transform-origin: top;
+    background: linear-gradient(#163a77, #1d4c97);
+  }
+  .flap-bottom b {
+    bottom: 0;
+  }
+  .flap-falls {
+    animation: flap-falls 0.22s ease-in forwards;
+  }
+  .flap-lands {
+    animation: flap-lands 0.3s 0.22s cubic-bezier(0.3, 1.5, 0.6, 1) backwards;
+  }
+  @keyframes flap-falls {
+    to {
+      transform: rotateX(-90deg);
+    }
+  }
+  @keyframes flap-lands {
+    from {
+      transform: rotateX(90deg);
+    }
+  }
+  /* Without movement the delay alone would leave the old number there. */
+  @media (prefers-reduced-motion: reduce) {
+    .flap-falls,
+    .flap-lands {
+      animation: none;
+    }
+    .flap-falls {
+      display: none;
+    }
+  }
+
+  .soon-dark {
+    position: fixed;
+    inset: 0;
+    background: #020303;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity ease-in;
+  }
+  .soon-dark[data-dark] {
+    opacity: 1;
+  }
+}

@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as NightRouteImport } from './routes/_night'
 import { Route as HealthRouteImport } from './routes/health'
+import { Route as SoonRouteImport } from './routes/soon'
 import { Route as ViewerRouteImport } from './routes/viewer'
 import { Route as NightIndexRouteImport } from './routes/_night.index'
 import { Route as NightBinderRouteImport } from './routes/_night._binder'
@@ -27,6 +28,11 @@ const NightRoute = NightRouteImport.update({
 const HealthRoute = HealthRouteImport.update({
   id: '/health',
   path: '/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SoonRoute = SoonRouteImport.update({
+  id: '/soon',
+  path: '/soon',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ViewerRoute = ViewerRouteImport.update({
@@ -72,6 +78,7 @@ const NightBinderProfileRoute = NightBinderProfileRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof NightIndexRoute
   '/health': typeof HealthRoute
+  '/soon': typeof SoonRoute
   '/viewer': typeof ViewerRoute
   '/play/$roomId': typeof PlayRoomIdRoute
   '/customise': typeof NightBinderCustomiseRoute
@@ -81,6 +88,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/health': typeof HealthRoute
+  '/soon': typeof SoonRoute
   '/viewer': typeof ViewerRoute
   '/': typeof NightIndexRoute
   '/play/$roomId': typeof PlayRoomIdRoute
@@ -93,6 +101,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_night': typeof NightRouteWithChildren
   '/health': typeof HealthRoute
+  '/soon': typeof SoonRoute
   '/viewer': typeof ViewerRoute
   '/_night/_binder': typeof NightBinderRouteWithChildren
   '/play/$roomId': typeof PlayRoomIdRoute
@@ -107,6 +116,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/health'
+    | '/soon'
     | '/viewer'
     | '/play/$roomId'
     | '/customise'
@@ -116,6 +126,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/health'
+    | '/soon'
     | '/viewer'
     | '/'
     | '/play/$roomId'
@@ -127,6 +138,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_night'
     | '/health'
+    | '/soon'
     | '/viewer'
     | '/_night/_binder'
     | '/play/$roomId'
@@ -140,6 +152,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   NightRoute: typeof NightRouteWithChildren
   HealthRoute: typeof HealthRoute
+  SoonRoute: typeof SoonRoute
   ViewerRoute: typeof ViewerRoute
   PlayRoomIdRoute: typeof PlayRoomIdRoute
 }
@@ -158,6 +171,13 @@ declare module '@tanstack/react-router' {
       path: '/health'
       fullPath: '/health'
       preLoaderRoute: typeof HealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/soon': {
+      id: '/soon'
+      path: '/soon'
+      fullPath: '/soon'
+      preLoaderRoute: typeof SoonRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/viewer': {
@@ -252,6 +272,7 @@ const NightRouteWithChildren = NightRoute._addFileChildren(NightRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   NightRoute: NightRouteWithChildren,
   HealthRoute: HealthRoute,
+  SoonRoute: SoonRoute,
   ViewerRoute: ViewerRoute,
   PlayRoomIdRoute: PlayRoomIdRoute,
 }
