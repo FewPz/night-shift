@@ -12,6 +12,7 @@ import {
   SRGBColorSpace,
   type WebGLRenderer,
 } from "three";
+import { again } from "../../lib/again";
 import { counted } from "../../lib/files-loaded";
 import { LAYERS } from "./finishes";
 import { BLOCK, REFLECTION_SIZE, REFLECTION_STEPS, stepOnSheet } from "./light-map";
@@ -28,10 +29,10 @@ let waiting = 0;
 
 /** Loads a texture. What is loaded at the same time shares a decoder, which goes when nobody waits for anything. */
 export async function loadTexture(url: string, renderer: WebGLRenderer): Promise<CompressedTexture> {
-  decoder ??= newDecoder(renderer);
+  const shared = (decoder ??= newDecoder(renderer));
   waiting++;
   try {
-    return await counted(decoder.loadAsync(url));
+    return await counted(again(() => shared.loadAsync(url)));
   } finally {
     if (--waiting === 0) {
       decoder.dispose();

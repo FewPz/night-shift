@@ -1,4 +1,5 @@
-import { createRouter, Link } from "@tanstack/react-router";
+import { ClientOnly, createRouter, Link } from "@tanstack/react-router";
+import { Notice } from "./components/Notice";
 import { routeTree } from "./routeTree.gen";
 
 export function getRouter() {
@@ -6,6 +7,8 @@ export function getRouter() {
     routeTree,
     scrollRestoration: true,
     defaultNotFoundComponent: NotFound,
+    // Mostly a file of the game that did not come, also because there is a newer version since this page was opened. Both are fine after a reload.
+    defaultErrorComponent: () => <ClientOnly><Notice text="โหลดเกมไม่สำเร็จ เน็ตอาจสะดุด ลองใหม่อีกครั้ง" retry /></ClientOnly>,
   });
 }
 
