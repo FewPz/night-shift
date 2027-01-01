@@ -1,4 +1,4 @@
-import { PARTS, type RackNeed } from "@night-shift/shared";
+import { COMMAND_LOSS, PARTS, type RackNeed } from "@night-shift/shared";
 import { RACK_GAP, type RackSpot, TURNS } from "@night-shift/shared/map";
 import { Color, Group, MathUtils, Vector3 } from "three";
 import { floorShadow, wallShadow } from "../boxes/floor-shadow";
@@ -50,6 +50,7 @@ export class RackView {
   private readonly goal = new Color();
   /** Seconds since sparks flew. */
   private sparked = Number.POSITIVE_INFINITY;
+  private lost: number = COMMAND_LOSS;
 
   constructor(box: Figure, building: BuildingUniforms, light: LightAround) {
     this.front.rotation.y = Math.PI;
@@ -77,8 +78,9 @@ export class RackView {
     this.group.visible = this.plugs.visible = true;
   }
 
-  /** A command was missed. */
-  spark(): void {
+  /** A command was missed, or the ghost has undone some of the repair. `lost` is the share of it that is gone. */
+  spark(lost: number = COMMAND_LOSS): void {
+    this.lost = lost;
     this.sparked = 0;
     cue("spark", this.group.position);
   }
@@ -118,7 +120,7 @@ export class RackView {
 
     const dark = 1 - MathUtils.smoothstep(this.sparked, DARK, DARK + RETURNS);
     this.shine(seconds, delta, dark);
-    this.face.update({ needs, done: this.done, held, sparks: this.sparked < DARK }, seconds, this.sparked, dark);
+    this.face.update({ needs, done: this.done, held, sparks: this.sparked < DARK, lost: this.lost }, seconds, this.sparked, dark);
     this.sparks.update(this.sparked);
   }
 

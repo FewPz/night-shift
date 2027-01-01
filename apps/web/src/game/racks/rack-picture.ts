@@ -11,8 +11,10 @@ export interface RackShown {
   done: number;
   /** Somebody works on it. */
   held: boolean;
-  /** A command was missed a moment ago. */
+  /** A command was missed a moment ago, or the ghost was there. */
   sparks: boolean;
+  /** The share of the repair that it cost. */
+  lost: number;
 }
 
 export const PICTURE = { width: 512, height: 384 } as const;
@@ -50,7 +52,7 @@ export function paintRack(brush: Brush, shown: RackShown): void {
   }
 }
 
-function paintScreen(brush: Brush, { needs, done, held, sparks }: RackShown, color: string): void {
+function paintScreen(brush: Brush, { needs, done, held, sparks, lost }: RackShown, color: string): void {
   const [left, top, wide, high] = AREAS.screen;
   brush.fillStyle = "#030605";
   brush.fillRect(left, top, wide, high);
@@ -59,7 +61,7 @@ function paintScreen(brush: Brush, { needs, done, held, sparks }: RackShown, col
   if (sparks) {
     warning(brush, 128, 168, color);
     write(brush, "ขัดข้อง", 226, 146, 66, color);
-    write(brush, "−10%", 226, 222, 58, color);
+    write(brush, `−${100 * lost}%`, 226, 222, 58, color);
   } else if (needs === "usb" || needs === "lan") {
     // It points to the socket, which is right above the screen.
     const at = (RACK.sockets[needs][0] / RACK.screen.size[0] + 0.5) * wide;
