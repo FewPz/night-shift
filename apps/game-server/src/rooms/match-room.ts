@@ -141,9 +141,8 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       [ClientMessage.UseLift]: (client: Client) => this.tricks.useLift(client.sessionId, performance.now()),
       [ClientMessage.Trick]: (client: Client, wish: unknown) =>
         this.tricks.use(client.sessionId, wish, performance.now()),
-      // Their camera comes along with them.
-      [ClientMessage.Pin]: (client: Client, wish: unknown) =>
-        this.inTurn(client.sessionId, () => this.pins.press(client.sessionId, wish, performance.now())),
+      // Friends see it at once, also if steps of whoever pins still wait: it says where their camera is.
+      [ClientMessage.Pin]: (client: Client, wish: unknown) => this.pins.press(client.sessionId, wish, performance.now()),
       [ClientMessage.Ping]: (client: Client, ping: unknown) => {
         const player = this.state.players.get(client.sessionId);
         if (player && typeof ping === "number") player.signal = signalOf(ping);

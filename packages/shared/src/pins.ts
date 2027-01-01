@@ -13,8 +13,8 @@ export const PIN = {
   rests: 1000, most: 5, within: 10_000,
   /** Metres from which something can be pinned. From further away the haze leaves nothing of it. */
   far: 40,
-  /** The camera of whoever pins is at most so many metres away from their head, also when it comes a little late. */
-  camera: 2.6,
+  /** The camera of whoever pins is at most so many metres away from their head. It is 1.9 m behind it, and they may have run on for a moment. */
+  camera: 3.6,
   /** The same place is pinned again within so many metres. */
   same: 1.5,
 } as const;
