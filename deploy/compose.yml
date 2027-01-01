@@ -45,6 +45,12 @@ services:
       GAME_SERVER_INTERNAL_URL: http://game-server:2567
       JOIN_TOKEN_SECRET: ${JOIN_TOKEN_SECRET:?}
       SERVER_TO_SERVER_SECRET: ${SERVER_TO_SERVER_SECRET:?}
+      # All of these may be missing. The api says in its log who can log in, and what is missing for that.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
     depends_on:
       migrate: { condition: service_completed_successfully }
 
