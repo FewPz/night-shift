@@ -5,6 +5,7 @@ import {
   OPENING_MS,
   RINGS_MS,
   type SearchCheck,
+  searchPace,
   SearchRun,
 } from "@night-shift/shared";
 import { IT_BUILDING, placeAtBox, type SearchSpot } from "@night-shift/shared/map";
@@ -27,6 +28,8 @@ interface Work {
 interface Search {
   spot: SearchSpot;
   work: Work;
+  /** How many milliseconds of work they do in one. */
+  pace: number;
   /** When the work was counted last. */
   counted: number;
   /** After how much work the checks begin that are left. */
@@ -67,7 +70,7 @@ export class Searches {
     if (!work) this.works.set(spot.id, (work = { done: 0, passed: 0 }));
     player.searching = spot.id;
     const moments = drawMoments(spot.kind, work.done, work.passed, this.random);
-    this.all.set(sessionId, { spot, work, counted: now, moments });
+    this.all.set(sessionId, { spot, work, pace: searchPace(player.perk), counted: now, moments });
   }
 
   /** `press` comes from a client and can be anything. */
@@ -127,7 +130,7 @@ export class Searches {
   private goOn(sessionId: string, search: Search, now: number): void {
     const { spot, work, moments, check } = search;
     const all = OPENING_MS[spot.kind];
-    work.done += now - search.counted;
+    work.done += (now - search.counted) * search.pace;
     search.counted = now;
     if (!check && moments[0] !== undefined && work.done >= moments[0]) {
       moments.shift();

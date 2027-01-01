@@ -1,6 +1,6 @@
 import { type Fire, isBehindFire, isOfUse, isWeapon } from "../items";
 import { isAtGate } from "../map/gates";
-import { FINALE_GAIT, GHOST_GAIT, type Gait, type MovementWorld, SURVIVOR_GAIT, type Vec3 } from "../movement";
+import { FINALE_GAIT, GHOST_GAIT, type Gait, LUNGS_GAIT, type MovementWorld, SURVIVOR_GAIT, type Vec3 } from "../movement";
 import { type Part, RACKS_NEEDED } from "../repair";
 import type { MatchState, PlayerState, RackState } from "./schema";
 
@@ -10,7 +10,7 @@ import type { MatchState, PlayerState, RackState } from "./schema";
 /** Where a blow starts, and where it hits, in metres above the feet. */
 export const [SHOULDER, CHEST] = [1.35, 0.95];
 
-export const gaitOf = (state: MatchState, { role }: PlayerState): Gait => (role !== "ghost" ? SURVIVOR_GAIT : isFinale(state) ? FINALE_GAIT : GHOST_GAIT);
+export const gaitOf = (state: MatchState, { role, perk }: PlayerState): Gait => (role !== "ghost" ? (perk === "lungs" ? LUNGS_GAIT : SURVIVOR_GAIT) : isFinale(state) ? FINALE_GAIT : GHOST_GAIT);
 
 /** The fires that a player cannot walk through. */
 export const firesFor = ({ fires }: MatchState, { role }: PlayerState): Iterable<Fire> => (role === "ghost" ? fires.values() : []);

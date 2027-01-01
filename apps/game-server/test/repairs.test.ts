@@ -1,4 +1,4 @@
-import { COMMAND_MS, PLUG_MS, RACKS_PER_MATCH, REPAIR_MS, type RepairCommand } from "@night-shift/shared";
+import { COMMAND_LOSS, COMMAND_MS, PERK, PLUG_MS, RACKS_PER_MATCH, REPAIR_MS, type RepairCommand } from "@night-shift/shared";
 import { IT_BUILDING, placesAtRack, type RackSpot, storeyOf } from "@night-shift/shared/map";
 import type { Vec3 } from "@night-shift/shared/movement";
 import { MatchState, PlayerState, type RackSpark, type RackState } from "@night-shift/shared/net";
@@ -92,6 +92,44 @@ beforeEach(() => {
   [first, second, third, fourth] = standing() as [RackSpot, RackSpot, RackSpot, RackSpot];
   chance = Math.random;
   repairs.reset();
+});
+
+describe("an administrator", () => {
+  /** Milliseconds of work until so many percent are done. */
+  const until = (percent: number) => {
+    const from = now;
+    while (rackOf(first).done < percent) {
+      const before = commands.length;
+      pass(12_000, () => commands.length > before || rackOf(first).done >= percent);
+      // Slowly enough to win nothing with it.
+      if (commands.length > before) type(450);
+    }
+    return now - from;
+  };
+
+  test("repairs faster, and plugs in as fast as everybody", () => {
+    const player = addPlayer("a", first, { perk: "admin", usb: true, lan: true });
+    begin("a", first);
+    pass(PLUG_MS.usb - 40);
+    expect(rackOf(first).needs).toBe("usb");
+    pass(PLUG_MS.lan + 100);
+    expect([rackOf(first).needs, player.repairing]).toEqual(["repair", first.id]);
+    const { done } = rackOf(first);
+    const passed = until(60);
+    // Whole percents, over half a minute.
+    expect(Math.abs(((rackOf(first).done - done) / 100) * REPAIR_MS / passed - PERK.admin.repairs)).toBeLessThan(0.04);
+  });
+
+  test("loses half as much with a missed command", () => {
+    const player = repairing();
+    player.perk = "admin";
+    until(40);
+    untilCommand();
+    const { done } = rackOf(first);
+    now = sent + 800;
+    repairs.press("a", { key: commands.at(-1)!.text[0] === "z" ? "y" : "z", at: 760 }, now);
+    expect([done - rackOf(first).done, player.repairing, sparks]).toEqual([100 * COMMAND_LOSS * PERK.admin.loses, "", [first.id]]);
+  });
 });
 
 describe("the racks of a match", () => {

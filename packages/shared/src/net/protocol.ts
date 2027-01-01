@@ -1,6 +1,7 @@
 import type { Life } from "../fight";
 import type { Item } from "../items";
 import type { Look } from "../look";
+import type { Perk } from "../perks";
 import type { Role } from "../role";
 import type { MatchEnd } from "../score";
 import type { SearchKey } from "../search";
@@ -18,11 +19,14 @@ export const JoinError = {
 export interface JoinOptions {
   preferredRole?: Role;
   look?: Look;
+  perk?: Perk;
 }
 
 /** Client-to-server messages other than movement input. */
 export const ClientMessage = {
   SetRole: "set-role",
+  /** Chooses the `Perk` for the next match. */
+  SetPerk: "set-perk",
   /** Kneels down at the box with this id. */
   Search: "search",
   SearchPress: "search-press",

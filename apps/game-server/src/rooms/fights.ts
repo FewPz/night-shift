@@ -14,7 +14,7 @@ import {
   KILL,
   LAST_BREATH_MS,
   MOST_ATTACK_DELAY_MS,
-  REVIVE,
+  reviveOf,
   type Role,
   STUN_REST_MS,
   type Weapon,
@@ -351,12 +351,13 @@ export class Fights {
       return;
     }
     if (target.life !== "down") return this.stopHelp(helperId);
-    target.helped = Math.min(100, Math.floor((help.done / REVIVE.ms) * 100));
-    if (help.done < REVIVE.ms) return;
+    const { ms, health } = reviveOf(helper.perk);
+    target.helped = Math.min(100, Math.floor((help.done / ms) * 100));
+    if (help.done < ms) return;
     this.stopHelp(helperId);
     this.bleeding.delete(help.target);
     target.life = "up";
-    target.health = REVIVE.health;
+    target.health = health;
   }
 
   private die(sessionId: string): void {

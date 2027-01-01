@@ -26,25 +26,27 @@ interface Ends {
   /** Seconds after which they let go, and after which the lid slips out of their hands. */
   gives?: number;
   slams?: number;
+  /** How many times faster than usual they are. */
+  pace?: number;
   /** Seconds from one picture to the next. */
   frame?: number;
 }
 /** Somebody kneels in front of a box and opens it. Afterwards they stay there for a moment, and stand up. */
-function open(kind: BoxKind, see: (box: Box, bones: Record<string, Bone>, time: number) => void, { gives = Infinity, slams = Infinity, frame = FRAME }: Ends = {}): void {
+function open(kind: BoxKind, see: (box: Box, bones: Record<string, Bone>, time: number) => void, { gives = Infinity, slams = Infinity, frame = FRAME, pace = 1 }: Ends = {}): void {
   const box = new Box(kind, ...(Object.values(FIGURES[kind]()) as [Group, Record<string, Bone>]), []);
   const { group, bones } = FIGURES.student();
   group.position.z = -BOX_SIZES[kind][2] / 2 - 0.5;
   group.rotation.y = Math.PI;
   const hands = { L: new Hand(bones, "L"), R: new Hand(bones, "R") };
   const work = new AtWork(bones, hands, KNEELING);
-  const long = OPENING_MS[kind] / 1000;
+  const long = OPENING_MS[kind] / 1000 / pace;
   const stops = Math.min(gives, slams);
   for (let i = 0; i * frame < Math.min(long + 1.6, stops + 1.6); i++) {
     const time = i * frame;
     const works = time < Math.min(long + 0.9, stops);
     if (Math.abs(time - slams) < frame / 2) box.slam();
     // The server says it in whole percents.
-    Object.assign(box, { held: works, open: time >= long && stops === Infinity, worked: Math.min(1, Math.floor((Math.min(time, stops) / long) * 100) / 100) });
+    Object.assign(box, { held: works, pace, open: time >= long && stops === Infinity, worked: Math.min(1, Math.floor((Math.min(time, stops) / long) * 100) / 100) });
     box.step(frame);
     for (const bone of Object.values(bones)) bone.quaternion.identity();
     bones["hips"]!.position.set(0, 0.95, 0);
@@ -73,6 +75,7 @@ for (const kind of ["general", "equipment"] as const) {
   const moments = Array.from({ length: 6 }, (_, i) => 0.6 + ((OPENING_MS[kind] / 1000 - 0.7) * i) / 5);
   const endings: Record<string, readonly Ends[]> = {
     "nothing happens": [{}],
+    "they have quick hands": [{ pace: 1.2 }],
     "somebody gives up": moments.map((gives) => ({ gives })),
     "the lid slips": moments.map((slams) => ({ slams })),
   };

@@ -2,11 +2,15 @@ import { LEAST_PLAYERS, MATCH_PLAYER_COUNT } from "@night-shift/shared";
 import { Link } from "@tanstack/react-router";
 import { type Ref, useImperativeHandle, useRef, useState } from "react";
 import { Connection } from "../game/hud/MatchHud";
+import { PerkIcon } from "../game/hud/PerkIcon";
 import { Portrait } from "../game/hud/Portrait";
 import type { MatchSession, RosterEntry } from "../game/match/match-session";
 import type { NamesHandle } from "../game/scene/MatchScene";
+import { PERK_TEXT } from "../lib/perk-text";
 import { ROLE_TEXT } from "../lib/role-text";
+import { savePerk } from "../lib/storage";
 import { KeyList, TypingSign, useInvite } from "./MatchMenu";
+import { Perks } from "./Perks";
 import { Volumes } from "./Volumes";
 
 interface LobbyProps {
@@ -38,7 +42,7 @@ export function Lobby({ session, roster, faces, startsIn, names }: LobbyProps) {
   return (
     <div data-role={role} className="menu lobby">
       <ul className="lobby-names" aria-label="ผู้เล่น">
-        {roster.map(({ id, name, isSelf, ready, connected }) => (
+        {roster.map(({ id, name, isSelf, ready, connected, role: plays, perk }) => (
           <li
             key={id}
             ref={(tag) => {
@@ -48,6 +52,7 @@ export function Lobby({ session, roster, faces, startsIn, names }: LobbyProps) {
             data-self={isSelf || undefined}
             data-away={!connected || undefined}
           >
+            {plays === "survivor" && perk && <span className="lobby-perk"><PerkIcon perk={perk} />{PERK_TEXT[perk]}</span>}
             <span className="lobby-name">
               {name}
               {isSelf && " (คุณ)"}
@@ -80,6 +85,16 @@ export function Lobby({ session, roster, faces, startsIn, names }: LobbyProps) {
           {taken ? "มีคนเป็นเวรดึกแล้ว" : `เล่นเป็น${ROLE_TEXT[role === "ghost" ? "survivor" : "ghost"]}`}
         </button>
       </section>
+
+      {role === "survivor" && (
+        <Perks
+          chosen={self?.perk ?? ""}
+          onChoose={(perk) => {
+            savePerk(perk);
+            session.setPerk(perk);
+          }}
+        />
+      )}
 
       {open && (
         <div id="lobby-settings" className="lobby-settings">

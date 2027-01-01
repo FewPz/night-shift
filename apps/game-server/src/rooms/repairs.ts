@@ -1,15 +1,16 @@
 import {
   COMMAND_GAIN,
-  COMMAND_LOSS,
   CommandRun,
   drawCommand,
   drawPause,
   isCommandKey,
+  lossOf,
   PLUG_MS,
   RACKS_NEEDED,
   RACKS_PER_MATCH,
   REPAIR_MS,
   type RepairCommand,
+  repairPace,
 } from "@night-shift/shared";
 import { hasRoom, IT_BUILDING, placesAtRack, type RackSpot, STOREYS, storeyOf } from "@night-shift/shared/map";
 import type { Vec3 } from "@night-shift/shared/movement";
@@ -158,7 +159,7 @@ export class Repairs {
 
   private goOn(sessionId: string, repair: Repair, passed: number, now: number): void {
     const { rack, work, place, easy } = repair;
-    this.count(repair, passed);
+    this.count(repair, passed * repairPace(repair.player.perk));
     // A command that is on the screen has to be finished as well.
     if (repair.command) return;
     if (work.done >= REPAIR_MS) {
@@ -176,7 +177,7 @@ export class Repairs {
 
   /** Sparks fly, which can be heard, and they have to let go. Whoever else is there goes on. */
   private miss(sessionId: string, repair: Repair): void {
-    this.count(repair, -COMMAND_LOSS * REPAIR_MS);
+    this.count(repair, -lossOf(repair.player.perk) * REPAIR_MS);
     this.around.spark({ rack: repair.rackId, by: sessionId });
     this.stop(sessionId);
   }

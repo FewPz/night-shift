@@ -1,7 +1,7 @@
 import { Callbacks } from "@colyseus/schema";
 import { CloseCode, type InputHandle } from "@colyseus/sdk";
 import { Predict, type Reconciler } from "@colyseus/sdk/predict";
-import { ATTACK, canReach, type Doing, GRIP, isWeapon, type Item, type Life, type Look, type Part, type RackNeed, type RepairCommand, type Role, type SearchCheck, type Thrown, type Trick, WEAPONS } from "@night-shift/shared";
+import { ATTACK, canReach, type Doing, GRIP, isWeapon, type Item, type Life, type Look, type Part, type Perk, type Chosen, type RackNeed, type RepairCommand, type Role, type SearchCheck, type Thrown, type Trick, WEAPONS } from "@night-shift/shared";
 import { type Gate, IT_BUILDING, type Standing, yawOf } from "@night-shift/shared/map";
 import { MovementWorld, seekSpeed } from "@night-shift/shared/movement";
 import {
@@ -54,6 +54,8 @@ export interface RosterEntry {
   name: string;
   role: Role;
   look: Look;
+  /** What they are good at as a survivor. */
+  perk: Chosen;
   connected: boolean;
   /** For the next match. */
   ready: boolean;
@@ -266,6 +268,11 @@ export class MatchSession {
 
   setRole(role: Role): void {
     this.room.send(ClientMessage.SetRole, role);
+  }
+
+  /** For the next match. The server does not listen during one. */
+  setPerk(perk: Perk): void {
+    this.room.send(ClientMessage.SetPerk, perk);
   }
 
   setReady(ready: boolean): void {
@@ -632,7 +639,7 @@ export class MatchSession {
     const perPlayer = new Map<string, (() => void)[]>();
     const detachAdd = callbacks.onAdd("players", (player, id) => {
       perPlayer.set(id, [
-        ...(["name", "role", "connected", "ready", "signal", "health", "life", "helping", "kills", "helped", "usb", "lan", "item", "left", "rest", "doing", "hidden", "blurred", "blocked", "wipes"] as const).map((field) => callbacks.listen(player, field, refresh, false)),
+        ...(["name", "role", "perk", "connected", "ready", "signal", "health", "life", "helping", "kills", "helped", "usb", "lan", "item", "left", "rest", "doing", "hidden", "blurred", "blocked", "wipes"] as const).map((field) => callbacks.listen(player, field, refresh, false)),
       ]);
       refresh();
     });
@@ -701,6 +708,7 @@ export class MatchSession {
       name: player.name,
       role: player.role,
       look: player.look,
+      perk: player.perk,
       connected: player.connected,
       ready: player.ready,
       signal: player.connected ? player.signal : 0,

@@ -5,6 +5,7 @@ import {
   isBarrier,
   isLook,
   type Look,
+  isPerk,
   isRole,
   LEAST_PLAYERS,
   type MatchEnd,
@@ -84,6 +85,10 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
     override messages = {
       [ClientMessage.SetRole]: (client: Client, role: unknown) => {
         if (isRole(role)) this.setRole(client.sessionId, role);
+      },
+      [ClientMessage.SetPerk]: (client: Client, perk: unknown) => {
+        const player = this.state.players.get(client.sessionId);
+        if (player && isPerk(perk) && this.state.phase === "waiting") player.perk = perk;
       },
       [ClientMessage.Search]: (client: Client, boxId: unknown) =>
         this.searches.begin(client.sessionId, boxId, performance.now()),
@@ -252,6 +257,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
       const player = new PlayerState();
       player.name = grant.name;
       if (isLook(options?.look)) player.look = options.look;
+      if (isPerk(options?.perk)) player.perk = options.perk;
       // Only so that there is a floor under them. Nobody goes anywhere before a match, which takes them somewhere else.
       move(player, toVec3(IT_BUILDING.data.spawns[0]!.at));
       this.state.players.set(client.sessionId, player);

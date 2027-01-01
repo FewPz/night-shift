@@ -1,0 +1,112 @@
+@layer components {
+  /* What a survivor is good at. The pen is the same for every one. */
+  .perk-icon {
+    display: block;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 3.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  /* A low row over the button for whoever is ready, so that the ghost and its name behind it stay free. */
+  .perks {
+    position: absolute;
+    right: var(--edge);
+    bottom: 9.4em;
+    width: 17em;
+    text-align: center;
+  }
+  .perks legend {
+    margin-inline: auto;
+    padding-bottom: 0.7em;
+    font-weight: 700;
+  }
+  .perks > div {
+    display: flex;
+    justify-content: center;
+    gap: 0.55em;
+  }
+  .perks label {
+    position: relative;
+    cursor: pointer;
+  }
+  /* It covers the picture, so that keys and readers find it there. */
+  .perks input {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .perks .ink {
+    width: 3.5em;
+  }
+  .perks .perk-icon {
+    position: absolute;
+    inset: 16%;
+  }
+  .perks label:not(:has(:checked)) .ink {
+    filter: grayscale(1) brightness(0.62);
+  }
+  .perks label:has(:checked) {
+    color: var(--color-marker);
+  }
+  .perks label:has(:focus-visible) {
+    outline: 2px solid currentColor;
+    outline-offset: 0.3em;
+  }
+  @media (hover: hover) {
+    .perks label:hover .ink {
+      filter: brightness(1.15);
+    }
+  }
+  /* As high as the longest text, so that nothing moves when it changes. */
+  .perks p {
+    min-height: 6em;
+    margin-top: 0.9em;
+    font-size: 0.92em;
+    line-height: 1.5;
+  }
+  .perks b {
+    display: block;
+    color: var(--color-marker);
+  }
+  .lobby-perk {
+    display: flex;
+    align-items: center;
+    gap: 0.35em;
+    font-size: 0.92em;
+  }
+  .lobby-perk .perk-icon {
+    width: 1.3em;
+  }
+  /* In the corner across from the own portrait. */
+  .hud-perk {
+    position: absolute;
+    right: 2.6em;
+    bottom: 2em;
+    display: grid;
+    justify-items: center;
+    gap: 0.5em;
+    font-size: clamp(0.65rem, 0.875vw, 1.25rem);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .hud-perk .ink {
+    width: 5em;
+  }
+  .hud-perk .perk-icon {
+    position: absolute;
+    inset: 16%;
+  }
+  /* What somebody carries needs the whole width there. */
+  @media (max-width: 44rem) {
+    .perks {
+      bottom: 14em;
+    }
+    .hud-perk {
+      bottom: 13em;
+    }
+  }
+}

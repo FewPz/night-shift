@@ -1,4 +1,4 @@
-import { SEARCH_KEYS } from "@night-shift/shared";
+import { SEARCH_KEYS, searchPace } from "@night-shift/shared";
 import { useFrame } from "@react-three/fiber";
 import { type RefObject, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { Vector3 } from "three";
@@ -75,7 +75,7 @@ export function Searching({ session, roster, boxes, own, controls, eyes, canSear
     for (const player of roster) {
       const id = player.isSelf ? (own.kneels ? own.box : "") : session.boxOf(player.id);
       const [box, kind] = [boxes.get(id), session.things.get(id)?.kind];
-      if (box) Object.assign(box, { held: true, found: kind && hasRoom(player, kind) ? kind : undefined });
+      if (box) Object.assign(box, { held: true, pace: searchPace(player.perk), found: kind && hasRoom(player, kind) ? kind : undefined });
     }
 
     const shown = own.ring(time);
