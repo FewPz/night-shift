@@ -4,6 +4,7 @@ import { ITEM_INK, ITEM_LAMP, ITEM_PICTURES, type ItemPicture } from "./items";
 import { type Panel, PANELS, type Place, type View } from "./panels";
 import { type Paint, PICTURES, type Pose } from "./pictures";
 import { PIECES } from "./pieces";
+import { PINS } from "./pins";
 import { blurred, comicGround, comicPeople, inked, newCanvas, newField, plateOf, printed, step, worn } from "./plate";
 
 /** What that page offers, see `apps/web/preview/studio.tsx`. */
@@ -122,7 +123,7 @@ async function itemOf({ model: name, camera, to, wide, lamp = ITEM_LAMP, ink, le
 async function draw(name: string): Promise<Record<string, string>> {
   const panel = PANELS[name];
   if (panel) return comic(panel);
-  const piece = PIECES[name];
+  const piece = PIECES[name] ?? PINS[name];
   if (piece) {
     const [canvas, brush] = newCanvas(piece.width, piece.height);
     piece.paint(brush);
