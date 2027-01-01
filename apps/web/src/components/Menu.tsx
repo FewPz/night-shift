@@ -58,9 +58,13 @@ export function Menu({ enterRoom, note }: MenuProps) {
     }
   }
 
-  /** Asks for a name first when this browser has no player yet. */
-  const withPlayer = (action: () => void) => () =>
-    player ? action() : setDialog({ kind: "name", then: action });
+  const mustLogIn = account?.isRequired && !account.loggedInWith;
+  /** Asks for a name first when this browser has no player yet, and for a login before that where nobody plays without one. */
+  const withPlayer = (action: () => void) => () => {
+    if (mustLogIn) setDialog({ kind: "login" });
+    else if (player) action();
+    else setDialog({ kind: "name", then: action });
+  };
 
   const message = error ?? loadError ?? news;
 
@@ -120,7 +124,7 @@ export function Menu({ enterRoom, note }: MenuProps) {
         <DutySlip
           player={player}
           loading={player === undefined && !loadError}
-          onClick={() => setDialog({ kind: "name" })}
+          onClick={() => setDialog({ kind: mustLogIn && !player ? "login" : "name" })}
         />
         <nav ref={files} aria-label="แฟ้ม" className="slip-files">
           {SHEETS.map(({ to, name }) => (
@@ -154,7 +158,7 @@ export function Menu({ enterRoom, note }: MenuProps) {
           }}
         />
       )}
-      {dialog?.kind === "login" && <LoginDialog onClose={() => setDialog(null)} />}
+      {dialog?.kind === "login" && account && <LoginDialog account={account} onClose={() => setDialog(null)} />}
       {dialog?.kind === "code" && (
         <FormDialog
           title="เข้าห้องด้วยรหัส"

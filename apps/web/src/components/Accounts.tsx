@@ -27,6 +27,13 @@ export function useAccount(): AccountState {
   return state;
 }
 
+/** What to say to somebody whom the company has sent back without being logged in. */
+export function failedLogin(): string | undefined {
+  const { searchParams } = new URL(window.location.href);
+  if (searchParams.get("login") !== "failed") return undefined;
+  return errorText({ code: searchParams.get("error") === "access_denied" ? "login-cancelled" : "login-failed" });
+}
+
 /** What the page already knows, so that nothing moves when somebody comes back from a room. */
 let known: Account | undefined;
 
@@ -50,11 +57,11 @@ export function Accounts({ children }: { children: ReactNode }) {
     look().catch(() => {});
   }, [look]);
 
-  // The company has sent somebody back who is not logged in. The address shall not tell that again when they load the page anew.
+  // The address shall not tell it again when they load the page anew.
   useEffect(() => {
-    const { searchParams } = new URL(window.location.href);
-    if (searchParams.get("login") !== "failed") return;
-    setNews(errorText({ code: searchParams.get("error") === "access_denied" ? "login-cancelled" : "login-failed" }));
+    const failure = failedLogin();
+    if (!failure) return;
+    setNews(failure);
     void router.navigate({ to: ".", search: {}, replace: true });
   }, [router]);
 

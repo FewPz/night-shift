@@ -55,9 +55,12 @@ export const fetchAccount = () => unwrap(api.account.get());
 export type Account = Awaited<ReturnType<typeof fetchAccount>>;
 export type Provider = Account["providers"][number];
 
-/** The address of the company where somebody logs in. It sends them back to the page that they come from. */
-export const beginLogin = async (provider: Provider, page: "home" | "profile") =>
-  (await unwrap(api.account.login.post({ provider, page }))).url;
+/** Where a login begins and ends: on a page, or in front of the room with this code. */
+export type LoginPlace = { page: "home" | "profile"; room?: string };
+
+/** The address of the company where somebody logs in. It sends them back to the place that they come from. */
+export const beginLogin = async (provider: Provider, place: LoginPlace) =>
+  (await unwrap(api.account.login.post({ provider, ...place }))).url;
 
 export const logOut = () => unwrap(api.account.logout.post());
 

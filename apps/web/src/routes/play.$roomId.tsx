@@ -4,8 +4,10 @@ import { Canvas } from "@react-three/fiber";
 import { createFileRoute, Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CustomToneMapping } from "three";
+import { failedLogin } from "../components/Accounts";
 import { NameDialog } from "../components/FormDialog";
 import { LiftRide } from "../components/LiftRide";
+import { LoginDialog } from "../components/Login";
 import { Lobby } from "../components/Lobby";
 import { MatchEnding, useEnding } from "../components/MatchEnding";
 import { MatchMenu } from "../components/MatchMenu";
@@ -29,7 +31,7 @@ import { catchMouse } from "../game/mouse-look";
 import { type CardHandle, CommandCard } from "../game/racks/CommandCard";
 import { FOV } from "../game/scene/camera";
 import { MatchScene, type NamesHandle } from "../game/scene/MatchScene";
-import { quickMatch } from "../lib/api";
+import { type Account, fetchAccount, quickMatch } from "../lib/api";
 import { errorText, isRoomGone } from "../lib/error-text";
 import { loadLook, loadPerk, loadPreferredRole } from "../lib/storage";
 import { usePlayer } from "../lib/use-player";
@@ -54,14 +56,29 @@ type OnStep = (step: RideStep | "wrong") => void;
 function Entrance({ code }: { code: string }) {
   const { player, loadError, saveName } = usePlayer();
   const [step, setStep] = useState<RideStep | "wrong">("player");
+  const [news] = useState(failedLogin);
+  /** Null if the api does not tell. It refuses whoever has to log in then. */
+  const [account, setAccount] = useState<Account | null>();
+  const navigate = useNavigate();
+  useEffect(() => {
+    fetchAccount().then(setAccount, () => setAccount(null));
+  }, []);
   const go = useCallback<OnStep>((next) => setStep((now) => (now === "wrong" || next === "wrong" ? "wrong" : further(now, next))), []);
 
   if (loadError) return <Notice text={loadError} retry />;
+  if (account?.isRequired && !account.loggedInWith) {
+    return (
+      <main className="menu">
+        <Backdrop role={loadPreferredRole()} />
+        <LoginDialog account={account} place={{ page: "home", room: code }} news={news} onClose={() => void navigate({ to: "/" })} />
+      </main>
+    );
+  }
   return (
     <>
-      {player && <Match code={code} onStep={go} />}
+      {player && account !== undefined && <Match code={code} onStep={go} />}
       {step !== "wrong" && <LiftRide step={step} />}
-      {player === null && <NameDialog onSubmit={saveName} />}
+      {player === null && account !== undefined && <NameDialog onSubmit={saveName} />}
     </>
   );
 }

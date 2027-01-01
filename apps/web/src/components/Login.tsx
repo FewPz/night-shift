@@ -1,6 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
-import { beginLogin, type Provider } from "../lib/api";
+import { type Account, beginLogin, type LoginPlace, type Provider } from "../lib/api";
 import { errorText } from "../lib/error-text";
 import { useAccount } from "./Accounts";
 import { showDialog } from "./FormDialog";
@@ -12,11 +12,12 @@ const COMPANIES: Record<Provider, { name: string; Logo: () => React.JSX.Element 
   google: { name: "Google", Logo: GoogleLogo },
   discord: { name: "Discord", Logo: DiscordLogo },
 };
-const PROMISE = "ประวัติและอันดับจะตามไปทุกเครื่อง ไม่ล็อกอินก็เล่นได้เหมือนเดิม";
+/** What a login is good for. Whoever has played as a guest has to know that nothing of that is lost. */
+const promise = (isRequired: boolean) =>
+  isRequired ? "ต้องล็อกอินก่อนถึงจะเล่นได้ ชื่อและประวัติเดิมในเครื่องนี้จะตามไปด้วย" : "ประวัติและอันดับจะตามไปทุกเครื่อง ไม่ล็อกอินก็เล่นได้เหมือนเดิม";
 
 /** A plate for every company that can be used. They lead away from the page. */
-function LoginPlates({ page }: { page: "home" | "profile" }) {
-  const { account } = useAccount();
+function LoginPlates({ providers, place }: { providers: Provider[]; place: LoginPlace }) {
   const [leavesFor, setLeavesFor] = useState<Provider>();
   const [error, setError] = useState<string>();
 
@@ -31,7 +32,7 @@ function LoginPlates({ page }: { page: "home" | "profile" }) {
     setLeavesFor(provider);
     setError(undefined);
     try {
-      window.location.assign(await beginLogin(provider, page));
+      window.location.assign(await beginLogin(provider, place));
     } catch (cause) {
       setError(errorText(cause));
       setLeavesFor(undefined);
@@ -41,7 +42,7 @@ function LoginPlates({ page }: { page: "home" | "profile" }) {
   return (
     <>
       <div className="plates">
-        {account?.providers.map((provider) => {
+        {providers.map((provider) => {
           const { name, Logo } = COMPANIES[provider];
           return (
             <button key={provider} type="button" disabled={leavesFor !== undefined} onClick={() => leave(provider)} data-company={provider} className="plate">
@@ -72,7 +73,15 @@ function PrivacyLink() {
   );
 }
 
-export function LoginDialog({ onClose }: { onClose: () => void }) {
+interface LoginDialogProps {
+  account: Account;
+  place?: LoginPlace;
+  /** What became of the last try. */
+  news?: string;
+  onClose: () => void;
+}
+
+export function LoginDialog({ account, place = { page: "home" }, news, onClose }: LoginDialogProps) {
   const id = useId();
   return (
     <dialog
@@ -88,9 +97,14 @@ export function LoginDialog({ onClose }: { onClose: () => void }) {
         ล็อกอิน
       </h2>
       <p className="form-label">
-        <Phrases text={PROMISE} />
+        <Phrases text={promise(account.isRequired)} />
       </p>
-      <LoginPlates page="home" />
+      <LoginPlates providers={account.providers} place={place} />
+      {news && (
+        <p role="alert" className="form-error">
+          <Phrases text={news} />
+        </p>
+      )}
       <div className="form-actions">
         <button type="button" onClick={onClose} className="form-cancel">
           ยกเลิก
@@ -142,9 +156,9 @@ export function AccountEntry() {
       ) : (
         <>
           <p>
-            <Phrases text={PROMISE} />
+            <Phrases text={promise(account.isRequired)} />
           </p>
-          <LoginPlates page="profile" />
+          <LoginPlates providers={account.providers} place={{ page: "profile" }} />
           <div className="form-actions">
             <PrivacyLink />
           </div>
