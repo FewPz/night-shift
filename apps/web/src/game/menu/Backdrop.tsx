@@ -25,7 +25,7 @@ export function Backdrop({ role }: { role: Role }) {
             src={PICTURES[name].wide}
             alt=""
             fetchPriority={name === role ? "high" : "low"}
-            className={`absolute inset-0 size-full object-cover transition-opacity duration-1000 ${name === "ghost" && role !== "ghost" ? "opacity-0" : ""}`}
+            className={`absolute inset-0 size-full object-cover transition-[opacity,object-position,translate] duration-1000 ${name === "ghost" && role !== "ghost" ? "opacity-0" : ""}`}
           />
         </picture>
       ))}

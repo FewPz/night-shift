@@ -15,7 +15,7 @@ const KEYS = [
   ["Esc", "เมนู"],
 ] as const;
 /** What only one of the sides can do. Moving comes first, before the keys that both have. */
-const ROLE_KEYS: Record<Role, readonly (readonly [key: string, does: string])[]> = {
+export const ROLE_KEYS: Record<Role, readonly (readonly [key: string, does: string])[]> = {
   survivor: [
     ["W A S D", "เดิน หรือเลิกทำที่ทำอยู่"],
     ["Shift", "วิ่ง"],

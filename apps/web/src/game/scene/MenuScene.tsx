@@ -34,7 +34,7 @@ class OrNothing extends Component<{ children: ReactNode }, { failed: boolean }> 
 }
 
 /** The lifts on the second floor at 02:14. Fades in over `Backdrop`, which shows the same view, as soon as it can be drawn. */
-export default function MenuScene({ role, look }: { role: Role; look: Look }) {
+export default function MenuScene({ role, look, beside }: { role: Role; look: Look; beside: boolean }) {
   const [state, setState] = useState<"loading" | "live" | "lost">("loading");
   const [slower, setSlower] = useState(0);
   const area = useSyncExternalStore(onResize, () => innerWidth * innerHeight);
@@ -56,7 +56,7 @@ export default function MenuScene({ role, look }: { role: Role; look: Look }) {
           <color attach="background" args={["#05070b"]} />
           <fogExp2 attach="fog" args={[HAZE.color, HAZE.density]} />
           <Suspense>
-            <Stage role={role} look={look} calm={calm} onLive={() => setState("live")} onSlow={() => setSlower(Math.min(slower + 1, PIXELS.length - 1))} />
+            <Stage role={role} look={look} beside={beside} calm={calm} onLive={() => setState("live")} onSlow={() => setSlower(Math.min(slower + 1, PIXELS.length - 1))} />
           </Suspense>
         </Canvas>
       </OrNothing>

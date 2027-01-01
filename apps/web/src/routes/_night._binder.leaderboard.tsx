@@ -4,7 +4,7 @@ import { fetchLeaderboard } from "../lib/api";
 
 const TITLE = "ทำเนียบเวรดีเด่น";
 
-export const Route = createFileRoute("/_binder/leaderboard")({
+export const Route = createFileRoute("/_night/_binder/leaderboard")({
   // Only the browser knows who is looking.
   ssr: false,
   // Nobody wants to see an old one first.

@@ -73,7 +73,6 @@
     position: relative;
     overflow: hidden;
     height: 100dvh;
-    background: var(--color-night);
     font-size: min(clamp(0.875rem, 0.5rem + 0.55vw, 2rem), 3.1dvh);
     transition:
       --near 1.6s,
@@ -223,13 +222,6 @@
   .sign-large .sign-name {
     padding: 0.42em 0.3em 0.42em 0.35em;
     font-size: 2.4em;
-  }
-  /* The ghost cannot change its clothes, so that sign is missing. The glue is still there. */
-  .empty-slot {
-    background:
-      linear-gradient(94deg, #0000 5%, #4d4a3c66 5.4% 11%, #0000 11.6% 87%, #4d4a3c55 87.4% 93%, #0000 93.5%),
-      #171a1a;
-    box-shadow: inset 0 0.35em 0.6em -0.2em #000;
   }
 
   .slide-caption {
@@ -2325,27 +2317,58 @@
     color: var(--color-red-pen);
   }
 
-  /* The files of the night shift: sheets like that in a binder, in front of the picture of the launch page. */
+  /* The scene behind the launch page and the binder. It is as wide as the window even if a long sheet has a scrollbar. */
+  .night {
+    position: fixed;
+    z-index: -1;
+    inset: 0;
+    width: 100vw;
+  }
+  .night::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, #050708d9 30%, #05070800 62%);
+    opacity: 0;
+    transition: opacity 1s;
+  }
+  .night[data-beside]::after {
+    opacity: 1;
+  }
+  /* The still picture has more on both sides than a page shows. */
+  .night[data-beside] img {
+    object-position: 0 50%;
+  }
+  @media (max-aspect-ratio: 6/5) {
+    .night::after {
+      background: linear-gradient(0deg, #050708d9 45%, #05070800 62%);
+    }
+    .night[data-beside] img {
+      object-position: 50% 50%;
+      translate: 0 -19%;
+    }
+  }
+
+  /* The files of the night shift: sheets like that in a binder, with the scene beside them. */
   .binder {
     display: grid;
     align-content: start;
-    justify-items: center;
+    justify-items: start;
     min-height: 100dvh;
-    padding: 1rem 0.75rem 3rem;
+    padding: 1rem 0.75rem 3rem clamp(0.75rem, 5vw, 7rem);
   }
-  .binder-desk {
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    filter: brightness(0.5) blur(3px);
+  .binder > .sheet {
+    max-width: 42rem;
+
+    @variant lg {
+      width: max(21rem, min(36rem, 46vw));
+    }
   }
   .binder-tabs {
     display: flex;
     gap: 0.35rem;
-    width: 100%;
-    max-width: 42rem;
   }
-  .binder-tabs a {
+  .binder-tabs a:not(.binder-close) {
     display: grid;
     align-items: center;
     min-height: 2.75rem;
@@ -2354,21 +2377,46 @@
     background: #a89c78;
     color: var(--color-print);
   }
-  .binder-tabs a:first-child {
-    margin-right: auto;
-    padding-inline: 0.2rem;
-    background: none;
+  .binder-close {
+    position: absolute;
+    top: 1rem;
+    right: 1.5rem;
+    display: grid;
+    align-items: center;
+    min-height: 2.75rem;
     color: #d9d6c6;
     text-decoration: underline;
+    text-shadow: 0 1px 3px #000;
     text-underline-offset: 0.3em;
-
-    /* In the corner of the window, because the sheets are not equally wide on both pages. */
-    @variant lg {
-      position: absolute;
-      left: 1.5rem;
+  }
+  /* There is no room for the way back beside the tabs, and the screen of the lift shines in the other corner. */
+  @media (max-width: 40rem) {
+    .binder {
+      padding-top: 4.25rem;
+      padding-left: 0.75rem;
+    }
+    .binder-close {
+      right: auto;
+      left: 0.75rem;
     }
   }
-  .binder-tabs a[aria-current] {
+  /* The form is about whoever stands there, so it leaves them in view: beside it, or above it. */
+  .binder:has(> .sheet > .signed) > .sheet {
+    width: max(21rem, min(36rem, 46vw));
+    min-height: 0;
+    padding-bottom: 1.3rem;
+  }
+  @media (max-aspect-ratio: 6/5) {
+    .binder:has(> .sheet > .signed) {
+      justify-items: center;
+      padding-top: 42dvh;
+      padding-left: 0.75rem;
+    }
+    .binder:has(> .sheet > .signed) > :is(.sheet, .binder-tabs) {
+      width: min(36rem, 100%);
+    }
+  }
+  .binder-tabs a:not(.binder-close)[aria-current] {
     background: var(--color-paper);
     font-weight: 700;
   }

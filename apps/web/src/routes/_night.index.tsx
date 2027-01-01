@@ -7,7 +7,7 @@ import { Menu } from "../components/Menu";
 const preload = (href: string, as: "font" | "image") =>
   ({ rel: "preload", href, as, crossOrigin: "anonymous" }) as const;
 
-export const Route = createFileRoute("/")({
+export const Route = createFileRoute("/_night/")({
   // The browser would only find these after it has read the styles.
   head: () => ({ links: [preload(title, "image"), preload(signFont, "font"), preload(penFont, "font")] }),
   component: MenuPage,
