@@ -2,7 +2,7 @@ import { type Pin, SURVIVOR_COUNT } from "@night-shift/shared";
 import { useFrame, useThree } from "@react-three/fiber";
 import { type RefObject, useEffect, useState } from "react";
 import { Vector3 } from "three";
-import { PIN_ICONS, pinTells, pinText } from "../../lib/pin-text";
+import { pinIcon, pinTells, pinText } from "../../lib/pin-text";
 import type { PinFace, PinsHandle } from "../hud/PinMarks";
 import { isTyping } from "../match/controls";
 import type { MatchSession, RosterEntry } from "../match/match-session";
@@ -74,7 +74,7 @@ export function Pins({ session, roster, eyes, marks }: PinsProps) {
       const nameOf = (id: string) => roster.find((player) => player.id === id)?.name ?? "เพื่อน";
       now.shown = pins.slice(0, SURVIVOR_COUNT).map((pin) => ({
         at: new Vector3(pin.x, pin.y, pin.z),
-        face: { icon: PIN_ICONS[pin.kind], says: pinText(pin, nameOf), tells: pinTells(pin, session.selfId, nameOf), over: pin.kind === "card" || (pin.kind === "exit" && pin.what === "open") },
+        face: { icon: pinIcon(pin), says: pinText(pin, nameOf), tells: pinTells(pin, session.selfId, nameOf), over: pin.kind === "card" || (pin.kind === "exit" && pin.what === "open") },
       }));
       const newest = pins.reduce((last, pin) => (pin.id > last.id ? pin : last), { id: now.newest, kind: "floor" } as Pick<Pin, "id" | "kind">);
       if (newest.id > now.newest) speakers.mixer?.play("pin", { faster: newest.kind === "ghost" ? LOWER : 1 });
