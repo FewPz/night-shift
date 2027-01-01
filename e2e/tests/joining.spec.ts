@@ -88,23 +88,24 @@ test("moving feels immediate and smooth at 100 ms ping", async ({ browser }) => 
   const id = await walker.id();
   await walker.page.waitForTimeout(1500);
 
-  const samples = walker.page.evaluate(async (playerId) => {
-    const track: { time: number; pose: Pose }[] = [];
-    const pressed = new Promise<number>((resolve) =>
-      window.addEventListener("keydown", () => resolve(performance.now()), { once: true }),
-    );
-    let pressedAt = Infinity;
-    void pressed.then((time) => (pressedAt = time));
-    while (performance.now() < pressedAt + 1800) {
-      await new Promise(requestAnimationFrame);
-      const pose = { x: 0, y: 0, z: 0, yaw: 0 };
-      window.__matchSession?.readPose(playerId, pose);
-      track.push({ time: performance.now() - pressedAt, pose });
-    }
-    return track.filter(({ time }) => time >= 0);
+  // A busy page can take a key before it runs what was asked of it earlier, so the key waits until somebody listens.
+  const samples = await walker.page.evaluateHandle((playerId) => {
+    const sample = async () => {
+      const track: { time: number; pose: Pose }[] = [];
+      let pressedAt = Infinity;
+      window.addEventListener("keydown", () => (pressedAt = performance.now()), { once: true });
+      while (performance.now() < pressedAt + 1800) {
+        await new Promise(requestAnimationFrame);
+        const pose = { x: 0, y: 0, z: 0, yaw: 0 };
+        window.__matchSession?.readPose(playerId, pose);
+        track.push({ time: performance.now() - pressedAt, pose });
+      }
+      return track.filter(({ time }) => time >= 0);
+    };
+    return { track: sample() };
   }, id);
   await walker.hold(["KeyW", "ShiftLeft"], 1200);
-  const track = await samples;
+  const track = await samples.evaluate(({ track }) => track);
 
   const start = track[0]!.pose;
   const reaction = track.find(({ pose }) => distance(pose, start) > 0.01)?.time ?? Infinity;
