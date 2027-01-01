@@ -446,7 +446,7 @@ export function createMatchRoom(tokens: JoinTokenVerifier, sendMatch: SendMatch)
         const { budget, wishes } = seat;
         const inputs = this.inputs.get(sessionId);
         const others = inTheWayOf(this.state, player);
-        budget.startTick();
+        budget.startTick(now);
         wishes.goOn(inputs.consumedCount, inputs.size);
         while (inputs.size > 0 && budget.trySpend()) {
           const input = inputs.next();
