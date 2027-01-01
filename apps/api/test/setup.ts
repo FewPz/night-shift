@@ -23,7 +23,7 @@ export function createTestApp(db: Database, gameServer: Partial<GameServer> = {}
   let roomCount = 0;
   const app = createApp({
     db,
-    gameServer: { createRoom: async () => `game-room-${++roomCount}`, ...gameServer },
+    gameServer: { createRoom: async () => `game-room-${++roomCount}`, quickMatch: async () => `public-room-${++roomCount}`, ...gameServer },
     joinTokenSecret: JOIN_TOKEN_SECRET,
     serverSecret: SERVER_SECRET,
     webOrigin: WEB_ORIGIN,

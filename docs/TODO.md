@@ -37,8 +37,6 @@ More in [DEVELOPMENT.md](DEVELOPMENT.md).
 - [x] One scene behind the launch page and the binder, which goes on while somebody turns the pages
 - [x] A form in the binder to choose clothes and what somebody is good at, before they are in a room. As the
       ghost it lists what the ghost can do
-- [ ] Connect "เล่นเลย" with the quick match: `findMatch` in `apps/web/src/components/Menu.tsx`. Until then it
-      opens a new room
 - [x] Searching boxes with bar, checks and the alarm for the ghost (brought forward from phase 4)
 - [x] Drawn whiteboards and floor plan, finer decay, trees and grass outside
 - [x] What floats and falls: dust that only light shows, mist over the floor, drops of water and blood,
@@ -250,6 +248,21 @@ while the api is away.
 - [ ] Update the README: [first version](../README.md) is written
 - [ ] Play with five people over the internet
 
+## Phase 9: Playing with anybody · built, not approved yet
+
+- [x] "เล่นเลย" on the launch page sends everybody to the public room with the most people, or opens another one.
+      Rooms that were made for friends stay private
+- [x] A place is kept for 15 s, so that two people never get the last one
+- [x] The match begins at once when everybody is ready and three are there. From three people on there are 45 s to
+      get ready, and 15 s once the room is full. Whoever is not ready then is back on the launch page. With fewer
+      than three left the room waits on
+- [x] Whoever comes late has 15 s at least, from when their page shows the line-up. For a page that still loads the
+      clock stops at 15 s, and for no longer than 60 s
+- [x] Three new tries by itself if a room was filled meanwhile, and no more than 12 requests in a minute
+- [x] Tests: ten at once, places that nobody takes, somebody who is not ready, private rooms, a lost connection
+- [ ] Play it with strangers, and approve the phase. All numbers are in `packages/shared/src/public-room.ts`
+- [ ] Let a room of friends take in strangers as well, if they want to
+
 ## Still to decide
 
 - [ ] Who wins when the time is up? For now the match ends without a winner
@@ -261,5 +274,6 @@ while the api is away.
 - [ ] Is a closet safe for long enough? It creaks after 40 s, and again every 8 s. All of it is in
       `packages/shared/src/closet.ts`
 - [ ] Should the front door always be one of the exits that open? For now chance can leave it shut
-- [ ] Should a match also begin if one person does not get ready? For now everybody in the room has to
+- [ ] Should a match of friends also begin if one person does not get ready? For now everybody in the room has to. In a
+      public room it does
 - [ ] Exact numbers for phase 3: damage and pause of an attack, time to revive, length of stamina

@@ -19,6 +19,7 @@ export function generateRoomCode(): string {
   return code;
 }
 
+/** The code of a room. A public room is saved by everybody who is sent there, and the first code stays. */
 export async function saveRoom(
   db: Database,
   room: { gameRoomId: string; createdBy: string },
@@ -28,9 +29,14 @@ export async function saveRoom(
     const [saved] = await db
       .insert(rooms)
       .values({ code: nextCode(), ...room })
-      .onConflictDoNothing({ target: rooms.code })
+      .onConflictDoNothing()
       .returning({ code: rooms.code });
     if (saved) return saved.code;
+    const [known] = await db
+      .select({ code: rooms.code })
+      .from(rooms)
+      .where(eq(rooms.gameRoomId, room.gameRoomId));
+    if (known) return known.code;
   }
   throw new Error("Could not find an unused room code");
 }

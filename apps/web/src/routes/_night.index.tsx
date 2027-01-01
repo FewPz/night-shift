@@ -1,4 +1,5 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import penFont from "../assets/ui/Mali-Regular.woff2?url";
 import signFont from "../assets/ui/Sarabun-Bold.woff2?url";
 import title from "../assets/ui/title.svg?url";
@@ -15,5 +16,16 @@ export const Route = createFileRoute("/_night/")({
 
 function MenuPage() {
   const navigate = useNavigate();
-  return <Menu enterRoom={(code) => navigate({ to: "/play/$roomId", params: { roomId: code } })} />;
+  const late = useLocation({ select: ({ state }) => state.isLate });
+  const [isLate] = useState(late);
+  // It is told once, and not again when they come back from the binder.
+  useEffect(() => {
+    if (late) void navigate({ to: "/", replace: true });
+  }, [late, navigate]);
+  return (
+    <Menu
+      note={isLate ? "หมดเวลาก่อนที่คุณจะกดพร้อม" : undefined}
+      enterRoom={(code, isQuick) => navigate({ to: "/play/$roomId", params: { roomId: code }, state: { tries: isQuick ? 0 : undefined } })}
+    />
+  );
 }

@@ -21,6 +21,7 @@ import {
   isPlaceFree,
   isScreenFree,
   type ItemUse,
+  LeaveCode,
   type MatchResult,
   type MatchState,
   missingPart,
@@ -90,14 +91,16 @@ export interface RosterEntry {
   isSelf: boolean;
 }
 
-/** `moved` means that the player opened the same room in another tab, which took the seat over. */
-export type ConnectionStatus = "online" | "reconnecting" | "moved" | "ended";
+/** `moved` means that the player opened the same room in another tab, which took the seat over, and `late` that a public room did not wait for them. */
+export type ConnectionStatus = "online" | "reconnecting" | "moved" | "late" | "ended";
 
 /** The slow-changing part of a match: what React may render. Positions are never in here. */
 export interface MatchSnapshot {
   status: ConnectionStatus;
   phase: Phase;
-  /** Seconds until the match begins for which everybody is ready, or 0. */
+  /** Strangers meet here, and the match does not wait for everybody. */
+  isPublic: boolean;
+  /** Seconds until the match begins for which everybody is ready, or 0. In a public room also the time to get ready. */
   startsIn: number;
   roster: readonly RosterEntry[];
   /** Ids of the boxes that were opened. */
@@ -140,7 +143,7 @@ export class MatchSession {
   private readonly input: InputHandle<MoveInput>;
   private readonly predict: Predict<MatchState>;
   private self: { player: PlayerState; reconciler: Reconciler } | null = null;
-  private snapshot: MatchSnapshot = { status: "online", phase: "waiting", startsIn: 0, roster: [], openBoxes: new Set(), running: [], needs: new Map() };
+  private snapshot: MatchSnapshot = { status: "online", phase: "waiting", isPublic: false, startsIn: 0, roster: [], openBoxes: new Set(), running: [], needs: new Map() };
   /** Which way the body of the player is turned, as their own screen shows it at once. The others see it later. */
   private facing = 0;
   /** Where the player looks. */
@@ -193,7 +196,7 @@ export class MatchSession {
     room.onLeave((code) => {
       // Colyseus closes the older connection like this when someone else reclaims its seat.
       const moved = code === CloseCode.WITH_ERROR;
-      if (!this.disposed) this.publish({ status: moved ? "moved" : "ended" });
+      if (!this.disposed) this.publish({ status: moved ? "moved" : code === LeaveCode.NotReady ? "late" : "ended" });
     });
   }
 
@@ -282,6 +285,11 @@ export class MatchSession {
 
   setReady(ready: boolean): void {
     this.room.send(ClientMessage.Ready, ready);
+  }
+
+  /** Nothing is in front of the line-up any more. */
+  arrive(): void {
+    this.room.send(ClientMessage.Arrived);
   }
 
   /** Whom the ghost holds or kills. It is busy with them for a moment longer than they live. */
@@ -715,6 +723,7 @@ export class MatchSession {
       detachMatch,
       callbacks.onAdd("cards", refresh, false),
       callbacks.onRemove("cards", refresh),
+      callbacks.listen("isPublic", (isPublic) => this.publish({ isPublic })),
       callbacks.listen("startsIn", (startsIn) => this.publish({ startsIn })),
       callbacks.onAdd("racks", watchRack),
       callbacks.onRemove("racks", forgetRack),

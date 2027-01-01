@@ -2,13 +2,6 @@ import { Link, useLocation, useRouter } from "@tanstack/react-router";
 import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 import { useTonight } from "./Night";
 
-declare module "@tanstack/react-router" {
-  interface HistoryState {
-    /** How many pages ago somebody was on the launch page, if they have only turned sheets since then. */
-    away?: number;
-  }
-}
-
 /** The sheets in the binder, in the order of their tabs. The launch page leads to all of them. */
 export const SHEETS = [
   { to: "/customise", name: "ปรับแต่ง" },

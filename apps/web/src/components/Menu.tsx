@@ -1,7 +1,7 @@
 import { parseRoomCode, ROOM_CODE_LENGTH } from "@night-shift/shared";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ApiError, createRoom } from "../lib/api";
+import { ApiError, createRoom, quickMatch } from "../lib/api";
 import { errorText } from "../lib/error-text";
 import { ROLE_TEXT } from "../lib/role-text";
 import { usePlayer } from "../lib/use-player";
@@ -13,19 +13,23 @@ import { Phrases } from "./Phrases";
 import { DoorSign, SlideSign } from "./signs";
 import { Volumes } from "./Volumes";
 
-/** Where "เล่นเลย" finds a room. As long as nobody is matched with others, it opens a new one. */
-const findMatch = createRoom;
-
 type OpenDialog = { kind: "name"; then?: () => void } | { kind: "code" } | null;
 
-/** The launch page. `enterRoom` opens the room with this code. */
-export function Menu({ enterRoom }: { enterRoom: (code: string) => Promise<void> }) {
+interface MenuProps {
+  /** Opens the room with this code. `isQuick` says that any other public room would do as well. */
+  enterRoom: (code: string, isQuick?: boolean) => Promise<void>;
+  /** Why somebody is here again who was in a room. */
+  note?: string;
+}
+
+/** The launch page. */
+export function Menu({ enterRoom, note }: MenuProps) {
   const { player, loadError, saveName } = usePlayer();
   const { role, choose, cameFrom } = useTonight();
   const [dialog, setDialog] = useState<OpenDialog>(null);
   const [error, setError] = useState<string>();
-  /** The sign that has been pressed, while its room is looked for. */
-  const [opening, setOpening] = useState<"match" | "room">();
+  /** What the page waits for before it goes to a room. */
+  const [busy, setBusy] = useState<"creates" | "searches">();
   const files = useRef<HTMLElement>(null);
 
   // Whoever closes the binder is where they have opened it.
@@ -35,15 +39,19 @@ export function Menu({ enterRoom }: { enterRoom: (code: string) => Promise<void>
     if (sheet) files.current?.querySelector<HTMLElement>(`[href="${sheet}"]`)?.focus({ preventScroll: true });
   }, [cameFrom]);
 
-  async function open(what: "match" | "room") {
-    setOpening(what);
+  // The server does not know it when it renders the page.
+  useEffect(() => setError(note), [note]);
+
+  async function goToRoom(how: "creates" | "searches") {
+    setBusy(how);
     setError(undefined);
     try {
-      await enterRoom((await (what === "match" ? findMatch : createRoom)()).code);
+      const isQuick = how === "searches";
+      await enterRoom((await (isQuick ? quickMatch() : createRoom())).code, isQuick);
     } catch (cause) {
       setError(errorText(cause));
     } finally {
-      setOpening(undefined);
+      setBusy(undefined);
     }
   }
 
@@ -71,17 +79,17 @@ export function Menu({ enterRoom }: { enterRoom: (code: string) => Promise<void>
           <DoorSign
             picture="people"
             className="sign-large"
-            disabled={player === undefined || opening !== undefined}
-            onClick={withPlayer(() => open("match"))}
+            disabled={player === undefined || busy !== undefined}
+            onClick={withPlayer(() => goToRoom("searches"))}
           >
-            {opening === "match" ? "กำลังสร้างห้อง…" : "เล่นเลย"}
+            {busy === "searches" ? "กำลังหาห้อง…" : "เล่นเลย"}
           </DoorSign>
           <DoorSign
             picture="door"
-            disabled={player === undefined || opening !== undefined}
-            onClick={withPlayer(() => open("room"))}
+            disabled={player === undefined || busy !== undefined}
+            onClick={withPlayer(() => goToRoom("creates"))}
           >
-            {opening === "room" ? "กำลังสร้างห้อง…" : "สร้างห้อง"}
+            {busy === "creates" ? "กำลังสร้างห้อง…" : "สร้างห้อง"}
           </DoorSign>
           <DoorSign
             picture="keypad"

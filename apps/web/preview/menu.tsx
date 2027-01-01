@@ -21,7 +21,7 @@ async function answer(...[input, init]: Parameters<typeof fetch>): Promise<Respo
     if (!name) return Response.json({ error: "invalid-name" }, { status: 422 });
     player.name = name;
   }
-  return Response.json(request.url.endsWith("/rooms") ? { code: "NQHT24" } : player);
+  return Response.json(/\/(rooms|quick-match)$/.test(request.url) ? { code: "NQHT24" } : player);
 }
 window.fetch = Object.assign(answer, realFetch);
 
